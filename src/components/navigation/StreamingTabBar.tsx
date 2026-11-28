@@ -15,7 +15,7 @@ import {useTabVisibilityStore} from '../../lib/zustand/tabVisibilityStore';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import AppText from '../ui/Text';
 import {AnimatedTabIcon, type AnimatedTabIconName} from './AnimatedTabIcon';
-import {isTabRouteOnSubpage} from './FloatingTabBarInsetContext';
+import {isTabRouteOnSubpage, TAB_ROOT_SCREENS} from './FloatingTabBarInsetContext';
 import {GlassTabBar, type GlassTabItem} from './GlassTabBar';
 import {isTV} from '../../lib/tv/constants';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
@@ -279,7 +279,20 @@ const StreamingTabBar = ({
             ignoreAndroidSystemSettings: false,
           });
         }
-        currentNavigation.navigate(route.name, route.params);
+        if (isTV && TAB_ROOT_SCREENS[route.name]) {
+          currentNavigation.navigate(route.name, {
+            screen: TAB_ROOT_SCREENS[route.name],
+          });
+        } else {
+          currentNavigation.navigate(route.name, route.params);
+        }
+      } else {
+        const rootScreen = TAB_ROOT_SCREENS[route.name];
+        if (rootScreen) {
+          currentNavigation.navigate(route.name, {
+            screen: rootScreen,
+          });
+        }
       }
       return true;
     },

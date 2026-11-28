@@ -87,10 +87,12 @@ const Tutorial = () => {
     if (parentNav) {
       (parentNav as any).navigate('SettingsStack', {
         screen: 'Extensions',
+        initial: false,
       });
     } else {
       (navigation as any).navigate('SettingsStack', {
         screen: 'Extensions',
+        initial: false,
       });
     }
   };

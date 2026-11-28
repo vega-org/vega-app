@@ -282,6 +282,10 @@ const Settings = ({navigation}: Props) => {
           }
           return false;
         }
+        if (isTV) {
+          tabNavigation.navigate('HomeStack');
+          return true;
+        }
         if (navigation.canGoBack()) {
           navigation.goBack();
           return true;

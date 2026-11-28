@@ -158,7 +158,10 @@ const Extensions = ({navigation, route}: Props) => {
     if (navigation?.canGoBack?.()) {
       navigation.goBack();
     } else {
-      navigation.navigate('Settings');
+      navigation.reset({
+        index: 0,
+        routes: [{name: 'Settings'}],
+      });
     }
   }, [navigation]);
 
