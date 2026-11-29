@@ -1,5 +1,11 @@
 import {MMKVLoader} from 'react-native-mmkv-storage';
 import type {StateStorage} from 'zustand/middleware';
+import {
+  REMOTE_DEFAULTS_VALUES_KEY,
+  getDefaultOverride,
+  loadDefaultOverridesFromJson,
+  setDefaultOverrides,
+} from './defaultOverrides';
 
 /**
  * Interface for the StorageService class
@@ -29,6 +35,7 @@ export interface IStorageService {
 export class StorageService implements IStorageService {
   // Define storage variable with proper typing
   private storage;
+  private readonly useDefaultOverrides: boolean;
   private revision = 0;
   private clearedAt = 0;
   private readonly keyRevisions = new Map<string, number>();
@@ -41,16 +48,33 @@ export class StorageService implements IStorageService {
     this.keyRevisions.set(key, ++this.revision);
   }
 
-  constructor(instanceId?: string) {
+  constructor(instanceId?: string, options?: {defaultOverrides?: boolean}) {
+    this.useDefaultOverrides = options?.defaultOverrides === true;
     const loader = new MMKVLoader();
     this.storage = instanceId
       ? loader.withInstanceID(instanceId).initialize()
       : loader.initialize();
+    if (this.useDefaultOverrides) {
+      const cachedDefaults = this.storage.getString(REMOTE_DEFAULTS_VALUES_KEY);
+      if (cachedDefaults != null) {
+        loadDefaultOverridesFromJson(cachedDefaults);
+      }
+    }
   }
 
   // String operations
   getString(key: string): string | undefined {
-    return this.storage.getString(key) ?? undefined;
+    const value = this.storage.getString(key);
+    if (value != null) {
+      return value;
+    }
+    if (this.useDefaultOverrides) {
+      const override = getDefaultOverride(key);
+      if (typeof override === 'string') {
+        return override;
+      }
+    }
+    return undefined;
   }
 
   setString(key: string, value: string): void {
@@ -61,7 +85,16 @@ export class StorageService implements IStorageService {
   // Boolean operations
   getBool(key: string, defaultValue?: boolean): boolean {
     const value = this.storage.getBool(key);
-    return value == null ? defaultValue || false : value;
+    if (value != null) {
+      return value;
+    }
+    if (this.useDefaultOverrides) {
+      const override = getDefaultOverride(key);
+      if (typeof override === 'boolean') {
+        return override;
+      }
+    }
+    return defaultValue || false;
   }
 
   setBool(key: string, value: boolean): void {
@@ -72,7 +105,17 @@ export class StorageService implements IStorageService {
   // Number operations
   getNumber(key: string): number | undefined {
     // Use getInt or getFloat equivalent methods which exist in MMKV
-    return this.storage.getInt(key) ?? undefined;
+    const value = this.storage.getInt(key);
+    if (value != null) {
+      return value;
+    }
+    if (this.useDefaultOverrides) {
+      const override = getDefaultOverride(key);
+      if (typeof override === 'number') {
+        return override;
+      }
+    }
+    return undefined;
   }
 
   setNumber(key: string, value: number): void {
@@ -134,6 +177,9 @@ export class StorageService implements IStorageService {
     this.storage.clearStore();
     this.keyRevisions.clear();
     this.clearedAt = ++this.revision;
+    if (this.useDefaultOverrides) {
+      setDefaultOverrides({});
+    }
   }
 
   // Get all keys
@@ -151,7 +197,9 @@ export class StorageService implements IStorageService {
 }
 
 // Create and export default instances
-export const mainStorage: IStorageService = new StorageService();
+export const mainStorage: IStorageService = new StorageService(undefined, {
+  defaultOverrides: true,
+});
 export const cacheStorage: IStorageService = new StorageService('cache');
 export const providerKvStorage: IStorageService = new StorageService(
   'provider_kv',
