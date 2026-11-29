@@ -36,8 +36,11 @@ const Appearance = ({navigation}: Props) => {
   const [showTabBarLabels, setShowTabBarLabels] = useState(() =>
     settingsStorage.showTabBarLabels(),
   );
-  const [showHamburgerMenu, setShowHamburgerMenu] = useState(() =>
-    settingsStorage.showHamburgerMenu(),
+  const showHamburgerMenu = useNavigationPreferencesStore(
+    state => state.showHamburgerMenu,
+  );
+  const setShowHamburgerMenu = useNavigationPreferencesStore(
+    state => state.setShowHamburgerMenu,
   );
   const glassTabBar = useNavigationPreferencesStore(state => state.glassTabBar);
   const setGlassTabBar = useNavigationPreferencesStore(state => state.setGlassTabBar);
@@ -141,12 +144,9 @@ const Appearance = ({navigation}: Props) => {
         <SettingsSection title="Home">
           <SettingsSwitchRow
             title="Hamburger menu"
-            description="This switch currently has no effect on the Home provider menu button"
+            description="Show the provider menu button on Home"
             value={showHamburgerMenu}
-            onValueChange={next => {
-              settingsStorage.setShowHamburgerMenu(next);
-              setShowHamburgerMenu(next);
-            }}
+            onValueChange={setShowHamburgerMenu}
           />
           <SettingsSwitchRow
             title="Continue watching"

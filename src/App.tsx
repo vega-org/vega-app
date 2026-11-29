@@ -134,6 +134,8 @@ const NAVIGATION_PREF_KEYS = new Set<string>([
   SettingsKeys.HIDE_ADULT_PROVIDERS,
   SettingsKeys.HOLD_PREVIEW_ENABLED,
   SettingsKeys.HOLD_PREVIEW_ONLY_WHILE_HOLDING,
+  SettingsKeys.SHOW_HAMBURGER_MENU,
+  'disableDrawer',
 ]);
 
 const THEME_PREF_KEYS = new Set<string>([

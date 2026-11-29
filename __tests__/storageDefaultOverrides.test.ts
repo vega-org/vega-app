@@ -188,15 +188,21 @@ describe('StorageService defaultOverrides', () => {
       glassTabBar: false,
       hideDownloadsTab: false,
       hideAdultProviders: true,
+      showHamburgerMenu: false,
+      disableDrawer: true,
     });
 
     useNavigationPreferencesStore.getState().syncFromStorage();
 
     expect(useNavigationPreferencesStore.getState().glassTabBar).toBe(false);
     expect(useNavigationPreferencesStore.getState().hideAdultProviders).toBe(true);
+    expect(useNavigationPreferencesStore.getState().showHamburgerMenu).toBe(false);
+    expect(useNavigationPreferencesStore.getState().disableDrawer).toBe(true);
     expect(useNavigationPreferencesStore.getState().hideDownloadsTab).toBe(true);
 
     mainStorage.clearAll();
     useNavigationPreferencesStore.getState().syncFromStorage();
+    expect(useNavigationPreferencesStore.getState().showHamburgerMenu).toBe(true);
+    expect(useNavigationPreferencesStore.getState().disableDrawer).toBe(false);
   });
 });

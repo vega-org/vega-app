@@ -18,6 +18,10 @@ interface NavigationPreferencesState {
   setHoldPreviewEnabled: (enabled: boolean) => void;
   holdPreviewOnlyWhileHolding: boolean;
   setHoldPreviewOnlyWhileHolding: (enabled: boolean) => void;
+  showHamburgerMenu: boolean;
+  setShowHamburgerMenu: (show: boolean) => void;
+  disableDrawer: boolean;
+  setDisableDrawer: (disable: boolean) => void;
   syncFromStorage: () => void;
 }
 
@@ -35,6 +39,14 @@ const readNavigationPreferences = () => ({
   holdPreviewOnlyWhileHolding:
     typeof settingsStorage.isHoldPreviewOnlyWhileHolding === 'function'
       ? settingsStorage.isHoldPreviewOnlyWhileHolding()
+      : false,
+  showHamburgerMenu:
+    typeof settingsStorage.showHamburgerMenu === 'function'
+      ? settingsStorage.showHamburgerMenu()
+      : true,
+  disableDrawer:
+    typeof settingsStorage.getBool === 'function'
+      ? settingsStorage.getBool('disableDrawer')
       : false,
 });
 
@@ -78,6 +90,18 @@ const useNavigationPreferencesStore = create<NavigationPreferencesState>(
         settingsStorage.setHoldPreviewOnlyWhileHolding(enabled);
       }
       set({holdPreviewOnlyWhileHolding: enabled});
+    },
+    setShowHamburgerMenu: show => {
+      if (typeof settingsStorage.setShowHamburgerMenu === 'function') {
+        settingsStorage.setShowHamburgerMenu(show);
+      }
+      set({showHamburgerMenu: show});
+    },
+    setDisableDrawer: disable => {
+      if (typeof settingsStorage.setBool === 'function') {
+        settingsStorage.setBool('disableDrawer', disable);
+      }
+      set({disableDrawer: disable});
     },
     syncFromStorage: () => set(readNavigationPreferences()),
   }),
