@@ -909,27 +909,29 @@ const Hero = memo(
                 </View>
 
                 {isTV && searchText.length > 0 && (
-                  <Pressable
+                  <TVFocusable
                     accessibilityLabel="Clear search"
                     accessibilityRole="button"
+                    borderRadius={22}
+                    focusScale={1.1}
                     onPress={() => {
                       suppressSuggestionsRef.current = false;
                       setSearchText('');
                       setSuggestions([]);
                     }}
-                    style={({pressed}) => ({
+                    style={{
                       alignItems: 'center',
-                      height: 48,
+                      borderRadius: 22,
+                      height: 44,
                       justifyContent: 'center',
-                      opacity: pressed ? 0.62 : 1,
-                      width: 36,
-                    })}>
+                      width: 44,
+                    }}>
                     <MaterialCommunityIcons
                       name="close"
                       size={22}
                       color={colors.onSurfaceVariant}
                     />
-                  </Pressable>
+                  </TVFocusable>
                 )}
               </View>
 

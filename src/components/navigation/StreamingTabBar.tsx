@@ -32,6 +32,8 @@ interface TabButtonProps {
   routeKey: string;
   routeName: string;
   isFocused: boolean;
+  isFirst: boolean;
+  isLast: boolean;
   label: string;
   icon: AnimatedTabIconName;
   accessibilityLabel?: string;
@@ -55,6 +57,8 @@ const useRailFocusHandle = isTV
 const StreamingTabButton = ({
   routeKey,
   isFocused,
+  isFirst,
+  isLast,
   label,
   icon,
   accessibilityLabel,
@@ -81,6 +85,8 @@ const StreamingTabButton = ({
         }}
         nextFocusLeft={tabHandle}
         nextFocusRight={railFocusHandle ?? undefined}
+        nextFocusUp={isFirst ? tabHandle : undefined}
+        nextFocusDown={isLast ? tabHandle : undefined}
         key={routeKey}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel || label}
@@ -344,6 +350,8 @@ const StreamingTabBar = ({
         routeKey={route.key}
         routeName={route.name}
         isFocused={state.index === index}
+        isFirst={index === 0}
+        isLast={index === state.routes.length - 1}
         label={getTabLabel(descriptors, route.key, route.name)}
         icon={TAB_ICONS[route.name] ?? 'home'}
         accessibilityLabel={descriptor.options.tabBarAccessibilityLabel}

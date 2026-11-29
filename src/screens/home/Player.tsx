@@ -3842,21 +3842,52 @@ const Player = ({route}: Props): React.JSX.Element => {
           <Animated.View style={[loadingContainerStyle]}>
             <AnimatedHourglass sandColor={hourglassSandColor} />
           </Animated.View>
-          <TouchableOpacity
-            className="mt-6 flex-row items-center gap-2 px-4 py-2"
-            onPress={() => {
-              setActiveTab('server');
-              setShowSettings(true);
-            }}>
-            <MaterialIcons
-              name={selectedPlayerQuality.icon}
-              size={24}
-              color="white"
-            />
-            <Text className="text-white text-sm capitalize opacity-80">
-              {selectedStream?.server || 'Change server'}
-            </Text>
-          </TouchableOpacity>
+          {isTV ? (
+            <TVFocusPressable
+              hasTVPreferredFocus={!showSettings}
+              focusRadius={16}
+              accessibilityRole="button"
+              accessibilityLabel={selectedStream?.server ? `Change server (${selectedStream.server})` : 'Change server'}
+              style={{
+                marginTop: 24,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                borderRadius: 16,
+                backgroundColor: 'rgba(255,255,255,0.08)',
+              }}
+              onPress={() => {
+                setActiveTab('server');
+                setShowSettings(true);
+              }}>
+              <MaterialIcons
+                name={selectedPlayerQuality.icon}
+                size={24}
+                color="white"
+              />
+              <Text className="text-white text-sm capitalize opacity-80">
+                {selectedStream?.server || 'Change server'}
+              </Text>
+            </TVFocusPressable>
+          ) : (
+            <TouchableOpacity
+              className="mt-6 flex-row items-center gap-2 px-4 py-2"
+              onPress={() => {
+                setActiveTab('server');
+                setShowSettings(true);
+              }}>
+              <MaterialIcons
+                name={selectedPlayerQuality.icon}
+                size={24}
+                color="white"
+              />
+              <Text className="text-white text-sm capitalize opacity-80">
+                {selectedStream?.server || 'Change server'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 

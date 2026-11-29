@@ -10,6 +10,7 @@ import SkeletonLoader from '../../../components/Skeleton';
 import AppText from '../../../components/ui/Text';
 import SynopsisText from './SynopsisText';
 import {isTV} from '../../../lib/tv';
+import {TVFocusGuide} from '../../../components/tv';
 import useTVNavigationStore from '../../../lib/zustand/tvNavigationStore';
 
 interface ContentOverviewProps {
@@ -376,7 +377,8 @@ const ContentOverview = ({
           />
         )}
 
-        <View
+        <TVFocusGuide
+          trapFocusRight={true}
           style={{
             flexDirection: 'row',
             marginHorizontal: -4,
@@ -413,7 +415,7 @@ const ContentOverview = ({
             label={inLibrary ? 'Saved' : 'Save'}
             onPress={onToggleLibrary}
           />
-        </View>
+        </TVFocusGuide>
       </View>
     </View>
   );

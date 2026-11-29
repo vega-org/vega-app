@@ -2,7 +2,9 @@ import {useCallback, useEffect, useRef} from 'react';
 import {findNodeHandle, UIManager} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {isTV} from './constants';
-import useTVNavigationStore from '../zustand/tvNavigationStore';
+import useTVNavigationStore, {
+  selectRailFocusHandle,
+} from '../zustand/tvNavigationStore';
 
 // Retry once because the screen being popped can pull focus back while its
 // exit animation still runs.
@@ -125,6 +127,24 @@ const useTVFocusMemory = ({
     );
     return () => timers.forEach(clearTimeout);
   }, [isNavFocused, ref]);
+
+  useEffect(() => {
+    if (!isTV || !isNavFocused || !registerScreenFocus || !preferredRef.current) {
+      return;
+    }
+    const registerIfMissing = () => {
+      const store = useTVNavigationStore.getState();
+      if (selectRailFocusHandle(store) != null) return;
+      const handle = findNodeHandle(ref.current);
+      if (handle) {
+        handleRef.current = handle;
+        store.setActiveScreenFocusHandle(handle);
+      }
+    };
+    registerIfMissing();
+    const timer = setTimeout(registerIfMissing, 80);
+    return () => clearTimeout(timer);
+  }, [isNavFocused, ref, registerScreenFocus]);
 
   useEffect(() => {
     if (!isTV) return;
