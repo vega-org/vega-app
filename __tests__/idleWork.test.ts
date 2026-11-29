@@ -90,6 +90,24 @@ describe('idle work admission', () => {
     expect(otherBackground).toHaveBeenCalledTimes(1);
   });
 
+  it('reveals deferred rows once even if an interaction never ends', async () => {
+    const work = require('../src/lib/performance/idleWork');
+    work.beginUIInteraction('navigation');
+    const render = jest.fn();
+    const cancelled = jest.fn();
+    work.scheduleDeferredRender(render);
+    work.scheduleDeferredRender(cancelled)();
+    jest.advanceTimersByTime(499);
+    expect(render).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(render).toHaveBeenCalledTimes(1);
+    work.endUIInteraction('navigation');
+    jest.runOnlyPendingTimers();
+    await flush();
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(cancelled).not.toHaveBeenCalled();
+  });
+
   it('flushes registered slider commits on background and cleanup', () => {
     const work = require('../src/lib/performance/idleWork');
     const commit = jest.fn();

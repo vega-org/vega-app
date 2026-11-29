@@ -11,7 +11,7 @@ import {searchSettings} from '../src/screens/settings/settingsSearch';
 let mockIdle: (() => void) | undefined;
 const mockCancel = jest.fn();
 jest.mock('../src/lib/performance/idleWork', () => ({
-  scheduleWhenIdle: (run: () => void) => { mockIdle = run; return mockCancel; },
+  scheduleDeferredRender: (run: () => void) => { mockIdle = run; return mockCancel; },
 }));
 
 jest.mock('../src/lib/tv', () => ({isTV: false}));
