@@ -2,6 +2,8 @@ package com.vega
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** Bounded, session-lifetime cache. Concurrent readers share one metadata fetch. */
 internal class RemoteMetadataCache<T>(
@@ -38,8 +40,16 @@ internal class RemoteMetadataCache<T>(
             }
             result.fold({ future.complete(it) }, { future.completeExceptionally(it) })
         }
-        try { return future.get() }
-        catch (error: ExecutionException) { throw (error.cause ?: error) }
+        try {
+            return future.get(30, TimeUnit.SECONDS)
+        } catch (error: ExecutionException) {
+            throw (error.cause ?: error)
+        } catch (error: TimeoutException) {
+            throw IllegalStateException("Metadata request timed out", error)
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IllegalStateException("Metadata request was interrupted", error)
+        }
     }
 
     @Synchronized fun clear() {

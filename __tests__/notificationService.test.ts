@@ -346,6 +346,20 @@ describe('notification service download lifecycle', () => {
     expect(mockStopForegroundService).toHaveBeenCalledTimes(1);
   });
 
+  it('starts a foreground service when notification permission is denied', async () => {
+    mockGetNotificationSettings.mockResolvedValueOnce({authorizationStatus: 0});
+    mockRequestPermission.mockResolvedValueOnce({authorizationStatus: 0});
+    await expect(notificationService.ensureDownloadPermission()).resolves.toBe(false);
+
+    await notificationService.startForegroundTask('first');
+
+    expect(mockDisplayNotification).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        android: expect.objectContaining({asForegroundService: true}),
+      }),
+    );
+  });
+
   it('keeps simultaneous episode progress notifications separate', async () => {
     await notificationService.showDownloadProgress(
       'Episode 1',

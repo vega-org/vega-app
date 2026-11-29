@@ -1064,4 +1064,10 @@ const App = () => {
   );
 };
 
-export default App;
+export default function VegaApp() {
+  return (
+    <GlobalErrorBoundary startup>
+      <App />
+    </GlobalErrorBoundary>
+  );
+}
