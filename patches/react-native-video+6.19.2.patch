@@ -2413,7 +2413,7 @@ index 0000000..9cfa61a
 +    }
 +}
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
-index e16ac96..67d9082 100644
+index dd4200e..30336a1 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
 @@ -18,6 +18,7 @@ import android.content.Context;
@@ -2970,9 +2970,11 @@ index e16ac96..67d9082 100644
          boolean haveResumePosition = resumeWindow != C.INDEX_UNSET;
          if (haveResumePosition) {
              player.seekTo(resumeWindow, resumePosition);
-@@ -969,10 +1339,19 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -968,11 +1338,23 @@ public class ReactExoplayerView extends FrameLayout implements
+ 
          Intent intent = new Intent(themedReactContext, VideoPlaybackService.class);
          intent.setAction(MediaSessionService.SERVICE_INTERFACE);
++        Intent startIntent = new Intent(intent).setAction(VideoPlaybackService.ACTION_START_PLAYBACK);
  
 -        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
 -            themedReactContext.startForegroundService(intent);
@@ -2980,21 +2982,23 @@ index e16ac96..67d9082 100644
 -            themedReactContext.startService(intent);
 +        try {
 +            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-+                themedReactContext.startForegroundService(intent);
++                themedReactContext.startForegroundService(startIntent);
 +            } else {
-+                themedReactContext.startService(intent);
++                themedReactContext.startService(startIntent);
 +            }
 +        } catch (RuntimeException error) {
 +            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 +                    && error instanceof android.app.ForegroundServiceStartNotAllowedException) {
 +                DebugLog.w(TAG, "Android rejected a background playback service start");
++                playbackServiceConnection = null;
++                return;
 +            } else {
 +                throw error;
 +            }
          }
  
          int flags;
-@@ -995,6 +1374,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -995,6 +1377,7 @@ public class ReactExoplayerView extends FrameLayout implements
  
              if(playbackServiceConnection != null) {
                  themedReactContext.unbindService(playbackServiceConnection);
@@ -3002,7 +3006,7 @@ index e16ac96..67d9082 100644
              }
          } catch(Exception e) {
              DebugLog.w(TAG, "Cloud not cleanup playback service");
-@@ -1088,7 +1468,8 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1088,7 +1471,8 @@ public class ReactExoplayerView extends FrameLayout implements
  
                  mediaSourceFactory = new HlsMediaSource.Factory(
                          dataSourceFactory
@@ -3012,7 +3016,7 @@ index e16ac96..67d9082 100644
                  break;
              case CONTENT_TYPE_OTHER:
                  if ("asset".equals(uri.getScheme())) {
-@@ -1100,12 +1481,18 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1100,12 +1484,18 @@ public class ReactExoplayerView extends FrameLayout implements
                      }
                  } else if ("file".equals(uri.getScheme()) ||
                          !useCache) {
@@ -3033,7 +3037,7 @@ index e16ac96..67d9082 100644
                      );
  
                  }
-@@ -1144,12 +1531,63 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1144,12 +1534,63 @@ public class ReactExoplayerView extends FrameLayout implements
                  ? overridenMediaItemBuilder.build()
                  : mediaItemBuilder.build();
  
@@ -3098,7 +3102,7 @@ index e16ac96..67d9082 100644
  
          if (cropStartMs >= 0 && cropEndMs >= 0) {
              return new ClippingMediaSource(mediaSource, cropStartMs * 1000, cropEndMs * 1000);
-@@ -1162,6 +1600,109 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1162,6 +1603,109 @@ public class ReactExoplayerView extends FrameLayout implements
          return mediaSource;
      }
  
@@ -3208,7 +3212,7 @@ index e16ac96..67d9082 100644
      @Nullable
      private List<MediaItem.SubtitleConfiguration> buildSubtitleConfigurations() {
          if (source.getSideLoadedTextTracks() == null || source.getSideLoadedTextTracks().getTracks().isEmpty()) {
-@@ -1183,9 +1724,23 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1183,9 +1727,23 @@ public class ReactExoplayerView extends FrameLayout implements
                      }
                  }
                  
@@ -3233,7 +3237,7 @@ index e16ac96..67d9082 100644
                          .setLabel(label)
                          .setRoleFlags(C.ROLE_FLAG_SUBTITLE);
                  
-@@ -1219,13 +1774,12 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1219,13 +1777,12 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      private void releasePlayer() {
@@ -3250,7 +3254,7 @@ index e16ac96..67d9082 100644
              player.release();
              player.removeListener(this);
              PictureInPictureUtil.applyAutoEnterEnabled(themedReactContext, pictureInPictureParamsBuilder, false);
-@@ -1236,6 +1790,10 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1236,6 +1793,10 @@ public class ReactExoplayerView extends FrameLayout implements
  
              ReactNativeVideoManager.Companion.getInstance().onInstanceRemoved(instanceId, player);
              player = null;
@@ -3261,7 +3265,7 @@ index e16ac96..67d9082 100644
          }
  
          if (adsLoader != null) {
-@@ -1298,14 +1856,14 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1298,14 +1859,14 @@ public class ReactExoplayerView extends FrameLayout implements
                      // Lower the volume
                      if (!view.muted) {
                          activity.runOnUiThread(() ->
@@ -3278,7 +3282,7 @@ index e16ac96..67d9082 100644
                          );
                      }
                  }
-@@ -1515,7 +2073,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1515,7 +2076,7 @@ public class ReactExoplayerView extends FrameLayout implements
                          isUsingContentResolution = true;
                      }
                      eventEmitter.onVideoLoad.invoke(duration, currentPosition, width, height,
@@ -3287,7 +3291,7 @@ index e16ac96..67d9082 100644
                      
                      updateSubtitleButtonVisibility();
                  });
-@@ -1525,7 +2083,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1525,7 +2086,7 @@ public class ReactExoplayerView extends FrameLayout implements
              ArrayList<VideoTrack> videoTracks = getVideoTrackInfo();
  
              eventEmitter.onVideoLoad.invoke(duration, currentPosition, width, height,
@@ -3296,7 +3300,7 @@ index e16ac96..67d9082 100644
  
              updateSubtitleButtonVisibility();
              refreshControlsStyles();
-@@ -1586,7 +2144,17 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1586,7 +2147,17 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      private ArrayList<VideoTrack> getVideoTrackInfo() {
@@ -3315,7 +3319,7 @@ index e16ac96..67d9082 100644
          if (trackSelector == null) {
              // Likely player is unmounting so no video tracks are available anymore
              return videoTracks;
-@@ -1612,6 +2180,72 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1612,6 +2183,72 @@ public class ReactExoplayerView extends FrameLayout implements
          return videoTracks;
      }
  
@@ -3388,7 +3392,7 @@ index e16ac96..67d9082 100644
      private ArrayList<VideoTrack> getVideoTrackInfoFromManifest() {
          return this.getVideoTrackInfoFromManifest(0);
      }
-@@ -1703,7 +2337,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1703,7 +2340,7 @@ public class ReactExoplayerView extends FrameLayout implements
          }
          
          TrackSelectionArray selectionArray = player.getCurrentTrackSelections();
@@ -3397,7 +3401,7 @@ index e16ac96..67d9082 100644
          TrackGroupArray groups = info.getTrackGroups(index);
  
          for (int groupIndex = 0; groupIndex < groups.length; ++groupIndex) {
-@@ -1861,6 +2495,9 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1861,6 +2498,9 @@ public class ReactExoplayerView extends FrameLayout implements
  
      @Override
      public void onTracksChanged(@NonNull Tracks tracks) {
@@ -3407,7 +3411,7 @@ index e16ac96..67d9082 100644
          DebugLog.d(TAG, "onTracksChanged called - updating track information, controls=" + controls);
          
          if (controls) {
-@@ -1890,6 +2527,13 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1890,6 +2530,13 @@ public class ReactExoplayerView extends FrameLayout implements
          updateSubtitleButtonVisibility();
      }
  
@@ -3421,7 +3425,7 @@ index e16ac96..67d9082 100644
      
      private boolean hasBuiltInTextTracks() {
          if (player == null || trackSelector == null) return false;
-@@ -1950,10 +2594,131 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1950,10 +2597,131 @@ public class ReactExoplayerView extends FrameLayout implements
          }
      }
  
@@ -3553,7 +3557,7 @@ index e16ac96..67d9082 100644
          switch(e.errorCode) {
              case PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED:
              case PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED:
-@@ -2031,6 +2796,9 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2031,6 +2799,9 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void onCues(CueGroup cueGroup) {
@@ -3563,7 +3567,7 @@ index e16ac96..67d9082 100644
          if (!cueGroup.cues.isEmpty() && cueGroup.cues.get(0).text != null) {
              String subtitleText = cueGroup.cues.get(0).text.toString();
              eventEmitter.onTextTrackDataChanged.invoke(subtitleText);
-@@ -2061,6 +2829,10 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2061,6 +2832,10 @@ public class ReactExoplayerView extends FrameLayout implements
              }
  
              if (!isSourceEqual) {
@@ -3574,7 +3578,7 @@ index e16ac96..67d9082 100644
                  hasVideoEnded = false;
                  playerNeedsSource = true;
                  initializePlayer();
-@@ -2147,6 +2919,12 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2147,6 +2922,12 @@ public class ReactExoplayerView extends FrameLayout implements
                      TrackGroupArray groups = info.getTrackGroups(textRendererIndex);
                      boolean trackFound = false;
                      
@@ -3587,7 +3591,7 @@ index e16ac96..67d9082 100644
                      for (int groupIndex = 0; groupIndex < groups.length; groupIndex++) {
                          TrackGroup group = groups.get(groupIndex);
                          for (int trackIndex = 0; trackIndex < group.length; trackIndex++) {
-@@ -2159,18 +2937,21 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2159,18 +2940,21 @@ public class ReactExoplayerView extends FrameLayout implements
                                  isMatch = true;
                              } else if ("index".equals(type)) {
                                  int targetIndex = ReactBridgeUtils.safeParseInt(value, -1);
@@ -3610,7 +3614,7 @@ index e16ac96..67d9082 100644
                          }
                          if (trackFound) break;
                      }
-@@ -2178,13 +2959,17 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2178,13 +2962,17 @@ public class ReactExoplayerView extends FrameLayout implements
                      if (!trackFound) {
                          DebugLog.w(TAG, "Text track not found for type=" + type + ", value=" + value + 
                              ". Keeping current selection.");
@@ -3629,7 +3633,7 @@ index e16ac96..67d9082 100644
              
              // Give PlayerView time to update its controls
              mainHandler.postDelayed(() -> {
-@@ -2197,6 +2982,101 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2197,6 +2985,101 @@ public class ReactExoplayerView extends FrameLayout implements
          }
      }
  
@@ -3731,7 +3735,7 @@ index e16ac96..67d9082 100644
      public void setSelectedTrack(int trackType, String type, String value) {
          if (player == null || trackSelector == null) return;
  
-@@ -2209,6 +3089,14 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2209,6 +3092,14 @@ public class ReactExoplayerView extends FrameLayout implements
              return;
          }
  
@@ -3746,7 +3750,7 @@ index e16ac96..67d9082 100644
          MappingTrackSelector.MappedTrackInfo info = trackSelector.getCurrentMappedTrackInfo();
          if (info == null) {
              return;
-@@ -2317,6 +3205,15 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2317,6 +3208,15 @@ public class ReactExoplayerView extends FrameLayout implements
              groupIndex = getGroupIndexForDefaultLocale(groups);
          }
  
@@ -3762,7 +3766,7 @@ index e16ac96..67d9082 100644
          if (groupIndex == C.INDEX_UNSET && trackType == C.TRACK_TYPE_VIDEO && groups.length != 0) { // Video auto
              // Add all tracks as valid options for ABR to choose from
              TrackGroup group = groups.get(0);
-@@ -2359,7 +3256,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2359,7 +3259,7 @@ public class ReactExoplayerView extends FrameLayout implements
              DefaultTrackSelector.Parameters.Builder selectionParameters = trackSelector.getParameters()
                      .buildUpon()
                      .setExceedAudioConstraintsIfNecessary(true)
@@ -3771,7 +3775,7 @@ index e16ac96..67d9082 100644
                      .setExceedVideoConstraintsIfNecessary(true)
                      .setRendererDisabled(rendererIndex, false);
  
-@@ -2429,10 +3326,225 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2429,10 +3329,225 @@ public class ReactExoplayerView extends FrameLayout implements
          return groupIndex;
      }
  
@@ -3998,7 +4002,7 @@ index e16ac96..67d9082 100644
      }
  
      public void setSelectedAudioTrack(String type, String value) {
-@@ -2546,9 +3658,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2546,9 +3661,7 @@ public class ReactExoplayerView extends FrameLayout implements
  
      public void setMutedModifier(boolean muted) {
          this.muted = muted;
@@ -4009,7 +4013,7 @@ index e16ac96..67d9082 100644
      }
  
      private void changeAudioOutput(AudioOutput output) {
-@@ -2577,18 +3687,77 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2577,18 +3690,77 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void setVolumeModifier(float volume) {
@@ -4342,7 +4346,7 @@ index 0000000..af84bc9
 +            int maxDroppedFramesToNotify);
 +}
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/VideoPlaybackService.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/VideoPlaybackService.kt
-index 4760ea5..1410f22 100644
+index 4760ea5..25e8cb9 100644
 --- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/VideoPlaybackService.kt
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/VideoPlaybackService.kt
 @@ -8,10 +8,15 @@ import android.app.NotificationManager
@@ -4492,7 +4496,7 @@ index 4760ea5..1410f22 100644
      private fun hidePlayerNotification(player: ExoPlayer) {
          val notificationManager: NotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
          notificationManager.cancel(player.hashCode())
-@@ -246,9 +301,41 @@ class VideoPlaybackService : MediaSessionService() {
+@@ -246,9 +301,38 @@ class VideoPlaybackService : MediaSessionService() {
              .build()
      }
  
@@ -4511,18 +4515,15 @@ index 4760ea5..1410f22 100644
 +    }
 +
      override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-+        // A playback service must never promote a boot broadcast (including
-+        // vendor quick-boot actions) into a mediaPlayback foreground service.
-+        // A null sticky restart has no user playback request to restore either.
-+        if (intent == null || intent.action in BOOT_ACTIONS) {
++        if (intent == null) {
 +            stopSelf(startId)
 +            return START_NOT_STICKY
 +        }
 +        val playerId = intent.getIntExtra("PLAYER_ID", -1)
-+        val hasPlayerCommand = mediaSessionsList.keys.any { it.hashCode() == playerId } &&
++        val hasPlayerCommand = intent.action == null && mediaSessionsList.keys.any { it.hashCode() == playerId } &&
 +            commandFromString(intent.getStringExtra("ACTION") ?: "") != COMMAND.NONE
 +        val mediaButton = intent.action == Intent.ACTION_MEDIA_BUTTON && mediaSessionsList.isNotEmpty()
-+        if (intent.action != SERVICE_INTERFACE && !hasPlayerCommand && !mediaButton) {
++        if (intent.action != ACTION_START_PLAYBACK && !hasPlayerCommand && !mediaButton) {
 +            stopSelf(startId)
 +            return START_NOT_STICKY
 +        }
@@ -4535,7 +4536,7 @@ index 4760ea5..1410f22 100644
          }
  
          intent?.let {
-@@ -257,25 +344,35 @@ class VideoPlaybackService : MediaSessionService() {
+@@ -257,25 +341,30 @@ class VideoPlaybackService : MediaSessionService() {
  
              if (playerId < 0) {
                  DebugLog.w(TAG, "Received Command without playerId")
@@ -4566,12 +4567,7 @@ index 4760ea5..1410f22 100644
 +        private const val ARTWORK_CACHE_CAPACITY = 8
          private const val TAG = "VideoPlaybackService"
          private const val PLACEHOLDER_NOTIFICATION_ID = 9999
-+        private val BOOT_ACTIONS = setOf(
-+            Intent.ACTION_BOOT_COMPLETED,
-+            Intent.ACTION_LOCKED_BOOT_COMPLETED,
-+            "android.intent.action.QUICKBOOT_POWERON",
-+            "com.htc.intent.action.QUICKBOOT_POWERON",
-+        )
++        const val ACTION_START_PLAYBACK = "com.brentvatne.exoplayer.START_PLAYBACK"
  
          const val NOTIFICATION_CHANEL_ID = "RNVIDEO_SESSION_NOTIFICATION"
  

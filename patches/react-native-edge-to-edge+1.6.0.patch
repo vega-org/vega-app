@@ -1,0 +1,17 @@
+diff --git a/node_modules/react-native-edge-to-edge/android/src/main/java/com/zoontek/rnedgetoedge/EdgeToEdgeModuleImpl.kt b/node_modules/react-native-edge-to-edge/android/src/main/java/com/zoontek/rnedgetoedge/EdgeToEdgeModuleImpl.kt
+index 56e8653..7d081e5 100644
+--- a/node_modules/react-native-edge-to-edge/android/src/main/java/com/zoontek/rnedgetoedge/EdgeToEdgeModuleImpl.kt
++++ b/node_modules/react-native-edge-to-edge/android/src/main/java/com/zoontek/rnedgetoedge/EdgeToEdgeModuleImpl.kt
+@@ -71,6 +71,12 @@ object EdgeToEdgeModuleImpl {
+ 
+       WindowCompat.setDecorFitsSystemWindows(window, false)
+ 
++      // Android 15 enforces edge-to-edge for apps targeting API 35 and above.
++      if (VERSION.SDK_INT >= 35 && activity.applicationInfo.targetSdkVersion >= 35) {
++        window.isNavigationBarContrastEnforced = !isNavigationBarTransparent(activity)
++        return@runOnUiThread
++      }
++
+       window.statusBarColor = Color.TRANSPARENT
+ 
+       if (VERSION.SDK_INT >= VERSION_CODES.O_MR1 && isNavigationBarTransparent(activity)) {

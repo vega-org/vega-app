@@ -8,7 +8,6 @@ import {useFocusEffect} from '@react-navigation/native';
 import {
   BackHandler,
   ScrollView,
-  StatusBar,
   Text,
   View,
   findNodeHandle,
@@ -246,7 +245,7 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
 
   return (
     <TVFocusGuide autoFocus={true} trapFocusRight={true} style={{flex: 1, backgroundColor: '#000000'}}>
-      <StatusBar translucent backgroundColor="transparent" />
+
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{paddingBottom: selecting ? 120 : 0}}>
         <DetailsHero
           title={group.title}
