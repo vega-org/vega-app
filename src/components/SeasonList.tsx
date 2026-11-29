@@ -57,7 +57,11 @@ import {LEGACY_TERTIARY_BACKGROUND} from '../theme/seeds';
 import Text from './ui/Text';
 import EpisodeRowContent from './EpisodeRowContent';
 import EpisodeDetailsDialog from './EpisodeDetailsDialog';
-import {episodesUpTo, markEpisodesWatched} from '../lib/utils/episodeProgress';
+import {
+  episodesUpTo,
+  markEpisodesWatched,
+  toChronologicalEpisodes,
+} from '../lib/utils/episodeProgress';
 import {TVFocusable, TVFocusGuide, TVTouchable} from './tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
 import useContinueWatchingStore from '../lib/zustand/continueWatchingStore';
@@ -641,6 +645,14 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         : [],
     [activeSeason.directLinks, activeSeason.title, manualMetadata],
   );
+  const chronologicalEpisodes = useMemo(
+    () => toChronologicalEpisodes(validEpisodes, activeSeason?.title),
+    [validEpisodes, activeSeason?.title],
+  );
+  const chronologicalDirectLinks = useMemo(
+    () => toChronologicalEpisodes(validDirectLinks, activeSeason?.title),
+    [validDirectLinks, activeSeason?.title],
+  );
 
   useEffect(() => {
     if (!onActiveSeasonChange || !activeSeason?.title) {
@@ -716,16 +728,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     [visibleItems, validDirectLinks, rangesOnEpisodes],
   );
 
-  // The player gets the whole season so next-episode crosses range borders.
-  const playableEpisodes = useMemo(
-    () => (sortOrder === 'desc' ? [...validEpisodes].reverse() : validEpisodes),
-    [validEpisodes, sortOrder],
-  );
-  const playableDirectLinks = useMemo(
-    () =>
-      sortOrder === 'desc' ? [...validDirectLinks].reverse() : validDirectLinks,
-    [validDirectLinks, sortOrder],
-  );
+  // The player gets the whole season in chronological order so next-episode
+  // moves forward across range borders and regardless of display sort.
+  const playableEpisodes = chronologicalEpisodes;
+  const playableDirectLinks = chronologicalDirectLinks;
 
   // Select mode: pick episodes and copy their download links (#566).
   const selectableItems = useMemo(
@@ -1184,15 +1190,17 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     [],
   );
 
-  // The long-pressed episode's list, in episode order (not the sort order).
+  // The long-pressed episode's list, in chronological episode order.
   const stickyMenuEpisodes = useMemo(() => {
     const link = stickyMenu.link;
     if (!link) return [];
-    if (validEpisodes.some(item => item.link === link)) return validEpisodes;
-    return validDirectLinks.some(item => item.link === link)
-      ? validDirectLinks
+    if (chronologicalEpisodes.some(item => item.link === link)) {
+      return chronologicalEpisodes;
+    }
+    return chronologicalDirectLinks.some(item => item.link === link)
+      ? chronologicalDirectLinks
       : [];
-  }, [stickyMenu.link, validEpisodes, validDirectLinks]);
+  }, [stickyMenu.link, chronologicalEpisodes, chronologicalDirectLinks]);
 
   const markEpisodes = useCallback(
     (episodes: EpisodeLink[], watched: boolean, syncEpisode?: EpisodeLink) => {
@@ -1722,6 +1730,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   const seasonItems: EpisodeLink[] = rangesOnEpisodes
     ? validEpisodes
     : validDirectLinks;
+  const chronologicalSeasonItems: EpisodeLink[] = rangesOnEpisodes
+    ? chronologicalEpisodes
+    : chronologicalDirectLinks;
   const seasonPlayable: EpisodeLink[] = rangesOnEpisodes
     ? playableEpisodes
     : playableDirectLinks;
@@ -1741,14 +1752,14 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       };
     }
     const index = lastPlayed
-      ? seasonItems.findIndex(item => item.link === lastPlayed.link)
+      ? chronologicalSeasonItems.findIndex(item => item.link === lastPlayed.link)
       : -1;
     if (index >= 0) {
-      const item = seasonItems[index];
+      const item = chronologicalSeasonItems[index];
       const {position = 0, duration = 0} = readProgress(item.link);
       const fraction = duration > 0 ? position / duration : 0;
       if (fraction > 0.85) {
-        const next = seasonItems.slice(index + 1).find(candidate => {
+        const next = chronologicalSeasonItems.slice(index + 1).find(candidate => {
           const progress = readProgress(candidate.link);
           return !(
             progress.duration &&
@@ -1767,11 +1778,15 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           duration > 1 && position > 0 ? duration - position : undefined,
       };
     }
-    if (seasonItems.length > 1) {
-      return {mode: 'start', title: seasonItems[0].title, link: seasonItems[0].link};
+    if (chronologicalSeasonItems.length > 1) {
+      return {
+        mode: 'start',
+        title: chronologicalSeasonItems[0].title,
+        link: chronologicalSeasonItems[0].link,
+      };
     }
     return null;
-  }, [lastPlayed, lastSeason, progressVersion, seasonItems]);
+  }, [lastPlayed, lastSeason, progressVersion, chronologicalSeasonItems]);
 
   const playLink = useCallback(
     (link: string) => {
@@ -1826,13 +1841,15 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     if (!pendingResume || episodeLoading) return;
     if (lastPlayed?.season && lastPlayed.season !== activeSeason?.title) return;
     setPendingResume(null);
-    const index = seasonItems.findIndex(item => item.link === pendingResume);
+    const index = chronologicalSeasonItems.findIndex(
+      item => item.link === pendingResume,
+    );
     if (index < 0) {
       ToastAndroid.show('Episode not found in this season', ToastAndroid.SHORT);
       return;
     }
     const {position = 0, duration = 0} = readProgress(pendingResume);
-    const next = seasonItems[index + 1];
+    const next = chronologicalSeasonItems[index + 1];
     playLink(
       duration > 0 && position / duration > 0.85 && next ? next.link : pendingResume,
     );
@@ -1841,7 +1858,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     episodeLoading,
     lastPlayed,
     activeSeason?.title,
-    seasonItems,
+    chronologicalSeasonItems,
     playLink,
   ]);
 
