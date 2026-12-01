@@ -3711,7 +3711,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         ? currentStreamIndex < streamData.length - 1
         : streamData.length > 1);
   const showPlayerSettings = !isCasting && !streamLoading && !isPlayerLocked && showSettings;
-  const recoveryLabels = useMemo(() => playbackError ? serverLabels(streamData ?? []) : [], [playbackError, streamData]);
+  const recoveryLabels = playbackError ? serverLabels(streamData ?? []) : [];
   const actionBottom = portraitPlayback
     ? Math.max(95, Math.ceil(10 + bottomControlHeight + 40 * controlStyle.scale))
     : 95;
