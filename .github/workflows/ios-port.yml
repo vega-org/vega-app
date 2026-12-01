@@ -1,7 +1,7 @@
 name: iOS port build
 on:
   push:
-    branches: [ios-port]
+    branches: [ios-support]
   workflow_dispatch:
     inputs:
       bundle_id:
