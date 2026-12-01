@@ -242,7 +242,7 @@ export const finalizeDownloadOutput = async ({
     if (Platform.OS !== 'ios' && (!Platform?.isTV || location.path !== getTVDefaultDownloadLocation().path)) {
       throw new Error('SAF download location is required');
     }
-    if (!(await validateDownloadLocation(location))) throw new Error('Download folder access expired. Select the folder again.');
+    if (Platform.OS === 'ios' && !(await validateDownloadLocation(location))) throw new Error('Download folder access expired. Select the folder again.');
     let directoryPath = location.path;
     for (const directoryName of outputDirectoryNames || []) {
       directoryPath = `${directoryPath}/${sanitizeDownloadFileName(directoryName)}`;

@@ -89,8 +89,8 @@ https://reactnative.dev/docs/signed-apk-android
 ## iOS / iPhone Support
 - Targets **iOS 26+** and shares Vega's React Native screens and provider system with Android.
 - Native **Dolby Vision & HDR playback** via `AVPlayer` with an `AetherEngine` 7.77.0 compatibility bridge for MKV and other containers.
-- Build an unsigned IPA on macOS/Xcode (`npm run ios:unsigned`) or trigger the manual `iOS port build` workflow in [vega-org/vega-app](https://github.com/vega-org/vega-app) and sign before installing on a device.
-- **Current limitations:** Direct Torrentio magnet/peer-to-peer playback and torrent downloads require an iOS torrent engine and are not currently supported on iOS.
+- Build an unsigned IPA locally on macOS/Xcode (`npm run ios:unsigned`), download it alongside the TV APK and AAB from the `Action build` draft release built on pushes to `main`, or trigger the manual `iOS port build` workflow in [vega-org/vega-app](https://github.com/vega-org/vega-app), then sign before installing on a device.
+- **Current limitations:** Direct magnet/peer-to-peer torrent playback and torrent downloads require an iOS torrent engine and are not currently supported on iOS.
 
 ---
 > [!IMPORTANT]

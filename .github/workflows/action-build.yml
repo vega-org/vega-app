@@ -4,6 +4,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Platforms to build for the Action build draft'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - android
+          - ios
 
 concurrency:
   group: action-build-main
@@ -14,7 +24,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'android' || inputs.platform == '')
     runs-on: ubuntu-latest
     environment: nightly
     timeout-minutes: 240
@@ -132,9 +142,84 @@ jobs:
             await require('./scripts/update-action-build-release.cjs')({
               github, context, core,
               artifactDirectory: `${process.env.RUNNER_TEMP}/action-build-files`,
+              platform: 'android',
             });
 
       - name: Remove signing file
         if: always()
         shell: bash
         run: rm -f -- "$RUNNER_TEMP/action-build.keystore"
+
+  build-ios:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'ios' || inputs.platform == '')
+    runs-on: xcode-27
+    environment: nightly
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      IOS_BUNDLE_IDENTIFIER: 'org.vega.ios'
+      IOS_BUILD_NUMBER: ${{ github.run_number }}
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      PROXY_API_URL: ${{ secrets.PROXY_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Show build tools
+        run: |
+          xcodebuild -version
+          node --version
+          pod --version
+
+      - name: Install dependencies
+        # One upstream dependency uses a public GitHub SSH URL in the lockfile.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: 'url.https://github.com/.insteadOf'
+          GIT_CONFIG_VALUE_0: 'ssh://git@github.com/'
+        run: npm ci --no-audit --no-fund
+
+      - name: Run iOS playback and artifact checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx jest --config scripts/ios/jest-playback.config.cjs --runInBand
+          cat native-src/playback-ios/VegaPlaybackPolicy.swift scripts/ios/playback-policy-tests.swift > "$RUNNER_TEMP/vega-playback-policy.swift"
+          swift "$RUNNER_TEMP/vega-playback-policy.swift"
+          python3 scripts/ios/test-artifact.py
+
+      - name: Verify JavaScript and generate the iOS project
+        shell: bash
+        run: bash scripts/ios/build-unsigned.sh prepare
+
+      - name: Install iOS native dependencies
+        shell: bash
+        run: bash scripts/ios/build-unsigned.sh pods
+
+      - name: Archive and package unsigned iOS IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/ios/build-unsigned.sh archive
+          test -s artifacts/ios/Vega-iOS-unsigned.ipa
+          mkdir -p "$RUNNER_TEMP/action-build-files"
+          node scripts/collect-action-build.cjs ipa "$RUNNER_TEMP/action-build-files/vega-ios-unsigned.ipa"
+
+      # No Actions artifact upload: binaries stay in the draft release only.
+      - name: Update the Action build draft with iOS IPA
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await require('./scripts/update-action-build-release.cjs')({
+              github, context, core,
+              artifactDirectory: `${process.env.RUNNER_TEMP}/action-build-files`,
+              platform: 'ios',
+            });
