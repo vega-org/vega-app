@@ -10,7 +10,8 @@ import notifee, {
 } from '@notifee/react-native';
 import {settingsStorage} from '../storage';
 import * as RNFS from '@dr.pogodin/react-native-fs';
-import RNApkInstaller from '@himanshu8443/react-native-apk-installer';
+import {Platform} from 'react-native';
+const RNApkInstaller = Platform.OS === 'android' ? require('@himanshu8443/react-native-apk-installer').default : null;
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
 import type {DownloadSourceType} from '../zustand/downloadsStore';
@@ -70,6 +71,7 @@ class NotificationService {
   private readonly notificationOperations = new Map<string, Promise<void>>();
 
   private getAppLaunchPressAction(id = 'default') {
+    if (Platform.OS === 'ios') return {id};
     return {
       id,
       // The app launcher is an activity alias, so Notifee's `default`
@@ -101,6 +103,10 @@ class NotificationService {
   }
 
   private async createDefaultChannels() {
+    if (Platform.OS === 'ios') {
+      await notifee.setNotificationCategories([{id: 'download', actions: [{id: 'pause-download', title: 'Pause', foreground: true}, {id: 'cancel-download', title: 'Cancel', foreground: true}]}, {id: 'download-paused', actions: [{id: 'resume-download', title: 'Resume', foreground: true}, {id: 'cancel-download', title: 'Cancel', foreground: true}]}]);
+      return;
+    }
     // Default channel
     await notifee.createChannel({
       id: this._defaultChannelId,
@@ -189,6 +195,18 @@ class NotificationService {
     channelId?: string,
   ): Promise<void> {
     await this.ensureInitialized();
+    if (Platform.OS === 'ios') {
+      // Progress stays in-app; posting every progress tick would flood Notification Center.
+      if (options.progress || options.asForegroundService || options.groupSummary) return;
+      const action = options.actions?.find(item => ['pause-download', 'resume-download'].includes(item.pressAction.id));
+      await notifee.displayNotification({id: options.id, title: options.title, body: options.body, data: options.data,
+        ios: {
+          ...(action?.pressAction.id === 'resume-download' && {categoryId: 'download-paused'}),
+          foregroundPresentationOptions: {alert: true, badge: false, sound: false},
+        },
+      });
+      return;
+    }
     const isDownloadNotification = channelId === this._downloadChannelId;
     const notificationColor = isDownloadNotification
       ? options.color || settingsStorage.getPrimaryColor()
@@ -290,11 +308,13 @@ class NotificationService {
   }
 
   async startForegroundTask(downloadId: string): Promise<void> {
+    if (Platform.OS === 'ios') return;
     this._activeForegroundTasks.add(downloadId);
     await this.updateDownloadForegroundNotification();
   }
 
   async stopForegroundTask(downloadId: string) {
+    if (Platform.OS === 'ios') return;
     this._activeForegroundTasks.delete(downloadId);
     if (this._activeForegroundTasks.size === 0) {
       await notifee.stopForegroundService();
@@ -304,6 +324,7 @@ class NotificationService {
   }
 
   async resetDownloadForegroundState(): Promise<void> {
+    if (Platform.OS === 'ios') return;
     this._activeForegroundTasks.clear();
     await notifee.stopForegroundService();
   }
@@ -472,6 +493,7 @@ class NotificationService {
   }
 
   async hasUnknownAppSourcesPermission(): Promise<boolean> {
+    if (Platform.OS !== 'android') return false;
     const permission =
       (await RNApkInstaller.haveUnknownAppSourcesPermission()) as unknown;
     if (typeof permission === 'boolean') {
@@ -481,6 +503,7 @@ class NotificationService {
   }
 
   async requestUnknownAppSourcesPermission(): Promise<boolean> {
+    if (Platform.OS !== 'android') return false;
     const packageName = RNApkInstaller.packageName;
     if (!packageName) {
       throw new Error('Unable to determine the Vega Android package name');
@@ -494,6 +517,7 @@ class NotificationService {
   }
 
   async launchApkInstaller(apkPath: string): Promise<void> {
+    if (Platform.OS !== 'android') throw new Error('Install iOS updates through your signing service or TestFlight.');
     const fileUri = apkPath.startsWith('file://')
       ? apkPath
       : `file://${apkPath}`;
@@ -690,6 +714,8 @@ class NotificationService {
     const body = `${show.seasonTitle} • ${displayedTitles.join(', ')}`;
     const largeIcon = this.getEpisodeLargeIcon(show.poster);
 
+    if (Platform.OS === 'ios') return notifee.displayNotification({id: `episode:${show.id}`, title, body,
+      data: {navigationTarget: 'info', link: show.link, provider: show.provider, poster: show.poster}, ios: {foregroundPresentationOptions: {alert: true, badge: false, sound: true}}});
     return notifee.displayNotification({
       id: `episode:${show.id}`,
       title,

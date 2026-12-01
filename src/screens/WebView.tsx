@@ -1,9 +1,5 @@
-import {
-  BackHandler,
-  View,
-  Linking,
-  ToastAndroid,
-} from 'react-native';
+import {BackHandler, View, Linking} from 'react-native';
+import {Toast} from '../platform/feedback';
 import ScreenSafeArea from '../components/ui/ScreenSafeArea';
 import React, {useEffect, useRef, useState} from 'react';
 import {WebView} from 'react-native-webview';
@@ -27,10 +23,10 @@ const Webview = ({route, navigation}: Props) => {
     if (settingsStorage.isSkipInAppWebview()) {
       if (link) {
         Linking.openURL(link).catch(() => {
-          ToastAndroid.show('Failed to open browser', ToastAndroid.SHORT);
+          Toast.show('Failed to open browser', Toast.SHORT);
         });
       } else {
-        ToastAndroid.show('Unsupported link', ToastAndroid.SHORT);
+        Toast.show('Unsupported link', Toast.SHORT);
       }
       navigation.goBack();
     }
@@ -52,11 +48,11 @@ const Webview = ({route, navigation}: Props) => {
 
   const openExternally = () => {
     if (!isSafeExternalUrl(currentUrl)) {
-      ToastAndroid.show('Unsupported link', ToastAndroid.SHORT);
+      Toast.show('Unsupported link', Toast.SHORT);
       return;
     }
     Linking.openURL(currentUrl).catch(() => {
-      ToastAndroid.show('Failed to open browser', ToastAndroid.SHORT);
+      Toast.show('Failed to open browser', Toast.SHORT);
     });
   };
 

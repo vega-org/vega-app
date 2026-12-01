@@ -1,8 +1,8 @@
 import {SettingsSearchAnchor} from './SettingsSearchTarget';
 import {registerInteractionCommit} from '../../lib/performance/idleWork';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import {Host, Slider} from '@expo/ui/jetpack-compose';
-import {fillMaxWidth} from '@expo/ui/jetpack-compose/modifiers';
+import {Host, Slider} from '../../platform/controls';
+import {fillMaxWidth} from '../../platform/controlModifiers';
 import React, {useCallback, useRef} from 'react';
 import {View, findNodeHandle} from 'react-native';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';

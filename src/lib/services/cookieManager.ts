@@ -141,6 +141,7 @@ export const clearAllCookies = async (): Promise<void> => {
   const CookieManager = getCookieManager();
   if (CookieManager) {
     await CookieManager.clearAll();
+    await CookieManager.clearAll(true);
   }
 };
 

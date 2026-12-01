@@ -1,0 +1,20 @@
+{
+  "expected_build_identity": {
+    "schema": 1,
+    "source_commit": "d99f0e4f597413d9630b8ef63f6a220d9e541ceb",
+    "bundle_identifier": "org.vega.ios",
+    "app_version": "5.5.2",
+    "build_number": "7",
+    "js_sha256": "12d27f39d5198e3b40e50576b917678212d29e61385218982fdab5135eb03e69",
+    "executable_sha256": "7214497f0037c5f4ce417a6e009775e2dc34c1eb507f890cc4f2dbc26109a3da"
+  },
+  "errors": [],
+  "static_checks_passed": true,
+  "device_playback_and_button_validation": "not performed by this check",
+  "ipa_sha256": "ca89533c7f493a690294a9361892997f6906c2c6cc46e4dec459dec9235092e2",
+  "workflow_run": "https://github.com/Hardik-K6/vega-app/actions/runs/46247215810",
+  "ipa_bytes": 24412475,
+  "archive_succeeded": true,
+  "signed": false,
+  "zip_integrity_passed": true
+}

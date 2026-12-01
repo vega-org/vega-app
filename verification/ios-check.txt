@@ -1,0 +1,31 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> vega@5.5.2 ios:check
+> node scripts/ios/audit.cjs && node --experimental-vm-modules scripts/ios/adapter-tests.mjs
+
+PASS: 253 TypeScript files parse; 432 reachable source files audited; no runtime Jetpack Compose imports; bridge/config fixtures pass.
+Not verified here: TSX/type checking, native compilation, real network providers, device interactions.
+(node:19) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:27) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:27) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+PASS HTTP success reports completion and removes obsolete resume state
+PASS HTTP errors are rejected, not marked as successful downloads
+PASS HTTP pause persists identity and resume data, then resume consumes it
+PASS HTTP changed source or headers never reuse a previous native resume token
+PASS HTTP cancel settles the running transfer and removes resume state
+PASS HLS output retains the AVFoundation package path and real final size
+PASS Finalizing an iOS download preserves an existing same-named file
+PASS Empty downloads cannot be finalized
+PASS HLS finalization uses native package size without Android SAF
+PASS Discarding a local offline package uses local deletion
+PASS External player receives the fully encoded video URL
+PASS Header-dependent streams fail explicitly instead of launching a broken external link
+PASS External-app cancellation returns false and does not open anything
+PASS Local video export opens the native share sheet
+PASS Folder sync restores its bookmark and rewrites one device manifest
+PASS Sync ownership conflicts preserve the previous device manifest
+PASS Synced videos are found under restored folder paths
+PASS Source deep links accept HTTP repositories and reject executable schemes
+18/18 adapter tests passed. Native modules are mocked; this is not an iPhone test.

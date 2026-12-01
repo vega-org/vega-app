@@ -1,5 +1,5 @@
 import React, {memo, useEffect, useRef, useState} from 'react';
-import {Modal, ScrollView, Text, View, findNodeHandle, useWindowDimensions} from 'react-native';
+import {Platform, Modal, ScrollView, Text, View, findNodeHandle, useWindowDimensions} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {settingsStorage} from '../lib/storage';
 import {TVFocusable, TVFocusGuide} from './tv';
@@ -67,7 +67,7 @@ function PlayerControlEditor({layout, controls, color, hiddenControls, appearanc
               style={{padding: 8}}><Text style={{color}}>Close</Text></TVFocusable>
           </View>
           <View style={{flexDirection: 'row', gap: 8, marginBottom: 10}}>
-            {(['arrange', 'style', 'subtitles'] as const).map(item => (
+            {(Platform.OS === 'ios' ? ['arrange', 'style'] as const : ['arrange', 'style', 'subtitles'] as const).map(item => (
               <TVFocusable key={item} ref={item === 'arrange' ? arrangeTabRef : undefined}
                 onLayout={item === 'arrange' ? () => { const handle = findNodeHandle(arrangeTabRef.current); if (handle) setArrangeTabHandle(handle); } : undefined}
                 nextFocusDown={tab === 'arrange' ? entryHandle : undefined}

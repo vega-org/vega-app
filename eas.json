@@ -51,6 +51,25 @@
       "android": {
         "buildType": "app-bundle"
       }
+    },
+    "ios-preview": {
+      "distribution": "internal",
+      "env": {
+        "APP_VARIANT": "standalone"
+      },
+      "ios": {
+        "buildConfiguration": "Release"
+      }
+    },
+    "ios-simulator": {
+      "distribution": "internal",
+      "env": {
+        "APP_VARIANT": "standalone"
+      },
+      "ios": {
+        "simulator": true,
+        "buildConfiguration": "Release"
+      }
     }
   },
   "submit": {

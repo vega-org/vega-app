@@ -1,6 +1,6 @@
 import {throwIfProviderAborted} from '../sandbox/abort';
 import {getStreamDrm} from '../player/streamDrm';
-import {ToastAndroid} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import axios from 'axios';
 import {headers as commonHeaders} from '../providers/headers';
 import {
@@ -438,7 +438,7 @@ export class ProviderManager {
         `Failed to get episodes from provider: ${providerValue}`,
       );
       if (!silent) {
-        ToastAndroid.show(errorMessage, ToastAndroid.LONG);
+        Toast.show(errorMessage, Toast.LONG);
       }
       throw new Error(errorMessage);
     }

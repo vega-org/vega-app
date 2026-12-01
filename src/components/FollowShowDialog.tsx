@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Platform, ToastAndroid, View} from 'react-native';
+import {Platform, View} from 'react-native';
+import {Toast} from '../platform/feedback';
 import type {EpisodeLink, Link} from '../lib/providers/types';
 import {createFollowedShowId} from '../lib/storage/FollowedShowsStorage';
 import useFollowedShowsStore from '../lib/zustand/followedShowsStore';
@@ -158,9 +159,9 @@ export default function FollowShowDialog({
       notificationService.requestPermission().catch(() => {});
       syncEpisodeCheckSchedule().catch(() => {});
       if (Platform.OS === 'android') {
-        ToastAndroid.show(
+        Toast.show(
           existingShow ? `Updated ${title}` : `Following ${title}`,
-          ToastAndroid.SHORT,
+          Toast.SHORT,
         );
       }
       onClose();
@@ -173,7 +174,7 @@ export default function FollowShowDialog({
     unfollowShow(showId);
     syncEpisodeCheckSchedule().catch(() => {});
     if (Platform.OS === 'android') {
-      ToastAndroid.show(`Unfollowed ${title}`, ToastAndroid.SHORT);
+      Toast.show(`Unfollowed ${title}`, Toast.SHORT);
     }
     onClose();
   };

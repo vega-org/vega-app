@@ -1,12 +1,6 @@
 import React, {useCallback, useState} from 'react';
-import {
-  ActivityIndicator,
-  BackHandler,
-  Image,
-  Platform,
-  ToastAndroid,
-  View,
-} from 'react-native';
+import {ActivityIndicator, BackHandler, Image, Platform, View} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -304,7 +298,7 @@ export default function FollowedShows({navigation}: Props) {
     }
     if (shows.length === 0) {
       if (Platform.OS === 'android') {
-        ToastAndroid.show('Follow a show first', ToastAndroid.SHORT);
+        Toast.show('Follow a show first', Toast.SHORT);
       }
       return;
     }
@@ -316,7 +310,7 @@ export default function FollowedShows({navigation}: Props) {
           : summary.errors > 0
             ? `Checked ${summary.checkedCount}, ${summary.errors} failed`
             : 'No new episodes found';
-      ToastAndroid.show(message, ToastAndroid.SHORT);
+      Toast.show(message, Toast.SHORT);
     }
   }, [isChecking, shows.length]);
 
@@ -336,7 +330,7 @@ export default function FollowedShows({navigation}: Props) {
       unfollowShow(show.id);
       syncEpisodeCheckSchedule().catch(() => {});
       if (Platform.OS === 'android') {
-        ToastAndroid.show(`Unfollowed ${show.title}`, ToastAndroid.SHORT);
+        Toast.show(`Unfollowed ${show.title}`, Toast.SHORT);
       }
     },
     [unfollowShow],
@@ -408,11 +402,11 @@ export default function FollowedShows({navigation}: Props) {
         <SettingsSection title="Updates">
           <SettingsRow
             title="Automatic updates"
-            description={getEpisodeUpdateIntervalLabel(updateInterval)}
+            description={Platform.OS === 'ios' ? `${getEpisodeUpdateIntervalLabel(updateInterval)} · checked when Vega opens` : getEpisodeUpdateIntervalLabel(updateInterval)}
             icon="update"
             onPress={() => setShowIntervalDialog(true)}
           />
-          {activeCustomSchedule && (
+          {Platform.OS === 'android' && activeCustomSchedule && (
             <SettingsRow
               title="Custom schedule"
               description={shows.length > 0
@@ -422,12 +416,12 @@ export default function FollowedShows({navigation}: Props) {
               onPress={() => setShowScheduleDialog(true)}
             />
           )}
-          <SettingsSwitchRow
+          {Platform.OS === 'android' && <SettingsSwitchRow
             title="Check on Wi-Fi only"
             description="Only run background episode checks on unmetered networks"
             value={wifiOnly}
             onValueChange={handleToggleWifiOnly}
-          />
+          />}
           <BatteryOptimizationRow />
           <SettingsRow
             title="Check now"
@@ -445,8 +439,8 @@ export default function FollowedShows({navigation}: Props) {
             onPress={handleCheckNow}
           />
           <SettingsRow
-            title="Last background check"
-            description={lastBackgroundCheckAt ? formatCheckDate(lastBackgroundCheckAt) : 'No background check recorded'}
+            title={Platform.OS === 'ios' ? "iOS episode checks" : "Last background check"}
+            description={Platform.OS === 'ios' ? 'Automatic checks run when the app opens. Scheduled background checks are not implemented in this port.' : lastBackgroundCheckAt ? formatCheckDate(lastBackgroundCheckAt) : 'No background check recorded'}
             icon="history"
             divider={false}
           />

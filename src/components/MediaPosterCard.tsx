@@ -86,8 +86,8 @@ const MobilePosterTouchable = React.forwardRef<
     delayLongPress={delayLongPress ?? undefined}
     ref={ref as any}
     activeOpacity={0.65}
-    style={typeof style === 'function' ? style({pressed: false, focused: false}) : style}>
-    {typeof children === 'function' ? children({pressed: false, focused: false}) : children}
+    style={typeof style === 'function' ? style({pressed: false, focused: false, hovered: false}) : style}>
+    {typeof children === 'function' ? children({pressed: false, focused: false, hovered: false}) : children}
   </TouchableOpacity>
 ));
 const PosterTouchable = isTV ? Pressable : MobilePosterTouchable;

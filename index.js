@@ -2,7 +2,7 @@
  * @format
  */
 
-import {AppRegistry} from 'react-native';
+import {AppRegistry, Platform} from 'react-native';
 import App from './src/App';
 import {installVegaLog} from './src/lib/logging/vegaLog';
 import notifee from '@notifee/react-native';
@@ -30,12 +30,12 @@ notifee.onBackgroundEvent(async ({type, detail}) => {
   await notificationService.actionHandler({type, detail});
 });
 
-notifee.registerForegroundService(async () => {
+if (Platform.OS === 'android') notifee.registerForegroundService(async () => {
   // Keep the service alive while in foreground
   return new Promise(() => {});
 });
 
-AppRegistry.registerHeadlessTask('VegaEpisodeCheck', () => async () => {
+if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('VegaEpisodeCheck', () => async () => {
   const {runHeadlessEpisodeCheck} = require('./src/lib/services/episodeCheckService');
   await runHeadlessEpisodeCheck();
 });

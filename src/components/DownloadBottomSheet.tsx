@@ -1,18 +1,7 @@
 import {usesExternalApp} from '../lib/externalApps';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import {
-  Text,
-  TouchableOpacity,
-  ToastAndroid,
-  View,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  UIManager,
-  findNodeHandle,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import {Text, TouchableOpacity, View, Modal, ScrollView, StyleSheet, UIManager, findNodeHandle, type StyleProp, type ViewStyle} from 'react-native';
+import {Toast} from '../platform/feedback';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Stream } from '../lib/providers/types';
 import BottomSheet, {
@@ -248,7 +237,7 @@ const DownloadBottomSheet = ({
       });
     }
     Clipboard.setString(link);
-    ToastAndroid.show('Link copied', ToastAndroid.SHORT);
+    Toast.show('Link copied', Toast.SHORT);
   };
 
   useEffect(() => {

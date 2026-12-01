@@ -8,17 +8,8 @@ import React, {
   useEffect,
   useRef,
 } from 'react';
-import {
-  View,
-  TouchableOpacity,
-  ToastAndroid,
-  FlatList,
-  ScrollView,
-  BackHandler,
-  findNodeHandle,
-  UIManager,
-  AppState,
-} from 'react-native';
+import {View, TouchableOpacity, FlatList, ScrollView, BackHandler, findNodeHandle, UIManager, AppState} from 'react-native';
+import {Toast} from '../platform/feedback';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -908,9 +899,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       return fetchStreams(link, streamType, providerValue)
         .then(streams => {
           if (!streams || streams.length === 0) {
-            ToastAndroid.show(
+            Toast.show(
               'No streams available from provider',
-              ToastAndroid.SHORT,
+              Toast.SHORT,
             );
             return;
           }
@@ -921,15 +912,15 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           setVlcLoading(false);
           setShowServerModal(true);
 
-          ToastAndroid.show(
+          Toast.show(
             `Found ${streams.length} servers`,
-            ToastAndroid.SHORT,
+            Toast.SHORT,
           );
         })
         .catch((error: any) => {
           console.error('Error fetching streams:', error);
           const errorMessage = error?.message || 'Failed to load streams';
-          ToastAndroid.show(errorMessage, ToastAndroid.SHORT);
+          Toast.show(errorMessage, Toast.SHORT);
         })
         .finally(() => {
           setVlcLoading(false);
@@ -1001,7 +992,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       if (isDummyTorrentLink(stream.link)) {
         throw new Error('Invalid torrent link');
       }
-      ToastAndroid.show('Loading torrent...', ToastAndroid.SHORT);
+      Toast.show('Loading torrent...', Toast.SHORT);
 
       // Only one torrent streams to the external player at a time.
       const previous = externalTorrentRef.current;
@@ -1066,9 +1057,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           if (hash) {
             releaseTorrent(hash).catch(() => {});
           }
-          ToastAndroid.show(
+          Toast.show(
             'Failed to open external player',
-            ToastAndroid.SHORT,
+            Toast.SHORT,
           );
         })
         .finally(() => {
@@ -1845,7 +1836,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       item => item.link === pendingResume,
     );
     if (index < 0) {
-      ToastAndroid.show('Episode not found in this season', ToastAndroid.SHORT);
+      Toast.show('Episode not found in this season', Toast.SHORT);
       return;
     }
     const {position = 0, duration = 0} = readProgress(pendingResume);

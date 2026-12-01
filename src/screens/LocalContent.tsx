@@ -4,7 +4,7 @@ import {
 } from '../components/metadata/MetadataPicker';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import LibraryIcon from '../components/library/LibraryIcon';
-import {Host, Switch} from '@expo/ui/jetpack-compose';
+import {Host, Switch} from '../platform/controls';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,

@@ -3,7 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import {NativeModules, Platform} from 'react-native';
 import {
   copyFileToSaf,
-  DownloadLocationConfig,
+  type DownloadLocationConfig,
   findSafEntryByName,
   getDownloadFileName,
   getDownloadMimeType,
@@ -25,6 +25,7 @@ type SafCopyModule = {
 };
 
 export interface PreparedDownloadDestination {
+  nativeOutputSize?: number;
   stagingDirectory: string;
   stagingPath: string;
   directFinalDocumentUri?: string;
@@ -189,7 +190,8 @@ export const discardDownloadDestination = async (
   await cleanupDownloadStaging(downloadId);
   const uri = destination.directFinalDocumentUri;
   if (uri && await downloadOutputExists(uri)) {
-    await FileSystem.StorageAccessFramework.deleteAsync(uri);
+    if (uri.startsWith('content://')) await FileSystem.StorageAccessFramework.deleteAsync(uri);
+    else await RNFS.unlink(uri.replace(/^file:\/\//, ''));
     if (await downloadOutputExists(uri)) {
       throw new Error('Unable to clear the previous download destination');
     }
@@ -204,7 +206,9 @@ export const finalizeDownloadOutput = async ({
   fileType,
   outputDirectoryNames,
   directFinalDocumentUri,
+  nativeOutputSize,
 }: {
+  nativeOutputSize?: number;
   downloadId: string;
   location: DownloadLocationConfig;
   stagingPath: string;
@@ -214,7 +218,7 @@ export const finalizeDownloadOutput = async ({
   directFinalDocumentUri?: string;
 }): Promise<FinalizedDownloadOutput> => {
   if (directFinalDocumentUri) {
-    const destinationSize = await getSafFileSize(directFinalDocumentUri);
+    const destinationSize = nativeOutputSize ?? await getSafFileSize(directFinalDocumentUri);
     if (destinationSize <= 0) {
       throw new Error('Downloaded SAF file is empty');
     }
@@ -235,15 +239,22 @@ export const finalizeDownloadOutput = async ({
   }
 
   if (!isSafDownloadLocation(location)) {
-    if (!Platform?.isTV || location.path !== getTVDefaultDownloadLocation().path) {
+    if (Platform.OS !== 'ios' && (!Platform?.isTV || location.path !== getTVDefaultDownloadLocation().path)) {
       throw new Error('SAF download location is required');
     }
+    if (!(await validateDownloadLocation(location))) throw new Error('Download folder access expired. Select the folder again.');
     let directoryPath = location.path;
     for (const directoryName of outputDirectoryNames || []) {
       directoryPath = `${directoryPath}/${sanitizeDownloadFileName(directoryName)}`;
     }
     await RNFS.mkdir(directoryPath);
-    const targetPath = `${directoryPath}/${getDownloadFileName(fileName, fileType)}`;
+    let targetPath = `${directoryPath}/${getDownloadFileName(fileName, fileType)}`;
+    if (Platform.OS === 'ios') {
+      let suffix = 1;
+      while (await RNFS.exists(targetPath)) {
+        targetPath = `${directoryPath}/${getDownloadFileName(`${fileName} (${suffix++})`, fileType)}`;
+      }
+    }
     await RNFS.moveFile(stagingPath, targetPath);
     await cleanupDownloadStaging(downloadId);
     return {filePath: targetPath, size: await getLocalFileSize(targetPath)};

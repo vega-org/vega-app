@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {BackHandler, Clipboard, ToastAndroid} from 'react-native';
+import {BackHandler, Clipboard} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import {
   EpisodeLinkTarget,
   FetchEpisodeStreams,
@@ -91,7 +92,7 @@ export const useEpisodeSelection = ({
   const cancelCopy = useCallback(() => {
     if (!controllerRef.current) return;
     stopCopy();
-    ToastAndroid.show('Cancelled', ToastAndroid.SHORT);
+    Toast.show('Cancelled', Toast.SHORT);
   }, [stopCopy]);
 
   useEffect(() => {
@@ -124,13 +125,13 @@ export const useEpisodeSelection = ({
     controllerRef.current = null;
     setProgress(null);
     if (result.links.length === 0) {
-      ToastAndroid.show('No downloadable links found', ToastAndroid.SHORT);
+      Toast.show('No downloadable links found', Toast.SHORT);
       return;
     }
     Clipboard.setString(result.links.join('\n'));
-    ToastAndroid.show(
+    Toast.show(
       copiedLinksMessage(result.links.length, result.skipped.length),
-      ToastAndroid.LONG,
+      Toast.LONG,
     );
   }, [fetchStreams, selectedItems]);
 
@@ -177,15 +178,15 @@ export const useEpisodeSelection = ({
         }
       }
       if (!controller.signal.aborted) {
-        ToastAndroid.show(
+        Toast.show(
           `Queued ${queued} download${queued === 1 ? '' : 's'}${skipped ? `, ${skipped} skipped` : ''}`,
-          ToastAndroid.LONG,
+          Toast.LONG,
         );
       }
     } catch (error) {
       if (!controller.signal.aborted) {
         console.warn('Could not start selected downloads', error);
-        ToastAndroid.show('Could not start downloads', ToastAndroid.SHORT);
+        Toast.show('Could not start downloads', Toast.SHORT);
       }
     } finally {
       if (controllerRef.current === controller) {

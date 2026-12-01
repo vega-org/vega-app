@@ -1,6 +1,7 @@
 import {openExternalApp as launchDownloadApp, usesExternalApp} from '../lib/externalApps';
 import React, { useEffect, useState } from 'react';
-import { View, TouchableOpacity, ToastAndroid, Pressable, UIManager, findNodeHandle } from 'react-native';
+import {View, TouchableOpacity, Pressable, UIManager, findNodeHandle} from 'react-native';
+import {Toast} from '../platform/feedback';
 import { ifExists } from '../lib/file/ifExists';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Octicons from '@expo/vector-icons/Octicons';
@@ -306,9 +307,9 @@ const DownloadComponent = ({
     try {
       const picked = await selectDownloadLocation();
       if (picked.status === 'restricted') {
-        ToastAndroid.show(
+        Toast.show(
           RESTRICTED_DOWNLOAD_LOCATION_MESSAGE,
-          ToastAndroid.LONG,
+          Toast.LONG,
         );
         return;
       }
@@ -316,20 +317,20 @@ const DownloadComponent = ({
         return;
       }
       if (!(await validateDownloadLocationAccess(picked.location))) {
-        ToastAndroid.show(
+        Toast.show(
           UNREADABLE_DOWNLOAD_LOCATION_MESSAGE,
-          ToastAndroid.LONG,
+          Toast.LONG,
         );
         return;
       }
       location = picked.location;
     } catch (error) {
       console.log('Error picking download folder:', error);
-      ToastAndroid.show(
+      Toast.show(
         isTV
           ? 'Install a TV file manager with a folder picker to change the location'
           : 'Unable to open folder picker',
-        ToastAndroid.LONG,
+        Toast.LONG,
       );
       return;
     } finally {
@@ -573,7 +574,7 @@ const DownloadComponent = ({
       const torrent = targetType === 'torrent' || targetLink.startsWith('magnet:');
       await launchDownloadApp('downloader', targetLink, torrent ? null : 'application/octet-stream', headers);
     } catch (error) {
-      ToastAndroid.show(error instanceof Error ? error.message : 'Could not open downloader', ToastAndroid.LONG);
+      Toast.show(error instanceof Error ? error.message : 'Could not open downloader', Toast.LONG);
     }
   };
 

@@ -1,7 +1,33 @@
 ![vega-high-resolution-logo-transparent](https://github.com/Zenda-Cross/vega-app/assets/143804558/b2eb446f-8e7f-4800-81e1-3320c82f33de)
 
-# Vega-App
-Android app for streaming and casting media.
+# Vega for iPhone
+
+An iOS port of [Vega](https://github.com/vega-org/vega-app), built on the original React Native app and provider system.
+
+## iPhone features
+
+- **AetherEngine playback.** I built the iOS player around AetherEngine 7.77.0 by Vincent Herbst. For compatible MKV files, the engine repackages the original compressed video into a local stream that Apple’s AVPlayer can play, avoiding a video re-encode. [Engine source](https://github.com/superuser404notfound/AetherEngine/tree/7.77.0)
+- **Dolby Vision and HDR.** Both work on iPhone. The playback route depends on the source format, Dolby Vision profile and device.
+- **Audio and subtitles.** Switch between audio tracks, select embedded subtitles or load an external subtitle file. The player also supports seeking and playback speed controls.
+- **Background audio and Picture in Picture.** Continue listening in the background or use Picture in Picture on the native AVPlayer route.
+- **Provider integration.** Browse the same provider catalog as on Android and choose another server from the player when a stream fails.
+
+## Releases
+
+**Vega for iPhone · iOS 26+**
+
+[GitHub Releases](https://github.com/Hardik-K6/vega-app/releases) · The iPhone package is an unsigned IPA and requires device signing.
+
+## Playback limitations
+
+- **Torrentio** — Direct magnet and peer-to-peer playback require a torrent engine, which the iOS port currently lacks. Torrentio through a debrid service still needs testing.
+- **Provider links** — Some servers return links that fail to open on both iOS and Android. If a stream fails, try another server for the same title.
+
+[Port overview and source map](IOS_PORT_STATUS.md) · [Device test plan](IOS_TEST_PLAN.md)
+
+## Vega for Android
+
+The original Android app supports streaming and casting media.
 ### Features
 - Stream and Download.
 - Cast support: Google Cast/DLNA with custom remuxer supports embedded audio and sub track change support.
@@ -15,7 +41,7 @@ Android app for streaming and casting media.
 
 ___
 
-## Download ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/vega-org/vega-app/total?link=https%3A%2F%2Fgithub.com%2Fvega-org%2Fvega-app%2Freleases&label=Github%20Downloads)
+## Android downloads ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/vega-org/vega-app/total?link=https%3A%2F%2Fgithub.com%2Fvega-org%2Fvega-app%2Freleases&label=Github%20Downloads)
 <!-- > <sub>Download Universal version if you are confused about armeabi-v7a or arm64-v8a or follow this guide https://vega.8man.in/guide/.</sub> -->
 
 <a href="https://play.google.com/store/apps/details?id=vega.app">
@@ -60,31 +86,6 @@ ___
 
 </p>
 
-## Build and Dev
-0. Set-up React Native environment if you haven't already. [Guide](https://reactnative.dev/docs/set-up-your-environment)
-
-1. clone
-     ```bash
-     git clone https://github.com/vega-org/vega-app.git
-     ```
-     ```
-     cd vega-app
-     ```
-2. Install
-     ```
-     npm install
-     ```
-3. Prebuild
-   ```
-    npx expo prebuild -p android --clean
-   ```
-5. Open metro dev server
-Dev
-     ```
-     npm run android
-     ```
-Build apk/aab
-https://reactnative.dev/docs/signed-apk-android
 
 ---
 > [!IMPORTANT]

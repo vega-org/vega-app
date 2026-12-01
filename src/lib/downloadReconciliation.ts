@@ -1,3 +1,4 @@
+import {Platform} from 'react-native';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 import {
   downloadOutputExists,
@@ -50,7 +51,7 @@ const reconcileFinalizing = async (record: DownloadItem): Promise<void> => {
   const store = useDownloadsStore.getState();
   if (
     !record.downloadLocation ||
-    !isSafDownloadLocation(record.downloadLocation)
+    (Platform.OS !== 'ios' && !isSafDownloadLocation(record.downloadLocation))
   ) {
     store.markInterrupted(
       record.id,
@@ -149,6 +150,10 @@ const reconcileRecord = async (record: DownloadItem): Promise<void> => {
     return;
   }
 
+  if (Platform.OS === 'ios' && record.sourceType === 'hls' && ['starting', 'downloading'].includes(record.status)) {
+    store.updateDownload(record.id, {status: 'queued', canPause: false, canResume: false, speed: 0});
+    return;
+  }
   if (STALE_RUNTIME_STATUSES.has(record.status)) {
     const stagingPath = getStagingPath(record);
     const stagingExists = await RNFS.exists(stagingPath);

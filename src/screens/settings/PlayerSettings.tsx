@@ -4,7 +4,8 @@ import {getPlayerControlStyleRows} from '../../components/PlayerControlStyleEdit
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import React, {useState, useCallback} from 'react';
-import {View, ToastAndroid, BackHandler, Platform} from 'react-native';
+import {View, BackHandler, Platform} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type {SettingsStackParamList} from '../../App';
 import {settingsStorage, PLAYER_RESIZE_MODES, SEEK_INTERVAL_OPTIONS, PLAYBACK_SPEED_MIN, PLAYBACK_SPEED_MAX, PLAYBACK_SPEED_STEP} from '../../lib/storage';
@@ -167,7 +168,7 @@ export default function PlayerSettings({navigation}: Props) {
                     settingsStorage.setOpenVideosFromOtherAppsEnabled(next);
                     setOpenVideosFromOtherApps(next);
                   } catch {
-                    ToastAndroid.show('Unable to update video opening support', ToastAndroid.SHORT);
+                    Toast.show('Unable to update video opening support', Toast.SHORT);
                   } finally {
                     updatingVideoIntents.current = false;
                   }
@@ -329,6 +330,7 @@ export default function PlayerSettings({navigation}: Props) {
                 setEnableSwipeGesture(next);
               }}
             />
+            {Platform.OS === 'android' && (
             <SettingsSwitchRow
               title="Volume boost"
               description="Allow volume up to 200% in the built-in Android player"
@@ -338,6 +340,8 @@ export default function PlayerSettings({navigation}: Props) {
                 setEnableVolumeBoost(next);
               }}
             />
+            )}
+            {Platform.OS === 'android' && (
             <SettingsSwitchRow
               title="Download full torrent"
               description={
@@ -352,6 +356,7 @@ export default function PlayerSettings({navigation}: Props) {
                 setTorrentFullDownload(next);
               }}
             />
+            )}
           </SettingsSection>
 
           <BufferPreference />

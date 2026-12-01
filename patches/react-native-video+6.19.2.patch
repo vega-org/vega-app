@@ -4686,3 +4686,34 @@ index 0482944..35a133d 100644
    shutterColor?: string; // Android
    /** @deprecated Use source.textTracks */
    textTracks?: TextTracks;
+diff --git a/node_modules/react-native-video/ios/Video/RCTVideo.swift b/node_modules/react-native-video/ios/Video/RCTVideo.swift
+--- a/node_modules/react-native-video/ios/Video/RCTVideo.swift
++++ b/node_modules/react-native-video/ios/Video/RCTVideo.swift
+@@ -684,3 +684,8 @@
+                     if let self {
+-                        self.onVideoError?(["error": error.localizedDescription])
++                        self.onVideoError?(["error": [
++                            "code": (error as NSError).code,
++                            "domain": (error as NSError).domain,
++                            "localizedDescription": error.localizedDescription,
++                            "localizedFailureReason": (error as NSError).localizedFailureReason ?? "",
++                        ]])
+                         self.isSetSourceOngoing = false
+@@ -1433,2 +1438,7 @@
+     override func removeFromSuperview() {
++        // A pending preparation must not create a player after this view closes.
++        self.isSetSourceOngoing = false
++        self.nextSource = nil
++        self._playerItem?.cancelPendingSeeks()
++        self._playerItem?.asset.cancelLoading()
+         self._player?.replaceCurrentItem(with: nil)
+@@ -2064,3 +2074,8 @@
+                     if let self {
+-                        self.onVideoError?(["error": error.localizedDescription])
++                        self.onVideoError?(["error": [
++                            "code": (error as NSError).code,
++                            "domain": (error as NSError).domain,
++                            "localizedDescription": error.localizedDescription,
++                            "localizedFailureReason": (error as NSError).localizedFailureReason ?? "",
++                        ]])
+                         self.isSetSourceOngoing = false

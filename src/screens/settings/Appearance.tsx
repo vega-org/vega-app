@@ -3,7 +3,8 @@ import {useFocusEffect} from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import React, {useCallback, useState} from 'react';
-import {BackHandler, ToastAndroid, View} from 'react-native';
+import {BackHandler, View} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import type {SettingsStackParamList} from '../../App';
 import AppearancePreference from './components/AppearancePreference';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
@@ -130,7 +131,7 @@ const Appearance = ({navigation}: Props) => {
             onValueChange={next => {
               settingsStorage.setShowTabBarLabels(next);
               setShowTabBarLabels(next);
-              ToastAndroid.show('Restart App to Apply Changes', ToastAndroid.SHORT);
+              Toast.show('Restart App to Apply Changes', Toast.SHORT);
             }}
           />
           <SettingsSwitchRow

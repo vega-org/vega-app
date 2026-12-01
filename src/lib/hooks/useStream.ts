@@ -5,7 +5,7 @@ import {deduplicateVideoTracks} from '../player/playbackQuality';
 import {externalVideoStream} from '../services/videoIntent';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { ToastAndroid } from 'react-native';
+import {Toast} from '../../platform/feedback';
 import { providerManager } from '../services/ProviderManager';
 import { settingsStorage } from '../storage';
 import { ifExists } from '../file/ifExists';
@@ -817,7 +817,7 @@ export const useStream = ({
     if (error && !isPlayingLocal) {
       console.error('Stream fetch error:', error);
       const errorMessage = error?.message || 'No stream found, try again later';
-      ToastAndroid.show(errorMessage, ToastAndroid.SHORT);
+      Toast.show(errorMessage, Toast.SHORT);
     }
   }, [error, isPlayingLocal]);
 
@@ -838,18 +838,18 @@ export const useStream = ({
         setSelectedStream({server: '', link: '', type: ''});
         refetch();
       }
-      ToastAndroid.show(
+      Toast.show(
         'Download stream could not be played, Trying online servers',
-        ToastAndroid.SHORT,
+        Toast.SHORT,
       );
       return true;
     }
     const nextStream = getNextStream(streamData, selectedStream);
     if (nextStream) {
       setSelectedStream(nextStream);
-      ToastAndroid.show(
+      Toast.show(
         'Video could not be played, Trying next server',
-        ToastAndroid.SHORT,
+        Toast.SHORT,
       );
       return true;
     }

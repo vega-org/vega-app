@@ -80,7 +80,7 @@ class TorrentManager {
 
   async init(): Promise<void> {
     if (Platform.OS !== 'android') {
-      throw new Error('Torrent streaming is only supported on Android');
+      throw new Error(Platform.OS === 'ios' ? 'Torrent streaming and downloads are not implemented in this iOS port. Choose an HTTP or HLS server.' : 'Torrent streaming is only supported on Android');
     }
     if (this.isInitialized) {
       return;

@@ -6,17 +6,8 @@ import {
 } from '@react-navigation/native-stack';
 import {StatusBar} from 'expo-status-bar';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {
-  BackHandler,
-  FlatList,
-  Image,
-  Linking,
-  RefreshControl,
-  ToastAndroid,
-  UIManager,
-  View,
-  findNodeHandle,
-} from 'react-native';
+import {BackHandler, FlatList, Image, Linking, RefreshControl, UIManager, View, findNodeHandle} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {HomeStackParamList, RootStackParamList, TabStackParamList} from '../../App';
 import {downloadOutputExists} from '../../lib/downloadDestination';
@@ -219,7 +210,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       new Promise(resolve => setTimeout(resolve, 10000)),
     ]);
     return refresh.catch(cause => {
-      ToastAndroid.show(cause instanceof Error ? cause.message : 'Unable to refresh this title', ToastAndroid.LONG);
+      Toast.show(cause instanceof Error ? cause.message : 'Unable to refresh this title', Toast.LONG);
     }).finally(() => {
       refreshInFlight.current = false;
       setTimeout(() => {
@@ -312,11 +303,11 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     }
     if (settingsStorage.isSkipInAppWebview()) {
       if (!isSafeExternalUrl(webUrl)) {
-        ToastAndroid.show('Unsupported link', ToastAndroid.SHORT);
+        Toast.show('Unsupported link', Toast.SHORT);
         return;
       }
       Linking.openURL(webUrl).catch(() => {
-        ToastAndroid.show('Failed to open browser', ToastAndroid.SHORT);
+        Toast.show('Failed to open browser', Toast.SHORT);
       });
     } else {
       navigation.navigate('Webview', {link: webUrl});
@@ -336,9 +327,9 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
         () => false,
       );
       if (!exists) {
-        ToastAndroid.show(
+        Toast.show(
           'Downloaded file is no longer available on device',
-          ToastAndroid.SHORT,
+          Toast.SHORT,
         );
         return;
       }

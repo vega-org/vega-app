@@ -522,6 +522,7 @@ export const startDownload = async (
       fileType: record.videoType || 'mp4',
       outputDirectoryNames: getOutputDirectoryNames(record),
       directFinalDocumentUri: destination.directFinalDocumentUri,
+      nativeOutputSize: destination.nativeOutputSize,
     });
     store.markCompleted(downloadId, {
       filePath: output.filePath,

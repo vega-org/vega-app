@@ -1,12 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Feather from '@expo/vector-icons/Feather';
 import React, {useCallback, useMemo, useState} from 'react';
-import {
-  BackHandler,
-  FlatList,
-  View,
-  ToastAndroid,
-} from 'react-native';
+import {BackHandler, FlatList, View} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {openExternalApp} from '../../lib/externalApps';
@@ -322,9 +318,9 @@ export default function LocalEpisodeList({title}: {title: LocalTitle}) {
               {action('External player', () => {
                 setActionUri(null);
                 openExternalApp('player', actionEpisode.uri, 'video/*').catch(() =>
-                  ToastAndroid.show(
+                  Toast.show(
                     'Could not open an external player',
-                    ToastAndroid.LONG,
+                    Toast.LONG,
                   ),
                 );
               })}

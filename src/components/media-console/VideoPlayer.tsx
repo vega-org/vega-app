@@ -12,11 +12,13 @@ import React, {
   useRef,
   useMemo,
 } from 'react';
-import {DeviceEventEmitter, NativeModules, Platform, ToastAndroid, View} from 'react-native';
+import {DeviceEventEmitter, NativeModules, Platform, View} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import {settingsStorage} from '../../lib/storage';
 import {useFocusEffect} from '@react-navigation/native';
 import * as Brightness from 'expo-brightness';
-import Video, {
+import AnimatedVideo from './VideoSurface';
+import {
   OnLoadData,
   OnLoadStartData,
   OnProgressData,
@@ -50,7 +52,6 @@ import Animated, {
 
 const volumeWidth = 150;
 const iconOffset = 0;
-const AnimatedVideo = Animated.createAnimatedComponent(Video);
 
 const AnimatedVideoPlayer = (
   props: WithRequiredProperty<VideoPlayerProps, 'animations'>,
@@ -163,7 +164,7 @@ const AnimatedVideoPlayer = (
       if (!subtitleUrisRef.current.has(uri) || failedSubtitleUrisRef.current.has(uri)) return;
       failedSubtitleUrisRef.current.add(uri);
       if (Platform.OS === 'android') {
-        ToastAndroid.show('Could not load an external subtitle. Try adding it again.', ToastAndroid.LONG);
+        Toast.show('Could not load an external subtitle. Try adding it again.', Toast.LONG);
       }
     });
     return () => subscription.remove();
@@ -980,7 +981,12 @@ const AnimatedVideoPlayer = (
             controls={false}
             {...props}
             {...events}
-            animatedProps={Platform.OS === 'android' ? videoZoomProps : undefined}
+            ignoreSilentSwitch={Platform.OS === 'ios' ? 'ignore' : props.ignoreSilentSwitch}
+            playInBackground={Platform.OS === 'ios' ? true : props.playInBackground}
+            playWhenInactive={Platform.OS === 'ios' ? true : props.playWhenInactive}
+            enterPictureInPictureOnLeave={Platform.OS === 'ios' ? true : props.enterPictureInPictureOnLeave}
+            onRestoreUserInterfaceForPictureInPictureStop={() => (videoRef || _videoRef)?.current?.restoreUserInterfaceForPictureInPictureStopCompleted(true)}
+            {...(Platform.OS === 'android' ? {animatedProps: videoZoomProps} : {})}
             ref={videoRef || _videoRef}
             resizeMode={resizeMode}
             volume={_volume * (volumeBoostAvailable ? volumeBoost : 1)}

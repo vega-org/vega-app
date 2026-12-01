@@ -1,7 +1,8 @@
 import {SettingsSearchAnchor} from '../../../components/ui/SettingsSearchTarget';
 import React, {useState} from 'react';
-import {Platform, Pressable, ToastAndroid, View} from 'react-native';
-import {isDynamicColorAvailable} from '@expo/ui/jetpack-compose';
+import {Platform, Pressable, View} from 'react-native';
+import {Toast} from '../../../platform/feedback';
+import {isDynamicColorAvailable} from '../../../platform/materialColors';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import useThemeStore from '../../../lib/zustand/themeStore';
 import {M3_SEEDS} from '../../../theme/seeds';
@@ -171,7 +172,7 @@ const AppearancePreference = () => {
                         settingsStorage.setLauncherIcon(icon.id);
                         setSelectedLauncherIcon(icon.id);
                       } catch {
-                        ToastAndroid.show('Could not change the launcher icon', ToastAndroid.LONG);
+                        Toast.show('Could not change the launcher icon', Toast.LONG);
                       }
                     }}
                     style={{

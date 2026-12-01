@@ -1,5 +1,5 @@
-import {Host, Slider} from '@expo/ui/jetpack-compose';
-import {fillMaxWidth} from '@expo/ui/jetpack-compose/modifiers';
+import {Host, Slider} from '../../platform/controls';
+import {fillMaxWidth} from '../../platform/controlModifiers';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import IconButton from '../ui/IconButton';
