@@ -1,7 +1,15 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, { useEffect, useState } from 'react';
-import {Pressable, Switch, TouchableOpacity, View, TextInput, Keyboard, BackHandler} from 'react-native';
-import {Toast} from '../../../platform/feedback';
+import {
+  Pressable,
+  Switch,
+  ToastAndroid,
+  TouchableOpacity,
+  View,
+  TextInput,
+  Keyboard,
+  BackHandler,
+} from 'react-native';
 import { settingsStorage } from '../../../lib/storage';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {
@@ -127,29 +135,29 @@ const DnsPreference = () => {
 
     try {
       if (value) {
-        Toast.show(
+        ToastAndroid.show(
           'Connecting to Cloudflare WARP...',
-          Toast.SHORT,
+          ToastAndroid.SHORT,
         );
       }
       const res = await toggleWarp(value);
       if (value && res.running) {
         setWarpPort(res.port || null);
-        Toast.show(
+        ToastAndroid.show(
           `WARP connected (Port ${res.port})`,
-          Toast.SHORT,
+          ToastAndroid.SHORT,
         );
       } else if (!value) {
         setWarpPort(null);
-        Toast.show('WARP disconnected', Toast.SHORT);
+        ToastAndroid.show('WARP disconnected', ToastAndroid.SHORT);
       }
     } catch (e: any) {
       setWarpEnabledState(false);
       setWarpPort(null);
       settingsStorage.setWarpEnabled(false);
-      Toast.show(
+      ToastAndroid.show(
         `WARP error: ${e?.message || 'Failed to connect'}`,
-        Toast.LONG,
+        ToastAndroid.LONG,
       );
     } finally {
       setIsWarpBusy(false);
@@ -173,26 +181,26 @@ const DnsPreference = () => {
 
     try {
       if (value) {
-        Toast.show('Starting ByeDPI...', Toast.SHORT);
+        ToastAndroid.show('Starting ByeDPI...', ToastAndroid.SHORT);
       }
       const res = await toggleByeDpi(value, byeDpiArgs);
       if (value && res.running) {
         setByeDpiPort(res.port || null);
-        Toast.show(
+        ToastAndroid.show(
           `ByeDPI connected (Port ${res.port})`,
-          Toast.SHORT,
+          ToastAndroid.SHORT,
         );
       } else if (!value) {
         setByeDpiPort(null);
-        Toast.show('ByeDPI stopped', Toast.SHORT);
+        ToastAndroid.show('ByeDPI stopped', ToastAndroid.SHORT);
       }
     } catch (e: any) {
       setByeDpiEnabledState(false);
       setByeDpiPort(null);
       settingsStorage.setByeDpiEnabled(false);
-      Toast.show(
+      ToastAndroid.show(
         `ByeDPI error: ${e?.message || 'Failed to start'}`,
-        Toast.LONG,
+        ToastAndroid.LONG,
       );
     } finally {
       setIsByeDpiBusy(false);
@@ -209,19 +217,19 @@ const DnsPreference = () => {
         const res = await restartByeDpi(trimmed);
         setByeDpiPort(res.running ? res.port || null : null);
         if (res.running) {
-          Toast.show(
+          ToastAndroid.show(
             'ByeDPI restarted with new parameters',
-            Toast.SHORT,
+            ToastAndroid.SHORT,
           );
         }
       } catch (e: any) {
         setByeDpiPort(null);
-        Toast.show(`ByeDPI error: ${e?.message}`, Toast.LONG);
+        ToastAndroid.show(`ByeDPI error: ${e?.message}`, ToastAndroid.LONG);
       } finally {
         setIsByeDpiBusy(false);
       }
     } else {
-      Toast.show('ByeDPI parameters saved', Toast.SHORT);
+      ToastAndroid.show('ByeDPI parameters saved', ToastAndroid.SHORT);
     }
   };
 
@@ -241,7 +249,7 @@ const DnsPreference = () => {
   const saveCustomUrl = async (value: string) => {
     settingsStorage.setDohCustomUrl(value);
     await syncDohSettings();
-    Toast.show('Custom DNS applied', Toast.SHORT);
+    ToastAndroid.show('Custom DNS applied', ToastAndroid.SHORT);
   };
 
   return (

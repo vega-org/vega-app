@@ -1,6 +1,11 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AppState, Linking, Platform, View} from 'react-native';
-import {Toast} from '../../../platform/feedback';
+import {
+  AppState,
+  Linking,
+  Platform,
+  ToastAndroid,
+  View,
+} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import SettingsRow from '../../../components/ui/SettingsRow';
 import AppText from '../../../components/ui/Text';
@@ -58,14 +63,14 @@ export default function BatteryOptimizationRow({
       if (episodeCheckNative.supportsBatteryOptimization()) {
         const opened = await episodeCheckNative.requestIgnoreBatteryOptimizations();
         if (!opened && Platform.OS === 'android') {
-          Toast.show('Could not open battery settings', Toast.SHORT);
+          ToastAndroid.show('Could not open battery settings', ToastAndroid.SHORT);
         }
         return;
       }
       await Linking.openSettings();
     } catch {
       if (Platform.OS === 'android') {
-        Toast.show('Could not open battery settings', Toast.SHORT);
+        ToastAndroid.show('Could not open battery settings', ToastAndroid.SHORT);
       }
     }
   }, []);

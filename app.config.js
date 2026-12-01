@@ -227,7 +227,11 @@ module.exports = () => {
         vegaCastIceServers: JSON.parse(
           process.env.VEGA_CAST_ICE_SERVERS || '[]',
         ),
-        ...(process.env.EAS_PROJECT_ID ? {eas: {projectId: process.env.EAS_PROJECT_ID}} : {}),
+        eas: {
+          projectId:
+            process.env.EAS_PROJECT_ID ||
+            '40d98354-d3c8-4616-ab2e-70d9c297091f',
+        },
         hasFirebase: HAS_FIREBASE,
         isPlayStore: IS_PLAYSTORE,
         startupNoticeBuild: IS_PLAYSTORE

@@ -1,5 +1,10 @@
 module.exports = {
   preset: '@react-native/jest-preset',
+  haste: {
+    defaultPlatform: 'android',
+    platforms: ['android', 'ios', 'native'],
+  },
+  setupFilesAfterEnv: ['<rootDir>/__mocks__/toastAndroidSetup.js'],
   transformIgnorePatterns: [
     'node_modules/(?!((jest-)?react-native|@react-native(-community|-tvos)?)/)',
   ],

@@ -1,5 +1,4 @@
-import {NativeModules, Platform} from 'react-native';
-import {Toast} from '../../platform/feedback';
+import { NativeModules, Platform, ToastAndroid } from 'react-native';
 import { settingsStorage } from '../storage';
 
 const { ByeDpiModule, WarpModule } = NativeModules;
@@ -112,7 +111,7 @@ export const syncByeDpiSettings = async (): Promise<void> => {
       await startByeDpi();
     } catch (e) {
       console.warn('[ByeDPI] Startup initialization warning:', e);
-      Toast.show('Failed to start ByeDPI.', Toast.SHORT);
+      ToastAndroid.show('Failed to start ByeDPI.', ToastAndroid.SHORT);
     }
   } else {
     await stopByeDpi();

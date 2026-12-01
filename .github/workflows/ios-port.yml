@@ -1,7 +1,18 @@
 name: iOS port build
 on:
-  push:
-    branches: [ios-support]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'native-src/**'
+      - 'plugins/**'
+      - 'scripts/ios/**'
+      - 'patches/**'
+      - 'app.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.ios.json'
+      - '.github/workflows/ios-port.yml'
   workflow_dispatch:
     inputs:
       bundle_id:
@@ -9,6 +20,9 @@ on:
         required: true
         default: 'org.vega.ios'
         type: string
+concurrency:
+  group: ios-port-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

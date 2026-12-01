@@ -13,6 +13,13 @@ private final class ProviderRequest: NSObject, URLSessionDataDelegate {
   var data = Data()
   var settled = false
   static let limit = 32 * 1024 * 1024
+  private static let httpDateFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+    return formatter
+  }()
   init(resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock, finished: @escaping () -> Void) {
     self.resolve = resolve; self.reject = reject; self.finished = finished
   }
@@ -21,7 +28,7 @@ private final class ProviderRequest: NSObject, URLSessionDataDelegate {
     config.httpCookieStorage = nil; config.httpShouldSetCookies = false; config.urlCache = nil
     config.timeoutIntervalForRequest = request.timeoutInterval
     config.timeoutIntervalForResource = request.timeoutInterval
-    session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
+    session = URLSession(configuration: config, delegate: self, delegateQueue: ProviderHttpModule.workQueue)
     task = session.dataTask(with: request); task?.resume()
   }
   func cancel() { fail("FETCH_ABORTED", "Provider request aborted") }
@@ -49,12 +56,11 @@ private final class ProviderRequest: NSObject, URLSessionDataDelegate {
     settled = true
     var fields: [String: String] = [:]
     for (key, value) in response.allHeaderFields { fields[String(describing: key)] = String(describing: value) }
-    let date = DateFormatter(); date.locale = Locale(identifier: "en_US_POSIX"); date.timeZone = TimeZone(secondsFromGMT: 0); date.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
     let cookies = HTTPCookie.cookies(withResponseHeaderFields: fields, for: url).map { cookie -> [String] in
       var value = "\(cookie.name)=\(cookie.value); Path=\(cookie.path); Domain=\(cookie.domain)"
       if cookie.isSecure { value += "; Secure" }
       if cookie.isHTTPOnly { value += "; HttpOnly" }
-      if let expires = cookie.expiresDate { value += "; Expires=" + date.string(from: expires) }
+      if let expires = cookie.expiresDate { value += "; Expires=" + Self.httpDateFormatter.string(from: expires) }
       return [url.absoluteString, value]
     }
     resolve(["status": response.statusCode, "statusText": HTTPURLResponse.localizedString(forStatusCode: response.statusCode), "url": url.absoluteString, "headers": fields.map { [$0.key, $0.value] }, "cookies": cookies, "bodyBase64": data.base64EncodedString()])
@@ -63,11 +69,19 @@ private final class ProviderRequest: NSObject, URLSessionDataDelegate {
 }
 @objc(ProviderHttpModule)
 final class ProviderHttpModule: NSObject {
+  fileprivate static let workDispatchQueue = DispatchQueue(label: "vega.ios.providerHttp", qos: .userInitiated)
+  fileprivate static let workQueue: OperationQueue = {
+    let queue = OperationQueue()
+    queue.name = "vega.ios.providerHttp"
+    queue.maxConcurrentOperationCount = 1
+    queue.underlyingQueue = workDispatchQueue
+    return queue
+  }()
   private var requests: [String: ProviderRequest] = [:]
   @objc static func requiresMainQueueSetup() -> Bool { false }
-  @objc func cancel(_ requestId: String) { DispatchQueue.main.async { self.requests[requestId]?.cancel() } }
+  @objc func cancel(_ requestId: String) { Self.workDispatchQueue.async { self.requests[requestId]?.cancel() } }
   @objc func fetch(_ value: String, options: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    DispatchQueue.main.async {
+    Self.workDispatchQueue.async {
       guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.user == nil, url.password == nil else { reject("FETCH_ERROR", "Invalid provider URL", nil); return }
       var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: min(max((options["timeoutMs"] as? Double ?? 30000) / 1000, 1), 120))
       request.httpMethod = (options["method"] as? String ?? "GET").uppercased()

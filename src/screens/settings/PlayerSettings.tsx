@@ -145,9 +145,11 @@ export default function PlayerSettings({navigation}: Props) {
 
           <SettingsSection title="Customize player">
             <SettingsRow title="Control layout" description="Arrange, move, and hide controls"
-              icon="view-dashboard-outline" onPress={() => navigation.navigate('PlayerControlSettings')} />
-            <SettingsRow title="Subtitle style" description="Font, colors, background, placement, and more"
-              icon="subtitles-outline" divider={false} onPress={() => navigation.navigate('SubTitlesPreferences')} />
+              icon="view-dashboard-outline" divider={Platform.OS === 'android'} onPress={() => navigation.navigate('PlayerControlSettings')} />
+            {Platform.OS === 'android' && (
+              <SettingsRow title="Subtitle style" description="Font, colors, background, placement, and more"
+                icon="subtitles-outline" divider={false} onPress={() => navigation.navigate('SubTitlesPreferences')} />
+            )}
           </SettingsSection>
           <SettingsSection title="Control appearance">
             {getPlayerControlStyleRows({value: controlStyle, color: colors.primary,
@@ -325,6 +327,7 @@ export default function PlayerSettings({navigation}: Props) {
               title="Swipe gestures"
               description="Adjust playback with gestures over the video"
               value={enableSwipeGesture}
+              divider={Platform.OS === 'android'}
               onValueChange={next => {
                 settingsStorage.setSwipeGestureEnabled(next);
                 setEnableSwipeGesture(next);
@@ -359,7 +362,7 @@ export default function PlayerSettings({navigation}: Props) {
             )}
           </SettingsSection>
 
-          <BufferPreference />
+          {Platform.OS === 'android' && <BufferPreference />}
 
       </SettingsPage>
     </TVFocusGuide>

@@ -17,4 +17,4 @@ https://github.com/superuser404notfound/AetherEngine/blob/7.77.0/Sources/AetherE
 The native build retains SwiftPM's resolved graph alongside its IPA. Dependencies
 are subject to their own licenses. The FFmpeg frameworks must remain dynamically
 embedded and replaceable. Vega's application source is at:
-https://github.com/Hardik-K6/vega-app/tree/ios-port
+https://github.com/vega-org/vega-app

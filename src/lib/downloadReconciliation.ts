@@ -51,7 +51,7 @@ const reconcileFinalizing = async (record: DownloadItem): Promise<void> => {
   const store = useDownloadsStore.getState();
   if (
     !record.downloadLocation ||
-    (Platform.OS !== 'ios' && !isSafDownloadLocation(record.downloadLocation))
+    (Platform?.OS !== 'ios' && !isSafDownloadLocation(record.downloadLocation))
   ) {
     store.markInterrupted(
       record.id,
@@ -150,7 +150,7 @@ const reconcileRecord = async (record: DownloadItem): Promise<void> => {
     return;
   }
 
-  if (Platform.OS === 'ios' && record.sourceType === 'hls' && ['starting', 'downloading'].includes(record.status)) {
+  if (Platform?.OS === 'ios' && record.sourceType === 'hls' && ['starting', 'downloading'].includes(record.status)) {
     store.updateDownload(record.id, {status: 'queued', canPause: false, canResume: false, speed: 0});
     return;
   }

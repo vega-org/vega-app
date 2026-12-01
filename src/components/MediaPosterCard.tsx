@@ -1,7 +1,13 @@
 import {NavigationContext} from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
-import {Image, Pressable, TouchableOpacity, View} from 'react-native';
+import {
+  Image,
+  Pressable,
+  TouchableOpacity,
+  View,
+  type PressableStateCallbackType,
+} from 'react-native';
 import Animated from 'react-native-reanimated';
 import {BlurView} from 'expo-blur';
 import {useM3Colors} from '../theme/M3PaletteContext';
@@ -77,6 +83,12 @@ interface MediaPosterCardProps {
 // competes with D-pad focus animations. Cards appear without a transition there.
 
 // Native opacity feedback avoids rerendering poster contents on every phone press.
+const IDLE_PRESSABLE_STATE = {
+  pressed: false,
+  focused: false,
+  hovered: false,
+} as PressableStateCallbackType;
+
 const MobilePosterTouchable = React.forwardRef<
   View,
   React.ComponentProps<typeof Pressable>
@@ -86,8 +98,8 @@ const MobilePosterTouchable = React.forwardRef<
     delayLongPress={delayLongPress ?? undefined}
     ref={ref as any}
     activeOpacity={0.65}
-    style={typeof style === 'function' ? style({pressed: false, focused: false, hovered: false}) : style}>
-    {typeof children === 'function' ? children({pressed: false, focused: false, hovered: false}) : children}
+    style={typeof style === 'function' ? style(IDLE_PRESSABLE_STATE) : style}>
+    {typeof children === 'function' ? children(IDLE_PRESSABLE_STATE) : children}
   </TouchableOpacity>
 ));
 const PosterTouchable = isTV ? Pressable : MobilePosterTouchable;

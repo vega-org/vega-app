@@ -420,7 +420,7 @@ const About = ({navigation}: any) => {
         <SettingsSection title="App">
           {Platform.OS === 'ios' && <SettingsRow title="Playback components"
             description="AetherEngine 7.77.0 · LGPL-3.0; FFmpeg · LGPL; libdovi and Anime4K · MIT"
-            icon="file-document-outline" onPress={() => Linking.openURL('https://github.com/Hardik-K6/vega-app/tree/ios-port/licenses')} />}
+            icon="file-document-outline" onPress={() => Linking.openURL('https://github.com/vega-org/vega-app/tree/main/licenses')} />}
 
           <SettingsRow
             title="Version"

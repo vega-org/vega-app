@@ -1,7 +1,7 @@
 import {describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
-import {ScrollView, SectionList, TouchableOpacity} from 'react-native';
+import {ScrollView, SectionList, Text, TouchableOpacity} from 'react-native';
 import type {TextTracks} from '../src/lib/providers/types';
 
 const mockBottomSheetProps = jest.fn();
@@ -229,5 +229,62 @@ describe('DownloadBottomSheet', () => {
         );
       });
     }).not.toThrow();
+  });
+
+  it('filters unsupported torrent downloads on iOS and keeps them on Android', () => {
+    const {Platform} = require('react-native');
+    const originalDescriptor = Object.getOwnPropertyDescriptor(Platform, 'OS');
+    const torrent = {
+      server: 'Torrentio',
+      link: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+      type: 'torrent',
+    };
+    let tree: renderer.ReactTestRenderer | undefined;
+    try {
+      Object.defineProperty(Platform, 'OS', {configurable: true, value: 'ios'});
+      act(() => {
+        tree = renderer.create(
+          <DownloadBottomSheet
+            data={[torrent]}
+            loading={false}
+            title="Streams"
+            showModal={true}
+            setModal={jest.fn()}
+            onPressVideo={jest.fn()}
+            onPressSubs={jest.fn()}
+          />,
+        );
+      });
+      const texts = tree!.root.findAllByType(Text).map(node => node.props.children);
+      expect(texts).toContain('Torrent downloads are not supported on iOS');
+      act(() => tree!.unmount());
+
+      Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
+      act(() => {
+        tree = renderer.create(
+          <DownloadBottomSheet
+            data={[torrent]}
+            loading={false}
+            title="Streams"
+            showModal={true}
+            setModal={jest.fn()}
+            onPressVideo={jest.fn()}
+            onPressSubs={jest.fn()}
+          />,
+        );
+      });
+      const androidTexts = tree!.root
+        .findAllByType(Text)
+        .map(node => node.props.children);
+      expect(androidTexts).not.toContain(
+        'Torrent downloads are not supported on iOS',
+      );
+      expect(androidTexts).toContain('Torrentio');
+    } finally {
+      act(() => tree?.unmount());
+      if (originalDescriptor) {
+        Object.defineProperty(Platform, 'OS', originalDescriptor);
+      }
+    }
   });
 });

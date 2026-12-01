@@ -5,7 +5,9 @@ import {deduplicateVideoTracks} from '../player/playbackQuality';
 import {externalVideoStream} from '../services/videoIntent';
 import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import {Platform} from 'react-native';
 import {Toast} from '../../platform/feedback';
+import {isTorrentStream} from '../torrentStream';
 import { providerManager } from '../services/ProviderManager';
 import { settingsStorage } from '../storage';
 import { ifExists } from '../file/ifExists';
@@ -615,9 +617,24 @@ export const fetchStreamList = async ({
   const onlineStreams = remoteStreams.filter(
     stream => !localStream || stream.link !== localStream.link,
   );
-  const finalStreams = localStream && !isLocalFailed()
-    ? [localStream, ...onlineStreams]
-    : onlineStreams;
+  const supportedOnlineStreams =
+    Platform?.OS === 'ios'
+      ? onlineStreams.filter(stream => !isTorrentStream(stream))
+      : onlineStreams;
+  if (
+    Platform?.OS === 'ios' &&
+    onlineStreams.length > 0 &&
+    supportedOnlineStreams.length === 0 &&
+    !(localStream && !isLocalFailed())
+  ) {
+    throw new Error(
+      'Torrent streaming is not supported on iOS yet. Try another provider or a debrid source.',
+    );
+  }
+  const finalStreams =
+    localStream && !isLocalFailed()
+      ? [localStream, ...supportedOnlineStreams]
+      : supportedOnlineStreams;
 
   if (finalStreams.length === 0) {
     throw new Error('No streams available');

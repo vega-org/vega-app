@@ -1,4 +1,3 @@
-import {iosFiles} from '../platform/iosFiles';
 import * as DocumentPicker from 'expo-document-picker';
 import {NativeModules, Platform} from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -451,7 +450,10 @@ const getBackupFileName = () =>
  */
 export const exportBackup = async (selection: BackupSelection = ALL_SECTIONS): Promise<boolean> => {
   const contents = JSON.stringify(createBackup(selection), null, 2);
-  if (Platform.OS === 'ios') return iosFiles().exportText(`${getBackupFileName()}.json`, contents);
+  if (Platform.OS === 'ios') {
+    const {iosFiles} = require('../platform/iosFiles') as typeof import('../platform/iosFiles');
+    return iosFiles().exportText(`${getBackupFileName()}.json`, contents);
+  }
   if (Platform.OS === 'android') {
     if (!NativeModules.BackupExport?.save) {
       throw new Error('Please update the app to use the backup save dialog.');

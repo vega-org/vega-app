@@ -41,8 +41,10 @@ module.exports = config => {
     p.NSBonjourServices = [...new Set([...(p.NSBonjourServices || []), '_googlecast._tcp', '_CC1AD845._googlecast._tcp'])];
     p.LSApplicationQueriesSchemes = [...new Set([...(p.LSApplicationQueriesSchemes || []), 'vlc-x-callback', 'infuse'])];
     p.UIBackgroundModes = [...new Set([...(p.UIBackgroundModes || []), 'audio'])];
-    // User-configured providers and local receivers can serve plain HTTP media.
-    // TLS certificate validation remains enabled.
+    // User-configured providers and local receivers can serve plain HTTP streams
+    // and downloads via URLSession/AVPlayer (matching Android's usesCleartextTraffic).
+    // Note: keep NSAllowsArbitraryLoads alone without sub-keys so iOS honors it
+    // for provider metadata fetches as well as media loads; TLS cert checks stay active.
     p.NSAppTransportSecurity = {...p.NSAppTransportSecurity, NSAllowsArbitraryLoads: true};
     p.CFBundleDocumentTypes = [{CFBundleTypeName: 'Video', CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Alternate', LSItemContentTypes: ['public.movie', 'public.mpeg-4', 'com.apple.quicktime-movie']}];
     return cfg;

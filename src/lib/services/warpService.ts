@@ -1,5 +1,4 @@
-import {NativeModules, Platform} from 'react-native';
-import {Toast} from '../../platform/feedback';
+import { NativeModules, Platform, ToastAndroid } from 'react-native';
 import { settingsStorage } from '../storage';
 
 const { WarpModule, ByeDpiModule } = NativeModules;
@@ -57,9 +56,9 @@ export const syncWarpSettings = async (): Promise<void> => {
       await startWarp();
     } catch (e) {
       console.warn('[WARP] Startup initialization warning:', e);
-      Toast.show(
+      ToastAndroid.show(
         'Failed to start WARP.',
-        Toast.SHORT,
+        ToastAndroid.SHORT,
       );
     }
   } else {

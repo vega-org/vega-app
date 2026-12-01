@@ -167,3 +167,30 @@ it('keeps only guarded requests from prompting a WAF challenge', async () => {
   allowed = true;
   expect(canPromptWaf(signals[1])).toBe(true);
 });
+
+it('filters unsupported torrent streams on iOS and rejects when no playable stream remains', async () => {
+  const {Platform} = require('react-native');
+  const originalDescriptor = Object.getOwnPropertyDescriptor(Platform, 'OS');
+  const torrent = {
+    server: 'Torrentio',
+    link: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567',
+    type: 'torrent',
+  };
+  try {
+    Object.defineProperty(Platform, 'OS', {configurable: true, value: 'ios'});
+    mockGetStream.mockResolvedValue([torrent, hd]);
+    await expect(fetchStreamList(request)).resolves.toEqual([hd]);
+
+    mockGetStream.mockResolvedValue([torrent]);
+    await expect(fetchStreamList(request)).rejects.toThrow(
+      'Torrent streaming is not supported on iOS yet',
+    );
+
+    Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
+    await expect(fetchStreamList(request)).resolves.toEqual([torrent]);
+  } finally {
+    if (originalDescriptor) {
+      Object.defineProperty(Platform, 'OS', originalDescriptor);
+    }
+  }
+});

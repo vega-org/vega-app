@@ -985,7 +985,14 @@ const AnimatedVideoPlayer = (
             playInBackground={Platform.OS === 'ios' ? true : props.playInBackground}
             playWhenInactive={Platform.OS === 'ios' ? true : props.playWhenInactive}
             enterPictureInPictureOnLeave={Platform.OS === 'ios' ? true : props.enterPictureInPictureOnLeave}
-            onRestoreUserInterfaceForPictureInPictureStop={() => (videoRef || _videoRef)?.current?.restoreUserInterfaceForPictureInPictureStopCompleted(true)}
+            onRestoreUserInterfaceForPictureInPictureStop={
+              Platform.OS === 'ios'
+                ? () =>
+                    (videoRef || _videoRef)?.current?.restoreUserInterfaceForPictureInPictureStopCompleted(
+                      true,
+                    )
+                : props.onRestoreUserInterfaceForPictureInPictureStop
+            }
             {...(Platform.OS === 'android' ? {animatedProps: videoZoomProps} : {})}
             ref={videoRef || _videoRef}
             resizeMode={resizeMode}
