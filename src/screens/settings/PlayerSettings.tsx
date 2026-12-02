@@ -83,6 +83,9 @@ export default function PlayerSettings({navigation}: Props) {
   const [OpenExternalPlayer, setOpenExternalPlayer] = useState(() =>
     settingsStorage.getBool('useExternalPlayer', false),
   );
+  const [externalPlayerFallback, setExternalPlayerFallback] = useState(() =>
+    settingsStorage.isExternalPlayerFallbackEnabled(),
+  );
 
   const [torrentFullDownload, setTorrentFullDownload] = useState<boolean>(() =>
     settingsStorage.isTorrentFullDownload(),
@@ -274,6 +277,15 @@ export default function PlayerSettings({navigation}: Props) {
               }}
             />
             <ExternalAppPreference kind="player" />
+            <SettingsSwitchRow
+              title="Fallback to external player"
+              description="Open automatically in your external player if the internal player fails to play"
+              value={externalPlayerFallback}
+              onValueChange={next => {
+                settingsStorage.setExternalPlayerFallbackEnabled(next);
+                setExternalPlayerFallback(next);
+              }}
+            />
             <SettingsSwitchRow
               title="Notification media controls"
               value={showMediaControls}

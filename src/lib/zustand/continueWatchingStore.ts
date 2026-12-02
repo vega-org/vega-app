@@ -3,6 +3,7 @@ import {createJSONStorage, persist} from 'zustand/middleware';
 import type {EpisodeLink} from '../providers/types';
 import {getEpisodeIdentity} from '../utils/episodeIdentity';
 import {createZustandStorage} from '../storage/StorageService';
+import {isAdultProvider} from '../providers/adultProvider';
 import useFollowedShowsStore from './followedShowsStore';
 import {
   getContinueWatchingAfterMark,
@@ -64,7 +65,7 @@ const useContinueWatchingStore = create<ContinueWatchingState>()(
     (set, get) => ({
       items: [],
       upsertItem: item =>
-        set(state => ({
+        set(state => isAdultProvider(item.providerValue) ? state : ({
           // Trim only the other items. A new show starts with updatedAt 0 and
           // would be cut right away if the list is already full.
           items: [
@@ -119,6 +120,9 @@ const useContinueWatchingStore = create<ContinueWatchingState>()(
         return true;
       },
       markEpisodesWatched: context => {
+        if (isAdultProvider(context.providerValue)) {
+          return false;
+        }
         const existing = get().items.find(
           item =>
             item.id === context.id ||

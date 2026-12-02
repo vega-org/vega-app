@@ -23,8 +23,16 @@ import {
 } from '../lib/sandbox/providerCookieJar';
 import {dismissWafOperations} from '../lib/services/wafSession';
 import {useM3Colors} from '../theme/M3PaletteContext';
+import {isTV} from '../lib/tv';
+import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
+import {
+  buildWebViewFocusStyleJs,
+  buildWebViewScrollJs,
+} from '../lib/tv/webViewDpad';
 import AppText from './ui/Text';
+import {TVFocusable, TVFocusGuide} from './tv';
 import TVTouchable from './tv/TVTouchable';
+import WebViewCursorOverlay from './tv/WebViewCursorOverlay';
 
 const GRAB_HTML_JS =
   '(function(){try{window.ReactNativeWebView.postMessage(JSON.stringify({__waf:true,html:document.documentElement.outerHTML}));}catch(e){}})(); true;';
@@ -33,10 +41,13 @@ const WafWebViewDialog = () => {
   const request = useWafStore(state => state.requests[0]);
   const remove = useWafStore(state => state.remove);
   const {primary, onPrimary} = useM3Colors();
+  const focusBorderColor = useTVFocusBorderColor();
 
   // The WebView mounts only after the site's native cookies are swapped for
   // the requesting author's, so it never sees another author's session.
   const [prepared, setPrepared] = useState(false);
+  const [cursorMode, setCursorMode] = useState(false);
+  const cursorButtonRef = useRef<View>(null);
   const webViewRef = useRef<WebView>(null);
   // Guards against settling the same request more than once.
   const settledRef = useRef(false);
@@ -57,6 +68,7 @@ const WafWebViewDialog = () => {
     pendingResolveRef.current = false;
     htmlRef.current = '';
     setPrepared(false);
+    setCursorMode(false);
     webViewReadyRef.current = false;
     initialCookieValuesRef.current = {};
     let cancelled = false;
@@ -270,6 +282,10 @@ const WafWebViewDialog = () => {
     return () => clearTimeout(timer);
   }, [request, cancel]);
 
+  const scrollWebView = useCallback((delta: number) => {
+    webViewRef.current?.injectJavaScript(buildWebViewScrollJs(delta));
+  }, []);
+
   if (!request) {
     return null;
   }
@@ -281,9 +297,13 @@ const WafWebViewDialog = () => {
       transparent={true}
       onRequestClose={() => cancel()}>
       <View className="flex-1 bg-black/60 justify-center items-center p-4">
-        <View
-          className="bg-tertiary rounded-2xl overflow-hidden w-full"
-          style={{height: '80%', maxWidth: 560}}>
+        <TVFocusGuide
+          trapFocusLeft={true}
+          trapFocusRight={true}
+          trapFocusUp={true}
+          trapFocusDown={true}
+          style={{height: '80%', maxWidth: isTV ? 760 : 560, width: '100%'}}>
+          <View className="bg-tertiary rounded-2xl overflow-hidden flex-1">
           {/* Header */}
           <View className="flex-row items-center justify-between px-4 py-3">
             <View className="flex-1 pr-2">
@@ -305,34 +325,85 @@ const WafWebViewDialog = () => {
           {/* WebView */}
           <View className="flex-1">
             {prepared ? (
-            <WebView
-              ref={webViewRef}
-              source={{uri: request.url, headers: request.headers}}
-              userAgent={userAgent}
-              javaScriptEnabled={true}
-              domStorageEnabled={true}
-              thirdPartyCookiesEnabled={true}
-              sharedCookiesEnabled={true}
-              injectedJavaScript={
-                request.injectedJavaScript
-                  ? `${request.injectedJavaScript};\n${GRAB_HTML_JS}`
-                  : GRAB_HTML_JS
-              }
-              onMessage={onMessage}
-              onLoadEnd={() => {
-                if (request.injectedJavaScript) {
-                  webViewRef.current?.injectJavaScript(
-                    `${request.injectedJavaScript};\n true;`,
-                  );
+            <WebViewCursorOverlay
+              active={cursorMode}
+              onExit={() => setCursorMode(false)}
+              onScrollFallback={scrollWebView}
+              returnFocusRef={cursorButtonRef}>
+              <WebView
+                ref={webViewRef}
+                source={{uri: request.url, headers: request.headers}}
+                userAgent={userAgent}
+                javaScriptEnabled={true}
+                domStorageEnabled={true}
+                thirdPartyCookiesEnabled={true}
+                sharedCookiesEnabled={true}
+                nestedScrollEnabled={true}
+                injectedJavaScript={
+                  request.injectedJavaScript
+                    ? `${request.injectedJavaScript};\n${GRAB_HTML_JS}`
+                    : GRAB_HTML_JS
                 }
-                webViewRef.current?.injectJavaScript(GRAB_HTML_JS);
-              }}
-            />
+                onMessage={onMessage}
+                onLoadEnd={() => {
+                  if (isTV) {
+                    webViewRef.current?.injectJavaScript(
+                      buildWebViewFocusStyleJs(focusBorderColor),
+                    );
+                  }
+                  if (request.injectedJavaScript) {
+                    webViewRef.current?.injectJavaScript(
+                      `${request.injectedJavaScript};\n true;`,
+                    );
+                  }
+                  webViewRef.current?.injectJavaScript(GRAB_HTML_JS);
+                }}
+              />
+            </WebViewCursorOverlay>
             ) : null}
           </View>
 
           {/* Footer */}
           <View className="flex-row items-center gap-3 px-4 py-3">
+            {isTV && (
+              <>
+                <TVFocusable
+                  ref={cursorButtonRef}
+                  registerScreenFocus={false}
+                  accessibilityLabel={cursorMode ? 'Exit cursor mode' : 'Enable cursor mode'}
+                  accessibilityRole="button"
+                  borderRadius={6}
+                  onPress={() => setCursorMode(v => !v)}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 6,
+                    backgroundColor: cursorMode ? primary : 'rgba(255,255,255,0.1)',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <AppText
+                    className="text-sm font-semibold"
+                    style={{color: cursorMode ? onPrimary : '#ffffff'}}>
+                    Cursor
+                  </AppText>
+                </TVFocusable>
+                <TVTouchable
+                  accessibilityLabel="Scroll page up"
+                  accessibilityRole="button"
+                  onPress={() => scrollWebView(-260)}
+                  className="px-2.5 py-2 rounded-md bg-white/10 items-center justify-center">
+                  <MaterialIcons name="keyboard-arrow-up" size={20} color="#ffffff" />
+                </TVTouchable>
+                <TVTouchable
+                  accessibilityLabel="Scroll page down"
+                  accessibilityRole="button"
+                  onPress={() => scrollWebView(260)}
+                  className="px-2.5 py-2 rounded-md bg-white/10 items-center justify-center">
+                  <MaterialIcons name="keyboard-arrow-down" size={20} color="#ffffff" />
+                </TVTouchable>
+              </>
+            )}
             <TVTouchable
               onPress={() => webViewRef.current?.reload()}
               className="px-4 py-2 rounded-md bg-white/10">
@@ -350,7 +421,8 @@ const WafWebViewDialog = () => {
               </AppText>
             </TVTouchable>
           </View>
-        </View>
+          </View>
+        </TVFocusGuide>
       </View>
     </Modal>
   );

@@ -13,6 +13,16 @@ import {isSafeExternalUrl} from '../lib/sandbox/urlGuard';
 import {settingsStorage} from '../lib/storage';
 import IconButton from '../components/ui/IconButton';
 import AppText from '../components/ui/Text';
+import {TVFocusGuide} from '../components/tv';
+import WebViewCursorOverlay from '../components/tv/WebViewCursorOverlay';
+import {isTV} from '../lib/tv';
+import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
+import {
+  buildWebViewFocusStyleJs,
+  buildWebViewScrollJs,
+  buildWebViewStepLinkJs,
+  WEBVIEW_ACTIVATE_FOCUSED_JS,
+} from '../lib/tv/webViewDpad';
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'Webview'>;
 
@@ -22,6 +32,8 @@ const Webview = ({route, navigation}: Props) => {
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
   const [currentUrl, setCurrentUrl] = useState(link);
+  const focusBorderColor = useTVFocusBorderColor();
+  const [cursorMode, setCursorMode] = useState(false);
 
   useEffect(() => {
     if (settingsStorage.isSkipInAppWebview()) {
@@ -70,7 +82,47 @@ const Webview = ({route, navigation}: Props) => {
         <AppText role="titleLargeEmphasized" className="text-m3-on-surface">
           Web
         </AppText>
-        <View className="flex-row items-center gap-2">
+        <TVFocusGuide trapFocusUp={isTV} trapFocusRight={isTV} style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+          {isTV && (
+            <>
+              <IconButton
+                icon="cursor-default"
+                label={cursorMode ? 'Exit cursor mode' : 'Enable cursor mode'}
+                selected={cursorMode}
+                onPress={() => setCursorMode(v => !v)}
+              />
+              <IconButton
+                icon="chevron-left"
+                label="Previous link"
+                onPress={() => webViewRef.current?.injectJavaScript(buildWebViewStepLinkJs(-1))}
+              />
+              <IconButton
+                icon="chevron-right"
+                label="Next link"
+                onPress={() => webViewRef.current?.injectJavaScript(buildWebViewStepLinkJs(1))}
+              />
+              <IconButton
+                icon="gesture-tap"
+                label="Open focused link"
+                onPress={() => webViewRef.current?.injectJavaScript(WEBVIEW_ACTIVATE_FOCUSED_JS)}
+              />
+              <IconButton
+                icon="chevron-up"
+                label="Scroll page up"
+                onPress={() => webViewRef.current?.injectJavaScript(buildWebViewScrollJs(-280))}
+              />
+              <IconButton
+                icon="chevron-down"
+                label="Scroll page down"
+                onPress={() => webViewRef.current?.injectJavaScript(buildWebViewScrollJs(280))}
+              />
+              <IconButton
+                icon="refresh"
+                label="Reload page"
+                onPress={() => webViewRef.current?.reload()}
+              />
+            </>
+          )}
           <IconButton
             disabled={!canGoBack}
             icon="arrow-left"
@@ -95,26 +147,41 @@ const Webview = ({route, navigation}: Props) => {
               navigation.goBack();
             }}
           />
-        </View>
+        </TVFocusGuide>
       </View>
       {link ? (
-        <WebView
-          ref={webViewRef}
-          domStorageEnabled
-          javaScriptEnabled
-          onNavigationStateChange={state => {
-            setCanGoBack(state.canGoBack);
-            setCanGoForward(state.canGoForward);
-            if (isSafeExternalUrl(state.url)) {
-              setCurrentUrl(state.url);
+        <WebViewCursorOverlay
+          active={cursorMode}
+          onExit={() => setCursorMode(false)}
+          onScrollFallback={deltaY =>
+            webViewRef.current?.injectJavaScript(buildWebViewScrollJs(deltaY))
+          }>
+          <WebView
+            ref={webViewRef}
+            domStorageEnabled
+            javaScriptEnabled
+            nestedScrollEnabled
+            onLoadEnd={() => {
+              if (isTV) {
+                webViewRef.current?.injectJavaScript(
+                  buildWebViewFocusStyleJs(focusBorderColor),
+                );
+              }
+            }}
+            onNavigationStateChange={state => {
+              setCanGoBack(state.canGoBack);
+              setCanGoForward(state.canGoForward);
+              if (isSafeExternalUrl(state.url)) {
+                setCurrentUrl(state.url);
+              }
+            }}
+            onShouldStartLoadWithRequest={request =>
+              request.url === 'about:blank' || isSafeExternalUrl(request.url)
             }
-          }}
-          onShouldStartLoadWithRequest={request =>
-            request.url === 'about:blank' || isSafeExternalUrl(request.url)
-          }
-          setSupportMultipleWindows={false}
-          source={{uri: link}}
-        />
+            setSupportMultipleWindows={false}
+            source={{uri: link}}
+          />
+        </WebViewCursorOverlay>
       ) : (
         <View className="flex-1 items-center justify-center">
           <AppText role="bodyLarge" className="text-m3-on-surface-variant">

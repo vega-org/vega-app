@@ -45,6 +45,7 @@ const entries: SearchEntry[] = [
   {label: 'Only show preview while holding', page: 'Preferences', route: 'Preferences', keywords: 'preview hold release trailer gif video', phoneOnly: true},
   ...['Player settings', 'Open videos from other apps', 'Playback speed', 'Ambient lighting',
     'Ambient intensity', 'Ambient spread', 'Ambient responsiveness', 'External player',
+    'Fallback to external player',
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
     'Show remaining time', 'Swipe gestures', 'Volume boost', 'Download full torrent',
     'Forward buffer', 'Back buffer', 'Faster playback on slow servers'].map(

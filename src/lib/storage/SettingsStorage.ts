@@ -44,6 +44,7 @@ export enum SettingsKeys {
 
   // Player settings
   OPEN_VIDEOS_FROM_OTHER_APPS = 'openVideosFromOtherApps',
+  EXTERNAL_PLAYER_FALLBACK = 'externalPlayerFallback',
   SHOW_MEDIA_CONTROLS = 'showMediaControls',
   SHOW_HAMBURGER_MENU = 'showHamburgerMenu',
   HIDE_SEEK_BUTTONS = 'hideSeekButtons',
@@ -994,6 +995,14 @@ export class SettingsStorage {
 
   setSkipInAppWebview(skip: boolean): void {
     mainStorage.setBool(SettingsKeys.SKIP_IN_APP_WEBVIEW, skip);
+  }
+
+  isExternalPlayerFallbackEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.EXTERNAL_PLAYER_FALLBACK, false);
+  }
+
+  setExternalPlayerFallbackEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.EXTERNAL_PLAYER_FALLBACK, enabled);
   }
 }
 
