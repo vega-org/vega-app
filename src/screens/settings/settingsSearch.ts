@@ -49,7 +49,7 @@ const entries: SearchEntry[] = [
     }),
   ),
   {label: 'Only show preview while holding', page: 'Preferences', route: 'Preferences', keywords: 'preview hold release trailer gif video', phoneOnly: true},
-  ...['Player settings', 'Open videos from other apps', 'Playback speed', 'Ambient lighting',
+  ...['Player settings', 'Open videos from other apps', 'Playback speed', 'Mark as watched at', 'Ambient lighting',
     'Ambient intensity', 'Ambient spread', 'Ambient responsiveness', 'External player',
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
     'Show remaining time', 'Swipe gestures', 'Volume boost', 'Download full torrent',

@@ -395,6 +395,16 @@ export class SettingsStorage {
     mainStorage.setBool(SettingsKeys.AMBIENT_VIDEO, enabled);
   }
 
+  /** Percent of an episode after which it counts as watched (50-95). */
+  getWatchedPercent(): number {
+    const value = mainStorage.getNumber(SettingsKeys.WATCHED_PERCENT);
+    return typeof value === 'number' && Number.isFinite(value) ? Math.max(50, Math.min(95, Math.round(value))) : 85;
+  }
+
+  setWatchedPercent(value: number): void {
+    if (Number.isFinite(value)) mainStorage.setNumber(SettingsKeys.WATCHED_PERCENT, Math.max(50, Math.min(95, Math.round(value))));
+  }
+
   getAmbientIntensity(): number {
     const value = mainStorage.getNumber(SettingsKeys.AMBIENT_INTENSITY);
     return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.35;

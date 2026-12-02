@@ -38,6 +38,7 @@ export enum SettingsKeys {
   SHOW_TIME_REMAINING = 'showTimeRemaining',
   AMBIENT_VIDEO = 'ambientVideo',
   AMBIENT_INTENSITY = 'ambientIntensity',
+  WATCHED_PERCENT = 'watchedPercent',
   AMBIENT_SPREAD = 'ambientSpread',
   AMBIENT_RESPONSE = 'ambientResponseMs',
   ENABLE_2X_GESTURE = 'enable2xGesture',
