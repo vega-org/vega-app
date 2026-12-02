@@ -9,11 +9,22 @@ import type {ContinueWatchingItem} from '../zustand/continueWatchingStore';
  */
 export const WATCHED_FRACTION = 0.85;
 
+/** The user's "Mark as watched at" setting, as a fraction. */
+export const getWatchedFraction = (): number => {
+  try {
+    // Lazy: keeps this module free of native storage for tests and pure callers.
+    const {settingsStorage} = require('../storage') as typeof import('../storage');
+    return settingsStorage.getWatchedPercent() / 100;
+  } catch {
+    return WATCHED_FRACTION;
+  }
+};
+
 export const isWatched = (position = 0, duration = 0): boolean =>
   Number.isFinite(position) &&
   Number.isFinite(duration) &&
   duration > 0 &&
-  position / duration > WATCHED_FRACTION;
+  position / duration > getWatchedFraction();
 
 /** The episode after [current] in [episodes], if there is one. */
 export const getNextEpisode = <T extends EpisodeLink>(

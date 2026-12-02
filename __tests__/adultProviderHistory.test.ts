@@ -32,7 +32,11 @@ jest.mock('../src/lib/storage/extensionStorage', () => ({
 }));
 
 const mockSetProgress = jest.fn();
+let mockHideAdultFromContinueWatching = true;
 jest.mock('../src/lib/storage', () => ({
+  settingsStorage: {
+    hideAdultFromContinueWatching: () => mockHideAdultFromContinueWatching,
+  },
   watchProgressStorage: {
     setProgress: (...args: unknown[]) => mockSetProgress(...args),
   },
@@ -50,6 +54,7 @@ import {markEpisodesWatched} from '../src/lib/utils/episodeProgress';
 
 describe('18+ provider Continue Watching & History exclusion', () => {
   beforeEach(() => {
+    mockHideAdultFromContinueWatching = true;
     useContinueWatchingStore.setState({items: []});
     mockSetProgress.mockClear();
     mockSetSyncedEpisodeProgress.mockClear();
@@ -112,5 +117,43 @@ describe('18+ provider Continue Watching & History exclusion', () => {
     expect(mockSetProgress).not.toHaveBeenCalled();
     expect(mockSetSyncedEpisodeProgress).not.toHaveBeenCalled();
     expect(useContinueWatchingStore.getState().items).toHaveLength(0);
+  });
+
+  it('allows NSFW items in Continue Watching and history when the toggle is off', () => {
+    mockHideAdultFromContinueWatching = false;
+
+    useContinueWatchingStore.getState().upsertItem({
+      id: 'https://adult.example/video-1',
+      title: 'Adult Title',
+      episode: {title: 'Ep 1', link: 'https://adult.example/ep-1'},
+      type: 'movie',
+      providerValue: 'adult-ext',
+      infoUrl: 'https://adult.example/video-1',
+      position: 120,
+      duration: 600,
+      updatedAt: 1000,
+    });
+
+    expect(useContinueWatchingStore.getState().items).toHaveLength(1);
+    expect(useContinueWatchingStore.getState().items[0].providerValue).toBe(
+      'adult-ext',
+    );
+
+    markEpisodesWatched(
+      [{title: 'Ep 1', link: 'https://adult.example/ep-1'}],
+      true,
+      {
+        sync: {
+          infoUrl: 'https://adult.example/video-1',
+          title: 'Adult Title',
+          provider: 'adult-ext',
+          type: 'series',
+          seasonTitle: 'Season 1',
+        },
+      },
+    );
+
+    expect(mockSetProgress).toHaveBeenCalledTimes(1);
+    expect(mockSetSyncedEpisodeProgress).toHaveBeenCalledTimes(1);
   });
 });

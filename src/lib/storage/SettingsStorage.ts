@@ -267,6 +267,17 @@ export class SettingsStorage {
     mainStorage.setBool(SettingsKeys.HIDE_ADULT_PROVIDERS, hide);
   }
 
+  hideAdultFromContinueWatching(): boolean {
+    return mainStorage.getBool(
+      SettingsKeys.HIDE_ADULT_FROM_CONTINUE_WATCHING,
+      true,
+    );
+  }
+
+  setHideAdultFromContinueWatching(hide: boolean): void {
+    mainStorage.setBool(SettingsKeys.HIDE_ADULT_FROM_CONTINUE_WATCHING, hide);
+  }
+
   setShowHeroLibraryButton(show: boolean): void {
     mainStorage.setBool(SettingsKeys.SHOW_HERO_LIBRARY_BUTTON, show);
   }
@@ -393,6 +404,16 @@ export class SettingsStorage {
 
   setAmbientVideoEnabled(enabled: boolean): void {
     mainStorage.setBool(SettingsKeys.AMBIENT_VIDEO, enabled);
+  }
+
+  /** Percent of an episode after which it counts as watched (50-95). */
+  getWatchedPercent(): number {
+    const value = mainStorage.getNumber(SettingsKeys.WATCHED_PERCENT);
+    return typeof value === 'number' && Number.isFinite(value) ? Math.max(50, Math.min(95, Math.round(value))) : 85;
+  }
+
+  setWatchedPercent(value: number): void {
+    if (Number.isFinite(value)) mainStorage.setNumber(SettingsKeys.WATCHED_PERCENT, Math.max(50, Math.min(95, Math.round(value))));
   }
 
   getAmbientIntensity(): number {

@@ -36,6 +36,7 @@ export default function PlayerSettings({navigation}: Props) {
   );
   const [autoRotate, setAutoRotate] = useState(() => settingsStorage.isPlayerAutoRotateEnabled());
   const [playbackSpeed, setPlaybackSpeed] = useState(() => settingsStorage.getPlaybackSpeed());
+  const [watchedPercent, setWatchedPercent] = useState(() => settingsStorage.getWatchedPercent());
   const [showMediaControls, setShowMediaControls] = useState<boolean>(() =>
     settingsStorage.showMediaControls(),
   );
@@ -248,6 +249,11 @@ export default function PlayerSettings({navigation}: Props) {
               valueDisplay={`${playbackSpeed.toFixed(2)}x`} widestValue="2.00x"
               onValueChange={setPlaybackSpeed}
               onValueChangeFinished={speed => settingsStorage.setPlaybackSpeed(speed)} />
+            <SettingsSliderRow title="Mark as watched at"
+              description="Episodes past this point count as watched and Resume moves to the next one"
+              value={watchedPercent} min={50} max={95} step={5}
+              valueDisplay={`${watchedPercent}%`} widestValue="95%" onValueChange={setWatchedPercent}
+              onValueChangeFinished={value => settingsStorage.setWatchedPercent(value)} />
             {Platform.OS === 'android' && <>
             <SettingsSwitchRow title="Ambient lighting" description="Soft video colors in the black bars around the picture"
               value={ambientVideo} onValueChange={next => {settingsStorage.setAmbientVideoEnabled(next); setAmbientVideo(next);}} />

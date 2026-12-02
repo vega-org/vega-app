@@ -33,7 +33,7 @@ const entries: SearchEntry[] = [
   ),
   {label: 'Bottom bar style', page: 'Appearance', route: 'Appearance', keywords: 'ios glass material navigation style', phoneOnly: true},
   {label: 'Hide glass bar on subpages', page: 'Appearance', route: 'Appearance', keywords: 'glass bottom bar navigation hide subpages detail pages', phoneOnly: true},
-  ...['Preferences', 'Auto update providers', 'Hide 18+ providers', 'Provider verification windows', 'Haptic feedback',
+  ...['Preferences', 'Auto update providers', 'Hide NSFW providers', 'Hide NSFW from Continue Watching', 'Provider verification windows', 'Haptic feedback',
     'Hold to preview', 'Hero Add to Library', 'Disable drawer', 'External downloader', 'Skip in-app webview', 'Excluded qualities',
     'TMDB API key', 'Download location', 'Reset download location', 'Connections per download',
     'Automatically try next server'].map(
@@ -49,7 +49,7 @@ const entries: SearchEntry[] = [
     }),
   ),
   {label: 'Only show preview while holding', page: 'Preferences', route: 'Preferences', keywords: 'preview hold release trailer gif video', phoneOnly: true},
-  ...['Player settings', 'Open videos from other apps', 'Playback speed', 'Ambient lighting',
+  ...['Player settings', 'Open videos from other apps', 'Playback speed', 'Mark as watched at', 'Ambient lighting',
     'Ambient intensity', 'Ambient spread', 'Ambient responsiveness', 'External player',
     'Fallback to external player',
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
