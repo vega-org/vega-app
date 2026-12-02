@@ -7,17 +7,145 @@ import {
   ToastAndroid,
   ScrollView,
   KeyboardAvoidingView,
+  Keyboard,
+  BackHandler,
   Platform,
+  type KeyboardTypeOptions,
+  type ReturnKeyTypeOptions,
+  type ViewStyle,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {TextTrackType} from 'react-native-video';
 import DropdownField from './ui/DropdownField';
 import AppText from './ui/Text';
 import {useM3Colors} from '../theme/M3PaletteContext';
+import {isTV} from '../lib/tv';
+import {TVFocusable} from './tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
 import PlayerMenuRow from './PlayerMenuRow';
+
+const SubtitleTextField = ({
+  value,
+  onChangeText,
+  placeholder,
+  placeholderTextColor,
+  accessibilityLabel,
+  keyboardType,
+  returnKeyType,
+  onSubmitEditing,
+  containerStyle,
+  focusBorderColor,
+}: {
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder: string;
+  placeholderTextColor: string;
+  accessibilityLabel?: string;
+  keyboardType?: KeyboardTypeOptions;
+  returnKeyType?: ReturnKeyTypeOptions;
+  onSubmitEditing?: () => void;
+  containerStyle: ViewStyle;
+  focusBorderColor: string;
+}) => {
+  const [editing, setEditing] = useState(false);
+  const inputRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    if (!isTV || !editing) return;
+    const timer = setTimeout(() => inputRef.current?.focus(), 50);
+    const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
+      Keyboard.dismiss();
+      setEditing(false);
+      return true;
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      setEditing(false);
+    });
+    return () => {
+      clearTimeout(timer);
+      backSub.remove();
+      hideSub.remove();
+    };
+  }, [editing]);
+
+  if (!isTV) {
+    return (
+      <TextInput
+        accessibilityLabel={accessibilityLabel}
+        placeholder={placeholder}
+        placeholderTextColor={placeholderTextColor}
+        keyboardType={keyboardType}
+        returnKeyType={returnKeyType}
+        onChangeText={onChangeText}
+        onSubmitEditing={onSubmitEditing}
+        value={value}
+        style={[
+          containerStyle,
+          {color: '#FFFFFF', fontSize: 16, paddingHorizontal: 16},
+        ]}
+      />
+    );
+  }
+
+  if (editing) {
+    return (
+      <View
+        style={[
+          containerStyle,
+          {
+            borderColor: focusBorderColor,
+            borderWidth: 2.5,
+            justifyContent: 'center',
+            paddingHorizontal: 16,
+          },
+        ]}>
+        <TextInput
+          ref={inputRef}
+          autoFocus
+          accessibilityLabel={accessibilityLabel}
+          placeholder={placeholder}
+          placeholderTextColor={placeholderTextColor}
+          keyboardType={keyboardType}
+          returnKeyType={returnKeyType}
+          onChangeText={onChangeText}
+          onSubmitEditing={() => {
+            Keyboard.dismiss();
+            setEditing(false);
+            onSubmitEditing?.();
+          }}
+          onBlur={() => setEditing(false)}
+          value={value}
+          style={{color: '#FFFFFF', fontSize: 16, paddingVertical: 0}}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <TVFocusable
+      registerScreenFocus={false}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || placeholder}
+      borderRadius={16}
+      focusBorderColor={focusBorderColor}
+      onPress={() => setEditing(true)}
+      style={[
+        containerStyle,
+        {justifyContent: 'center', paddingHorizontal: 16},
+      ]}>
+      <AppText
+        numberOfLines={1}
+        style={{
+          color: value ? '#FFFFFF' : placeholderTextColor,
+          fontSize: 16,
+        }}>
+        {value || placeholder}
+      </AppText>
+    </TVFocusable>
+  );
+};
 
 export interface FoundSubtitle {
   type: TextTrackType;
@@ -200,12 +328,15 @@ const SearchSubtitles = ({
                 borderColor: 'rgba(255,255,255,0.1)',
                 borderWidth: 1,
               }}>
-              <TextInput
+              <SubtitleTextField
+                accessibilityLabel="Title or IMDb ID"
                 placeholder="Title or IMDb ID"
                 placeholderTextColor="rgba(255,255,255,0.42)"
                 returnKeyType="search"
-                className="h-14 rounded-2xl px-4 text-base text-white"
-                style={{
+                focusBorderColor={focusBorderColor}
+                containerStyle={{
+                  height: 56,
+                  borderRadius: 16,
                   backgroundColor: 'rgba(255,255,255,0.065)',
                   borderColor: 'rgba(255,255,255,0.1)',
                   borderWidth: 1,
@@ -224,25 +355,39 @@ const SearchSubtitles = ({
                   onChange={option => setSubId(option.id)}
                 />
                 <View style={{flexDirection: 'row', gap: 12}}>
-                  <TextInput
+                  <SubtitleTextField
                     accessibilityLabel="Season number (optional)"
                     placeholder="Season"
                     placeholderTextColor="#A9A9A9"
                     keyboardType="numeric"
-                    style={{flex: 1, minWidth: 0, minHeight: 56, borderRadius: 16,
-                      paddingHorizontal: 16, fontSize: 16, color: '#FFFFFF',
-                      backgroundColor: '#222222', borderColor: '#3B3B3B', borderWidth: 1}}
+                    focusBorderColor={focusBorderColor}
+                    containerStyle={{
+                      flex: 1,
+                      minWidth: 0,
+                      minHeight: 56,
+                      borderRadius: 16,
+                      backgroundColor: '#222222',
+                      borderColor: '#3B3B3B',
+                      borderWidth: 1,
+                    }}
                     onChangeText={setSeason}
                     value={season}
                   />
-                  <TextInput
+                  <SubtitleTextField
                     accessibilityLabel="Episode number (optional)"
                     placeholder="Episode"
                     placeholderTextColor="#A9A9A9"
                     keyboardType="numeric"
-                    style={{flex: 1, minWidth: 0, minHeight: 56, borderRadius: 16,
-                      paddingHorizontal: 16, fontSize: 16, color: '#FFFFFF',
-                      backgroundColor: '#222222', borderColor: '#3B3B3B', borderWidth: 1}}
+                    focusBorderColor={focusBorderColor}
+                    containerStyle={{
+                      flex: 1,
+                      minWidth: 0,
+                      minHeight: 56,
+                      borderRadius: 16,
+                      backgroundColor: '#222222',
+                      borderColor: '#3B3B3B',
+                      borderWidth: 1,
+                    }}
                     onChangeText={setEpisode}
                     value={episode}
                   />

@@ -293,6 +293,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const openFollowedShowsSettings = useCallback(() => {
     searchNavigation.navigate('SettingsStack', {
       screen: 'FollowedShows',
+      initial: false,
     } as never);
   }, [searchNavigation]);
 

@@ -29,6 +29,7 @@ export enum SettingsKeys {
 
   // Player settings
   OPEN_VIDEOS_FROM_OTHER_APPS = 'openVideosFromOtherApps',
+  EXTERNAL_PLAYER_FALLBACK = 'externalPlayerFallback',
   SHOW_MEDIA_CONTROLS = 'showMediaControls',
   SHOW_HAMBURGER_MENU = 'showHamburgerMenu',
   HIDE_SEEK_BUTTONS = 'hideSeekButtons',

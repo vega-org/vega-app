@@ -169,6 +169,8 @@ import {
   type PlaybackErrorDetails,
 } from '../../lib/player/playbackErrorRetry';
 import PlayerErrorOverlay from '../../components/player/PlayerErrorOverlay';
+import {openExternalApp} from '../../lib/externalApps';
+import {isAdultProvider} from '../../lib/providers/adultProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 
@@ -929,9 +931,15 @@ const Player = ({route}: Props): React.JSX.Element => {
     ? syncedContinueWatching?.updatedAt || 0
     : 0;
 
+  const isAdultContent = useMemo(
+    () => isAdultProvider(route.params.providerValue),
+    [route.params.providerValue],
+  );
+
   useEffect(() => {
     if (
       route.params.localContent ||
+      isAdultContent ||
       !syncReady ||
       !continueWatchingId ||
       !route.params.infoUrl ||
@@ -968,6 +976,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   }, [
     activeEpisode,
     continueWatchingId,
+    isAdultContent,
     route.params.infoUrl,
     route.params.localContent,
     route.params.poster?.background,
@@ -991,7 +1000,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         if (id && activeEpisode?.link) useLocalContentStore.getState().savePlayback(id, activeEpisode.link, position, duration);
         return;
       }
-      if (!route.params.localContent && continueWatchingId) {
+      if (!route.params.localContent && !isAdultContent && continueWatchingId) {
         updateContinueWatchingProgress(
           continueWatchingId,
           position,
@@ -1018,6 +1027,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       activeEpisode,
       continueWatchingId,
       finishContinueWatchingEpisode,
+      isAdultContent,
       route.params.episodeList,
       route.params.localContent,
       route.params.infoUrl,
@@ -1196,6 +1206,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     usePlayerProgress({
       activeEpisode,
       onProgressSaved: saveContinueWatchingProgress,
+      disabled: isAdultContent,
     });
 
   const [isPaused, setIsPaused] = useState(false);
@@ -1320,7 +1331,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       setPlaybackWindow(previous => previous.isLive === next.isLive && previous.canSeek === next.canSeek && previous.duration === next.duration && previous.liveEdge === next.liveEdge ? previous : next);
       if (next.isLive) {
         // Live window positions are not resumable episode progress.
-        if (!isPaused && !route.params.localContent && continueWatchingId && activeEpisode) {
+        if (!isPaused && !route.params.localContent && !isAdultContent && continueWatchingId && activeEpisode) {
           recordLivePlayback(continueWatchingId, activeEpisode);
         }
         videoPositionRef.current = {position: e.currentTime, duration: next.duration};
@@ -1348,7 +1359,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
     },
     [handleProgress, videoPositionRef, checkSleepTimer, prefetchNextEpisode, isPaused,
-      route.params.localContent, continueWatchingId, activeEpisode, recordLivePlayback],
+      route.params.localContent, isAdultContent, continueWatchingId, activeEpisode, recordLivePlayback],
   );
 
   // The TV timeline shows the running time, so it needs every progress tick.
@@ -1967,11 +1978,63 @@ const Player = ({route}: Props): React.JSX.Element => {
   const switchToNextStreamRef = useRef(switchToNextStream);
   switchToNextStreamRef.current = switchToNextStream;
 
+  const externalFallbackLinkRef = useRef<string | null>(null);
+  useEffect(() => {
+    externalFallbackLinkRef.current = null;
+  }, [activeEpisodeKey, selectedStream?.link]);
+  const tryFallbackToExternalPlayer = useCallback(
+    (stream: {link?: string; server?: string; headers?: Record<string, string>} | undefined, onFallbackFailed: () => void): boolean => {
+      if (!settingsStorage.isExternalPlayerFallbackEnabled()) {
+        return false;
+      }
+      const url = stream?.link?.trim();
+      if (!url || externalFallbackLinkRef.current === url) {
+        return false;
+      }
+      externalFallbackLinkRef.current = url;
+      const title =
+        route.params.primaryTitle ||
+        route.params.secondaryTitle ||
+        stream?.server ||
+        undefined;
+      ToastAndroid.show('Opening in external player...', ToastAndroid.SHORT);
+      openExternalApp('player', url, 'video/*', stream?.headers, title)
+        .then(() => {
+          if (navigation.isFocused()) {
+            navigation.goBack();
+          }
+        })
+        .catch(() => {
+          if (externalFallbackLinkRef.current === url) {
+            externalFallbackLinkRef.current = null;
+          }
+          ToastAndroid.show('Failed to open external player', ToastAndroid.SHORT);
+          onFallbackFailed();
+        });
+      return true;
+    },
+    [navigation, route.params.primaryTitle, route.params.secondaryTitle],
+  );
+
   const handleVideoError = useCallback(
     (e: any) => {
       console.log('PlayerError', e);
 
       if (route.params.localContent) {
+        const localUrl = selectedStreamRef.current?.link;
+        if (
+          tryFallbackToExternalPlayer({link: localUrl, server: 'Local'}, () => {
+            ToastAndroid.show(
+              isContainerParsingError(e)
+                ? 'Unable to read the video container.'
+                : 'Cannot play this local file. Check the file and reselect its folder if access was lost.',
+              ToastAndroid.LONG,
+            );
+            navigation.goBack();
+          })
+        ) {
+          return;
+        }
         ToastAndroid.show(isContainerParsingError(e)
           ? 'Unable to read the video container.'
           : 'Cannot play this local file. Check the file and reselect its folder if access was lost.', ToastAndroid.LONG);
@@ -1980,6 +2043,13 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
 
       if ((selectedStreamRef.current?.type === 'local' || isLocalPath(selectedStreamRef.current?.link)) && isContainerParsingError(e)) {
+        if (
+          tryFallbackToExternalPlayer(selectedStreamRef.current, () => {
+            ToastAndroid.show('Unable to read the video container. Your saved file was kept.', ToastAndroid.LONG);
+          })
+        ) {
+          return;
+        }
         ToastAndroid.show('Unable to read the video container. Your saved file was kept.', ToastAndroid.LONG);
         return;
       }
@@ -2010,13 +2080,23 @@ const Player = ({route}: Props): React.JSX.Element => {
         return;
       }
       if (!isNetworkPlaybackError(e)) {
-        setPlaybackError(
-          formatPlaybackErrorDetails(e, {
-            decoderMode: decoderModeRef.current,
-            streamTitle: stream?.server,
-          }),
-        );
-        setShowControls(true);
+        if (settingsStorage.isExternalPlayerFallbackEnabled() && switchToNextStream()) {
+          setShowControls(true);
+          return;
+        }
+        const errorDetails = formatPlaybackErrorDetails(e, {
+          decoderMode: decoderModeRef.current,
+          streamTitle: stream?.server,
+        });
+        if (
+          !tryFallbackToExternalPlayer(stream, () => {
+            setPlaybackError(errorDetails);
+            setShowControls(true);
+          })
+        ) {
+          setPlaybackError(errorDetails);
+          setShowControls(true);
+        }
         return;
       }
       if (!isTorrentStream(stream) && !isLocalPath(stream?.link)) {
@@ -2061,14 +2141,17 @@ const Player = ({route}: Props): React.JSX.Element => {
                 return;
               }
               if (!switchToNextStreamRef.current()) {
-                setPlaybackError({
+                const errorDetails = {
                   ...formatPlaybackErrorDetails(e, {
                     decoderMode: decoderModeRef.current,
                     streamTitle: stream?.server,
                     exhaustedServers: true,
                   }),
                   exhaustedServers: true,
-                });
+                };
+                if (!tryFallbackToExternalPlayer(stream, () => setPlaybackError(errorDetails))) {
+                  setPlaybackError(errorDetails);
+                }
               }
             })
             .finally(() => {
@@ -2083,14 +2166,17 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
 
       if (!switchToNextStream()) {
-        setPlaybackError({
+        const errorDetails = {
           ...formatPlaybackErrorDetails(e, {
             decoderMode: decoderModeRef.current,
             streamTitle: stream?.server,
             exhaustedServers: true,
           }),
           exhaustedServers: true,
-        });
+        };
+        if (!tryFallbackToExternalPlayer(stream, () => setPlaybackError(errorDetails))) {
+          setPlaybackError(errorDetails);
+        }
       }
       setShowControls(true);
     },
@@ -2105,6 +2191,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       setSelectedStream,
       setShowControls,
       switchToNextStream,
+      tryFallbackToExternalPlayer,
       videoPositionRef,
     ],
   );
@@ -3822,21 +3909,52 @@ const Player = ({route}: Props): React.JSX.Element => {
           <Animated.View style={[loadingContainerStyle]}>
             <AnimatedHourglass sandColor={hourglassSandColor} />
           </Animated.View>
-          <TouchableOpacity
-            className="mt-6 flex-row items-center gap-2 px-4 py-2"
-            onPress={() => {
-              setActiveTab('server');
-              setShowSettings(true);
-            }}>
-            <MaterialIcons
-              name={selectedPlayerQuality.icon}
-              size={24}
-              color="white"
-            />
-            <Text className="text-white text-sm capitalize opacity-80">
-              {selectedStream?.server || 'Change server'}
-            </Text>
-          </TouchableOpacity>
+          {isTV ? (
+            <TVFocusPressable
+              hasTVPreferredFocus={!showSettings}
+              focusRadius={16}
+              accessibilityRole="button"
+              accessibilityLabel={selectedStream?.server ? `Change server (${selectedStream.server})` : 'Change server'}
+              style={{
+                marginTop: 24,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                borderRadius: 16,
+                backgroundColor: 'rgba(255,255,255,0.08)',
+              }}
+              onPress={() => {
+                setActiveTab('server');
+                setShowSettings(true);
+              }}>
+              <MaterialIcons
+                name={selectedPlayerQuality.icon}
+                size={24}
+                color="white"
+              />
+              <Text className="text-white text-sm capitalize opacity-80">
+                {selectedStream?.server || 'Change server'}
+              </Text>
+            </TVFocusPressable>
+          ) : (
+            <TouchableOpacity
+              className="mt-6 flex-row items-center gap-2 px-4 py-2"
+              onPress={() => {
+                setActiveTab('server');
+                setShowSettings(true);
+              }}>
+              <MaterialIcons
+                name={selectedPlayerQuality.icon}
+                size={24}
+                color="white"
+              />
+              <Text className="text-white text-sm capitalize opacity-80">
+                {selectedStream?.server || 'Change server'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 

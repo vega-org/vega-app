@@ -211,6 +211,7 @@ export type RootStackParamList = {
           screen?: string;
           // Nested screen params, or a leaf screen's own params.
           params?: Record<string, unknown>;
+          initial?: boolean;
         };
       }
     | undefined;
@@ -329,7 +330,7 @@ export const openDownloadsScreen = (): void => {
   if (settingsStorage.hideDownloadsTab()) {
     navigationRef.navigate('TabStack', {
       screen: 'SettingsStack',
-      params: {screen: 'DownloadsStack'},
+      params: {screen: 'DownloadsStack', initial: false},
     });
     return;
   }
@@ -371,6 +372,7 @@ const openAddSourceScreen = (payload: SourceIntentPayload): void => {
     params: {
       screen: 'Extensions',
       params: {addSource: payload.url, requestId},
+      initial: false,
     },
   });
 };
@@ -576,6 +578,7 @@ function SettingsStackScreen() {
 
   return (
     <SettingsStack.Navigator
+      initialRouteName="Settings"
       screenListeners={navigationWorkListeners}
       screenOptions={stackScreenOptions}>
       <SettingsStack.Screen name="Settings" component={Settings} />
@@ -654,7 +657,7 @@ function TabStack() {
   const screenOptions = useMemo(
     () => ({
       animation: isTV ? ('shift' as const) : ('fade' as const),
-      popToTopOnBlur: false,
+      popToTopOnBlur: isTV ? true : false,
       tabBarPosition: isLargeScreen ? ('left' as const) : ('bottom' as const),
       headerShown: false,
       freezeOnBlur: true,

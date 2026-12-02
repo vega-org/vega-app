@@ -168,6 +168,7 @@ allprojects {
       'VideoIntentPackage()',
       'AnimatedSplashPackage()',
       'EpisodeCheckPackage()',
+      'TvCursorPackage()',
     ];
 
     for (const pkg of packagesToAdd) {

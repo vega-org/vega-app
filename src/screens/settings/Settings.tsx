@@ -178,6 +178,7 @@ import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStor
 import GitHubStarButton from './components/GitHubStarButton';
 import DnsPreference from './components/DnsPreference';
 import Button from '../../components/ui/Button';
+import SearchField, {type SearchFieldRef} from '../../components/ui/SearchField';
 import SettingsRow from '../../components/ui/SettingsRow';
 import SettingsSection from '../../components/ui/SettingsSection';
 import AppText from '../../components/ui/Text';
@@ -210,6 +211,7 @@ const Settings = ({navigation}: Props) => {
     return scheduleDeferredRender(() => setBelowFoldReady(true));
   }, []);
   const searchInputRef = React.useRef<TextInput>(null);
+  const tvSearchFieldRef = React.useRef<SearchFieldRef>(null);
   const saveSearch = () => {
     const query = searchQuery.trim();
     if (!query) return;
@@ -282,6 +284,10 @@ const Settings = ({navigation}: Props) => {
           }
           return false;
         }
+        if (isTV) {
+          tabNavigation.navigate('HomeStack');
+          return true;
+        }
         if (navigation.canGoBack()) {
           navigation.goBack();
           return true;
@@ -344,48 +350,84 @@ const Settings = ({navigation}: Props) => {
               Settings
             </AppText>
 
-            <View
-              style={{
-                alignItems: 'center',
-                backgroundColor: colors.surfaceContainerHighest,
-                borderColor: colors.outlineVariant,
-                borderRadius: 24,
-                borderWidth: 1,
-                flexDirection: 'row',
-                marginBottom: 20,
-                minHeight: 52,
-                paddingHorizontal: 14,
-              }}>
-              <MaterialIcons name="search" size={22} color={colors.onSurfaceVariant} />
-              <TextInput
-                ref={searchInputRef}
-                accessibilityLabel="Search settings"
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => {
-                  if (!isTV) setSearchFocused(false);
-                }}
-                onSubmitEditing={saveSearch}
-                autoCorrect={false}
-                onChangeText={setSearchQuery}
-                placeholder="Search settings"
-                placeholderTextColor={colors.onSurfaceVariant}
-                returnKeyType="search"
-                style={{color: colors.onSurface, flex: 1, fontSize: 16, paddingHorizontal: 10}}
-                value={searchQuery}
-              />
-              {searchQuery.length > 0 && (
-                <TVFocusable
-                  accessibilityLabel="Clear settings search"
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setSearchQuery('');
-                    searchInputRef.current?.focus();
+            {isTV ? (
+              <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20}}>
+                <View style={{flex: 1}}>
+                  <SearchField
+                    ref={tvSearchFieldRef}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    onSubmit={saveSearch}
+                    onFocusChange={focused => setSearchFocused(focused)}
+                    placeholder="Search settings"
+                    hasTVPreferredFocus={false}
+                  />
+                </View>
+                {searchQuery.length > 0 && (
+                  <TVFocusable
+                    accessibilityLabel="Clear settings search"
+                    accessibilityRole="button"
+                    borderRadius={22}
+                    onPress={() => {
+                      setSearchQuery('');
+                      tvSearchFieldRef.current?.focus();
+                    }}
+                    style={{
+                      alignItems: 'center',
+                      backgroundColor: colors.surfaceContainerHigh,
+                      borderRadius: 22,
+                      height: 48,
+                      justifyContent: 'center',
+                      width: 48,
+                    }}>
+                    <MaterialIcons name="close" size={22} color={colors.onSurfaceVariant} />
+                  </TVFocusable>
+                )}
+              </View>
+            ) : (
+              <View
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: colors.surfaceContainerHighest,
+                  borderColor: colors.outlineVariant,
+                  borderRadius: 24,
+                  borderWidth: 1,
+                  flexDirection: 'row',
+                  marginBottom: 20,
+                  minHeight: 52,
+                  paddingHorizontal: 14,
+                }}>
+                <MaterialIcons name="search" size={22} color={colors.onSurfaceVariant} />
+                <TextInput
+                  ref={searchInputRef}
+                  accessibilityLabel="Search settings"
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => {
+                    if (!isTV) setSearchFocused(false);
                   }}
-                  style={{alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44}}>
-                  <MaterialIcons name="close" size={22} color={colors.onSurfaceVariant} />
-                </TVFocusable>
-              )}
-            </View>
+                  onSubmitEditing={saveSearch}
+                  autoCorrect={false}
+                  onChangeText={setSearchQuery}
+                  placeholder="Search settings"
+                  placeholderTextColor={colors.onSurfaceVariant}
+                  returnKeyType="search"
+                  style={{color: colors.onSurface, flex: 1, fontSize: 16, paddingHorizontal: 10}}
+                  value={searchQuery}
+                />
+                {searchQuery.length > 0 && (
+                  <TVFocusable
+                    accessibilityLabel="Clear settings search"
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setSearchQuery('');
+                      searchInputRef.current?.focus();
+                    }}
+                    style={{alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44}}>
+                    <MaterialIcons name="close" size={22} color={colors.onSurfaceVariant} />
+                  </TVFocusable>
+                )}
+              </View>
+            )}
             {searching ? (
               results.length > 0 ? (
                 <SettingsSection title="Search results">
@@ -441,7 +483,7 @@ const Settings = ({navigation}: Props) => {
                     onPress={() => {
                       settingsStorage.setSettingsSearchHistory([]);
                       setSearchHistory([]);
-                      if (isTV) searchInputRef.current?.focus();
+                      if (isTV) tvSearchFieldRef.current?.focus();
                     }}>
                     Clear search history
                   </Button>

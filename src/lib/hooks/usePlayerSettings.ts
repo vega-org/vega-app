@@ -9,11 +9,13 @@ import {
 interface UsePlayerProgressOptions {
   activeEpisode: any;
   onProgressSaved?: (position: number, duration: number) => void;
+  disabled?: boolean;
 }
 
 export const usePlayerProgress = ({
   activeEpisode,
   onProgressSaved,
+  disabled = false,
 }: UsePlayerProgressOptions) => {
   const videoPositionRef = useRef({position: 0, duration: 0});
   const lastSavedPositionRef = useRef(0);
@@ -27,12 +29,15 @@ export const usePlayerProgress = ({
 
   const flushProgress = useCallback(() => {
     const progress = pendingProgressRef.current;
-    if (!progress) return;
+    if (!progress || disabled) {
+      pendingProgressRef.current = null;
+      return;
+    }
     watchProgressStorage.setProgress(progress.link, progress.position, progress.duration);
     progress.onSaved?.(progress.position, progress.duration);
     lastSavedPositionRef.current = progress.position;
     pendingProgressRef.current = null;
-  }, []);
+  }, [disabled]);
 
   useEffect(() => {
     videoPositionRef.current = {position: 0, duration: 0};
@@ -52,6 +57,9 @@ export const usePlayerProgress = ({
         position: currentTime,
         duration: seekableDuration,
       };
+      if (disabled) {
+        return;
+      }
       pendingProgressRef.current = {
         link: activeEpisode.link,
         position: currentTime,
@@ -67,7 +75,7 @@ export const usePlayerProgress = ({
         flushProgress();
       }
     },
-    [activeEpisode.link, onProgressSaved, flushProgress],
+    [activeEpisode.link, disabled, onProgressSaved, flushProgress],
   );
 
   return {

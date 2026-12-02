@@ -1,7 +1,9 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
 import {TextInput, View} from 'react-native';
+import SearchField from '../../../components/ui/SearchField';
 import {TVFocusable} from '../../../components/tv';
+import {isTV} from '../../../lib/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
 
@@ -20,47 +22,59 @@ export const DownloadedEpisodeControls: React.FC<
 
   return (
     <View className="mt-3 flex-row items-center">
-      <View
-        style={{
-          backgroundColor: colors.surfaceContainerHigh,
-          borderColor: colors.outlineVariant,
-          borderRadius: 18,
-          borderWidth: 1,
-          flex: 1,
-          flexDirection: 'row',
-          height: 48,
-          marginRight: 10,
-          overflow: 'hidden',
-        }}>
-        <View
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            paddingLeft: 14,
-          }}>
-          <MaterialCommunityIcons
-            name="magnify"
-            size={22}
-            color={colors.primary}
+      {isTV ? (
+        <View style={{flex: 1, marginRight: 10}}>
+          <SearchField
+            value={searchText}
+            onChangeText={onSearchChange}
+            onSubmit={() => {}}
+            placeholder="Find episode"
+            hasTVPreferredFocus={false}
           />
         </View>
-        <TextInput
-          accessibilityLabel="Find episode"
-          placeholder="Find episode"
-          placeholderTextColor={colors.onSurfaceVariant}
-          selectionColor={colors.primary}
-          returnKeyType="search"
+      ) : (
+        <View
           style={{
-            color: colors.onSurface,
+            backgroundColor: colors.surfaceContainerHigh,
+            borderColor: colors.outlineVariant,
+            borderRadius: 18,
+            borderWidth: 1,
             flex: 1,
-            fontSize: 16,
-            paddingHorizontal: 10,
-            paddingVertical: 0,
-          }}
-          value={searchText}
-          onChangeText={onSearchChange}
-        />
-      </View>
+            flexDirection: 'row',
+            height: 48,
+            marginRight: 10,
+            overflow: 'hidden',
+          }}>
+          <View
+            style={{
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingLeft: 14,
+            }}>
+            <MaterialCommunityIcons
+              name="magnify"
+              size={22}
+              color={colors.primary}
+            />
+          </View>
+          <TextInput
+            accessibilityLabel="Find episode"
+            placeholder="Find episode"
+            placeholderTextColor={colors.onSurfaceVariant}
+            selectionColor={colors.primary}
+            returnKeyType="search"
+            style={{
+              color: colors.onSurface,
+              flex: 1,
+              fontSize: 16,
+              paddingHorizontal: 10,
+              paddingVertical: 0,
+            }}
+            value={searchText}
+            onChangeText={onSearchChange}
+          />
+        </View>
+      )}
       <TVFocusable
         accessibilityLabel={
           sortOrder === 'asc'

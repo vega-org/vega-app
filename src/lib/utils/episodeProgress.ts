@@ -1,4 +1,5 @@
 import {EpisodeLink} from '../providers/types';
+import {isAdultProvider} from '../providers/adultProvider';
 import {watchProgressStorage} from '../storage';
 import {setSyncedEpisodeProgress} from '../sync/syncService';
 import useContinueWatchingStore from '../zustand/continueWatchingStore';
@@ -197,7 +198,7 @@ export function markEpisodesWatched<T extends EpisodeLink>(
     seasonEpisodes?: EpisodeLink[];
   },
 ): void {
-  if (episodes.length === 0) {
+  if (episodes.length === 0 || isAdultProvider(options.sync.provider)) {
     return;
   }
   const position = watched ? 1 : 0;

@@ -1,4 +1,4 @@
-import {Pressable, ScrollView, View, TextInput, StyleSheet} from 'react-native';
+import {Pressable, ScrollView, View, StyleSheet} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Slider from '../components/Slider';
 import useTitlePreviewStore from '../lib/zustand/titlePreviewStore';
@@ -13,6 +13,7 @@ import AppText from '../components/ui/Text';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import IconButton from '../components/ui/IconButton';
 import Button from '../components/ui/Button';
+import SearchField from '../components/ui/SearchField';
 import {TVFocusGuide, TVFocusable} from '../components/tv';
 import {isTV} from '../lib/tv';
 import {useM3Colors} from '../theme/M3PaletteContext';
@@ -53,7 +54,6 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
   const [emptyResults, setEmptyResults] = useState<SearchPageData[]>([]);
   const [showEmptyResults, setShowEmptyResults] = useState(false);
   const [editQuery, setEditQuery] = useState(route.params.filter);
-  const [isEditFocused, setIsEditFocused] = useState(false);
 
   useEffect(() => setEditQuery(route.params.filter), [route.params.filter]);
 
@@ -278,22 +278,13 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
 
         {isTV && (
           <View style={styles.tvEditRow}>
-            <View style={[styles.tvEditInputContainer, {
-              borderColor: isEditFocused ? colors.primary : colors.outline,
-              borderWidth: isEditFocused ? 3 : 1,
-            }]}>
-              <MaterialCommunityIcons name="magnify" size={26} color={colors.primary} />
-              <TextInput
-                accessibilityLabel="Edit search query"
-                style={[styles.tvEditInput, {color: colors.onSurface}]}
+            <View style={{flex: 1}}>
+              <SearchField
                 value={editQuery}
                 onChangeText={setEditQuery}
-                onFocus={() => setIsEditFocused(true)}
-                onBlur={() => setIsEditFocused(false)}
-                onSubmitEditing={submitEditedSearch}
-                returnKeyType="search"
+                onSubmit={submitEditedSearch}
                 placeholder="Edit search"
-                placeholderTextColor={colors.onSurfaceVariant}
+                hasTVPreferredFocus={false}
               />
             </View>
             <TVFocusable
