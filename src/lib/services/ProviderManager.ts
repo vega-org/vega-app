@@ -12,6 +12,10 @@ import {
   SettingsField,
 } from '../providers/types';
 import {extensionManager} from './ExtensionManager';
+import {
+  isLocalFileSourceUrl,
+  readLocalBundledModuleFile,
+} from './localProviderBundle';
 import {extensionStorage} from '../storage/extensionStorage';
 import {providerKvStorage} from '../storage/StorageService';
 import {getSourceAuthHeaders} from '../storage/sourceTokenStorage';
@@ -479,13 +483,29 @@ export class ProviderManager {
     let settingsAuthor = installedModule?.sourceAuthor ?? sourceAuthor;
 
     if (!settingsModule) {
-      // Fallback: try on-demand fetch of settings.js
       const activeSource =
         extensionStorage
           .getProviderSources()
           .find(s => !sourceAuthor || s.author === sourceAuthor) ||
         extensionStorage.getProviderSource();
-      if (activeSource?.url) {
+      const targetAuthor = sourceAuthor || activeSource?.author;
+      if (targetAuthor) {
+        const localSettings = await readLocalBundledModuleFile(
+          targetAuthor,
+          providerValue,
+          'settings',
+        );
+        if (localSettings) {
+          settingsModule = localSettings;
+          settingsAuthor = targetAuthor;
+        }
+      }
+      // Fallback: try on-demand fetch of settings.js for remote sources
+      if (
+        !settingsModule &&
+        activeSource?.url &&
+        !isLocalFileSourceUrl(activeSource.url)
+      ) {
         try {
           const path = extensionStorage
             .getInstalledProviders()

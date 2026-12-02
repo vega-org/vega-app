@@ -5,6 +5,7 @@ import Text from '../../../components/ui/Text';
 import {TVFocusable, TVFocusGuide} from '../../../components/tv';
 import MaterialDialogSurface from '../../../components/ui/MaterialDialogSurface';
 import type {ProviderSource} from '../../../lib/storage/extensionStorage';
+import {isLocalFileSourceUrl} from '../../../lib/services/localProviderBundle';
 import {sourceTokenStorage} from '../../../lib/storage/sourceTokenStorage';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
 
@@ -103,6 +104,14 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
                       style={{color: colors.onSurface}}>
                       {source.author}
                     </Text>
+                    {isLocalFileSourceUrl(source.url) && (
+                      <MaterialCommunityIcons
+                        name="file-code-outline"
+                        size={14}
+                        color={colors.onSurfaceVariant}
+                        accessibilityLabel="Local file source"
+                      />
+                    )}
                     {sourceTokenStorage.has(source.author) && (
                       <MaterialCommunityIcons
                         name="lock"
@@ -116,7 +125,9 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
                     className="mt-1 text-xs"
                     style={{color: colors.onSurfaceVariant}}
                     numberOfLines={1}>
-                    {source.url}
+                    {isLocalFileSourceUrl(source.url)
+                      ? 'Local JSON file (offline)'
+                      : source.url}
                   </Text>
                 </View>
                 {isSelected && (

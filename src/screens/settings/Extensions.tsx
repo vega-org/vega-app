@@ -19,6 +19,7 @@ import {
   ProviderSource,
 } from '../../lib/storage/extensionStorage';
 import {extensionManager} from '../../lib/services/ExtensionManager';
+import {providerManager} from '../../lib/services/ProviderManager';
 import {
   updateProvidersService,
   UpdateInfo,
@@ -722,11 +723,33 @@ const Extensions = ({navigation, route}: Props) => {
         primary={primary}
         pendingSource={route.params?.addSource}
         pendingSourceRequestId={route.params?.requestId}
-        onSourceChanged={async (source: ProviderSource | undefined) => {
+        onSourceChanged={async (
+          source: ProviderSource | undefined,
+          options?: {
+            skipRefresh?: boolean;
+            clearedProviderValues?: string[];
+            autoInstalledProvider?: ProviderExtension;
+          },
+        ) => {
+          for (const value of options?.clearedProviderValues || []) {
+            providerManager.clearProviderState(value);
+          }
           const author = source?.author || '';
           setActiveSourceAuthor(author);
           loadProviders(author);
-          await refreshProviders(author);
+          if (options?.autoInstalledProvider) {
+            const installed = extensionStorage.getInstalledProviders() || [];
+            const current = useContentStore.getState().provider;
+            const currentIsInstalled = installed.some(item =>
+              isSameProvider(item, current),
+            );
+            if (!current?.value || !currentIsInstalled) {
+              setActiveExtensionProvider(options.autoInstalledProvider);
+            }
+          }
+          if (!options?.skipRefresh) {
+            await refreshProviders(author);
+          }
         }}
       />
 
