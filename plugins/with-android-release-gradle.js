@@ -70,7 +70,6 @@ if (project.android) {
 
       // Idempotently ensure the helper is applied in build.gradle
       let gradleText = fs.readFileSync(buildGradle, 'utf8');
-      gradleText = gradleText.replace('proguard-android.txt', 'proguard-android-optimize.txt');
       if (!gradleText.includes("apply from: 'with-release-config.gradle'")) {
         // Apply near top of file after existing plugins
         gradleText = gradleText.replace(

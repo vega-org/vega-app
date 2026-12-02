@@ -48,6 +48,7 @@ import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import useTVNavigationStore from '../../lib/zustand/tvNavigationStore';
+import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
 
 type Props = NativeStackScreenProps<SettingsStackParamList, 'Extensions'>;
 
@@ -104,6 +105,7 @@ const Extensions = ({navigation, route}: Props) => {
     };
   }, [registerBackFocus]);
   const colors = useM3Colors();
+  const floatingTabBarInset = useFloatingTabBarInset();
   const primary = colors.primary;
   const activeExtensionProvider = useContentStore(state => state.provider);
   const setActiveExtensionProvider = useContentStore(
@@ -749,7 +751,7 @@ const Extensions = ({navigation, route}: Props) => {
         focusable={false}
         accessible={false}
         style={{flex: 1, marginTop: 12}}
-        contentContainerStyle={{paddingBottom: 48}}
+        contentContainerStyle={{paddingBottom: 48 + floatingTabBarInset}}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         refreshControl={
@@ -792,7 +794,7 @@ const Extensions = ({navigation, route}: Props) => {
       ) : (
       <FlatList
         style={{flex: 1, marginTop: 12}}
-        contentContainerStyle={{paddingBottom: 48}}
+        contentContainerStyle={{paddingBottom: 48 + floatingTabBarInset}}
         data={currentData}
         keyExtractor={providerListKey}
         renderItem={renderProviderCard}
