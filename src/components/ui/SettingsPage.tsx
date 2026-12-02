@@ -5,7 +5,7 @@ import {SettingsSearchScrollView, useSettingsSearchTarget} from './SettingsSearc
 import SettingsSection from './SettingsSection';
 import Surface from './Surface';
 import AppText from './Text';
-import {scheduleWhenIdle} from '../../lib/performance/idleWork';
+import {scheduleDeferredRender} from '../../lib/performance/idleWork';
 import {useFloatingTabBarInset} from '../navigation/FloatingTabBarInsetContext';
 
 // React.Children does not descend into fragments: flatten them explicitly so
@@ -29,7 +29,7 @@ const SettingsPage = ({children, searchFallback}: {
   React.useEffect(() => {
     if (isTV || searchTarget) return;
     // Keep native control mounts out of the navigation animation.
-    return scheduleWhenIdle(() => setReady(true), 0, true);
+    return scheduleDeferredRender(() => setReady(true));
   }, [searchTarget]);
   const items = flattenSettingsChildren(children);
   if (isTV || searchTarget) {

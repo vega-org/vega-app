@@ -18,32 +18,57 @@ interface NavigationPreferencesState {
   setHoldPreviewEnabled: (enabled: boolean) => void;
   holdPreviewOnlyWhileHolding: boolean;
   setHoldPreviewOnlyWhileHolding: (enabled: boolean) => void;
+  showHamburgerMenu: boolean;
+  setShowHamburgerMenu: (show: boolean) => void;
+  disableDrawer: boolean;
+  setDisableDrawer: (disable: boolean) => void;
+  syncFromStorage: () => void;
 }
+
+const readNavigationPreferences = () => ({
+  glassTabBar: settingsStorage.isGlassTabBarEnabled(),
+  hideGlassTabBarInSubpages: settingsStorage.hideGlassTabBarInSubpages(),
+  hideDownloadsTab: settingsStorage.hideDownloadsTab(),
+  showContinueWatching: settingsStorage.showContinueWatching(),
+  showHeroLibraryButton: settingsStorage.showHeroLibraryButton(),
+  hideAdultProviders: settingsStorage.hideAdultProviders(),
+  holdPreviewEnabled:
+    typeof settingsStorage.isHoldPreviewEnabled === 'function'
+      ? settingsStorage.isHoldPreviewEnabled()
+      : true,
+  holdPreviewOnlyWhileHolding:
+    typeof settingsStorage.isHoldPreviewOnlyWhileHolding === 'function'
+      ? settingsStorage.isHoldPreviewOnlyWhileHolding()
+      : false,
+  showHamburgerMenu:
+    typeof settingsStorage.showHamburgerMenu === 'function'
+      ? settingsStorage.showHamburgerMenu()
+      : true,
+  disableDrawer:
+    typeof settingsStorage.getBool === 'function'
+      ? settingsStorage.getBool('disableDrawer')
+      : false,
+});
 
 const useNavigationPreferencesStore = create<NavigationPreferencesState>(
   set => ({
-    glassTabBar: settingsStorage.isGlassTabBarEnabled(),
+    ...readNavigationPreferences(),
     setGlassTabBar: enabled => {
       settingsStorage.setGlassTabBarEnabled(enabled);
       set({glassTabBar: enabled});
     },
-    hideGlassTabBarInSubpages: settingsStorage.hideGlassTabBarInSubpages(),
     setHideGlassTabBarInSubpages: hide => {
       settingsStorage.setHideGlassTabBarInSubpages(hide);
       set({hideGlassTabBarInSubpages: hide});
     },
-    hideDownloadsTab: settingsStorage.hideDownloadsTab(),
     setHideDownloadsTab: hide => {
       settingsStorage.setHideDownloadsTab(hide);
       set({hideDownloadsTab: hide});
     },
-    showContinueWatching: settingsStorage.showContinueWatching(),
     setShowContinueWatching: show => {
       settingsStorage.setShowContinueWatching(show);
       set({showContinueWatching: show});
     },
-    showHeroLibraryButton: settingsStorage.showHeroLibraryButton(),
-    hideAdultProviders: settingsStorage.hideAdultProviders(),
     setHideAdultProviders: hide => {
       settingsStorage.setHideAdultProviders(hide);
       set({hideAdultProviders: hide});
@@ -52,20 +77,12 @@ const useNavigationPreferencesStore = create<NavigationPreferencesState>(
       settingsStorage.setShowHeroLibraryButton(show);
       set({showHeroLibraryButton: show});
     },
-    holdPreviewEnabled:
-      typeof settingsStorage.isHoldPreviewEnabled === 'function'
-        ? settingsStorage.isHoldPreviewEnabled()
-        : true,
     setHoldPreviewEnabled: enabled => {
       if (typeof settingsStorage.setHoldPreviewEnabled === 'function') {
         settingsStorage.setHoldPreviewEnabled(enabled);
       }
       set({holdPreviewEnabled: enabled});
     },
-    holdPreviewOnlyWhileHolding:
-      typeof settingsStorage.isHoldPreviewOnlyWhileHolding === 'function'
-        ? settingsStorage.isHoldPreviewOnlyWhileHolding()
-        : false,
     setHoldPreviewOnlyWhileHolding: enabled => {
       if (
         typeof settingsStorage.setHoldPreviewOnlyWhileHolding === 'function'
@@ -74,6 +91,19 @@ const useNavigationPreferencesStore = create<NavigationPreferencesState>(
       }
       set({holdPreviewOnlyWhileHolding: enabled});
     },
+    setShowHamburgerMenu: show => {
+      if (typeof settingsStorage.setShowHamburgerMenu === 'function') {
+        settingsStorage.setShowHamburgerMenu(show);
+      }
+      set({showHamburgerMenu: show});
+    },
+    setDisableDrawer: disable => {
+      if (typeof settingsStorage.setBool === 'function') {
+        settingsStorage.setBool('disableDrawer', disable);
+      }
+      set({disableDrawer: disable});
+    },
+    syncFromStorage: () => set(readNavigationPreferences()),
   }),
 );
 

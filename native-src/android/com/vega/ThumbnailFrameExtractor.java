@@ -47,6 +47,7 @@ import android.opengl.GLES20;
 import android.opengl.GLES30;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.SurfaceView;
 import android.widget.ImageView;
 import androidx.annotation.CallSuper;
@@ -128,6 +129,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 @UnstableApi
 public final class ThumbnailFrameExtractor {
+
+  private static final String TAG = "ThumbnailFrameExtractor";
 
   /** Configuration for the frame extractor. */
   public static final class Configuration {
@@ -328,14 +331,27 @@ public final class ThumbnailFrameExtractor {
             completer -> {
               previousRequestedFrame.addListener(
                   () -> {
-                    frameBeingExtractedCompleterAtomicReference.set(completer);
-                    lastExtractedFrame = null;
-                    player.setVideoEffects(buildVideoEffects(effects));
-                    player.setMediaItem(mediaItem);
-                    player.setPlayWhenReady(false);
-                    player.prepare();
+                    try {
+                      frameBeingExtractedCompleterAtomicReference.set(completer);
+                      lastExtractedFrame = null;
+                      player.setVideoEffects(buildVideoEffects(effects));
+                      player.setMediaItem(mediaItem);
+                      player.setPlayWhenReady(false);
+                      player.prepare();
+                    } catch (RuntimeException e) {
+                      completer.setException(e);
+                    }
                   },
-                  playerApplicationThreadHandler::post);
+                  runnable -> {
+                    // A dead player thread must fail the request, not leave it pending forever.
+                    if (!playerApplicationThreadHandler.post(runnable)) {
+                      completer.setException(
+                          new PlaybackException(
+                              "Player thread is not running",
+                              null,
+                              ERROR_CODE_FAILED_RUNTIME_CHECK));
+                    }
+                  });
               return "ThumbnailFrameExtractor.setMediaItem";
             });
   }
@@ -380,7 +396,16 @@ public final class ThumbnailFrameExtractor {
                       processNext(positionMs, seekParameters, completer);
                     }
                   },
-                  playerApplicationThreadHandler::post);
+                  runnable -> {
+                    // A dead player thread must fail the request, not leave it pending forever.
+                    if (!playerApplicationThreadHandler.post(runnable)) {
+                      completer.setException(
+                          new PlaybackException(
+                              "Player thread is not running",
+                              null,
+                              ERROR_CODE_FAILED_RUNTIME_CHECK));
+                    }
+                  });
               return "ThumbnailFrameExtractor.getFrame";
             });
     lastRequestedFrameFuture =
@@ -416,7 +441,14 @@ public final class ThumbnailFrameExtractor {
               null,
               ERROR_CODE_SETUP_REQUIRED));
     } else {
-      checkState(frameBeingExtractedCompleterAtomicReference.compareAndSet(null, completer));
+      if (!frameBeingExtractedCompleterAtomicReference.compareAndSet(null, completer)) {
+        completer.setException(
+            new PlaybackException(
+                "A frame extraction is already in progress",
+                null,
+                ERROR_CODE_FAILED_RUNTIME_CHECK));
+        return;
+      }
       extractedFrameNeedsRendering.set(false);
       player.setSeekParameters(seekParameters);
       player.seekTo(positionMs);
@@ -428,26 +460,63 @@ public final class ThumbnailFrameExtractor {
    * longer required. The frame extractor must not be used after calling this method.
    */
   public void release() {
-    if (player.getApplicationLooper() == Looper.myLooper()) {
-      player.release();
-      return;
+    try {
+      // A queued request would be dropped by removeCallbacksAndMessages below,
+      // leaving its future pending forever. Fail it before dropping the queue.
+      CallbackToFutureAdapter.Completer<Frame> pending =
+          frameBeingExtractedCompleterAtomicReference.getAndSet(null);
+      if (pending != null) {
+        pending.setException(
+            new PlaybackException(
+                "The frame extractor was released", null, ERROR_CODE_FAILED_RUNTIME_CHECK));
+      }
+      if (player.getApplicationLooper() == Looper.myLooper()) {
+        player.release();
+        return;
+      }
+      ConditionVariable waitForRelease = new ConditionVariable();
+      playerApplicationThreadHandler.removeCallbacksAndMessages(null);
+      boolean posted =
+          playerApplicationThreadHandler.post(
+              () -> {
+                try {
+                  player.release();
+                } finally {
+                  waitForRelease.open();
+                }
+              });
+      if (posted) {
+        // Never block forever: a dead player thread must not freeze the caller.
+        try {
+          if (!waitForRelease.block(3000)) {
+            Log.w(TAG, "Timed out waiting for the player thread to release");
+          }
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          Log.w(TAG, "Interrupted while waiting for the player thread to release", e);
+        }
+      }
+    } catch (RuntimeException e) {
+      Log.w(TAG, "Failed to release the frame extractor", e);
     }
-    ConditionVariable waitForRelease = new ConditionVariable();
-    playerApplicationThreadHandler.removeCallbacksAndMessages(null);
-    playerApplicationThreadHandler.post(
-        () -> {
-          player.release();
-          waitForRelease.open();
-        });
-    waitForRelease.blockUninterruptible();
   }
 
   @VisibleForTesting
   /* package */ ListenableFuture<@NullableType DecoderCounters> getDecoderCounters() {
     SettableFuture<@NullableType DecoderCounters> decoderCountersSettableFuture =
         SettableFuture.create();
-    playerApplicationThreadHandler.post(
-        () -> decoderCountersSettableFuture.set(player.getVideoDecoderCounters()));
+    boolean posted =
+        playerApplicationThreadHandler.post(
+            () -> {
+              try {
+                decoderCountersSettableFuture.set(player.getVideoDecoderCounters());
+              } catch (RuntimeException e) {
+                decoderCountersSettableFuture.setException(e);
+              }
+            });
+    if (!posted) {
+      decoderCountersSettableFuture.set(null);
+    }
     return decoderCountersSettableFuture;
   }
 
@@ -488,8 +557,19 @@ public final class ThumbnailFrameExtractor {
         // and extractedFrameNeedsRendering remains false. No frames are rendered. Repeat the
         // previously returned frame.
         CallbackToFutureAdapter.Completer<Frame> frameBeingExtractedCompleter =
-            checkNotNull(frameBeingExtractedCompleterAtomicReference.getAndSet(null));
-        frameBeingExtractedCompleter.set(checkNotNull(lastExtractedFrame));
+            frameBeingExtractedCompleterAtomicReference.getAndSet(null);
+        if (frameBeingExtractedCompleter != null) {
+          Frame lastFrame = lastExtractedFrame;
+          if (lastFrame != null) {
+            frameBeingExtractedCompleter.set(lastFrame);
+          } else {
+            frameBeingExtractedCompleter.setException(
+                new PlaybackException(
+                    "No frame has been extracted yet",
+                    null,
+                    ERROR_CODE_FAILED_RUNTIME_CHECK));
+          }
+        }
       }
     }
   }
@@ -617,8 +697,13 @@ public final class ThumbnailFrameExtractor {
       bitmap.copyPixelsFromBuffer(byteBuffer);
 
       CallbackToFutureAdapter.Completer<Frame> frameBeingExtractedCompleter =
-          checkNotNull(frameBeingExtractedCompleterAtomicReference.getAndSet(null));
-      frameBeingExtractedCompleter.set(new Frame(usToMs(presentationTimeUs), bitmap));
+          frameBeingExtractedCompleterAtomicReference.getAndSet(null);
+      if (frameBeingExtractedCompleter != null) {
+        frameBeingExtractedCompleter.set(new Frame(usToMs(presentationTimeUs), bitmap));
+      } else {
+        // Late frame after cancel, timeout, or release. Drop it instead of crashing.
+        bitmap.recycle();
+      }
       // Drop frame: do not call outputListener.onOutputFrameAvailable().
       // Block effects pipeline: do not call inputListener.onReadyToAcceptInputFrame().
       // The effects pipeline will unblock and receive new frames when flushed after a seek.

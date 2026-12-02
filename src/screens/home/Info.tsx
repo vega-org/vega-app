@@ -5,7 +5,7 @@ import {
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
 import {StatusBar} from 'expo-status-bar';
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   BackHandler,
   FlatList,
@@ -45,7 +45,9 @@ import useWatchListStore from '../../lib/zustand/watchListStore';
 import {M3PaletteContext, useM3Colors} from '../../theme/M3PaletteContext';
 import type {MaterialColors} from '../../theme/colors';
 import {buildDetailPalette} from '../../theme/detailPalette';
-import ContentOverview from './components/ContentOverview';
+import ContentOverview, {
+  shouldShowSearchInOverview,
+} from './components/ContentOverview';
 import InfoStoryModal from './components/InfoStoryModal';
 import LibraryCollectionDialog from '../../components/library/LibraryCollectionDialog';
 import FollowShowDialog from '../../components/FollowShowDialog';
@@ -137,6 +139,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   }, []);
   const [refreshing, setRefreshing] = useState(false);
   const refreshInFlight = useRef(false);
+  const lastRefreshTokenRef = useRef<number | undefined>(undefined);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [isAtTop, setIsAtTop] = useState(true);
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
@@ -224,6 +227,16 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       }, 50);
     });
   }, [refetch, localTitle]);
+
+  useEffect(() => {
+    const token = route.params.refreshToken;
+    if (!token || lastRefreshTokenRef.current === token) {
+      return;
+    }
+    lastRefreshTokenRef.current = token;
+    setRefreshVersion(version => version + 1);
+    refetch().catch(() => {});
+  }, [route.params.refreshToken, refetch]);
 
   const handleScroll = useCallback((event: any) => {
     const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
@@ -396,6 +409,15 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     );
   }
 
+  const canFollowShow = !localTitle && filteredLinkList.length > 0;
+  const hasStory = Boolean(info?.tmdbId || info?.imdbId);
+  const trimmedTrailerUrl = info?.trailerUrl?.trim();
+  const showSearchInline = shouldShowSearchInOverview({
+    hasFollow: canFollowShow,
+    hasWeb: Boolean(webUrl),
+    hasExploreOrTrailer: hasStory || Boolean(trimmedTrailerUrl),
+  });
+
   return (
     <QueryErrorBoundary>
       <M3PaletteContext.Provider value={detailColors}>
@@ -445,7 +467,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                   logo={displayLogo}
                   onBack={navigation.goBack}
                   onFollowShow={
-                    !localTitle && filteredLinkList.length > 0
+                    canFollowShow
                       ? () => setFollowDialogVisible(true)
                       : undefined
                   }
@@ -453,7 +475,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                   backButtonRef={backButtonRef}
                   onBackButtonLayout={registerBackFocus}
                   onOpenStory={
-                    info?.tmdbId || info?.imdbId
+                    hasStory
                       ? () => setStoryVisible(true)
                       : undefined
                   }
@@ -470,7 +492,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                   synopsisLoading={isSynopsisLoading}
                   tags={info?.tags}
                   title={displayTitle}
-                  trailerUrl={info?.trailerUrl?.trim()}
+                  trailerUrl={trimmedTrailerUrl}
                   year={meta?.year}
                 />
                 <View
@@ -565,7 +587,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             info={info}
             provider={providerValue}
             link={route.params.link}
-            onSearchTitle={searchTitle}
+            onSearchTitle={showSearchInline ? undefined : searchTitle}
           />}
           {!localTitle && filteredLinkList.length > 0 && (
             <FollowShowDialog

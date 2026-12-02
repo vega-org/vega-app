@@ -82,8 +82,11 @@ const Preferences = ({navigation}: any) => {
   useFocusEffect(useCallback(() => {
     setTmdbInputKey(settingsStorage.getTmdbApiKey());
   }, []));
-  const [disableDrawer, setDisableDrawer] = useState(
-    () => settingsStorage.getBool('disableDrawer') || false,
+  const disableDrawer = useNavigationPreferencesStore(
+    state => state.disableDrawer,
+  );
+  const setDisableDrawer = useNavigationPreferencesStore(
+    state => state.setDisableDrawer,
   );
   const showHeroLibraryButton = useNavigationPreferencesStore(
     state => state.showHeroLibraryButton,
@@ -215,10 +218,7 @@ const Preferences = ({navigation}: any) => {
               title="Disable drawer"
               description="Turn off the swipe-out provider drawer on Home"
               value={disableDrawer}
-              onValueChange={next => {
-                settingsStorage.setBool('disableDrawer', next);
-                setDisableDrawer(next);
-              }}
+              onValueChange={setDisableDrawer}
             />
             <SettingsSwitchRow
               title="External downloader"

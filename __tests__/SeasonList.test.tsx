@@ -75,10 +75,26 @@ jest.mock('../src/components/ui/Text', () => {
   const {Text} = require('react-native');
   return {__esModule: true, default: Text};
 });
+const mockCacheMap = new Map<string, string>();
+const mockMainMap = new Map<string, string>();
+const mockProgressMap = new Map<string, {position: number; duration: number}>();
+const mockRefetchEpisodes = jest.fn();
+
 jest.mock('../src/lib/storage', () => ({
-  cacheStorage: {getString: () => undefined, setString: jest.fn()},
-  mainStorage: {getString: () => undefined, setString: jest.fn()},
-  watchProgressStorage: {getProgress: () => null, setProgress: jest.fn()},
+  cacheStorage: {
+    getString: (key: string) => mockCacheMap.get(key),
+    setString: jest.fn((key: string, value: string) => mockCacheMap.set(key, value)),
+  },
+  mainStorage: {
+    getString: (key: string) => mockMainMap.get(key),
+    setString: jest.fn((key: string, value: string) => mockMainMap.set(key, value)),
+  },
+  watchProgressStorage: {
+    getProgress: (key: string) => mockProgressMap.get(key) ?? null,
+    setProgress: jest.fn((key: string, position: number, duration: number) =>
+      mockProgressMap.set(key, {position, duration}),
+    ),
+  },
   settingsStorage: {
     isHapticFeedbackEnabled: () => false,
     getExcludedQualities: () => [],
@@ -89,7 +105,7 @@ jest.mock('../src/lib/hooks/useEpisodes', () => ({
   useEpisodes: (link?: string) => ({
     data: link ? mockParts : [],
     isLoading: false,
-    refetch: jest.fn(),
+    refetch: mockRefetchEpisodes,
   }),
   useStreamData: () => ({fetchStreams: jest.fn()}),
 }));
@@ -118,7 +134,7 @@ jest.mock('../src/lib/sync/syncService', () => ({
   setSyncedEpisodeProgress: jest.fn(),
 }));
 
-import SeasonList from '../src/components/SeasonList';
+import SeasonList, {EpisodeCardRow} from '../src/components/SeasonList';
 import Downloader from '../src/components/Downloader';
 
 const props = {
@@ -303,4 +319,213 @@ describe('SeasonList', () => {
       await act(async () => tree?.unmount());
     }
   });
+
+  it('uses fresh LinkList season over stale ActiveSeason cache on initial mount', async () => {
+    mockCacheMap.clear();
+    mockProgressMap.clear();
+    const staleSeason = {
+      title: 'Season 2 • 2160p',
+      directLinks: [
+        {title: 'S2 E4 · Live Free and Die', link: 'https://example.com/e4'},
+      ],
+    };
+    const freshSeason = {
+      title: 'Season 2 • 2160p',
+      directLinks: [
+        {title: 'S2 E5 · Panick Attack', link: 'https://example.com/e5'},
+        {title: 'S2 E4 · Live Free and Die', link: 'https://example.com/e4'},
+      ],
+    };
+    mockCacheMap.set(
+      `ActiveSeason${props.metaTitle + props.providerValue}`,
+      JSON.stringify(staleSeason),
+    );
+    mockProgressMap.set('https://example.com/e4', {position: 100, duration: 100});
+
+    let tree: renderer.ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <SeasonList {...props} LinkList={[freshSeason]} />,
+        );
+      });
+
+      const downloaders = tree!.root.findAllByType(Downloader);
+      expect(downloaders.map(d => d.props.episodeName)).toEqual([
+        'S2 E5 · Panick Attack',
+        'S2 E4 · Live Free and Die',
+      ]);
+      expect(downloaders.map(d => d.props.downloadId)).toEqual([
+        'Show_SSeason 2 • 2160p_E5',
+        'Show_SSeason 2 • 2160p_E4',
+      ]);
+
+      const {View} = require('react-native');
+      const rows = tree!.root.findAllByType(EpisodeCardRow);
+      expect(rows.map(r => r.props.isCompleted)).toEqual([false, true]);
+      const rowOpacities = rows.map(
+        row =>
+          row.find(
+            node =>
+              node.type === View && typeof node.props.style?.opacity === 'number',
+          ).props.style.opacity,
+      );
+      expect(rowOpacities).toEqual([1, 0.6]);
+    } finally {
+      mockCacheMap.clear();
+      mockProgressMap.clear();
+      await act(async () => tree?.unmount());
+    }
+  });
+
+  it('refetches episodes silently when refreshVersion increments without pull-to-refresh', async () => {
+    mockRefetchEpisodes.mockClear();
+    let tree: renderer.ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <SeasonList
+            {...props}
+            refreshVersion={0}
+            refreshing={false}
+            LinkList={[{title: 'Season 1', episodesLink: 'https://example.com/s1'}]}
+          />,
+        );
+      });
+      expect(mockRefetchEpisodes).not.toHaveBeenCalled();
+
+      await act(async () => {
+        tree!.update(
+          <SeasonList
+            {...props}
+            refreshVersion={1}
+            refreshing={false}
+            LinkList={[{title: 'Season 1', episodesLink: 'https://example.com/s1'}]}
+          />,
+        );
+      });
+      expect(mockRefetchEpisodes).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => tree?.unmount());
+    }
+  });
+
+  describe.each([
+    ['default display order', undefined],
+    ['desc sortOrder display', 'desc'],
+  ] as const)(
+    'newest-first season progression (%s)',
+    (_label, savedSortOrder) => {
+      const e5 = {title: 'S2 E5 · Panick Attack', link: 'https://example.com/s2e5'};
+      const e4 = {title: 'S2 E4 · Live Free and Die', link: 'https://example.com/s2e4'};
+      const e3 = {title: 'S2 E3 · Young Blood', link: 'https://example.com/s2e3'};
+      const e2 = {title: 'S2 E2 · Fallen', link: 'https://example.com/s2e2'};
+      const e1 = {title: 'S2 E1 · Risky Business', link: 'https://example.com/s2e1'};
+      const newestFirstSeason = {
+        title: 'Season 2 • 2160p • WEB-DL • H265',
+        directLinks: [e5, e4, e3, e2, e1],
+      };
+
+      const findRows = (tree: renderer.ReactTestRenderer) =>
+        tree.root.findAll(
+          node =>
+            typeof node.type !== 'string' &&
+            node.props.accessibilityRole === 'button' &&
+            typeof node.props.onLongPress === 'function',
+          {deep: false},
+        );
+
+      const hasAction = (tree: renderer.ReactTestRenderer, label: string) =>
+        tree.root.findAll(
+          node =>
+            typeof node.props.onPress === 'function' &&
+            node.findAll(child => child.children.includes(label)).length > 0,
+          {deep: false},
+        );
+
+      beforeEach(() => {
+        mockCacheMap.clear();
+        mockMainMap.clear();
+        mockProgressMap.clear();
+        mockMarkContinueWatching.mockClear();
+        if (savedSortOrder) {
+          mockMainMap.set(
+            `episodeSortOrder:${props.providerValue}:${props.routeParams.link}`,
+            savedSortOrder,
+          );
+        }
+      });
+
+      afterEach(() => {
+        mockCacheMap.clear();
+        mockMainMap.clear();
+        mockProgressMap.clear();
+      });
+
+      it('marks E1-E4 watched on "Mark previous as watched" for E4, leaves E5 unwatched, and hides button on E1', async () => {
+        let tree: renderer.ReactTestRenderer | undefined;
+        try {
+          await act(async () => {
+            tree = renderer.create(
+              <SeasonList {...props} LinkList={[newestFirstSeason]} />,
+            );
+          });
+
+          const startCard = tree!.root.findAll(
+            node =>
+              node.props.accessibilityRole === 'button' &&
+              node.props.accessibilityLabel === `Start watching ${e1.title}`,
+          );
+          expect(startCard.length).toBeGreaterThan(0);
+
+          const rows = findRows(tree!);
+          const e4Row = savedSortOrder === 'desc' ? rows[3] : rows[1];
+          await act(async () => {
+            e4Row.props.onLongPress();
+          });
+
+          const [markPrevBtn] = hasAction(tree!, 'Mark previous as watched');
+          expect(markPrevBtn).toBeDefined();
+          await act(async () => {
+            markPrevBtn.props.onPress();
+          });
+
+          expect(mockProgressMap.get(e1.link)).toEqual({position: 1, duration: 1});
+          expect(mockProgressMap.get(e2.link)).toEqual({position: 1, duration: 1});
+          expect(mockProgressMap.get(e3.link)).toEqual({position: 1, duration: 1});
+          expect(mockProgressMap.get(e4.link)).toEqual({position: 1, duration: 1});
+          expect(mockProgressMap.get(e5.link)).toBeUndefined();
+
+          expect(mockMarkContinueWatching).toHaveBeenCalledTimes(1);
+          expect(mockMarkContinueWatching).toHaveBeenCalledWith(
+            expect.objectContaining({
+              watched: true,
+              seasonEpisodes: [e1, e2, e3, e4, e5].map(ep =>
+                expect.objectContaining({link: ep.link}),
+              ),
+              markedEpisodes: [e1, e2, e3, e4].map(ep =>
+                expect.objectContaining({link: ep.link}),
+              ),
+            }),
+          );
+
+          // Long-pressing chronological E1 hides "Mark previous as watched"
+          const e1Row = savedSortOrder === 'desc' ? rows[0] : rows[4];
+          await act(async () => {
+            e1Row.props.onLongPress();
+          });
+          expect(hasAction(tree!, 'Mark previous as watched')).toHaveLength(0);
+
+          // Long-pressing chronological E5 shows "Mark previous as watched"
+          const e5Row = savedSortOrder === 'desc' ? rows[4] : rows[0];
+          await act(async () => {
+            e5Row.props.onLongPress();
+          });
+          expect(hasAction(tree!, 'Mark previous as watched')).toHaveLength(1);
+        } finally {
+          await act(async () => tree?.unmount());
+        }
+      });
+    },
+  );
 });

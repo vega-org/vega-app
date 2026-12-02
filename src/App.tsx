@@ -59,9 +59,14 @@ import SubtitlePreference from './screens/settings/SubtitleSettings';
 import Extensions from './screens/settings/Extensions';
 import Constants from 'expo-constants';
 import {settingsStorage, migrateWatchProgressFromCacheStorage} from './lib/storage';
+import {SettingsKeys} from './lib/storage/settingsKeys';
 import {syncParallelStreaming} from './lib/parallelStreaming';
 import {updateProvidersService} from './lib/services/UpdateProviders';
 import {checkStartupNotice} from './lib/services/startupNotice';
+import {
+  refreshRemoteDefaults,
+  shouldRefreshRemoteDefaults,
+} from './lib/services/remoteDefaults';
 import {
   checkFollowedShowsIfDue,
   syncEpisodeCheckSchedule,
@@ -89,6 +94,7 @@ import {
 } from './lib/downloadReconciliation';
 import useDownloadsStore from './lib/zustand/downloadsStore';
 import useNavigationPreferencesStore from './lib/zustand/navigationPreferencesStore';
+import useThemeStore from './lib/zustand/themeStore';
 import {syncTabVisibility, useTabVisibilityStore} from './lib/zustand/tabVisibilityStore';
 import {
   initializeSyncService,
@@ -119,9 +125,75 @@ import {
 enableScreens(true);
 enableFreeze(true);
 
+const NAVIGATION_PREF_KEYS = new Set<string>([
+  SettingsKeys.GLASS_TAB_BAR,
+  SettingsKeys.HIDE_GLASS_TAB_BAR_IN_SUBPAGES,
+  SettingsKeys.HIDE_DOWNLOADS_TAB,
+  SettingsKeys.SHOW_CONTINUE_WATCHING,
+  SettingsKeys.SHOW_HERO_LIBRARY_BUTTON,
+  SettingsKeys.HIDE_ADULT_PROVIDERS,
+  SettingsKeys.HOLD_PREVIEW_ENABLED,
+  SettingsKeys.HOLD_PREVIEW_ONLY_WHILE_HOLDING,
+  SettingsKeys.SHOW_HAMBURGER_MENU,
+  'disableDrawer',
+]);
+
+const THEME_PREF_KEYS = new Set<string>([
+  SettingsKeys.PRIMARY_COLOR,
+  SettingsKeys.IS_CUSTOM_THEME,
+  SettingsKeys.ACCENT_SOURCE,
+]);
+
+const applyRemoteDefaultChanges = (changedKeys: string[]) => {
+  if (changedKeys.length === 0) {
+    return;
+  }
+  const changed = new Set(changedKeys);
+  if (changedKeys.some(key => NAVIGATION_PREF_KEYS.has(key))) {
+    useNavigationPreferencesStore.getState().syncFromStorage();
+  }
+  if (changedKeys.some(key => THEME_PREF_KEYS.has(key))) {
+    useThemeStore.setState({
+      primary: settingsStorage.getPrimaryColor(),
+      isCustom: settingsStorage.isCustomTheme(),
+      source: settingsStorage.getAccentSource(),
+    });
+  }
+  if (
+    changed.has(SettingsKeys.DOH_ENABLED) ||
+    changed.has(SettingsKeys.DOH_PROVIDER)
+  ) {
+    syncDohSettings().catch(e =>
+      console.warn('[DoH] Failed to sync settings:', e),
+    );
+  }
+  if (changed.has(SettingsKeys.WARP_ENABLED)) {
+    syncWarpSettings().catch(e =>
+      console.warn('[WARP] Failed to sync settings:', e),
+    );
+  }
+  if (changed.has(SettingsKeys.BYEDPI_ENABLED)) {
+    syncByeDpiSettings().catch(e =>
+      console.warn('[ByeDPI] Failed to sync settings:', e),
+    );
+  }
+  if (changed.has(SettingsKeys.PARALLEL_STREAMING)) {
+    syncParallelStreaming();
+  }
+  if (
+    changed.has(SettingsKeys.OPEN_VIDEOS_FROM_OTHER_APPS) &&
+    supportsVideoIntents
+  ) {
+    setVideoIntentsEnabled(settingsStorage.isOpenVideosFromOtherAppsEnabled())
+      .catch(error =>
+        console.warn('Failed to update video Open with support:', error),
+      );
+  }
+};
+
 export type HomeStackParamList = {
   Home: undefined;
-  Info: {link: string; provider?: string; poster?: string};
+  Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
   ScrollList: {
     filter: string;
     title?: string;
@@ -173,14 +245,14 @@ export type SearchStackParamList = {
     providerValue?: string;
     isSearch: boolean;
   };
-  Info: {link: string; provider?: string; poster?: string};
+  Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
   SearchResults: {filter: string; availableProviders?: string[]};
 };
 
 export type WatchListStackParamList = {
   LocalContent: {editId?: string; collectionId?: string} | undefined;
   WatchList: undefined;
-  Info: {link: string; provider?: string; poster?: string};
+  Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
 };
 
 export type SettingsStackParamList = {
@@ -196,13 +268,13 @@ export type SettingsStackParamList = {
   DownloadsStack: undefined;
   DataManagement: SettingsSearchParams;
   FollowedShows: SettingsSearchParams;
-  Info: {link: string; provider?: string; poster?: string};
+  Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
 };
 
 export type DownloadsStackParamList = {
   Downloads: undefined;
   DownloadedDetails: {groupId: string; localTitleId?: never} | {localTitleId: string; groupId?: never};
-  Info: {link: string; provider?: string; poster?: string};
+  Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
 };
 
 export type TabStackParamList = {
@@ -238,7 +310,7 @@ const openVideoIntent = (payload: VideoIntentPayload): void => {
 };
 let pendingDownloadsNavigation = false;
 let pendingInfoNavigation:
-  | {link: string; provider?: string; poster?: string}
+  | {link: string; provider?: string; poster?: string; refreshToken?: number}
   | undefined;
 let pendingAddSource: SourceIntentPayload | undefined;
 
@@ -268,6 +340,7 @@ export const openInfoScreen = (params: {
   link: string;
   provider?: string;
   poster?: string;
+  refreshToken?: number;
 }): void => {
   if (!navigationRef.isReady()) {
     pendingInfoNavigation = params;
@@ -874,6 +947,35 @@ const App = () => {
   }, []);
 
   useEffect(() => {
+    const applyChanges = (changed: string[]) => {
+      if (changed.length > 0) {
+        applyRemoteDefaultChanges(changed);
+      }
+    };
+    const cancelIdle = scheduleWhenIdle(
+      signal => refreshRemoteDefaults(signal).then(applyChanges),
+      1200,
+    );
+    const foregroundController = new AbortController();
+    const appStateSub = AppState.addEventListener('change', state => {
+      if (
+        state === 'active' &&
+        !foregroundController.signal.aborted &&
+        shouldRefreshRemoteDefaults()
+      ) {
+        refreshRemoteDefaults(foregroundController.signal)
+          .then(applyChanges)
+          .catch(() => {});
+      }
+    });
+    return () => {
+      cancelIdle();
+      foregroundController.abort();
+      appStateSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     const version = Constants.expoConfig?.version;
     if (!version) return;
     const build = Constants.expoConfig?.extra?.startupNoticeBuild ?? 'standalone';
@@ -964,4 +1066,10 @@ const App = () => {
   );
 };
 
-export default App;
+export default function VegaApp() {
+  return (
+    <GlobalErrorBoundary startup>
+      <App />
+    </GlobalErrorBoundary>
+  );
+}

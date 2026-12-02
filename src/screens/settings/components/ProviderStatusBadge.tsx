@@ -117,6 +117,7 @@ export const MetadataChip = ({
           fontSize: 12,
           textTransform: 'capitalize',
           color: colors.onSurfaceVariant,
+          flexShrink: 1,
         }}
         numberOfLines={1}>
         {label}

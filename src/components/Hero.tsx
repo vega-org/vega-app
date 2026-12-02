@@ -332,6 +332,15 @@ const Hero = memo(
     const showHeroLibraryButton = useNavigationPreferencesStore(
       state => state.showHeroLibraryButton,
     );
+    const showHamburgerMenu = useNavigationPreferencesStore(
+      state => state.showHamburgerMenu ?? true,
+    );
+    const disableDrawer = useNavigationPreferencesStore(
+      state => Boolean(state.disableDrawer),
+    );
+    const showMenuButton = showHamburgerMenu && (isTV || !disableDrawer);
+    const effectiveHamburgerNode = showMenuButton ? hamburgerNode : null;
+    const topFocusNode = effectiveHamburgerNode ?? searchNode ?? undefined;
     const inLibrary = useWatchListStore(
       state =>
         showHeroLibraryButton && state.watchList.some(item => item.link === hero?.link),
@@ -635,33 +644,36 @@ const Hero = memo(
             style={{
               alignItems: 'center',
               flexDirection: 'row',
-              justifyContent: 'space-between',
+              justifyContent: showMenuButton ? 'space-between' : 'flex-end',
               left: isTV ? 24 : 16,
               position: 'absolute',
               right: isTV ? 48 : 16,
               top: insets.top + (isTV ? 16 : 6),
               zIndex: 30,
             }}>
-            <HeroTopButton
-              ref={hamburgerRef}
-              onLayout={updateHamburgerNode}
-              icon="menu"
-              iconColor={searchButtonColor}
-              label="Open provider drawer"
-              disabled={isDrawerOpen}
-              hasTVPreferredFocus={isTV && !isDrawerOpen}
-              nextFocusRight={searchNode ?? undefined}
-              nextFocusDown={watchNowNode ?? undefined}
-              nextFocusUp={hamburgerNode ?? undefined}
-              onPress={onOpenDrawer}
-            />
+            {showMenuButton ? (
+              <HeroTopButton
+                ref={hamburgerRef}
+                onLayout={updateHamburgerNode}
+                icon="menu"
+                iconColor={searchButtonColor}
+                label="Open provider drawer"
+                disabled={isDrawerOpen}
+                hasTVPreferredFocus={isTV && !isDrawerOpen}
+                nextFocusRight={searchNode ?? undefined}
+                nextFocusDown={watchNowNode ?? undefined}
+                nextFocusUp={effectiveHamburgerNode ?? undefined}
+                onPress={onOpenDrawer}
+              />
+            ) : null}
             <HeroTopButton
               ref={searchRef}
               onLayout={updateSearchNode}
               icon="magnify"
               iconColor={searchButtonColor}
               label={`Search in ${provider.display_name}`}
-              nextFocusLeft={hamburgerNode ?? undefined}
+              hasTVPreferredFocus={isTV && !isDrawerOpen && !showMenuButton}
+              nextFocusLeft={effectiveHamburgerNode ?? undefined}
               nextFocusRight={searchNode ?? undefined}
               nextFocusDown={watchNowNode ?? undefined}
               nextFocusUp={searchNode ?? undefined}
@@ -765,7 +777,7 @@ const Hero = memo(
                 variant="filled"
                 containerColor={searchButtonColor}
                 contentColor={getReadableContentColor(searchButtonColor)}
-                nextFocusUp={hamburgerNode ?? undefined}
+                nextFocusUp={topFocusNode}
                 onPress={openDetails}>
                 Watch now
               </Button>
@@ -777,7 +789,7 @@ const Hero = memo(
                   label={inLibrary ? 'Saved to Library' : 'Add to Library'}
                   onPress={toggleLibrary}
                   nextFocusLeft={watchNowNode}
-                  nextFocusUp={hamburgerNode}
+                  nextFocusUp={topFocusNode}
                 />
               )}
             </View>

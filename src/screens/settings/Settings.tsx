@@ -187,7 +187,7 @@ import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import Constants from 'expo-constants';
 import {searchSettings} from './settingsSearch';
-import {scheduleWhenIdle} from '../../lib/performance/idleWork';
+import {scheduleDeferredRender} from '../../lib/performance/idleWork';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
 type Props = NativeStackScreenProps<SettingsStackParamList, 'Settings'>;
 
@@ -208,7 +208,7 @@ const Settings = ({navigation}: Props) => {
   );
   React.useEffect(() => {
     if (isTV) return;
-    return scheduleWhenIdle(() => setBelowFoldReady(true), 0, true);
+    return scheduleDeferredRender(() => setBelowFoldReady(true));
   }, []);
   const searchInputRef = React.useRef<TextInput>(null);
   const tvSearchFieldRef = React.useRef<SearchFieldRef>(null);

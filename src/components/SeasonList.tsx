@@ -43,10 +43,12 @@ import EpisodeListSkeleton from './EpisodeListSkeleton';
 import DropdownField from './ui/DropdownField';
 import {
   createDesktopCompatibleFileName,
-  createDirectDownloadId,
-  createSeriesDownloadId,
+  createEpisodeDownloadId,
 } from '../lib/downloadId';
-import {findEpisodeDownload} from '../lib/downloadLibrary';
+import {
+  findEpisodeDownload,
+  resolveEpisodeDownloadId,
+} from '../lib/downloadLibrary';
 import useDownloadsStore from '../lib/zustand/downloadsStore';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import MaterialDialogSurface from './ui/MaterialDialogSurface';
@@ -55,7 +57,11 @@ import {LEGACY_TERTIARY_BACKGROUND} from '../theme/seeds';
 import Text from './ui/Text';
 import EpisodeRowContent from './EpisodeRowContent';
 import EpisodeDetailsDialog from './EpisodeDetailsDialog';
-import {episodesUpTo, markEpisodesWatched} from '../lib/utils/episodeProgress';
+import {
+  episodesUpTo,
+  markEpisodesWatched,
+  toChronologicalEpisodes,
+} from '../lib/utils/episodeProgress';
 import {isAdultProvider} from '../lib/providers/adultProvider';
 import {TVFocusable, TVFocusGuide, TVTouchable} from './tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
@@ -109,6 +115,7 @@ interface SeasonListProps {
     link: string;
     provider?: string;
     poster?: string;
+    refreshToken?: number;
   }>;
   imdbId?: string;
   synopsis?: string;
@@ -243,9 +250,8 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
     return (
       <View
         key={item.link + index}
-        className={`w-full my-1.5 ${
-          isCompleted || isSticky ? 'opacity-60' : ''
-        }`}>
+        className="w-full my-1.5"
+        style={{opacity: isCompleted || isSticky ? 0.6 : 1}}>
         <View
           className="min-h-[76px] flex-row w-full items-center px-3 py-2"
           style={{
@@ -530,7 +536,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           link => link.title === parsedSeason.title,
         );
         if (seasonExists) {
-          return parsedSeason;
+          return seasonExists;
         }
       } catch (error) {
         console.warn('Failed to parse cached season:', error);
@@ -552,8 +558,16 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     activeSeason?.episodesLink ? true : false,
   );
 
+  const lastRefreshVersionRef = useRef(refreshVersion ?? 0);
   useEffect(() => {
-    if (refreshing && activeSeason?.episodesLink) {
+    const versionChanged =
+      typeof refreshVersion === 'number' &&
+      refreshVersion > 0 &&
+      refreshVersion !== lastRefreshVersionRef.current;
+    if (versionChanged) {
+      lastRefreshVersionRef.current = refreshVersion;
+    }
+    if ((refreshing || versionChanged) && activeSeason?.episodesLink) {
       refetchEpisodes();
     }
   }, [activeSeason?.episodesLink, refetchEpisodes, refreshVersion, refreshing]);
@@ -632,6 +646,14 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         : [],
     [activeSeason.directLinks, activeSeason.title, manualMetadata],
   );
+  const chronologicalEpisodes = useMemo(
+    () => toChronologicalEpisodes(validEpisodes, activeSeason?.title),
+    [validEpisodes, activeSeason?.title],
+  );
+  const chronologicalDirectLinks = useMemo(
+    () => toChronologicalEpisodes(validDirectLinks, activeSeason?.title),
+    [validDirectLinks, activeSeason?.title],
+  );
 
   useEffect(() => {
     if (!onActiveSeasonChange || !activeSeason?.title) {
@@ -707,16 +729,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     [visibleItems, validDirectLinks, rangesOnEpisodes],
   );
 
-  // The player gets the whole season so next-episode crosses range borders.
-  const playableEpisodes = useMemo(
-    () => (sortOrder === 'desc' ? [...validEpisodes].reverse() : validEpisodes),
-    [validEpisodes, sortOrder],
-  );
-  const playableDirectLinks = useMemo(
-    () =>
-      sortOrder === 'desc' ? [...validDirectLinks].reverse() : validDirectLinks,
-    [validDirectLinks, sortOrder],
-  );
+  // The player gets the whole season in chronological order so next-episode
+  // moves forward across range borders and regardless of display sort.
+  const playableEpisodes = chronologicalEpisodes;
+  const playableDirectLinks = chronologicalDirectLinks;
 
   // Select mode: pick episodes and copy their download links (#566).
   const selectableItems = useMemo(
@@ -741,12 +757,23 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       const direct = !validEpisodes.some(item => item.link === episode.link);
       const list = direct ? activeSeason.directLinks : episodeList;
       const index = getOriginalLinkIndex(list, episode.link, 0);
-      const downloadId = (
-        direct ? createDirectDownloadId : createSeriesDownloadId
-      )(metaTitle, activeSeason.title, index);
-      const downloads = Object.values(useDownloadsStore.getState().downloads);
+      const isSingleMovie =
+        direct &&
+        type === 'movie' &&
+        (activeSeason.directLinks?.length || 0) <= 1;
+      const baseDownloadId = createEpisodeDownloadId({
+        baseTitle: metaTitle,
+        groupTitle: activeSeason.title,
+        itemIndex: index,
+        episodeName: episode.title,
+        link: episode.link,
+        isDirect: direct,
+        isSingleMovie,
+      });
+      const downloadsMap = useDownloadsStore.getState().downloads;
+      const downloads = Object.values(downloadsMap);
       const existing = findEpisodeDownload(downloads, {
-        downloadId,
+        downloadId: baseDownloadId,
         infoUrl: routeParams.link,
         link: episode.link,
         seasonTitle: activeSeason.title,
@@ -758,6 +785,15 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           CURRENT_DOWNLOAD_STATUSES.has(existing.status))
       )
         return false;
+      const downloadId =
+        existing?.id ||
+        resolveEpisodeDownloadId(baseDownloadId, downloadsMap, {
+          downloadId: baseDownloadId,
+          infoUrl: routeParams.link,
+          link: episode.link,
+          seasonTitle: activeSeason.title,
+          episodeName: episode.title,
+        });
       const item = episode as EpisodeLink;
       await queueQuickDownload(
         {
@@ -1075,12 +1111,26 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       const externalPlayer = usesExternalApp('player');
       const dwFile = await ifExists(file);
 
-      const downloadIndex = getOriginalLinkIndex(episodeList, link, linkIndex);
-      const downloadId = createSeriesDownloadId(
-        metaTitle,
-        seasonTitle,
-        downloadIndex,
-      );
+      const isDirect =
+        !(
+          Array.isArray(episodeList) &&
+          episodeList.some(item => item.link === link)
+        ) && Array.isArray(activeSeason.directLinks);
+      const sourceList = isDirect ? activeSeason.directLinks : episodeList;
+      const downloadIndex = getOriginalLinkIndex(sourceList, link, linkIndex);
+      const isSingleMovie =
+        isDirect &&
+        playbackType === 'movie' &&
+        (activeSeason.directLinks?.length || 0) <= 1;
+      const downloadId = createEpisodeDownloadId({
+        baseTitle: metaTitle,
+        groupTitle: seasonTitle,
+        itemIndex: downloadIndex,
+        episodeName: episodeData[linkIndex]?.title,
+        link,
+        isDirect,
+        isSingleMovie,
+      });
       const localDownload = findEpisodeDownload(
         Object.values(useDownloadsStore.getState().downloads),
         {
@@ -1125,6 +1175,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       navigation,
       lastPlayedKey,
       episodeList,
+      activeSeason.directLinks,
     ],
   );
 
@@ -1142,15 +1193,17 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     [],
   );
 
-  // The long-pressed episode's list, in episode order (not the sort order).
+  // The long-pressed episode's list, in chronological episode order.
   const stickyMenuEpisodes = useMemo(() => {
     const link = stickyMenu.link;
     if (!link) return [];
-    if (validEpisodes.some(item => item.link === link)) return validEpisodes;
-    return validDirectLinks.some(item => item.link === link)
-      ? validDirectLinks
+    if (chronologicalEpisodes.some(item => item.link === link)) {
+      return chronologicalEpisodes;
+    }
+    return chronologicalDirectLinks.some(item => item.link === link)
+      ? chronologicalDirectLinks
       : [];
-  }, [stickyMenu.link, validEpisodes, validDirectLinks]);
+  }, [stickyMenu.link, chronologicalEpisodes, chronologicalDirectLinks]);
 
   const markEpisodes = useCallback(
     (episodes: EpisodeLink[], watched: boolean, syncEpisode?: EpisodeLink) => {
@@ -1301,11 +1354,15 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       }
 
       const downloadIndex = getOriginalLinkIndex(episodeList, item.link, index);
-      const downloadId = createSeriesDownloadId(
-        metaTitle,
-        activeSeason.title,
-        downloadIndex,
-      );
+      const downloadId = createEpisodeDownloadId({
+        baseTitle: metaTitle,
+        groupTitle: activeSeason.title,
+        itemIndex: downloadIndex,
+        episodeName: item.title,
+        link: item.link,
+        isDirect: false,
+        isSingleMovie: false,
+      });
       const handleEpisodePress = () => {
         playHandler({
           linkIndex: Math.max(
@@ -1455,11 +1512,18 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         item.link,
         index,
       );
-      const downloadId = createDirectDownloadId(
-        metaTitle,
-        activeSeason.title,
-        downloadIndex,
-      );
+      const isSingleMovie =
+        type === 'movie' &&
+        (!activeSeason?.directLinks || activeSeason.directLinks.length <= 1);
+      const downloadId = createEpisodeDownloadId({
+        baseTitle: metaTitle,
+        groupTitle: activeSeason.title,
+        itemIndex: downloadIndex,
+        episodeName: item.title,
+        link: item.link,
+        isDirect: true,
+        isSingleMovie,
+      });
       const displayTitle =
         item.title?.trim() ||
         (activeSeason?.directLinks?.length && activeSeason.directLinks.length > 1
@@ -1673,6 +1737,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   const seasonItems: EpisodeLink[] = rangesOnEpisodes
     ? validEpisodes
     : validDirectLinks;
+  const chronologicalSeasonItems: EpisodeLink[] = rangesOnEpisodes
+    ? chronologicalEpisodes
+    : chronologicalDirectLinks;
   const seasonPlayable: EpisodeLink[] = rangesOnEpisodes
     ? playableEpisodes
     : playableDirectLinks;
@@ -1692,14 +1759,14 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       };
     }
     const index = lastPlayed
-      ? seasonItems.findIndex(item => item.link === lastPlayed.link)
+      ? chronologicalSeasonItems.findIndex(item => item.link === lastPlayed.link)
       : -1;
     if (index >= 0) {
-      const item = seasonItems[index];
+      const item = chronologicalSeasonItems[index];
       const {position = 0, duration = 0} = readProgress(item.link);
       const fraction = duration > 0 ? position / duration : 0;
       if (fraction > 0.85) {
-        const next = seasonItems.slice(index + 1).find(candidate => {
+        const next = chronologicalSeasonItems.slice(index + 1).find(candidate => {
           const progress = readProgress(candidate.link);
           return !(
             progress.duration &&
@@ -1718,11 +1785,15 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           duration > 1 && position > 0 ? duration - position : undefined,
       };
     }
-    if (seasonItems.length > 1) {
-      return {mode: 'start', title: seasonItems[0].title, link: seasonItems[0].link};
+    if (chronologicalSeasonItems.length > 1) {
+      return {
+        mode: 'start',
+        title: chronologicalSeasonItems[0].title,
+        link: chronologicalSeasonItems[0].link,
+      };
     }
     return null;
-  }, [lastPlayed, lastSeason, progressVersion, seasonItems]);
+  }, [lastPlayed, lastSeason, progressVersion, chronologicalSeasonItems]);
 
   const playLink = useCallback(
     (link: string) => {
@@ -1777,13 +1848,15 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     if (!pendingResume || episodeLoading) return;
     if (lastPlayed?.season && lastPlayed.season !== activeSeason?.title) return;
     setPendingResume(null);
-    const index = seasonItems.findIndex(item => item.link === pendingResume);
+    const index = chronologicalSeasonItems.findIndex(
+      item => item.link === pendingResume,
+    );
     if (index < 0) {
       ToastAndroid.show('Episode not found in this season', ToastAndroid.SHORT);
       return;
     }
     const {position = 0, duration = 0} = readProgress(pendingResume);
-    const next = seasonItems[index + 1];
+    const next = chronologicalSeasonItems[index + 1];
     playLink(
       duration > 0 && position / duration > 0.85 && next ? next.link : pendingResume,
     );
@@ -1792,7 +1865,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     episodeLoading,
     lastPlayed,
     activeSeason?.title,
-    seasonItems,
+    chronologicalSeasonItems,
     playLink,
   ]);
 

@@ -90,8 +90,6 @@ import {
   usePlayerProgress,
   usePlayerSettings,
 } from '../../lib/hooks/usePlayerSettings';
-import * as NavigationBar from 'expo-navigation-bar';
-import {StatusBar} from 'react-native';
 import {torrentManager} from '../../lib/torrentManager';
 import {releaseTorrent} from '../../lib/torrentOwnership';
 import {splitStreamTags} from '../../lib/streamTags';
@@ -385,13 +383,6 @@ function PlayerViewport({portrait, children}: {
 
 const goFullScreen = () => {
   SystemBars.setHidden(true);
-  if (Platform.OS === 'android') {
-    // Sticky-immersive behavior is handled by the system under edge-to-edge;
-    NavigationBar.setVisibilityAsync('hidden').catch(() => {
-      // Activity teardown can race this request during a dev reload or Back.
-    });
-    StatusBar.setHidden(true, 'slide');
-  }
 };
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -436,13 +427,6 @@ const PlayerSettingsLayer = ({
 
 const exitFullScreen = () => {
   SystemBars.setHidden(false);
-  if (Platform.OS === 'android') {
-    // Show the navigation bar
-    NavigationBar.setVisibilityAsync('visible').catch(() => {
-      // The activity may already be gone when exiting the player.
-    });
-    StatusBar.setHidden(false, 'slide');
-  }
 };
 
 const applyFullscreenMode = (isFullScreenEnabled: boolean) => {
@@ -3646,7 +3630,6 @@ const Player = ({route}: Props): React.JSX.Element => {
         edges={{right: 'off', top: 'off', left: 'off', bottom: 'off'}}
         className="bg-black flex-1 justify-center items-center">
         <SystemBars hidden={true} />
-        <StatusBar translucent={true} hidden={true} />
         {/* Same back arrow as the main player's top-left control */}
         <SafeAreaView
           style={{position: 'absolute', top: 0, left: 0, padding: 8}}>
@@ -3717,7 +3700,6 @@ const Player = ({route}: Props): React.JSX.Element => {
         edges={{right: 'off', top: 'off', left: 'off', bottom: 'off'}}
         className="bg-black flex-1 justify-center items-center">
         <SystemBars hidden={true} />
-        <StatusBar translucent={true} hidden={true} />
         {/* create ripple effect */}
         <TouchableNativeFeedback
           background={TouchableNativeFeedback.Ripple(
@@ -3749,7 +3731,6 @@ const Player = ({route}: Props): React.JSX.Element => {
     return (
       <SafeAreaView className="bg-black flex-1 justify-center items-center">
         <SystemBars hidden={true} />
-        <StatusBar translucent={true} hidden={true} />
         <Text className="text-red-500 text-lg text-center mb-4">
           Failed to load stream. Please try again.
         </Text>
@@ -3799,8 +3780,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const compactSettingsTab = activeTab === 'speed' || activeTab === 'sleep';
   return (
     <PlayerViewport portrait={portraitPlayback}>
-      <SystemBars hidden={!isRemoteActive && isFullScreen} />
-      <StatusBar translucent={true} hidden={!isRemoteActive} />
+      <SystemBars hidden={{statusBar: !isRemoteActive, navigationBar: !isRemoteActive && isFullScreen}} />
 
       {/* Local or Remote player */}
       {isRemoteActive ? (

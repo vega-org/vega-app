@@ -193,8 +193,9 @@ class NotificationService {
     const notificationColor = isDownloadNotification
       ? options.color || settingsStorage.getPrimaryColor()
       : options.color || '#FFFFFF';
+    const asForegroundService = options.asForegroundService ?? false;
 
-    await notifee.displayNotification({
+    const buildNotificationPayload = (useForegroundService: boolean) => ({
       id: options.id,
       title: options.title,
       body: options.body,
@@ -219,8 +220,8 @@ class NotificationService {
           ? {groupAlertBehavior: options.groupAlertBehavior}
           : {}),
         onlyAlertOnce: options.onlyAlertOnce || false,
-        asForegroundService: options.asForegroundService ?? false,
-        ...(options.asForegroundService
+        asForegroundService: useForegroundService,
+        ...(useForegroundService
           ? {
               foregroundServiceTypes: [
                 AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
@@ -229,6 +230,22 @@ class NotificationService {
           : {}),
       },
     });
+
+    try {
+      await notifee.displayNotification(
+        buildNotificationPayload(asForegroundService),
+      );
+    } catch (error) {
+      if (!asForegroundService) {
+        console.warn('Failed to display notification:', error);
+        return;
+      }
+      try {
+        await notifee.displayNotification(buildNotificationPayload(false));
+      } catch (retryError) {
+        console.warn('Failed to display notification:', retryError);
+      }
+    }
   }
 
   /**
@@ -291,13 +308,17 @@ class NotificationService {
 
   async startForegroundTask(downloadId: string): Promise<void> {
     this._activeForegroundTasks.add(downloadId);
-    await this.updateDownloadForegroundNotification();
+    try {
+      await this.updateDownloadForegroundNotification();
+    } catch (error) {
+      console.warn('Foreground service unavailable:', error);
+    }
   }
 
   async stopForegroundTask(downloadId: string) {
     this._activeForegroundTasks.delete(downloadId);
     if (this._activeForegroundTasks.size === 0) {
-      await notifee.stopForegroundService();
+      await this.stopForegroundServiceSafely();
       return;
     }
     await this.updateDownloadForegroundNotification();
@@ -305,7 +326,16 @@ class NotificationService {
 
   async resetDownloadForegroundState(): Promise<void> {
     this._activeForegroundTasks.clear();
-    await notifee.stopForegroundService();
+    await this.stopForegroundServiceSafely();
+  }
+
+  private async stopForegroundServiceSafely(): Promise<void> {
+    try {
+      await notifee.stopForegroundService();
+    } catch (error) {
+      // Nothing is running, or the service already stopped itself.
+      console.warn('stopForegroundService failed:', error);
+    }
   }
 
   private getDownloadData(
@@ -569,7 +599,7 @@ class NotificationService {
       if (link) {
         const {openInfoScreen} =
           require('../../App') as typeof import('../../App');
-        openInfoScreen({link, provider, poster});
+        openInfoScreen({link, provider, poster, refreshToken: Date.now()});
       }
       return;
     }

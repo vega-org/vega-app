@@ -13,7 +13,6 @@ import useTitlePreviewStore from '../../lib/zustand/titlePreviewStore';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import HeroOptimized from '../../components/Hero';
-import {mainStorage} from '../../lib/storage';
 import useContentStore from '../../lib/zustand/contentStore';
 import useHeroStore from '../../lib/zustand/herostore';
 import {syncFromSharedFolder} from '../../lib/sync/syncService';
@@ -79,10 +78,8 @@ const Home = ({}: Props) => {
     state => state.showContinueWatching,
   );
 
-  // Memoize static values
-  const disableDrawer = useMemo(
-    () => mainStorage.getBool('disableDrawer') || false,
-    [],
+  const disableDrawer = useNavigationPreferencesStore(
+    state => Boolean(state.disableDrawer),
   );
 
   const provider = useBrowsingProvider();
@@ -246,9 +243,12 @@ const Home = ({}: Props) => {
   );
 
   const openDrawer = useCallback(() => {
+    if (!isTV && disableDrawer) {
+      return;
+    }
     setDrawerSceneActive(true);
     setIsDrawerOpen(true);
-  }, []);
+  }, [disableDrawer]);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
   const acknowledgeNativeClose = useCallback(() => {
     // The library already animates overlay/gesture closes on the UI thread.

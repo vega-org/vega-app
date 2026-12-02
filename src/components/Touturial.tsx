@@ -1,4 +1,4 @@
-import {View, Text, StatusBar, TouchableOpacity, UIManager, findNodeHandle} from 'react-native';
+import {View, Text, TouchableOpacity, UIManager, findNodeHandle} from 'react-native';
 import React from 'react';
 import {useState} from 'react';
 import useContentStore from '../lib/zustand/contentStore';
@@ -60,19 +60,6 @@ const Tutorial = () => {
       setShowTutorial(false);
     }
   }, [installedProviders, currentProvider]);
-
-  // Handle status bar color
-  useFocusEffect(
-    React.useCallback(() => {
-      StatusBar.setBackgroundColor('#121212');
-      StatusBar.setBarStyle('light-content');
-
-      return () => {
-        StatusBar.setBackgroundColor('#121212');
-        StatusBar.setBarStyle('light-content');
-      };
-    }, []),
-  );
 
   const handleGoToExtensions = () => {
     // Add haptic feedback

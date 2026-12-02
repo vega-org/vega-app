@@ -6,6 +6,7 @@ import org.libtorrent4j.*
 import org.libtorrent4j.alerts.*
 import org.libtorrent4j.swig.settings_pack
 import java.io.File
+import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -85,6 +86,10 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         sp.setBoolean(settings_pack.bool_types.strict_end_game_mode.swigValue(), false)
         sp.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
         sp.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+        // mmapped files fault with SIGBUS when they are truncated or replaced behind
+        // libtorrent's back (cache cleanup, user delete, storage manager). Regular
+        // pread/pwrite returns a clean error instead of killing the process.
+        sp.setInteger(settings_pack.int_types.mmap_file_size_cutoff.swigValue(), Int.MAX_VALUE)
         
         sm.start(SessionParams(sp))
         sessionManager = sm
@@ -112,6 +117,51 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             }
         }
         return builder.toString()
+    }
+
+    private fun sanitizeMagnet(magnet: String): String? {
+        val trimmed = magnet.trim()
+        if (trimmed.length > 8192 || !trimmed.startsWith("magnet:?", ignoreCase = true)) {
+            return null
+        }
+        val params = trimmed.substringAfter('?').split('&')
+        if (params.none { it.startsWith("xt=", ignoreCase = true) }) return null
+        val kept = ArrayList<String>(params.size)
+        for (param in params) {
+            if (!param.startsWith("tr=", ignoreCase = true)) {
+                kept.add(param)
+                continue
+            }
+            val raw = param.substring(3)
+            val decoded = try {
+                java.net.URLDecoder.decode(raw, "UTF-8")
+            } catch (_: Exception) {
+                continue
+            }
+            if (isSafeTrackerUrl(decoded)) {
+                kept.add("tr=" + java.net.URLEncoder.encode(decoded, "UTF-8"))
+            }
+        }
+        if (kept.isEmpty()) return null
+        return "magnet:?" + kept.joinToString("&")
+    }
+
+    private fun isSafeTrackerUrl(value: String): Boolean {
+        if (value.isEmpty() || value.length > 2048) return false
+        return try {
+            val uri = URI(value)
+            val scheme = uri.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https" && scheme != "udp" &&
+                scheme != "ws" && scheme != "wss") return false
+            val host = uri.host
+            if (host.isNullOrEmpty() || host.length > 253) return false
+            if (host.any { it.isWhitespace() || it == '/' || it == '\\' }) return false
+            val port = uri.port
+            if (port != -1 && (port < 1 || port > 65535)) return false
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @ReactMethod
@@ -228,9 +278,28 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 if (magnetOrUrl.startsWith("magnet:") ||
                     magnetOrUrl.startsWith("http://") ||
                     magnetOrUrl.startsWith("https://")) {
-                    val source = if (magnetOrUrl.startsWith("magnet:")) withPublicTrackers(magnetOrUrl) else magnetOrUrl
+                    val source =
+                        if (magnetOrUrl.startsWith("magnet:")) {
+                            val safeMagnet = sanitizeMagnet(magnetOrUrl)
+                            if (safeMagnet == null) {
+                                sm.removeListener(listener)
+                                promise.reject(
+                                    "TORRENT_INVALID_MAGNET",
+                                    "The magnet link is malformed",
+                                )
+                                return@Thread
+                            }
+                            withPublicTrackers(safeMagnet)
+                        } else {
+                            magnetOrUrl
+                        }
                     sm.download(source, File(downloadDir), TorrentFlags.AUTO_MANAGED)
                 } else {
+                    if (magnetOrUrl.length > 4096 || magnetOrUrl.indexOf('\u0000') >= 0) {
+                        sm.removeListener(listener)
+                        promise.reject("TORRENT_INVALID_FILE", "The torrent file path is invalid")
+                        return@Thread
+                    }
                     val ti = TorrentInfo(File(magnetOrUrl))
                     sm.download(ti, File(downloadDir))
                 }
