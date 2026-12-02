@@ -1,4 +1,5 @@
 import {MaterialCommunityIcons} from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import React, {useEffect, useState} from 'react';
 import {
   Keyboard,
@@ -23,20 +24,25 @@ interface AddSourceModalProps {
   initialValue?: string;
   // GitHub token from the add source intent. Selects "Private" when set.
   initialToken?: string;
+  importingFile?: boolean;
   onClose: () => void;
   // token is undefined for a public source.
   onAdd: (value: string, token?: string) => void;
+  onImportFile?: () => void | Promise<void>;
 }
 
 export const AddSourceModal: React.FC<AddSourceModalProps> = ({
   visible,
   initialValue,
   initialToken,
+  importingFile = false,
   onClose,
   onAdd,
+  onImportFile,
 }) => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
+  const isPlayStore = Boolean(Constants.expoConfig?.extra?.isPlayStore);
   const [inputValue, setInputValue] = useState('');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isInputFocused, setIsInputFocused] = useState(false);
@@ -223,17 +229,19 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
               here
             </Text>
           </Text>
-          <Text
-            className="text-sm mt-[4px]"
-            style={{color: colors.onSurfaceVariant, lineHeight: 20}}>
-            or join Discord for support{' '}
+          {!isPlayStore && (
             <Text
-              accessibilityRole="link"
-              style={{color: '#38BDF8', fontSize: 14, lineHeight: 20}}
-              onPress={() => Linking.openURL(socialLinks.discord)}>
-              Discord
+              className="text-sm mt-[4px]"
+              style={{color: colors.onSurfaceVariant, lineHeight: 20}}>
+              or join Discord for support{' '}
+              <Text
+                accessibilityRole="link"
+                style={{color: '#38BDF8', fontSize: 14, lineHeight: 20}}
+                onPress={() => Linking.openURL(socialLinks.discord)}>
+                Discord
+              </Text>
             </Text>
-          </Text>
+          )}
           <TextInput
             className="h-14 px-4 mt-4"
             focusable={true}
@@ -315,6 +323,37 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                 device.
               </Text>
             </>
+          )}
+          {onImportFile && (
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel="Import providers from JSON file"
+              disabled={importingFile}
+              onPress={onImportFile}
+              borderRadius={16}
+              focusScale={1.04}
+              style={{
+                height: 46,
+                marginTop: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                backgroundColor: colors.surfaceContainerHighest,
+                borderColor: colors.outlineVariant,
+                borderRadius: 16,
+                borderWidth: 1,
+                opacity: importingFile ? 0.6 : 1,
+              }}>
+              <MaterialCommunityIcons
+                name="file-import-outline"
+                size={18}
+                color={colors.primary}
+              />
+              <Text className="font-medium" style={{color: colors.onSurface}}>
+                {importingFile ? 'Importing JSON...' : 'Import from JSON file'}
+              </Text>
+            </TVFocusable>
           )}
           <View className="flex-row gap-2 mt-4">
             <TVFocusable
