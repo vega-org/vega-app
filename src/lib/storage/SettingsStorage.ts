@@ -267,6 +267,17 @@ export class SettingsStorage {
     mainStorage.setBool(SettingsKeys.HIDE_ADULT_PROVIDERS, hide);
   }
 
+  hideAdultFromContinueWatching(): boolean {
+    return mainStorage.getBool(
+      SettingsKeys.HIDE_ADULT_FROM_CONTINUE_WATCHING,
+      true,
+    );
+  }
+
+  setHideAdultFromContinueWatching(hide: boolean): void {
+    mainStorage.setBool(SettingsKeys.HIDE_ADULT_FROM_CONTINUE_WATCHING, hide);
+  }
+
   setShowHeroLibraryButton(show: boolean): void {
     mainStorage.setBool(SettingsKeys.SHOW_HERO_LIBRARY_BUTTON, show);
   }

@@ -9,6 +9,7 @@ export enum SettingsKeys {
   SHOW_CONTINUE_WATCHING = 'showContinueWatching',
   SHOW_HERO_LIBRARY_BUTTON = 'showHeroLibraryButton',
   HIDE_ADULT_PROVIDERS = 'hideAdultProviders',
+  HIDE_ADULT_FROM_CONTINUE_WATCHING = 'hideAdultFromContinueWatching',
   HOLD_PREVIEW_ENABLED = 'holdPreviewEnabled',
   HOLD_PREVIEW_ONLY_WHILE_HOLDING = 'holdPreviewOnlyWhileHolding',
   CUSTOM_COLOR = 'customColor',

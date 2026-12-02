@@ -291,7 +291,7 @@ const Home = ({}: Props) => {
       <View style={{flex: 1, minHeight: 400}}>
         {hasInstalledProviders && installedProviders.length === 0 ? (
           <AppText role="bodyLarge" style={{padding: 20, color: colors.onSurfaceVariant}}>
-            Your installed providers are hidden. Change the 18+ provider setting in Preferences.
+            Your installed providers are hidden. Change the NSFW provider setting in Preferences.
           </AppText>
         ) : <Tutorial />}
       </View>

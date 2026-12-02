@@ -46,3 +46,21 @@ export function isAdultProvider(providerValue?: string | null): boolean {
   }
   return getAdultProviderValues().has(providerValue);
 }
+
+export function isAdultHiddenFromContinueWatching(): boolean {
+  try {
+    const {settingsStorage} = require('../storage') as {
+      settingsStorage?: {hideAdultFromContinueWatching?: () => boolean};
+    };
+    if (typeof settingsStorage?.hideAdultFromContinueWatching === 'function') {
+      return settingsStorage.hideAdultFromContinueWatching();
+    }
+  } catch {
+    // Default to hidden in isolated test contexts.
+  }
+  return true;
+}
+
+export function shouldExcludeAdultHistory(providerValue?: string | null): boolean {
+  return isAdultHiddenFromContinueWatching() && isAdultProvider(providerValue);
+}

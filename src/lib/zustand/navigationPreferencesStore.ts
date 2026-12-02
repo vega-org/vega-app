@@ -13,6 +13,8 @@ interface NavigationPreferencesState {
   showHeroLibraryButton: boolean;
   hideAdultProviders: boolean;
   setHideAdultProviders: (hide: boolean) => void;
+  hideAdultFromContinueWatching: boolean;
+  setHideAdultFromContinueWatching: (hide: boolean) => void;
   setShowHeroLibraryButton: (show: boolean) => void;
   holdPreviewEnabled: boolean;
   setHoldPreviewEnabled: (enabled: boolean) => void;
@@ -32,6 +34,10 @@ const readNavigationPreferences = () => ({
   showContinueWatching: settingsStorage.showContinueWatching(),
   showHeroLibraryButton: settingsStorage.showHeroLibraryButton(),
   hideAdultProviders: settingsStorage.hideAdultProviders(),
+  hideAdultFromContinueWatching:
+    typeof settingsStorage.hideAdultFromContinueWatching === 'function'
+      ? settingsStorage.hideAdultFromContinueWatching()
+      : true,
   holdPreviewEnabled:
     typeof settingsStorage.isHoldPreviewEnabled === 'function'
       ? settingsStorage.isHoldPreviewEnabled()
@@ -72,6 +78,12 @@ const useNavigationPreferencesStore = create<NavigationPreferencesState>(
     setHideAdultProviders: hide => {
       settingsStorage.setHideAdultProviders(hide);
       set({hideAdultProviders: hide});
+    },
+    setHideAdultFromContinueWatching: hide => {
+      if (typeof settingsStorage.setHideAdultFromContinueWatching === 'function') {
+        settingsStorage.setHideAdultFromContinueWatching(hide);
+      }
+      set({hideAdultFromContinueWatching: hide});
     },
     setShowHeroLibraryButton: show => {
       settingsStorage.setShowHeroLibraryButton(show);
