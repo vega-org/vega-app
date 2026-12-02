@@ -59,6 +59,12 @@ class DohOkHttpFactory(private val cacheDir: File) : OkHttpClientFactory {
     @Volatile
     var byeDpiProxyPort: Int? = null
 
+    @Volatile
+    var webViewProxyEnabled: Boolean = true
+
+    @Volatile
+    var externalPlayerProxyEnabled: Boolean = true
+
     // Every client made here (network module, Fresco images, downloads) shares one pool, so
     // turning WARP or ByeDPI on or off can drop all open connections. Otherwise a client keeps
     // reusing connections opened before the switch, which bypass the new route.
@@ -66,6 +72,16 @@ class DohOkHttpFactory(private val cacheDir: File) : OkHttpClientFactory {
 
     fun evictConnections() {
         connectionPool.evictAll()
+    }
+
+    fun isDohOrProxyActive(): Boolean {
+        return enabled ||
+            (warpProxyPort != null && warpProxyPort!! > 0) ||
+            (byeDpiProxyPort != null && byeDpiProxyPort!! > 0)
+    }
+
+    fun resolveAddresses(hostname: String): List<InetAddress> {
+        return getActiveDns().lookup(hostname)
     }
 
     private var cachedDoh: DnsOverHttps? = null
@@ -315,15 +331,62 @@ class ByeDpiSocket : Socket() {
 }
 
 private class FallbackDns(private val primary: DnsOverHttps) : Dns {
+    private fun isLocalOrIpLiteral(hostname: String): Boolean {
+        val lower = hostname.trim().lowercase()
+        if (lower.isEmpty()) return true
+        if (lower == "localhost" || lower.endsWith(".local") ||
+            lower.endsWith(".lan") || lower.endsWith(".home") ||
+            lower.endsWith(".internal") || lower.endsWith(".localhost") ||
+            !lower.contains('.')
+        ) {
+            return true
+        }
+        // IPv6 literal or IPv4 literal
+        if (lower.contains(':')) return true
+        return lower.all { it.isDigit() || it == '.' }
+    }
+
+    private fun isPoisonedOrBogon(addr: InetAddress): Boolean {
+        if (addr.isLoopbackAddress || addr.isAnyLocalAddress || addr.isLinkLocalAddress || addr.isSiteLocalAddress) {
+            return true
+        }
+        val raw = addr.address
+        if (raw.size == 4) {
+            val b0 = raw[0].toInt() and 0xFF
+            val b1 = raw[1].toInt() and 0xFF
+            // 100.64.0.0/10 (CGNAT) often used by ISP block pages
+            if (b0 == 100 && b1 in 64..127) return true
+        } else if (raw.size == 16) {
+            // fc00::/7 (IPv6 Unique Local Address)
+            if ((raw[0].toInt() and 0xFE) == 0xFC) return true
+        }
+        return false
+    }
+
     override fun lookup(hostname: String): List<InetAddress> {
+        if (isLocalOrIpLiteral(hostname)) {
+            return Dns.SYSTEM.lookup(hostname)
+        }
         return try {
             Nat64Dns.networkAddresses(primary.lookup(hostname))
         } catch (e: UnknownHostException) {
-            VegaLog.w(TAG, "DoH lookup failed for $hostname, falling back to system DNS")
+            if (DohOkHttpFactory.instance?.enabled == true) {
+                VegaLog.w(TAG, "DoH NXDOMAIN/failure for $hostname; not falling back to ISP DNS")
+                throw e
+            }
             Dns.SYSTEM.lookup(hostname)
         } catch (e: Exception) {
-            VegaLog.w(TAG, "DoH error for $hostname, falling back to system DNS", e)
-            Dns.SYSTEM.lookup(hostname)
+            VegaLog.w(TAG, "DoH transient error for $hostname, retrying once", e)
+            try {
+                Nat64Dns.networkAddresses(primary.lookup(hostname))
+            } catch (retryErr: Exception) {
+                VegaLog.w(TAG, "DoH retry failed for $hostname, filtering system DNS fallback", retryErr)
+                val sys = Dns.SYSTEM.lookup(hostname).filterNot { isPoisonedOrBogon(it) }
+                if (sys.isEmpty()) {
+                    throw UnknownHostException("Blocked or poisoned DNS response rejected for $hostname")
+                }
+                Nat64Dns.networkAddresses(sys)
+            }
         }
     }
 }

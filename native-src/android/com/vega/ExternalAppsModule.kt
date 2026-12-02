@@ -45,15 +45,38 @@ class ExternalAppsModule(private val context: ReactApplicationContext) : ReactCo
     @ReactMethod fun open(url: String, mime: String?, target: String, headers: ReadableMap?, title: String?, promise: Promise) {
         UiThreadUtil.runOnUiThread {
             try {
-                val request = intent(url, mime)
-                if (target != "ask" && target != "none") request.setPackage(target)
-                if (title != null) { request.putExtra("title", title); request.putExtra(Intent.EXTRA_TITLE, title) }
+                val headerMap = LinkedHashMap<String, String>()
                 if (headers != null) {
-                    val bundle = android.os.Bundle()
-                    val flattened = ArrayList<String>()
                     val keys = headers.keySetIterator()
                     while (keys.hasNextKey()) {
-                        val key = keys.nextKey(); val value = headers.getString(key) ?: continue
+                        val key = keys.nextKey()
+                        val value = headers.getString(key) ?: continue
+                        headerMap[key] = value
+                    }
+                }
+                val isHttp = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+                val isLocal = try {
+                    val host = Uri.parse(url).host?.lowercase()
+                    host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+                } catch (_: Exception) { false }
+                val factory = DohOkHttpFactory.instance
+                val effectiveUrl = if (
+                    isHttp && !isLocal &&
+                    factory?.isDohOrProxyActive() == true &&
+                    factory.externalPlayerProxyEnabled
+                ) {
+                    CommonProxyServer.registerRelay(url, headerMap)
+                } else {
+                    url
+                }
+
+                val request = intent(effectiveUrl, mime)
+                if (target != "ask" && target != "none") request.setPackage(target)
+                if (title != null) { request.putExtra("title", title); request.putExtra(Intent.EXTRA_TITLE, title) }
+                if (headerMap.isNotEmpty() && effectiveUrl == url) {
+                    val bundle = android.os.Bundle()
+                    val flattened = ArrayList<String>()
+                    for ((key, value) in headerMap) {
                         bundle.putString(key, value); request.putExtra(key, value)
                         flattened.add(key); flattened.add(value)
                     }

@@ -80,6 +80,7 @@ import WafWebViewDialog from './components/WafWebViewDialog';
 import VerificationConsentDialog from './components/VerificationConsentDialog';
 import ProviderSandboxHost from './components/ProviderSandboxHost';
 import {syncDohSettings} from './lib/services/dohService';
+import {subscribeNetworkBlockHints} from './lib/services/networkBlockHint';
 import {syncWarpSettings} from './lib/services/warpService';
 import {syncByeDpiSettings} from './lib/services/byeDpiService';
 import {
@@ -938,6 +939,7 @@ const App = () => {
     syncByeDpiSettings().catch(e =>
       console.warn('[ByeDPI] Failed to sync settings:', e),
     );
+    return subscribeNetworkBlockHints();
   }, []);
 
   useEffect(() => {

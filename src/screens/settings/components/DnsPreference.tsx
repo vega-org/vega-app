@@ -15,6 +15,8 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {
   DOH_PROVIDERS,
   DohProviderValue,
+  setExternalPlayerProxyEnabled as syncExternalPlayerProxyNative,
+  setWebViewProxyEnabled as syncWebViewProxyNative,
   syncDohSettings,
 } from '../../../lib/services/dohService';
 import { getWarpStatus, toggleWarp } from '../../../lib/services/warpService';
@@ -48,6 +50,10 @@ const DnsPreference = () => {
   const [warpHandle, setWarpHandle] = useState<number | null>(null);
   const byeDpiRef = React.useRef<View>(null);
   const [byeDpiHandle, setByeDpiHandle] = useState<number | null>(null);
+  const webViewProxyRef = React.useRef<View>(null);
+  const [webViewProxyHandle, setWebViewProxyHandle] = useState<number | null>(null);
+  const externalPlayerProxyRef = React.useRef<View>(null);
+  const [externalPlayerProxyHandle, setExternalPlayerProxyHandle] = useState<number | null>(null);
 
   const [byeDpiEnabled, setByeDpiEnabledState] = useState<boolean>(
     settingsStorage.isByeDpiEnabled(),
@@ -57,6 +63,11 @@ const DnsPreference = () => {
   const [byeDpiArgs, setByeDpiArgs] = useState(
     settingsStorage.getByeDpiCmdArgs() || DEFAULT_BYEDPI_ARGS,
   );
+  const [webViewProxyEnabled, setWebViewProxyEnabledState] = useState<boolean>(
+    settingsStorage.isWebViewProxyEnabled(),
+  );
+  const [externalPlayerProxyEnabled, setExternalPlayerProxyEnabledState] =
+    useState<boolean>(settingsStorage.isExternalPlayerProxyEnabled());
   const [showArgsEditor, setShowArgsEditor] = useState<boolean>(false);
   const argsInputRef = React.useRef<TextInput>(null);
   const [isArgsInputFocused, setIsArgsInputFocused] = useState<boolean>(false);
@@ -235,6 +246,30 @@ const DnsPreference = () => {
 
   const resetByeDpiArgs = () => {
     saveByeDpiArgs(DEFAULT_BYEDPI_ARGS);
+  };
+
+  const onToggleWebViewProxy = async (value: boolean) => {
+    if (settingsStorage.isHapticFeedbackEnabled()) {
+      ReactNativeHapticFeedback.trigger('effectTick', {
+        enableVibrateFallback: true,
+        ignoreAndroidSystemSettings: false,
+      });
+    }
+    setWebViewProxyEnabledState(value);
+    settingsStorage.setWebViewProxyEnabled(value);
+    await syncWebViewProxyNative(value).catch(() => {});
+  };
+
+  const onToggleExternalPlayerProxy = async (value: boolean) => {
+    if (settingsStorage.isHapticFeedbackEnabled()) {
+      ReactNativeHapticFeedback.trigger('effectTick', {
+        enableVibrateFallback: true,
+        ignoreAndroidSystemSettings: false,
+      });
+    }
+    setExternalPlayerProxyEnabledState(value);
+    settingsStorage.setExternalPlayerProxyEnabled(value);
+    await syncExternalPlayerProxyNative(value).catch(() => {});
   };
 
   const selectProvider = async (value: DohProviderValue) => {
@@ -683,6 +718,158 @@ const DnsPreference = () => {
           </View>
         ) : null}
       </View>
+
+      {/* Divider */}
+      <View
+        style={{
+          borderBottomColor: colors.outlineVariant,
+          borderBottomWidth: 1,
+          marginBottom: 16,
+        }}
+      />
+
+      {/* WebView Proxy Toggle */}
+      <TVFocusable
+        ref={isTV ? webViewProxyRef : undefined}
+        onLayout={
+          isTV
+            ? () => {
+                if (webViewProxyRef.current) {
+                  setWebViewProxyHandle(findNodeHandle(webViewProxyRef.current));
+                }
+              }
+            : undefined
+        }
+        onFocus={
+          isTV
+            ? () => {
+                if (webViewProxyRef.current) {
+                  const h = findNodeHandle(webViewProxyRef.current);
+                  if (h) useTVNavigationStore.getState().setActiveScreenFocusHandle(h);
+                }
+              }
+            : undefined
+        }
+        nextFocusRight={isTV ? webViewProxyHandle : undefined}
+        accessibilityRole="switch"
+        accessibilityState={{checked: webViewProxyEnabled}}
+        accessibilityLabel="WebView Proxy"
+        onPress={() => onToggleWebViewProxy(!webViewProxyEnabled)}
+        focusScale={1.02}
+        borderRadius={16}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 10,
+          paddingVertical: 10,
+          marginBottom: 8,
+          borderRadius: 16,
+          backgroundColor: 'transparent',
+        }}>
+        <View className="flex-row items-center gap-3 flex-1 pr-2">
+          <MaterialCommunityIcons
+            name="web"
+            size={20}
+            color={webViewProxyEnabled ? colors.primary : colors.onSurfaceVariant}
+          />
+          <View className="flex-1">
+            <AppText role="bodyLarge" className="text-m3-on-surface">
+              WebView Proxy
+            </AppText>
+            <AppText
+              role="bodySmall"
+              className="mt-0.5 text-m3-on-surface-variant">
+              Route in-app WebView traffic through DoH, WARP, or ByeDPI
+            </AppText>
+          </View>
+        </View>
+        <Switch
+          accessibilityLabel="WebView Proxy"
+          value={webViewProxyEnabled}
+          disabled={true}
+          focusable={false}
+          pointerEvents="none"
+          importantForAccessibility="no"
+          thumbColor={webViewProxyEnabled ? colors.onPrimary : colors.outline}
+          trackColor={{
+            false: colors.surfaceContainerHighest,
+            true: colors.primary,
+          }}
+        />
+      </TVFocusable>
+
+      {/* External Player Proxy Toggle */}
+      <TVFocusable
+        ref={isTV ? externalPlayerProxyRef : undefined}
+        onLayout={
+          isTV
+            ? () => {
+                if (externalPlayerProxyRef.current) {
+                  setExternalPlayerProxyHandle(
+                    findNodeHandle(externalPlayerProxyRef.current),
+                  );
+                }
+              }
+            : undefined
+        }
+        onFocus={
+          isTV
+            ? () => {
+                if (externalPlayerProxyRef.current) {
+                  const h = findNodeHandle(externalPlayerProxyRef.current);
+                  if (h) useTVNavigationStore.getState().setActiveScreenFocusHandle(h);
+                }
+              }
+            : undefined
+        }
+        nextFocusRight={isTV ? externalPlayerProxyHandle : undefined}
+        accessibilityRole="switch"
+        accessibilityState={{checked: externalPlayerProxyEnabled}}
+        accessibilityLabel="External Player Proxy"
+        onPress={() => onToggleExternalPlayerProxy(!externalPlayerProxyEnabled)}
+        focusScale={1.02}
+        borderRadius={16}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 10,
+          paddingVertical: 10,
+          borderRadius: 16,
+          backgroundColor: 'transparent',
+        }}>
+        <View className="flex-row items-center gap-3 flex-1 pr-2">
+          <MaterialCommunityIcons
+            name="play-network-outline"
+            size={20}
+            color={externalPlayerProxyEnabled ? colors.primary : colors.onSurfaceVariant}
+          />
+          <View className="flex-1">
+            <AppText role="bodyLarge" className="text-m3-on-surface">
+              External Player Proxy
+            </AppText>
+            <AppText
+              role="bodySmall"
+              className="mt-0.5 text-m3-on-surface-variant">
+              Relay external player streams through DoH, WARP, or ByeDPI
+            </AppText>
+          </View>
+        </View>
+        <Switch
+          accessibilityLabel="External Player Proxy"
+          value={externalPlayerProxyEnabled}
+          disabled={true}
+          focusable={false}
+          pointerEvents="none"
+          importantForAccessibility="no"
+          thumbColor={externalPlayerProxyEnabled ? colors.onPrimary : colors.outline}
+          trackColor={{
+            false: colors.surfaceContainerHighest,
+            true: colors.primary,
+          }}
+        />
+      </TVFocusable>
     </View>
   );
 };

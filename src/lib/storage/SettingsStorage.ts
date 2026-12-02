@@ -850,6 +850,22 @@ export class SettingsStorage {
     mainStorage.setString(SettingsKeys.DOH_CUSTOM_URL, url);
   }
 
+  isWebViewProxyEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.WEBVIEW_PROXY_ENABLED, true);
+  }
+
+  setWebViewProxyEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.WEBVIEW_PROXY_ENABLED, enabled);
+  }
+
+  isExternalPlayerProxyEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.EXTERNAL_PLAYER_PROXY_ENABLED, true);
+  }
+
+  setExternalPlayerProxyEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.EXTERNAL_PLAYER_PROXY_ENABLED, enabled);
+  }
+
   // Cloudflare WARP
   isWarpEnabled(): boolean {
     return mainStorage.getBool(SettingsKeys.WARP_ENABLED, false);

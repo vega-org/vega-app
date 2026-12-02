@@ -1,5 +1,5 @@
 import {MaterialCommunityIcons} from '@expo/vector-icons';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -37,31 +37,43 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
 }) => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
-  const [inputValue, setInputValue] = useState('');
+  const inputValueRef = useRef(initialValue || '');
+  const [inputDefaultValue, setInputDefaultValue] = useState(initialValue || '');
+  const [inputResetKey, setInputResetKey] = useState(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [isPrivate, setIsPrivate] = useState(false);
-  const [token, setToken] = useState('');
+  const tokenRef = useRef(initialToken || '');
+  const [tokenDefaultValue, setTokenDefaultValue] = useState(initialToken || '');
+  const [tokenResetKey, setTokenResetKey] = useState(0);
   const [showToken, setShowToken] = useState(false);
   const [isTokenFocused, setIsTokenFocused] = useState(false);
 
   useEffect(() => {
     if (visible && initialValue) {
-      setInputValue(initialValue);
+      inputValueRef.current = initialValue;
+      setInputDefaultValue(initialValue);
+      setInputResetKey(k => k + 1);
     }
   }, [visible, initialValue]);
 
   useEffect(() => {
     if (visible && initialToken) {
       setIsPrivate(true);
-      setToken(initialToken);
+      tokenRef.current = initialToken;
+      setTokenDefaultValue(initialToken);
+      setTokenResetKey(k => k + 1);
     }
   }, [visible, initialToken]);
 
   const resetForm = () => {
-    setInputValue('');
+    inputValueRef.current = '';
+    setInputDefaultValue('');
+    setInputResetKey(k => k + 1);
     setIsPrivate(false);
-    setToken('');
+    tokenRef.current = '';
+    setTokenDefaultValue('');
+    setTokenResetKey(k => k + 1);
     setShowToken(false);
   };
 
@@ -91,9 +103,9 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
   };
 
   const handleConfirm = () => {
-    const trimmed = inputValue.trim();
+    const trimmed = inputValueRef.current.trim();
     if (trimmed) {
-      onAdd(trimmed, isPrivate ? token : undefined);
+      onAdd(trimmed, isPrivate ? tokenRef.current : undefined);
       resetForm();
     }
   };
@@ -235,11 +247,14 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
             </Text>
           </Text>
           <TextInput
-            className="h-14 px-4 mt-4"
+            key={`source-${inputResetKey}`}
             focusable={true}
             onFocus={() => setIsInputFocused(true)}
             onBlur={() => setIsInputFocused(false)}
             style={{
+              height: 56,
+              paddingHorizontal: 16,
+              marginTop: 16,
               backgroundColor: colors.surfaceContainerHighest,
               borderColor: isInputFocused ? focusBorderColor : colors.outlineVariant,
               borderRadius: 18,
@@ -249,8 +264,10 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
             placeholder="author, author@cb or repo URL"
             placeholderTextColor={colors.onSurfaceVariant}
             selectionColor={colors.primary}
-            value={inputValue}
-            onChangeText={setInputValue}
+            defaultValue={inputDefaultValue}
+            onChangeText={text => {
+              inputValueRef.current = text;
+            }}
             onSubmitEditing={handleConfirm}
             autoCapitalize="none"
             autoCorrect={false}
@@ -263,11 +280,14 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
             <>
               <View className="flex-row items-center gap-2 mt-3">
                 <TextInput
-                  className="h-14 px-4 flex-1"
+                  key={`token-${tokenResetKey}`}
                   focusable={true}
                   onFocus={() => setIsTokenFocused(true)}
                   onBlur={() => setIsTokenFocused(false)}
                   style={{
+                    height: 56,
+                    paddingHorizontal: 16,
+                    flex: 1,
                     backgroundColor: colors.surfaceContainerHighest,
                     borderColor: isTokenFocused
                       ? focusBorderColor
@@ -279,8 +299,10 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                   placeholder="Access token"
                   placeholderTextColor={colors.onSurfaceVariant}
                   selectionColor={colors.primary}
-                  value={token}
-                  onChangeText={setToken}
+                  defaultValue={tokenDefaultValue}
+                  onChangeText={text => {
+                    tokenRef.current = text;
+                  }}
                   onSubmitEditing={handleConfirm}
                   secureTextEntry={!showToken}
                   autoCapitalize="none"
