@@ -28,6 +28,7 @@ import {getLocalContinueWatching} from '../lib/localContent/playback';
 import {watchProgressStorage} from '../lib/storage';
 import {getAdultProviderValues} from '../lib/providers/adultProvider';
 import useContentStore from '../lib/zustand/contentStore';
+import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesStore';
 
 interface ContinueWatchingCardProps {
   item: ContinueWatchingItem;
@@ -103,6 +104,9 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
   const storedItems = useContinueWatchingStore(state => state.items);
   const localTitles = useLocalContentStore(state => state.titles);
   const installedProviders = useContentStore(state => state.installedProviders);
+  const hideAdultFromContinueWatching = useNavigationPreferencesStore(
+    state => state.hideAdultFromContinueWatching,
+  );
   const removeItem = useContinueWatchingStore(state => state.removeItem);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -137,12 +141,12 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
           type: localContentInfo(title).type || 'series', poster: title.metadata?.poster, background: title.metadata?.background,
           position: target.position, duration: target.duration, updatedAt: target.updatedAt}];
       });
-      const nonAdultItems = storedItems.filter(
-        item => !adultProviders.has(item.providerValue),
-      );
-      return getContinueWatchingRow([...(localOnly ? [] : nonAdultItems), ...localItems]);
+      const visibleStoredItems = hideAdultFromContinueWatching
+        ? storedItems.filter(item => !adultProviders.has(item.providerValue))
+        : storedItems;
+      return getContinueWatchingRow([...(localOnly ? [] : visibleStoredItems), ...localItems]);
     },
-    [storedItems, localTitles, localOnly, adultProviders],
+    [storedItems, localTitles, localOnly, adultProviders, hideAdultFromContinueWatching],
   );
 
   const triggerHaptic = useCallback(
