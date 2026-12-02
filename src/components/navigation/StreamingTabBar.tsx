@@ -292,7 +292,7 @@ const StreamingTabBar = ({
         } else {
           currentNavigation.navigate(route.name, route.params);
         }
-      } else {
+      } else if (isTV) {
         const rootScreen = TAB_ROOT_SCREENS[route.name];
         if (rootScreen) {
           currentNavigation.navigate(route.name, {

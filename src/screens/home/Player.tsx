@@ -1979,6 +1979,9 @@ const Player = ({route}: Props): React.JSX.Element => {
   switchToNextStreamRef.current = switchToNextStream;
 
   const externalFallbackLinkRef = useRef<string | null>(null);
+  useEffect(() => {
+    externalFallbackLinkRef.current = null;
+  }, [activeEpisodeKey, selectedStream?.link]);
   const tryFallbackToExternalPlayer = useCallback(
     (stream: {link?: string; server?: string; headers?: Record<string, string>} | undefined, onFallbackFailed: () => void): boolean => {
       if (!settingsStorage.isExternalPlayerFallbackEnabled()) {
@@ -2002,6 +2005,9 @@ const Player = ({route}: Props): React.JSX.Element => {
           }
         })
         .catch(() => {
+          if (externalFallbackLinkRef.current === url) {
+            externalFallbackLinkRef.current = null;
+          }
           ToastAndroid.show('Failed to open external player', ToastAndroid.SHORT);
           onFallbackFailed();
         });
@@ -2074,6 +2080,10 @@ const Player = ({route}: Props): React.JSX.Element => {
         return;
       }
       if (!isNetworkPlaybackError(e)) {
+        if (settingsStorage.isExternalPlayerFallbackEnabled() && switchToNextStream()) {
+          setShowControls(true);
+          return;
+        }
         const errorDetails = formatPlaybackErrorDetails(e, {
           decoderMode: decoderModeRef.current,
           streamTitle: stream?.server,

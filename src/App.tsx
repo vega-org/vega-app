@@ -211,6 +211,7 @@ export type RootStackParamList = {
           screen?: string;
           // Nested screen params, or a leaf screen's own params.
           params?: Record<string, unknown>;
+          initial?: boolean;
         };
       }
     | undefined;

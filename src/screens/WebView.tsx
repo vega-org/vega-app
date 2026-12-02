@@ -29,6 +29,7 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Webview'>;
 const Webview = ({route, navigation}: Props) => {
   const link = isSafeExternalUrl(route.params.link) ? route.params.link : '';
   const webViewRef = useRef<WebView>(null);
+  const cursorButtonRef = useRef<View | null>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
   const [currentUrl, setCurrentUrl] = useState(link);
@@ -86,6 +87,7 @@ const Webview = ({route, navigation}: Props) => {
           {isTV && (
             <>
               <IconButton
+                ref={cursorButtonRef}
                 icon="cursor-default"
                 label={cursorMode ? 'Exit cursor mode' : 'Enable cursor mode'}
                 selected={cursorMode}
@@ -153,6 +155,7 @@ const Webview = ({route, navigation}: Props) => {
         <WebViewCursorOverlay
           active={cursorMode}
           onExit={() => setCursorMode(false)}
+          returnFocusRef={cursorButtonRef}
           onScrollFallback={deltaY =>
             webViewRef.current?.injectJavaScript(buildWebViewScrollJs(deltaY))
           }>

@@ -17,13 +17,61 @@ class TvCursorModule(reactContext: ReactApplicationContext) :
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scrollToken = Any()
-    private var tapToken = Any()
+    private val tapToken = Any()
     private var activeDragDownTime: Long = -1L
     private var activeDragX: Float = 0f
     private var activeDragY: Float = 0f
     private var activeDragRoot: View? = null
+    private var pendingTapPromise: Promise? = null
+    private var pendingScrollPromise: Promise? = null
 
     override fun getName(): String = "TvCursorModule"
+
+    private fun settlePendingTap(value: Boolean) {
+        val pending = pendingTapPromise ?: return
+        pendingTapPromise = null
+        pending.resolve(value)
+    }
+
+    private fun rejectPendingTap(e: Throwable) {
+        val pending = pendingTapPromise ?: return
+        pendingTapPromise = null
+        pending.reject("TV_CURSOR_TAP_ERROR", e.message, e)
+    }
+
+    private fun settlePendingScroll(value: Boolean) {
+        val pending = pendingScrollPromise ?: return
+        pendingScrollPromise = null
+        pending.resolve(value)
+    }
+
+    private fun rejectPendingScroll(e: Throwable) {
+        val pending = pendingScrollPromise ?: return
+        pendingScrollPromise = null
+        pending.reject("TV_CURSOR_SCROLL_ERROR", e.message, e)
+    }
+
+    private fun cancelActiveDrag() {
+        if (activeDragDownTime != -1L) {
+            val prevRoot = activeDragRoot
+            if (prevRoot != null && prevRoot.isAttachedToWindow) {
+                try {
+                    val cancel = buildTouchEvent(
+                        activeDragDownTime,
+                        SystemClock.uptimeMillis(),
+                        MotionEvent.ACTION_CANCEL,
+                        activeDragX,
+                        activeDragY,
+                    )
+                    prevRoot.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                } catch (_: Throwable) {
+                }
+            }
+            activeDragDownTime = -1L
+            activeDragRoot = null
+        }
+    }
 
     private fun resolveAttachedView(viewTag: Int): View? {
         return try {
@@ -59,12 +107,14 @@ class TvCursorModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun tapAt(viewTag: Int, localXDp: Double, localYDp: Double, promise: Promise) {
-        mainHandler.removeCallbacksAndMessages(tapToken)
         mainHandler.post {
+            mainHandler.removeCallbacksAndMessages(tapToken)
+            settlePendingTap(false)
+            pendingTapPromise = promise
             try {
                 val view = resolveAttachedView(viewTag)
                 if (view == null) {
-                    promise.resolve(false)
+                    settlePendingTap(false)
                     return@post
                 }
                 val root = view.rootView ?: view
@@ -81,13 +131,13 @@ class TvCursorModule(reactContext: ReactApplicationContext) :
                         val up = buildTouchEvent(downTime, upTime, MotionEvent.ACTION_UP, x, y)
                         (attached?.rootView ?: root).dispatchTouchEvent(up)
                         up.recycle()
-                        promise.resolve(true)
+                        settlePendingTap(true)
                     } catch (e: Throwable) {
-                        promise.reject("TV_CURSOR_TAP_ERROR", e.message, e)
+                        rejectPendingTap(e)
                     }
                 }, tapToken, SystemClock.uptimeMillis() + 45L)
             } catch (e: Throwable) {
-                promise.reject("TV_CURSOR_TAP_ERROR", e.message, e)
+                rejectPendingTap(e)
             }
         }
     }
@@ -100,29 +150,16 @@ class TvCursorModule(reactContext: ReactApplicationContext) :
         deltaYDp: Double,
         promise: Promise,
     ) {
-        mainHandler.removeCallbacksAndMessages(scrollToken)
         mainHandler.post {
+            mainHandler.removeCallbacksAndMessages(scrollToken)
+            settlePendingScroll(false)
+            pendingScrollPromise = promise
             try {
-                if (activeDragDownTime != -1L) {
-                    val prevRoot = activeDragRoot
-                    if (prevRoot != null && prevRoot.isAttachedToWindow) {
-                        val cancel = buildTouchEvent(
-                            activeDragDownTime,
-                            SystemClock.uptimeMillis(),
-                            MotionEvent.ACTION_CANCEL,
-                            activeDragX,
-                            activeDragY,
-                        )
-                        prevRoot.dispatchTouchEvent(cancel)
-                        cancel.recycle()
-                    }
-                    activeDragDownTime = -1L
-                    activeDragRoot = null
-                }
+                cancelActiveDrag()
 
                 val view = resolveAttachedView(viewTag)
                 if (view == null) {
-                    promise.resolve(false)
+                    settlePendingScroll(false)
                     return@post
                 }
                 val root = view.rootView ?: view
@@ -172,19 +209,19 @@ class TvCursorModule(reactContext: ReactApplicationContext) :
                                 up.recycle()
                                 activeDragDownTime = -1L
                                 activeDragRoot = null
-                                promise.resolve(true)
+                                settlePendingScroll(true)
                             }
                         } catch (e: Throwable) {
-                            activeDragDownTime = -1L
-                            activeDragRoot = null
-                            if (i == steps) promise.reject("TV_CURSOR_SCROLL_ERROR", e.message, e)
+                            mainHandler.removeCallbacksAndMessages(scrollToken)
+                            cancelActiveDrag()
+                            rejectPendingScroll(e)
                         }
                     }, scrollToken, SystemClock.uptimeMillis() + i * stepDelayMs)
                 }
             } catch (e: Throwable) {
-                activeDragDownTime = -1L
-                activeDragRoot = null
-                promise.reject("TV_CURSOR_SCROLL_ERROR", e.message, e)
+                mainHandler.removeCallbacksAndMessages(scrollToken)
+                cancelActiveDrag()
+                rejectPendingScroll(e)
             }
         }
     }
@@ -192,6 +229,13 @@ class TvCursorModule(reactContext: ReactApplicationContext) :
     override fun invalidate() {
         mainHandler.removeCallbacksAndMessages(scrollToken)
         mainHandler.removeCallbacksAndMessages(tapToken)
+        mainHandler.post {
+            mainHandler.removeCallbacksAndMessages(scrollToken)
+            mainHandler.removeCallbacksAndMessages(tapToken)
+            cancelActiveDrag()
+            settlePendingTap(false)
+            settlePendingScroll(false)
+        }
         super.invalidate()
     }
 }
