@@ -88,7 +88,13 @@ index.android.bundle
 # Expo
 .expo
 dist/
+dist-ota/
+dist-ota-release/
 web-build/
+*private*.pem
+
+# Python
+__pycache__/
 
 # firebase
 google-services.json

@@ -158,6 +158,21 @@ module.exports = () => {
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : appVersion,
+      runtimeVersion: '5.6.0-native.1',
+      updates: {
+        enabled: true,
+        url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
+        checkAutomatically: 'NEVER',
+        fallbackToCacheTimeout: 0,
+        codeSigningCertificate: './certs/ota-public.pem',
+        codeSigningMetadata: {
+          keyid: 'vega-ota-main',
+          alg: 'rsa-v1_5-sha256',
+        },
+        requestHeaders: {
+          'expo-channel-name': 'stable',
+        },
+      },
       userInterfaceStyle: 'dark',
       experiments: {
         reactCompiler: true,
@@ -167,7 +182,7 @@ module.exports = () => {
           ? {googleServicesFile: androidGoogleServicesFile}
           : {}),
         package: PACKAGE_NAME,
-        versionCode: 223,
+        versionCode: 224,
         permissions: [
           'FOREGROUND_SERVICE',
           'FOREGROUND_SERVICE_DATA_SYNC',
@@ -240,6 +255,7 @@ module.exports = () => {
         isTV: IS_TV,
         tmdbApiKey,
         proxyApiUrl,
+        buildCommitSha: process.env.GITHUB_SHA || '',
       },
     },
   };
