@@ -230,27 +230,16 @@ export async function checkForOtaUpdate(options: {
       }
 
       const ota = readOtaMetadata(result.manifest);
-      const currentCommitSha = getInstalledOtaMetadata()?.commitSha || getBuildCommitSha();
 
       showAppDialog({
-        title: `OTA Update (${ota?.shortSha || 'Verified'})`,
-        message: formatOtaProvenanceMarkdown(ota, currentCommitSha),
+        title: 'OTA update available',
+        message: ota?.releaseNotes || 'A new version of Vega is ready to install.',
         messageFormat: 'markdown',
         actions: [
           {
             label: 'Cancel',
             onPress: () => {
               settingsStorage.setOtaDismissedId(result.manifest.id);
-            },
-          },
-          {
-            label: 'GitHub',
-            dismissOnPress: false,
-            onPress: () => {
-              const url = ota?.releaseUrl || `${REPO_URL}/releases`;
-              void Linking.openURL(url).catch(() => {
-                Toast.show('Could not open GitHub release', Toast.SHORT);
-              });
             },
           },
           {
