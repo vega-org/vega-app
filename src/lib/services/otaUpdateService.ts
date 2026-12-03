@@ -237,11 +237,13 @@ export async function checkForOtaUpdate(options: {
         messageFormat: 'markdown',
         actions: [
           {
-            label: 'Cancel',
+            // Hides this update on future launches; a newer update still shows.
+            label: 'Skip',
             onPress: () => {
               settingsStorage.setOtaDismissedId(result.manifest.id);
             },
           },
+          {label: 'Cancel'},
           {
             label: 'Update',
             variant: 'primary',

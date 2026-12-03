@@ -3,6 +3,7 @@ import {MaterialCommunityIcons} from '@expo/vector-icons';
 import {
   AlertDialog,
   Column,
+  Row,
   LinearProgressIndicator,
   Host,
   RNHostView,
@@ -221,7 +222,7 @@ const AppDialogCompose = ({
               </Column>
             )}
           </AlertDialog.Text>
-          {!dismissCheckbox && secondaryActions.length === 1 ? (
+          {!dismissCheckbox && secondaryActions.length >= 1 ? (
             <AlertDialog.DismissButton>
               {renderNativeAction(secondaryActions[0], false)}
             </AlertDialog.DismissButton>
@@ -240,10 +241,12 @@ const AppDialogCompose = ({
           ) : confirmAction ? (
             <AlertDialog.ConfirmButton>
               {secondaryActions.length > 1 ? (
-                <Column horizontalAlignment="end">
-                  {secondaryActions.map((action, index) => renderNativeAction(action, false, index))}
+                <Row>
+                  {secondaryActions
+                    .slice(1)
+                    .map((action, index) => renderNativeAction(action, false, index))}
                   {renderNativeAction(confirmAction, true)}
-                </Column>
+                </Row>
               ) : renderNativeAction(confirmAction, true)}
             </AlertDialog.ConfirmButton>
           ) : null}
