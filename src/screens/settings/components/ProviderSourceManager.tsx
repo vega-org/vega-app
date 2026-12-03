@@ -4,8 +4,13 @@ import {View} from 'react-native';
 import {MaterialCommunityIcons, MaterialIcons} from '@expo/vector-icons';
 import {
   extensionStorage,
+  ProviderExtension,
   ProviderSource,
 } from '../../../lib/storage/extensionStorage';
+import {
+  deleteLocalProviderBundle,
+  pickAndImportLocalProviderFile,
+} from '../../../lib/services/localProviderBundle';
 import {createProviderSource} from '../../../lib/utils/helpers';
 import {
   normalizeSourceToken,
@@ -30,7 +35,14 @@ const INVALID_SOURCE_MESSAGE =
 type Props = {
   primary: string;
   visible: boolean;
-  onSourceChanged: (source: ProviderSource | undefined) => void | Promise<void>;
+  onSourceChanged: (
+    source: ProviderSource | undefined,
+    options?: {
+      skipRefresh?: boolean;
+      clearedProviderValues?: string[];
+      autoInstalledProvider?: ProviderExtension;
+    },
+  ) => void | Promise<void>;
   // Source URL from the add source intent. Opens the add dialog prefilled.
   pendingSource?: string;
   pendingSourceRequestId?: number;
@@ -48,6 +60,7 @@ const ProviderSourceManager = ({
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showSourcePicker, setShowSourcePicker] = useState(false);
   const [invalidSourceMessage, setInvalidSourceMessage] = useState<string>();
+  const [importingFile, setImportingFile] = useState(false);
   const [sourceToRemove, setSourceToRemove] = useState<string>();
   const [prefillValue, setPrefillValue] = useState<string>();
   const [prefillToken, setPrefillToken] = useState<string>();
@@ -140,6 +153,35 @@ const ProviderSourceManager = ({
     }
   };
 
+  const handleImportFile = async () => {
+    if (importingFile) {
+      return;
+    }
+    setImportingFile(true);
+    try {
+      const result = await pickAndImportLocalProviderFile();
+      if (!result) {
+        return;
+      }
+
+      closeAddDialog();
+      reloadSources();
+      await onSourceChanged(result.source, {
+        skipRefresh: result.providers.length > 0,
+        clearedProviderValues: result.providers.map(p => p.value),
+        autoInstalledProvider: result.autoInstalledProvider,
+      });
+    } catch (error) {
+      setInvalidSourceMessage(
+        error instanceof Error
+          ? error.message
+          : 'Failed to import provider JSON file.',
+      );
+    } finally {
+      setImportingFile(false);
+    }
+  };
+
   const confirmRemoveSource = async () => {
     if (!sourceToRemove) {
       return;
@@ -149,14 +191,23 @@ const ProviderSourceManager = ({
     setSourceToRemove(undefined);
 
     const installed = extensionStorage.getInstalledProviders();
+    const removedInstalled = installed.filter(
+      item => item.source?.author === targetAuthor,
+    );
+    for (const item of removedInstalled) {
+      extensionStorage.removeProviderModules(item.value, targetAuthor);
+    }
     const remainingInstalled = installed.filter(
       item => item.source?.author !== targetAuthor,
     );
     extensionStorage.setInstalledProviders(remainingInstalled);
 
     extensionStorage.removeProviderSource(targetAuthor);
+    await deleteLocalProviderBundle(targetAuthor);
     reloadSources();
-    await onSourceChanged(extensionStorage.getProviderSource());
+    await onSourceChanged(extensionStorage.getProviderSource(), {
+      clearedProviderValues: removedInstalled.map(item => item.value),
+    });
   };
 
   if (!visible) {
@@ -264,8 +315,10 @@ const ProviderSourceManager = ({
         visible
         initialValue={prefillValue}
         initialToken={prefillToken}
+        importingFile={importingFile}
         onClose={closeAddDialog}
         onAdd={handleConfirmAdd}
+        onImportFile={handleImportFile}
       />}
 
       <AppDialog

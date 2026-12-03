@@ -56,6 +56,12 @@ const Preferences = ({navigation}: any) => {
   const colors = useM3Colors();
   const hideAdultProviders = useNavigationPreferencesStore(state => state.hideAdultProviders);
   const setHideAdultProviders = useNavigationPreferencesStore(state => state.setHideAdultProviders);
+  const hideAdultFromContinueWatching = useNavigationPreferencesStore(
+    state => state.hideAdultFromContinueWatching,
+  );
+  const setHideAdultFromContinueWatching = useNavigationPreferencesStore(
+    state => state.setHideAdultFromContinueWatching,
+  );
 
   // Register only while this screen is focused. A hidden screen in a
   // mounted tab or stack must not swallow back presses.
@@ -170,10 +176,16 @@ const Preferences = ({navigation}: any) => {
 
           <SettingsSection title="Providers">
             <SettingsSwitchRow
-              title="Hide 18+ providers"
-              description="Hide providers marked 18+ from browsing and Provider Manager"
+              title="Hide NSFW providers"
+              description="Hide providers marked NSFW from browsing and Provider Manager"
               value={hideAdultProviders}
               onValueChange={setHideAdultProviders}
+            />
+            <SettingsSwitchRow
+              title="Hide NSFW from Continue Watching"
+              description="Keep NSFW providers out of Continue Watching and watch history"
+              value={hideAdultFromContinueWatching}
+              onValueChange={setHideAdultFromContinueWatching}
             />
             <SettingsSwitchRow title="Auto update providers"
               description="Install provider updates automatically. Turn off to review and install updates manually in Extensions."

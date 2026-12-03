@@ -15,7 +15,7 @@ import {useTabVisibilityStore} from '../../lib/zustand/tabVisibilityStore';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import AppText from '../ui/Text';
 import {AnimatedTabIcon, type AnimatedTabIconName} from './AnimatedTabIcon';
-import {isTabRouteOnSubpage} from './FloatingTabBarInsetContext';
+import {isTabRouteOnSubpage, TAB_ROOT_SCREENS} from './FloatingTabBarInsetContext';
 import {GlassTabBar, type GlassTabItem} from './GlassTabBar';
 import {isTV} from '../../lib/tv/constants';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
@@ -32,6 +32,8 @@ interface TabButtonProps {
   routeKey: string;
   routeName: string;
   isFocused: boolean;
+  isFirst: boolean;
+  isLast: boolean;
   label: string;
   icon: AnimatedTabIconName;
   accessibilityLabel?: string;
@@ -55,6 +57,8 @@ const useRailFocusHandle = isTV
 const StreamingTabButton = ({
   routeKey,
   isFocused,
+  isFirst,
+  isLast,
   label,
   icon,
   accessibilityLabel,
@@ -81,6 +85,8 @@ const StreamingTabButton = ({
         }}
         nextFocusLeft={tabHandle}
         nextFocusRight={railFocusHandle ?? undefined}
+        nextFocusUp={isFirst ? tabHandle : undefined}
+        nextFocusDown={isLast ? tabHandle : undefined}
         key={routeKey}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel || label}
@@ -279,7 +285,20 @@ const StreamingTabBar = ({
             ignoreAndroidSystemSettings: false,
           });
         }
-        currentNavigation.navigate(route.name, route.params);
+        if (isTV && TAB_ROOT_SCREENS[route.name]) {
+          currentNavigation.navigate(route.name, {
+            screen: TAB_ROOT_SCREENS[route.name],
+          });
+        } else {
+          currentNavigation.navigate(route.name, route.params);
+        }
+      } else if (isTV) {
+        const rootScreen = TAB_ROOT_SCREENS[route.name];
+        if (rootScreen) {
+          currentNavigation.navigate(route.name, {
+            screen: rootScreen,
+          });
+        }
       }
       return true;
     },
@@ -331,6 +350,8 @@ const StreamingTabBar = ({
         routeKey={route.key}
         routeName={route.name}
         isFocused={state.index === index}
+        isFirst={index === 0}
+        isLast={index === state.routes.length - 1}
         label={getTabLabel(descriptors, route.key, route.name)}
         icon={TAB_ICONS[route.name] ?? 'home'}
         accessibilityLabel={descriptor.options.tabBarAccessibilityLabel}

@@ -212,12 +212,12 @@ class VideoThumbnailModule(
     override fun invalidate() {
         invalidated = true
         previewOwner.set(null)
-        previewDecoder.close()
-        backgroundDecoder.close()
-        executor.execute { backgroundDecoder.releaseRetriever() }
-        previewExecutor.execute { previewDecoder.releaseRetriever() }
-        executor.shutdown()
-        previewExecutor.shutdown()
+        runCatching { previewDecoder.close() }
+        runCatching { backgroundDecoder.close() }
+        runCatching { executor.execute { backgroundDecoder.releaseRetriever() } }
+        runCatching { previewExecutor.execute { previewDecoder.releaseRetriever() } }
+        runCatching { executor.shutdown() }
+        runCatching { previewExecutor.shutdown() }
         super.invalidate()
     }
 
@@ -317,7 +317,7 @@ class VideoThumbnailModule(
         ): Bitmap {
             val handler = frameHandler()
             val result = CompletableFuture<Bitmap>()
-            handler.post {
+            val posted = handler.post {
                 if (result.isDone) return@post
                 if (!isCurrent()) {
                     result.completeExceptionally(CancellationException("Preview is no longer needed"))
@@ -376,6 +376,11 @@ class VideoThumbnailModule(
                     result.completeExceptionally(error)
                 }
             }
+            if (!posted) {
+                result.completeExceptionally(
+                    IllegalStateException("Thumbnail handler is not running"),
+                )
+            }
 
             return try {
                 result.get(if (owner == null) 10L else 5L, TimeUnit.SECONDS)
@@ -420,14 +425,14 @@ class VideoThumbnailModule(
 
         private fun releaseRemote() {
             handler?.removeCallbacks(idleRelease)
+            val current = extractor
+            extractor = null
+            remoteKey = null
+            remoteOwner = null
             try {
-                extractor?.release()
-            } catch (_: Exception) {
-                // Device codecs may already be torn down after an extraction error.
-            } finally {
-                extractor = null
-                remoteKey = null
-                remoteOwner = null
+                current?.release()
+            } catch (_: Throwable) {
+                // Device codecs may already be torn down after an extra release.
             }
         }
 

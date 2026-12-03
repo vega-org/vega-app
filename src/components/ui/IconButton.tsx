@@ -25,7 +25,7 @@ interface IconButtonProps {
   onNodeHandle?: (handle: number | null) => void;
 }
 
-const IconButton = ({
+const IconButton = React.forwardRef<View, IconButtonProps>(({
   icon,
   label,
   selected = false,
@@ -43,11 +43,22 @@ const IconButton = ({
   nextFocusLeft,
   nextFocusRight,
   onNodeHandle,
-}: IconButtonProps) => {
+}, forwardedRef) => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const [isFocused, setIsFocused] = useState(false);
-  const buttonRef = useRef<View>(null);
+  const buttonRef = useRef<View | null>(null);
+  const setButtonRef = React.useCallback(
+    (node: View | null) => {
+      buttonRef.current = node;
+      if (typeof forwardedRef === 'function') {
+        forwardedRef(node);
+      } else if (forwardedRef) {
+        forwardedRef.current = node;
+      }
+    },
+    [forwardedRef],
+  );
 
   useEffect(() => {
     if (isTV && buttonRef.current && onNodeHandle) {
@@ -91,7 +102,7 @@ const IconButton = ({
 
   return (
     <Pressable
-      ref={buttonRef as any}
+      ref={setButtonRef as any}
       testID={testID}
       accessibilityLabel={label}
       accessibilityRole="button"
@@ -141,6 +152,8 @@ const IconButton = ({
       />
     </Pressable>
   );
-};
+});
+
+IconButton.displayName = 'IconButton';
 
 export default IconButton;

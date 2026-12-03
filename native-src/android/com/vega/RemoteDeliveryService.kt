@@ -299,8 +299,8 @@ class RemoteDeliveryService : Service() {
         acquireLocks()
         // Also covers a service recreation or notification action arriving
         // before another ACTION_START, without waiting for JavaScript.
-        if (intent?.action != ACTION_STOP && intent?.action != ACTION_STOP_CAST) {
-            startInForeground()
+        if (intent?.action != ACTION_STOP && intent?.action != ACTION_STOP_CAST && !startInForeground()) {
+            return START_NOT_STICKY
         }
         when (intent?.action) {
             ACTION_START -> {
@@ -329,7 +329,8 @@ class RemoteDeliveryService : Service() {
                 }
                 updatePlaybackState()
                 updateMediaSessionMetadata()
-                startInForeground()
+                // Re-post so the notification reflects the metadata parsed above.
+                updateNotification()
             }
             ACTION_UPDATE -> {
                 if (activeGeneration == 0L) {
@@ -410,16 +411,19 @@ class RemoteDeliveryService : Service() {
         mainHandler.postDelayed(taskRemovedStopRunnable, 2000L)
     }
 
-    private fun startInForeground() {
-        val notification = buildNotification()
-        try {
+    private fun startInForeground(): Boolean {
+        return try {
+            val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            true
         } catch (e: Exception) {
             VegaLog.e(TAG, "startForeground error: ${e.message}", e)
+            stopForegroundService()
+            false
         }
     }
 
@@ -612,7 +616,6 @@ class RemoteDeliveryService : Service() {
     }
 
     private fun stopForegroundService() {
-        deliveryRuntime?.closeDelivery(activeGeneration.takeIf { it > 0L })
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -623,14 +626,24 @@ class RemoteDeliveryService : Service() {
         } catch (e: Exception) {
             VegaLog.w(TAG, "stopForeground error: ${e.message}")
         }
-        stopSelf()
+        try {
+            deliveryRuntime?.closeDelivery(activeGeneration.takeIf { it > 0L })
+        } catch (e: Exception) {
+            VegaLog.w(TAG, "closeDelivery error: ${e.message}")
+        } finally {
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         mainHandler.removeCallbacksAndMessages(null)
         running = false
-        deliveryRuntime?.closeDelivery(activeGeneration.takeIf { it > 0L })
+        try {
+            deliveryRuntime?.closeDelivery(activeGeneration.takeIf { it > 0L })
+        } catch (e: Exception) {
+            VegaLog.w(TAG, "closeDelivery error during destruction: ${e.message}")
+        }
         releaseLocks()
 
         try {

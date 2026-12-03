@@ -50,6 +50,7 @@ const BACKUP_SETTINGS: Record<string, SettingType> = {
   [SettingsKeys.HIDE_DOWNLOADS_TAB]: 'bool',
   [SettingsKeys.SHOW_CONTINUE_WATCHING]: 'bool',
   [SettingsKeys.HIDE_ADULT_PROVIDERS]: 'bool',
+  [SettingsKeys.HIDE_ADULT_FROM_CONTINUE_WATCHING]: 'bool',
   [SettingsKeys.CUSTOM_COLOR]: 'string',
   [SettingsKeys.ACCENT_SOURCE]: 'string',
   [SettingsKeys.DYNAMIC_INFO_ACCENT]: 'bool',

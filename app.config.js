@@ -97,7 +97,8 @@ module.exports = () => {
           extraMavenRepos: [
             '../../node_modules/@notifee/react-native/android/libs',
           ],
-          enableProguardInReleaseBuilds: true,
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
           splits: {
             abi: {
               enable: true,
@@ -108,8 +109,6 @@ module.exports = () => {
           },
           buildVariants: {
             release: {
-              minifyEnabled: true,
-              shrinkResources: true,
               splits: {
                 abi: {
                   enable: true,

@@ -36,6 +36,7 @@ jest.mock('../src/components/ui/Text', () => require('react-native').Text);
 jest.mock('../src/components/ui/LoadingIndicator', () => 'LoadingIndicator');
 jest.mock('../src/components/ui/IconButton', () => 'IconButton');
 jest.mock('../src/components/ui/Button', () => 'Button');
+jest.mock('../src/components/ui/SearchField', () => 'SearchField');
 jest.mock('../src/components/tv', () => ({
   TVFocusGuide: require('react-native').View,
   TVFocusable: require('react-native').View,

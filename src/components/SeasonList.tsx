@@ -53,6 +53,7 @@ import {
   markEpisodesWatched,
   toChronologicalEpisodes,
 } from '../lib/utils/episodeProgress';
+import {isAdultProvider} from '../lib/providers/adultProvider';
 import {TVFocusable, TVFocusGuide, TVTouchable} from './tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
 import useContinueWatchingStore from '../lib/zustand/continueWatchingStore';
@@ -1089,7 +1090,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         link,
         title: episodeData[linkIndex]?.title,
       };
-      cacheStorage.setString(lastPlayedKey, JSON.stringify(lastPlayed));
+      if (!isAdultProvider(providerValue)) {
+        cacheStorage.setString(lastPlayedKey, JSON.stringify(lastPlayed));
+      }
       const file = (
         metaTitle +
         seasonTitle +
@@ -1234,7 +1237,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     if (episode) {
       markEpisodes([episode], true, episode);
     } else {
-      watchProgressStorage.setProgress(stickyMenu.link, 1, 1);
+      if (!isAdultProvider(providerValue)) {
+        watchProgressStorage.setProgress(stickyMenu.link, 1, 1);
+      }
       setProgressVersion(version => version + 1);
       setStickyMenu({active: false});
     }
@@ -1257,7 +1262,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     if (episode) {
       markEpisodes([episode], false, episode);
     } else {
-      watchProgressStorage.setProgress(stickyMenu.link, 0, 1);
+      if (!isAdultProvider(providerValue)) {
+        watchProgressStorage.setProgress(stickyMenu.link, 0, 1);
+      }
       setProgressVersion(version => version + 1);
       setStickyMenu({active: false});
     }

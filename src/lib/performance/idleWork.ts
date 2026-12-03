@@ -86,6 +86,26 @@ export const scheduleWhenIdle = (
   };
 };
 
+// Prefer an idle frame, but a missing transition-end event or an occupied
+// foreground lane must never leave part of the visible screen unmounted.
+export const scheduleDeferredRender = (render: () => void): (() => void) => {
+  let pending = true;
+  const finish = () => {
+    if (!pending) return;
+    pending = false;
+    clearTimeout(deadline);
+    cancelIdle();
+    render();
+  };
+  const deadline = setTimeout(finish, 500);
+  const cancelIdle = scheduleWhenIdle(finish, 0, true);
+  return () => {
+    pending = false;
+    clearTimeout(deadline);
+    cancelIdle();
+  };
+};
+
 export const navigationWorkListeners = {
   transitionStart: (event: {target?: string}) =>
     beginUIInteraction('navigation:' + event.target),

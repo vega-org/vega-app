@@ -168,6 +168,7 @@ allprojects {
       'VideoIntentPackage()',
       'AnimatedSplashPackage()',
       'EpisodeCheckPackage()',
+      'TvCursorPackage()',
     ];
 
     for (const pkg of packagesToAdd) {
@@ -205,6 +206,40 @@ allprojects {
     }
 
     cfg.modResults.contents = currentContents;
+    return cfg;
+  });
+
+  // 2b. Survive prebuild: RN 0.86 asserts when onHostPause sees a stale activity.
+  // That assertion is fatal in release builds, so force the skip flag on.
+  config = withMainApplication(config, cfg => {
+    let contents = cfg.modResults.contents;
+    const hostPauseMarker =
+      'ReactNativeFeatureFlags.dangerouslyForceOverride';
+    if (!contents.includes(hostPauseMarker)) {
+      for (const importLine of [
+        'import com.facebook.react.internal.featureflags.ReactNativeFeatureFlags',
+        'import com.facebook.react.internal.featureflags.ReactNativeNewArchitectureFeatureFlagsDefaults',
+      ]) {
+        if (!contents.includes(importLine)) {
+          contents = contents.replace(
+            /^(package .+\n)/m,
+            match => `${match}\n${importLine}\n`,
+          );
+        }
+      }
+      // Must run after loadReactNative: it initializes SoLoader and already
+      // calls override() once, and override() cannot be called twice.
+      contents = contents.replace(
+        /loadReactNative\(this\)\n/,
+        match => `${match}    ReactNativeFeatureFlags.dangerouslyForceOverride(
+      object : ReactNativeNewArchitectureFeatureFlagsDefaults() {
+        override fun skipActivityIdentityAssertionOnHostPause(): Boolean = true
+      },
+    )
+`,
+      );
+    }
+    cfg.modResults.contents = contents;
     return cfg;
   });
 

@@ -2,7 +2,6 @@ import {useFocusEffect} from '@react-navigation/native';
 import React, {useState, useEffect, useMemo, useCallback, useRef} from 'react';
 import {
   View,
-  StatusBar,
   ScrollView,
   FlatList,
   RefreshControl,
@@ -20,6 +19,7 @@ import {
   ProviderSource,
 } from '../../lib/storage/extensionStorage';
 import {extensionManager} from '../../lib/services/ExtensionManager';
+import {providerManager} from '../../lib/services/ProviderManager';
 import {
   updateProvidersService,
   UpdateInfo,
@@ -49,6 +49,7 @@ import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import useTVNavigationStore from '../../lib/zustand/tvNavigationStore';
+import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
 
 type Props = NativeStackScreenProps<SettingsStackParamList, 'Extensions'>;
 
@@ -105,6 +106,7 @@ const Extensions = ({navigation, route}: Props) => {
     };
   }, [registerBackFocus]);
   const colors = useM3Colors();
+  const floatingTabBarInset = useFloatingTabBarInset();
   const primary = colors.primary;
   const activeExtensionProvider = useContentStore(state => state.provider);
   const setActiveExtensionProvider = useContentStore(
@@ -158,7 +160,10 @@ const Extensions = ({navigation, route}: Props) => {
     if (navigation?.canGoBack?.()) {
       navigation.goBack();
     } else {
-      navigation.navigate('Settings');
+      navigation.reset({
+        index: 0,
+        routes: [{name: 'Settings'}],
+      });
     }
   }, [navigation]);
 
@@ -660,7 +665,7 @@ const Extensions = ({navigation, route}: Props) => {
   return (
     <TVFocusGuide autoFocus={true} trapFocusRight={true} trapFocusDown={true} style={{flex: 1}}>
       <View style={{flex: 1, height: '100%', width: '100%', backgroundColor: colors.background, paddingTop: isTV ? 40 : 20}}>
-        <StatusBar backgroundColor={colors.background} barStyle="light-content" />
+
         <View className="flex-row items-center justify-between px-4 pb-4 pt-2">
           <TVFocusable
             ref={backButtonRef}
@@ -718,11 +723,33 @@ const Extensions = ({navigation, route}: Props) => {
         primary={primary}
         pendingSource={route.params?.addSource}
         pendingSourceRequestId={route.params?.requestId}
-        onSourceChanged={async (source: ProviderSource | undefined) => {
+        onSourceChanged={async (
+          source: ProviderSource | undefined,
+          options?: {
+            skipRefresh?: boolean;
+            clearedProviderValues?: string[];
+            autoInstalledProvider?: ProviderExtension;
+          },
+        ) => {
+          for (const value of options?.clearedProviderValues || []) {
+            providerManager.clearProviderState(value);
+          }
           const author = source?.author || '';
           setActiveSourceAuthor(author);
           loadProviders(author);
-          await refreshProviders(author);
+          if (options?.autoInstalledProvider) {
+            const installed = extensionStorage.getInstalledProviders() || [];
+            const current = useContentStore.getState().provider;
+            const currentIsInstalled = installed.some(item =>
+              isSameProvider(item, current),
+            );
+            if (!current?.value || !currentIsInstalled) {
+              setActiveExtensionProvider(options.autoInstalledProvider);
+            }
+          }
+          if (!options?.skipRefresh) {
+            await refreshProviders(author);
+          }
         }}
       />
 
@@ -750,7 +777,7 @@ const Extensions = ({navigation, route}: Props) => {
         focusable={false}
         accessible={false}
         style={{flex: 1, marginTop: 12}}
-        contentContainerStyle={{paddingBottom: 48}}
+        contentContainerStyle={{paddingBottom: 48 + floatingTabBarInset}}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         refreshControl={
@@ -793,7 +820,7 @@ const Extensions = ({navigation, route}: Props) => {
       ) : (
       <FlatList
         style={{flex: 1, marginTop: 12}}
-        contentContainerStyle={{paddingBottom: 48}}
+        contentContainerStyle={{paddingBottom: 48 + floatingTabBarInset}}
         data={currentData}
         keyExtractor={providerListKey}
         renderItem={renderProviderCard}

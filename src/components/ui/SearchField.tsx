@@ -25,6 +25,7 @@ interface SearchFieldProps {
   onClear?: () => void;
   onFocusChange?: (focused: boolean) => void;
   placeholder?: string;
+  hasTVPreferredFocus?: boolean;
   nextFocusDown?: number | null;
   nextFocusUp?: number | null;
   nextFocusLeft?: number | null;
@@ -46,6 +47,7 @@ const TVSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
       onSubmit,
       onFocusChange,
       placeholder = 'Search',
+      hasTVPreferredFocus = true,
       nextFocusDown,
       nextFocusUp,
       nextFocusLeft,
@@ -59,7 +61,7 @@ const TVSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
     const containerRef = useRef<View>(null);
     const [tvFocused, setTvFocused] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
-    const [hasPreferredFocus, setHasPreferredFocus] = useState(true);
+    const [hasPreferredFocus, setHasPreferredFocus] = useState(hasTVPreferredFocus);
     const [containerHandle, setContainerHandle] = useState<number | null>(null);
     const tvFocusBorderColor = useTVFocusBorderColor();
     const isNavFocused = useSafeIsNavFocused();
@@ -151,7 +153,9 @@ const TVSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
           nextFocusUp={
             nextFocusUp !== undefined
               ? (nextFocusUp ?? undefined)
-              : (containerHandle ?? undefined)
+              : hasTVPreferredFocus
+                ? (containerHandle ?? undefined)
+                : undefined
           }
           nextFocusLeft={nextFocusLeft ?? undefined}
           nextFocusRight={nextFocusRight ?? undefined}

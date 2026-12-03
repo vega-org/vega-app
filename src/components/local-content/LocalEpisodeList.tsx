@@ -31,6 +31,7 @@ import MaterialDialogSurface from '../ui/MaterialDialogSurface';
 import EpisodeDetailsDialog from '../EpisodeDetailsDialog';
 import LocalVideoThumbnail from './LocalVideoThumbnail';
 import LocalResumeCard from './LocalResumeCard';
+import {getWatchedFraction} from '../../lib/player/upNext';
 
 /** Browsing actions shared by Library and Continue Watching. File deletion lives in Downloads. */
 export default function LocalEpisodeList({title}: {title: LocalTitle}) {
@@ -101,7 +102,7 @@ export default function LocalEpisodeList({title}: {title: LocalTitle}) {
   const completed = (uri: string) => {
     const progress = readLocalProgress(uri);
     return (
-      progress.duration > 0 && progress.position / progress.duration > 0.85
+      progress.duration > 0 && progress.position / progress.duration > getWatchedFraction()
     );
   };
   const play = (uri: string, cast = false) => {

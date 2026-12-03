@@ -9,6 +9,7 @@ export enum SettingsKeys {
   SHOW_CONTINUE_WATCHING = 'showContinueWatching',
   SHOW_HERO_LIBRARY_BUTTON = 'showHeroLibraryButton',
   HIDE_ADULT_PROVIDERS = 'hideAdultProviders',
+  HIDE_ADULT_FROM_CONTINUE_WATCHING = 'hideAdultFromContinueWatching',
   HOLD_PREVIEW_ENABLED = 'holdPreviewEnabled',
   HOLD_PREVIEW_ONLY_WHILE_HOLDING = 'holdPreviewOnlyWhileHolding',
   CUSTOM_COLOR = 'customColor',
@@ -29,6 +30,7 @@ export enum SettingsKeys {
 
   // Player settings
   OPEN_VIDEOS_FROM_OTHER_APPS = 'openVideosFromOtherApps',
+  EXTERNAL_PLAYER_FALLBACK = 'externalPlayerFallback',
   SHOW_MEDIA_CONTROLS = 'showMediaControls',
   SHOW_HAMBURGER_MENU = 'showHamburgerMenu',
   HIDE_SEEK_BUTTONS = 'hideSeekButtons',
@@ -38,6 +40,7 @@ export enum SettingsKeys {
   SHOW_TIME_REMAINING = 'showTimeRemaining',
   AMBIENT_VIDEO = 'ambientVideo',
   AMBIENT_INTENSITY = 'ambientIntensity',
+  WATCHED_PERCENT = 'watchedPercent',
   AMBIENT_SPREAD = 'ambientSpread',
   AMBIENT_RESPONSE = 'ambientResponseMs',
   ENABLE_2X_GESTURE = 'enable2xGesture',
