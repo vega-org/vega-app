@@ -318,10 +318,9 @@ describe('OTA release helpers', () => {
       expect(Updates.setUpdateRequestHeadersOverride).not.toHaveBeenCalled();
 
       const dialog = useAppDialogStore.getState().dialog;
-      expect(dialog?.actions).toHaveLength(3);
-      const githubAction = dialog?.actions?.find(a => a.label === 'GitHub');
+      expect(dialog?.title).toBe('OTA update available');
+      expect(dialog?.actions?.map(a => a.label)).toEqual(['Cancel', 'Update']);
       const updateAction = dialog?.actions?.find(a => a.label === 'Update');
-      expect(githubAction?.dismissOnPress).toBe(false);
       expect(updateAction?.dismissOnPress).toBe(false);
 
       updateAction?.onPress?.();
