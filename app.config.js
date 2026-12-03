@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const {version: appVersion} = require('./package.json');
 
 const androidGoogleServicesFile = './google-services.json';
 const iosGoogleServicesFile = './GoogleService-Info.plist';
@@ -155,8 +156,8 @@ module.exports = () => {
       plugins,
       slug: 'vega',
       version: process.env.VEGA_NIGHTLY_DATE
-        ? `5.5.2-nightly.${process.env.VEGA_NIGHTLY_DATE}`
-        : '5.5.2',
+        ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
+        : appVersion,
       userInterfaceStyle: 'dark',
       experiments: {
         reactCompiler: true,
