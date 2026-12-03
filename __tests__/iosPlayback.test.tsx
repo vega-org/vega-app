@@ -2,7 +2,7 @@ import React, {createRef} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {DeviceEventEmitter, NativeModules} from 'react-native';
 import type {VideoRef} from 'react-native-video';
-import VideoSurface from '../src/components/media-console/VideoSurface';
+import VideoSurface from '../src/components/media-console/VideoSurface.ios';
 import {canTryContainerCompatibility, iosPlaybackSessionKey, needsContainerCompatibility} from '../src/lib/player/iosPlaybackRoute';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +13,12 @@ jest.mock('react-native-reanimated', () => ({
 jest.mock('react-native', () => {
   const React = require('react');
   return {
+    Appearance: {getColorScheme: () => 'dark', setColorScheme: jest.fn(), addChangeListener: () => ({remove: jest.fn()})},
+    AppState: {currentState: 'active', addEventListener: () => ({remove: jest.fn()})},
+    AccessibilityInfo: {isReduceMotionEnabled: async () => false, addEventListener: () => ({remove: jest.fn()})},
+    Dimensions: {get: () => ({width: 390, height: 844}), addEventListener: () => ({remove: jest.fn()})},
+    Platform: {OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default},
+    StyleSheet: {flatten: (s: unknown) => s, create: <T,>(s: T) => s},
     DeviceEventEmitter: {emit: jest.fn()},
     NativeModules: {VegaNativeVideoManager: {command: jest.fn()}},
     findNodeHandle: (view: any) => view?.nativeTag ?? null,

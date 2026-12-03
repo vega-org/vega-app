@@ -31,6 +31,11 @@ const setup = () => {
   const switchServer = jest.fn(() => false);
   const context = {
     console: {log: jest.fn()}, Date,
+    Platform: {OS: 'android'},
+    Toast: {show: jest.fn(), SHORT: 0, LONG: 1},
+    ToastAndroid: {show: jest.fn(), SHORT: 0},
+    settingsStorage: {isExternalPlayerFallbackEnabled: () => false},
+    tryFallbackToExternalPlayer: jest.fn(() => false),
     route: {params: {}}, selectedStreamRef: {current: stream},
     playbackRetryRef: {current: {stream, retried: true, loadedAt: null}},
     linkRefreshRef: {current: null},
@@ -43,7 +48,6 @@ const setup = () => {
     formatPlaybackErrorDetails,
     decoderModeRef: {current: 'hardware'},
     setPlaybackError: jest.fn(),
-    ToastAndroid: {show: jest.fn(), SHORT: 0},
     refreshLinks: jest.fn(() => new Promise<boolean>((resolve, reject) => {
       pending.push({resolve, reject});
     })),

@@ -1975,7 +1975,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   }, [activeEpisodeKey, selectedStream?.link]);
   const tryFallbackToExternalPlayer = useCallback(
     (stream: {link?: string; server?: string; headers?: Record<string, string>} | undefined, onFallbackFailed: () => void): boolean => {
-      if (Platform.OS !== 'android' || !settingsStorage.isExternalPlayerFallbackEnabled()) {
+      if (!settingsStorage.isExternalPlayerFallbackEnabled()) {
         return false;
       }
       const url = stream?.link?.trim();
@@ -1990,7 +1990,14 @@ const Player = ({route}: Props): React.JSX.Element => {
         undefined;
       Toast.show('Opening in external player...', Toast.SHORT);
       openExternalApp('player', url, 'video/*', stream?.headers, title)
-        .then(() => {
+        .then(opened => {
+          if (opened === false) {
+            if (externalFallbackLinkRef.current === url) {
+              externalFallbackLinkRef.current = null;
+            }
+            onFallbackFailed();
+            return;
+          }
           if (navigation.isFocused()) {
             navigation.goBack();
           }
@@ -2009,7 +2016,7 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   const handleVideoError = useCallback(
     (e: any) => {
-      console.error('PlayerError', e);
+      console.log('PlayerError', e);
 
       if (route.params.localContent) {
         const localUrl = selectedStreamRef.current?.link;
@@ -2071,7 +2078,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         return;
       }
       if (!isNetworkPlaybackError(e)) {
-        if (Platform.OS === 'android' && settingsStorage.isExternalPlayerFallbackEnabled() && switchToNextStream()) {
+        if (settingsStorage.isExternalPlayerFallbackEnabled() && switchToNextStream()) {
           setShowControls(true);
           return;
         }
