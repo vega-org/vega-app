@@ -8,7 +8,7 @@ import React, {useState, useEffect, useRef, useCallback} from 'react';
 import {settingsStorage} from '../../lib/storage';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 import * as Application from 'expo-application';
-import Constants from 'expo-constants';
+import {isPlayStoreBuild} from '../../lib/appBuildConfig';
 import {notificationService} from '../../lib/services/Notification';
 import SettingsChoiceDialog from '../../components/ui/SettingsChoiceDialog';
 import SettingsRow from '../../components/ui/SettingsRow';
@@ -31,6 +31,11 @@ import {
   clearLogs,
 } from '../../lib/logging/vegaLog';
 import {selectUpdate, type AppRelease} from '../../lib/services/appUpdateReleases';
+import {
+  checkForOtaUpdate,
+  getInstalledOtaMetadata,
+  showInstalledOtaDetails,
+} from '../../lib/services/otaUpdateService';
 import {useRemoteStore} from '../../lib/remote/remoteStore';
 
 const deletePartialFile = async (filePath: string) => {
@@ -218,10 +223,10 @@ export const checkForUpdate = async (
   setUpdateLoading: React.Dispatch<React.SetStateAction<boolean>>,
   autoDownload: boolean,
   showToast: boolean = true,
-) => {
+): Promise<boolean> => {
   if (Platform.OS === 'ios') {
     if (showToast) showAppDialog({title: 'iOS updates', message: 'Install a newer signed Vega iOS build using the same signing service or TestFlight you used to install this version.', actions: [{label: 'OK'}]});
-    setUpdateLoading(false); return;
+    setUpdateLoading(false); return false;
   }
   setUpdateLoading(true);
   try {
@@ -234,7 +239,7 @@ export const checkForUpdate = async (
         Toast.LONG,
       );
       setUpdateLoading(false);
-      return;
+      return false;
     }
     if (!res.ok) {
       throw new Error(`GitHub release check failed with status ${res.status}`);
@@ -280,6 +285,8 @@ export const checkForUpdate = async (
             ]
           : [{label: 'Cancel'}, {...githubAction, variant: 'primary'}],
       });
+      setUpdateLoading(false);
+      return true;
     } else {
       showToast && Toast.show('App is up to date', Toast.SHORT);
     }
@@ -294,6 +301,7 @@ export const checkForUpdate = async (
     console.log('Update error', error);
   }
   setUpdateLoading(false);
+  return false;
 };
 
 const updateChannels = [
@@ -302,13 +310,18 @@ const updateChannels = [
 ] as const;
 
 const About = ({navigation}: any) => {
-  const isPlayStore = Platform.OS === 'ios' || Boolean(Constants.expoConfig?.extra?.isPlayStore);
+  const isPlayStore = Platform.OS === 'ios' || isPlayStoreBuild();
   const colors = useM3Colors();
   const backRef = useRef<View>(null);
   const autoDownloadRef = useRef<View>(null);
   const [backHandle, setBackHandle] = useState<number | null>(null);
   const [autoDownloadHandle, setAutoDownloadHandle] = useState<number | null>(null);
   const [updateLoading, setUpdateLoading] = useState(false);
+  const [otaLoading, setOtaLoading] = useState(false);
+  const [otaEnabled, setOtaEnabled] = useState<boolean>(
+    settingsStorage.isOtaUpdatesEnabled(),
+  );
+  const installedOta = getInstalledOtaMetadata();
   const [autoDownload, setAutoDownload] = useState(
     settingsStorage.isAutoDownloadEnabled(),
   );
@@ -474,6 +487,40 @@ const About = ({navigation}: any) => {
               />
             </>
           )}
+        </SettingsSection>
+
+        <SettingsSection title="OTA updates">
+          <SettingsSwitchRow
+            title="OTA updates"
+            description="Check for verified JS & UI updates from GitHub Releases on startup"
+            value={otaEnabled}
+            onValueChange={next => {
+              setOtaEnabled(next);
+              settingsStorage.setOtaUpdatesEnabled(next);
+            }}
+          />
+          <SettingsRow
+            title="Check for OTA update"
+            description="Fetch and verify the latest signed OTA manifest from GitHub"
+            icon="cloud-download-outline"
+            trailing={otaLoading ? <LoadingIndicator size={14} /> : undefined}
+            onPress={
+              otaLoading
+                ? undefined
+                : () => void checkForOtaUpdate({manual: true, setLoading: setOtaLoading})
+            }
+          />
+          <SettingsRow
+            title="Current bundle"
+            description={
+              installedOta
+                ? `OTA ${installedOta.shortSha || 'verified'} · Verified from GitHub`
+                : `Built-in (v${Application.nativeApplicationVersion || ''})`
+            }
+            icon="shield-check-outline"
+            divider={false}
+            onPress={showInstalledOtaDetails}
+          />
         </SettingsSection>
 
         {!isTV && (

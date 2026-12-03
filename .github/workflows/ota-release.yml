@@ -1,0 +1,168 @@
+name: OTA Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Target OTA channel'
+        required: true
+        default: 'stable'
+        type: choice
+        options:
+          - stable
+          - beta
+      release_notes:
+        description: 'Release notes shown to users before installing'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Build and sign without publishing a GitHub Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  ota-release:
+    runs-on: ubuntu-latest
+    environment: ota-release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Read app config metadata
+        id: meta
+        env:
+          OTA_CHANNEL: ${{ inputs.channel }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'EOF'
+          const fs = require('node:fs');
+          const cfg = require('./app.config.js')().expo;
+          const channel = process.env.OTA_CHANNEL || 'stable';
+          const runtimeVersion = String(cfg.runtimeVersion || '');
+          const appVersion = String(cfg.version || '');
+          const sha = String(process.env.GITHUB_SHA || '');
+          const shortSha = sha.slice(0, 7);
+          const runNumber = String(process.env.GITHUB_RUN_NUMBER || '0');
+          if (!runtimeVersion || !shortSha) {
+            throw new Error('Missing runtimeVersion or GITHUB_SHA');
+          }
+          const lines = [
+            `runtime_version=${runtimeVersion}`,
+            `app_version=${appVersion}`,
+            `short_sha=${shortSha}`,
+            `release_tag=ota-${channel}-${runtimeVersion}-${shortSha}-${runNumber}`,
+            `pointer_tag=ota-latest-${channel}-${runtimeVersion}`,
+          ];
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join('\n')}\n`, 'utf8');
+          EOF
+
+      - name: Build sandbox runtime and export Expo bundles
+        run: |
+          npm run build:sandbox
+          npx expo export --platform android --platform ios --output-dir dist-ota
+
+      - name: Build and sign OTA manifests
+        env:
+          OTA_CODE_SIGNING_PRIVATE_KEY: ${{ secrets.OTA_CODE_SIGNING_PRIVATE_KEY }}
+          OTA_RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          OTA_RUNTIME_VERSION: ${{ steps.meta.outputs.runtime_version }}
+          OTA_APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          OTA_CHANNEL: ${{ inputs.channel }}
+          OTA_RELEASE_NOTES: ${{ inputs.release_notes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${OTA_CODE_SIGNING_PRIVATE_KEY:?Missing OTA_CODE_SIGNING_PRIVATE_KEY secret in ota-release environment}"
+          node scripts/ota/build-ota-release.mjs \
+            --export-dir dist-ota \
+            --out-dir dist-ota-release \
+            --commit-sha "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID"
+
+      - name: Attest build provenance
+        if: ${{ !inputs.dry_run }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist-ota-release/manifest-*.json
+            dist-ota-release/pointer-*.json
+            dist-ota-release/assets/*
+
+      - name: Publish immutable OTA GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          OTA_CHANNEL: ${{ inputs.channel }}
+          OTA_RELEASE_NOTES: ${{ inputs.release_notes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PRERELEASE_FLAG=""
+          if [ "$OTA_CHANNEL" = "beta" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          NOTES="Transparent OTA update built from commit \`${GITHUB_SHA}\` in [Workflow Run #${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
+          if [ -n "$OTA_RELEASE_NOTES" ]; then
+            NOTES="${OTA_RELEASE_NOTES}"$'\n\n'"${NOTES}"
+          fi
+          gh release create "$RELEASE_TAG" \
+            dist-ota-release/manifest-*.json \
+            dist-ota-release/manifest-*.sig \
+            dist-ota-release/pointer-*.json \
+            dist-ota-release/assets/* \
+            --title "OTA ${RELEASE_TAG} (${OTA_CHANNEL})" \
+            --notes "$NOTES" \
+            --target "$GITHUB_SHA" \
+            --latest=false \
+            $PRERELEASE_FLAG
+
+      - name: Update channel pointer release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          POINTER_TAG: ${{ steps.meta.outputs.pointer_tag }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+          RUNTIME_VERSION: ${{ steps.meta.outputs.runtime_version }}
+          OTA_CHANNEL: ${{ inputs.channel }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PRERELEASE_FLAG=""
+          if [ "$OTA_CHANNEL" = "beta" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          NOTES="Latest ${OTA_CHANNEL} OTA manifest pointer for runtime \`${RUNTIME_VERSION}\` -> \`${RELEASE_TAG}\` (commit \`${GITHUB_SHA}\`)."
+          if gh release view "$POINTER_TAG" >/dev/null 2>&1; then
+            gh release edit "$POINTER_TAG" --notes "$NOTES" --latest=false
+            gh release upload "$POINTER_TAG" dist-ota-release/pointer-*.json dist-ota-release/manifest-*.json dist-ota-release/manifest-*.sig --clobber
+          else
+            gh release create "$POINTER_TAG" \
+              dist-ota-release/pointer-*.json \
+              dist-ota-release/manifest-*.json \
+              dist-ota-release/manifest-*.sig \
+              --title "OTA Latest (${OTA_CHANNEL} · ${RUNTIME_VERSION})" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA" \
+              --latest=false \
+              $PRERELEASE_FLAG
+          fi

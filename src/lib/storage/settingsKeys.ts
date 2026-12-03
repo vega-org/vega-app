@@ -24,6 +24,8 @@ export enum SettingsKeys {
   AUTO_CHECK_UPDATE = 'autoCheckUpdate',
   AUTO_DOWNLOAD = 'autoDownload',
   UPDATE_CHANNEL = 'updateChannel',
+  OTA_UPDATES_ENABLED = 'otaUpdatesEnabled',
+  OTA_DISMISSED_ID = 'otaDismissedId',
   SETTINGS_SEARCH_HISTORY = 'settingsSearchHistory',
   AUTO_UPDATE_PROVIDERS = 'autoUpdateProviders',
   VERIFICATION_WINDOWS = 'verificationWindows',

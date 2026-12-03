@@ -106,6 +106,7 @@ const entries: SearchEntry[] = [
   ),
   {label: 'About & updates', page: 'Vega', route: 'About', keywords: 'app information version'},
   ...['Version', 'Download updates in Vega', 'Check on startup', 'Update channel', 'Check for updates',
+    'OTA updates', 'Check for OTA update', 'Current bundle',
     'Detailed logging', 'Export logs', 'Clear logs'].map(
     (label): SearchEntry => ({
       label,
@@ -113,7 +114,12 @@ const entries: SearchEntry[] = [
       route: 'About',
       standalone: ['Download updates in Vega', 'Check on startup', 'Update channel', 'Check for updates'].includes(label),
       phoneOnly: ['Detailed logging', 'Export logs', 'Clear logs'].includes(label),
-      keywords: label === 'Update channel' ? 'stable beta prerelease nightly' : undefined,
+      keywords:
+        label === 'Update channel'
+          ? 'stable beta prerelease nightly'
+          : label.includes('OTA') || label === 'Current bundle'
+            ? 'ota over the air github verified bundle'
+            : undefined,
     }),
   ),
 ];

@@ -157,6 +157,21 @@ module.exports = () => {
       version: process.env.VEGA_NIGHTLY_DATE
         ? `5.5.2-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : '5.5.2',
+      runtimeVersion: '5.5.2-native.1',
+      updates: {
+        enabled: true,
+        url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
+        checkAutomatically: 'NEVER',
+        fallbackToCacheTimeout: 0,
+        codeSigningCertificate: './certs/ota-public.pem',
+        codeSigningMetadata: {
+          keyid: 'vega-ota-main',
+          alg: 'rsa-v1_5-sha256',
+        },
+        requestHeaders: {
+          'expo-channel-name': 'stable',
+        },
+      },
       userInterfaceStyle: 'dark',
       experiments: {
         reactCompiler: true,
@@ -239,6 +254,7 @@ module.exports = () => {
         isTV: IS_TV,
         tmdbApiKey,
         proxyApiUrl,
+        buildCommitSha: process.env.GITHUB_SHA || '',
       },
     },
   };

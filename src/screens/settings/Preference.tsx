@@ -12,7 +12,7 @@ import React, {useState, useCallback} from 'react';
 import {settingsStorage} from '../../lib/storage';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import {updateProvidersService} from '../../lib/services/UpdateProviders';
-import Constants from 'expo-constants';
+import {getEmbeddedAppExtra} from '../../lib/appBuildConfig';
 import DownloadLocationPreference from './components/DownloadLocationPreference';
 import DownloadConcurrencyPreference from './components/DownloadConcurrencyPreference';
 import VerificationWindowPreference from './components/VerificationWindowPreference';
@@ -51,7 +51,7 @@ const applyTelemetryOptIn = async (next: boolean) => {
 
 const Preferences = ({navigation}: any) => {
   const hasFirebase =
-    Boolean(Constants?.expoConfig?.extra?.hasFirebase) &&
+    Boolean(getEmbeddedAppExtra().hasFirebase) &&
     isFirebaseNativeReady();
   const colors = useM3Colors();
   const hideAdultProviders = useNavigationPreferencesStore(state => state.hideAdultProviders);

@@ -9,6 +9,10 @@ module.exports = {
     'node_modules/(?!((jest-)?react-native|@react-native(-community|-tvos)?)/)',
   ],
   moduleNameMapper: {
+    '^expo-updates$': '<rootDir>/__mocks__/expo-updates.js',
+    '^expo-modules-core$': '<rootDir>/__mocks__/expo-modules-core.js',
+    '^expo-constants$': '<rootDir>/__mocks__/expo-constants.js',
+    '^expo-application$': '<rootDir>/__mocks__/expo-application.js',
     '^@expo/ui/jetpack-compose$':
       '<rootDir>/__mocks__/expo-ui-jetpack-compose.js',
     '^@expo/ui/jetpack-compose/modifiers$':

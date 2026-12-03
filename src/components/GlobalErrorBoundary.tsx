@@ -12,7 +12,7 @@ import TVTouchable from './tv/TVTouchable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
-import Constants from 'expo-constants';
+import {getEmbeddedAppExtra} from '../lib/appBuildConfig';
 import {showAppDialog} from '../lib/zustand/appDialogStore';
 import {getCrashlytics, isFirebaseNativeReady} from '../lib/utils/firebaseSafe';
 import {hideBootSplash} from '../lib/utils/bootSplash';
@@ -69,7 +69,7 @@ export default class GlobalErrorBoundary extends React.Component<
     // Report to Crashlytics
     try {
       const hasFirebase =
-        Boolean(Constants?.expoConfig?.extra?.hasFirebase) &&
+        Boolean(getEmbeddedAppExtra().hasFirebase) &&
         isFirebaseNativeReady();
       if (hasFirebase) {
         const crashlytics = getCrashlytics();

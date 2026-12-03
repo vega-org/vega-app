@@ -57,6 +57,7 @@ export function selectUpdate(
   let selected: AppRelease | undefined;
   for (const release of releases) {
     if (!release?.tag_name || release.draft || (!beta && release.prerelease)) continue;
+    if (release.tag_name.startsWith('ota-')) continue;
 
     const nightly = release.tag_name.match(NIGHTLY_TAG);
     let releaseVersion = release.tag_name;
