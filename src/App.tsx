@@ -427,6 +427,8 @@ const playerScreenOptions = ({route}: {route: {params?: object}}) => {
       settingsStorage.isAlwaysCastMode());
   const autoRotate = !isTV && settingsStorage.isPlayerAutoRotateEnabled();
   return {
+    // Keep a horizontal seek near the iPhone's leading edge inside the player.
+    ...(Platform.OS === 'ios' && !isRemotePortrait ? {gestureEnabled: false} : {}),
     orientation: getPlayerOrientation({
       isTV,
       remote: isRemotePortrait,
