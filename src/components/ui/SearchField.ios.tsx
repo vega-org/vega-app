@@ -13,6 +13,7 @@ interface SearchFieldProps {
   nextFocusLeft?: number | null;
   nextFocusRight?: number | null;
   onNodeHandle?: (handle: number | null) => void;
+  hasTVPreferredFocus?: boolean;
 }
 
 export interface SearchFieldRef {

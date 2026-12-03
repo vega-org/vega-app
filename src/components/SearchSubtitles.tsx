@@ -11,6 +11,7 @@ import {
   Platform,
   type KeyboardTypeOptions,
   type ReturnKeyTypeOptions,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import {Toast} from '../platform/feedback';
@@ -82,7 +83,7 @@ const SubtitleTextField = ({
         onSubmitEditing={onSubmitEditing}
         value={value}
         style={[
-          containerStyle,
+          containerStyle as TextStyle,
           {color: '#FFFFFF', fontSize: 16, paddingHorizontal: 16},
         ]}
       />
