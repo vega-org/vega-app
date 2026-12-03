@@ -319,7 +319,7 @@ describe('OTA release helpers', () => {
 
       const dialog = useAppDialogStore.getState().dialog;
       expect(dialog?.title).toBe('OTA update available');
-      expect(dialog?.actions?.map(a => a.label)).toEqual(['Cancel', 'Update']);
+      expect(dialog?.actions?.map(a => a.label)).toEqual(['Skip', 'Cancel', 'Update']);
       const updateAction = dialog?.actions?.find(a => a.label === 'Update');
       expect(updateAction?.dismissOnPress).toBe(false);
 
