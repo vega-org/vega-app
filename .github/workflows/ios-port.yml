@@ -1,0 +1,105 @@
+name: iOS port build
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'native-src/**'
+      - 'plugins/**'
+      - 'scripts/ios/**'
+      - 'patches/**'
+      - 'app.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.ios.json'
+      - '.github/workflows/ios-port.yml'
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'Bundle identifier to use when signing'
+        required: true
+        default: 'org.vega.ios'
+        type: string
+      checks_only:
+        description: 'Run iOS static checks and prebuild without pods or Xcode archive'
+        required: false
+        default: false
+        type: boolean
+concurrency:
+  group: ios-port-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      IOS_BUNDLE_IDENTIFIER: ${{ inputs.bundle_id || 'org.vega.ios' }}
+      IOS_BUILD_NUMBER: ${{ github.run_number }}
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      PROXY_API_URL: ${{ secrets.PROXY_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Show build tools
+        run: |
+          xcodebuild -version
+          node --version
+          pod --version
+      - name: Install locked dependencies and upstream patches
+        # One upstream dependency uses a public GitHub SSH URL in the lockfile.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: 'url.https://github.com/.insteadOf'
+          GIT_CONFIG_VALUE_0: 'ssh://git@github.com/'
+        run: npm ci --no-audit --no-fund
+      - name: Test AVPlayer lifecycle and compatibility policies
+        shell: bash
+        run: |
+          mkdir -p artifacts/ios
+          exec > >(tee artifacts/ios/playback-checks.log) 2>&1
+          npm run ios:check
+          npm run build:sandbox
+          npx tsc --project tsconfig.ios.json
+          npx jest --config scripts/ios/jest-playback.config.cjs --runInBand
+          cat native-src/playback-ios/VegaPlaybackPolicy.swift scripts/ios/playback-policy-tests.swift > "$RUNNER_TEMP/vega-playback-policy.swift"
+          swift "$RUNNER_TEMP/vega-playback-policy.swift"
+      - name: Test IPA regression checks
+        run: python3 scripts/ios/test-artifact.py
+      - name: Verify JavaScript and generate the iOS project
+        shell: bash
+        run: |
+          mkdir -p artifacts/ios
+          bash scripts/ios/build-unsigned.sh prepare 2>&1 | tee artifacts/ios/prepare.log
+      - name: Install iOS native dependencies
+        if: ${{ inputs.checks_only != true && !contains(github.event.pull_request.title, '[checks-only]') }}
+        shell: bash
+        run: bash scripts/ios/build-unsigned.sh pods 2>&1 | tee artifacts/ios/pods.log
+      - name: Archive and package the iPhone app
+        if: ${{ inputs.checks_only != true && !contains(github.event.pull_request.title, '[checks-only]') }}
+        shell: bash
+        run: |
+          bash scripts/ios/build-unsigned.sh archive 2>&1 | tee artifacts/ios/archive.log
+          test -s artifacts/ios/Vega-iOS-unsigned.ipa
+      - name: Save build output and diagnostic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vega-iOS-build-${{ github.run_number }}
+          if-no-files-found: warn
+          path: |
+            artifacts/ios/*.ipa
+            artifacts/ios/*.txt
+            artifacts/ios/*.log
+            artifacts/ios/*.json
+            artifacts/ios/Package.resolved
+            artifacts/ios/*.xcresult
+          retention-days: 14

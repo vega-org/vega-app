@@ -1,8 +1,8 @@
 import React, {forwardRef, useEffect, useState} from 'react';
 import {ScrollView, Text, View} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import {Host, Slider} from '@expo/ui/jetpack-compose';
-import {fillMaxWidth} from '@expo/ui/jetpack-compose/modifiers';
+import {Host, Slider} from '../platform/controls';
+import {fillMaxWidth} from '../platform/controlModifiers';
 import {
   PLAYBACK_SPEEDS,
   PLAYBACK_SPEED_MIN as MIN,

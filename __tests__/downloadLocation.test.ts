@@ -44,7 +44,7 @@ import {
   validateDownloadLocationAccess,
 } from '../src/lib/downloadLocation';
 import * as FileSystem from 'expo-file-system/legacy';
-import {Platform, ToastAndroid} from 'react-native';
+import {NativeModules, Platform, ToastAndroid} from 'react-native';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 
 const mockReadDirectory = FileSystem.StorageAccessFramework
@@ -236,10 +236,17 @@ describe('Android SAF download location', () => {
     });
 
     (Platform as any).OS = 'ios';
-    (RNFS.pickFile as jest.Mock).mockResolvedValue([]);
-    await expect(selectDownloadLocation()).resolves.toEqual({
-      status: 'cancelled',
-    });
+    (NativeModules as any).VegaIOS = {
+      pickFolder: jest.fn(async () => null),
+    };
+    try {
+      await expect(selectDownloadLocation()).resolves.toEqual({
+        status: 'cancelled',
+      });
+    } finally {
+      delete (NativeModules as any).VegaIOS;
+      (Platform as any).OS = 'android';
+    }
   });
 
   it('lets a folder picker failure reject', async () => {

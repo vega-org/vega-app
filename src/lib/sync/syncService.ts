@@ -18,7 +18,11 @@ import useContinueWatchingStore, {
   type ContinueWatchingItem,
 } from '../zustand/continueWatchingStore';
 import useWatchListStore from '../zustand/watchListStore';
-import {getSafEntryName, isSafDownloadLocation} from '../downloadLocation';
+import {
+  getSafEntryName,
+  isSafDownloadLocation,
+  type DownloadLocationConfig,
+} from '../downloadLocation';
 import {
   getTombstoneKey,
   getDownloadMediaKey,
@@ -33,10 +37,19 @@ import {
   type VegaSyncManifest,
 } from './manifest';
 import {
+  isSupportedSyncLocation,
   readMobileSyncManifests,
   resolveMobileSyncFileWithLegacyFallback,
   writeMobileSyncManifest,
+  type MobileSyncLocation,
 } from './mobileManifestStorage';
+
+const canSyncToLocation = (
+  location: DownloadLocationConfig | null | undefined,
+): location is MobileSyncLocation =>
+  typeof isSupportedSyncLocation === 'function'
+    ? isSupportedSyncLocation(location)
+    : Boolean(location && isSafDownloadLocation(location));
 
 const DEVICE_ID_KEY = 'vega-sync-device-id';
 const REVISION_KEY = 'vega-sync-revision';
@@ -382,7 +395,7 @@ export const publishSyncManifest = (): Promise<void> => {
   const publish = publishQueue.then(async () => {
     if (!isSyncActive()) return;
     const location = settingsStorage.getDownloadLocationConfig();
-    if (!location || !isSafDownloadLocation(location)) return;
+    if (!canSyncToLocation(location)) return;
     await writeMobileSyncManifest(location, buildManifest());
   });
   publishQueue = publish.catch(() => undefined);
@@ -488,7 +501,7 @@ const resolveRemoteDownloadPaths = async (
 ): Promise<Map<string, string | null>> => {
   const paths = new Map<string, string | null>();
   const location = settingsStorage.getDownloadLocationConfig();
-  if (!location || !isSafDownloadLocation(location)) {
+  if (!canSyncToLocation(location)) {
     return paths;
   }
   for (const item of Object.values(downloads)) {
@@ -511,7 +524,7 @@ const applyRemoteDownloads = (
   filePaths: Map<string, string | null>,
 ) => {
   const location = settingsStorage.getDownloadLocationConfig();
-  if (!location || !isSafDownloadLocation(location)) {
+  if (!canSyncToLocation(location)) {
     return;
   }
   for (const item of Object.values(downloads)) {
@@ -637,7 +650,7 @@ const runSharedFolderSync = async (): Promise<void> => {
     publishTimer = undefined;
   }
   const location = settingsStorage.getDownloadLocationConfig();
-  if (!location || !isSafDownloadLocation(location)) {
+  if (!canSyncToLocation(location)) {
     return;
   }
   const manifests = await readMobileSyncManifests(location);

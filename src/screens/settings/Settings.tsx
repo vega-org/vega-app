@@ -6,6 +6,7 @@ import {
   ScrollView,
   findNodeHandle,
   Keyboard,
+  Platform,
   TextInput,
   BackHandler,
 } from 'react-native';
@@ -223,11 +224,12 @@ const Settings = ({navigation}: Props) => {
     settingsStorage.setSettingsSearchHistory(next);
     setSearchHistory(next);
   };
-  const isPlayStore = Boolean(Constants.expoConfig?.extra?.isPlayStore);
+  const isIOS = Platform.OS === 'ios';
+  const isPlayStore = isIOS || Boolean(Constants.expoConfig?.extra?.isPlayStore);
   const searching = searchQuery.trim().length > 0;
   const results = useMemo(
-    () => (searching ? searchSettings(searchQuery, {isTV, isPlayStore}) : []),
-    [isPlayStore, searchQuery, searching],
+    () => (searching ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS}) : []),
+    [isIOS, isPlayStore, searchQuery, searching],
   );
   const providerManagerRowRef = React.useRef<View>(null);
   const tabNavigation =

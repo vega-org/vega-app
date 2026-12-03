@@ -26,6 +26,7 @@ module.exports = () => {
   const APP_SCHEME = IS_PLAYSTORE ? 'vegaapp' : 'com.vega';
   const plugins = [
     './plugins/with-custom-native-modules.js',
+    './plugins/with-ios-port.js',
       [
         'expo-camera',
         {
@@ -51,6 +52,7 @@ module.exports = () => {
       'react-native-video',
       {
         enableNotificationControls: true,
+        enableBackgroundAudio: true,
         enableAndroidPictureInPicture: true,
         androidExtensions: {
           useExoplayerRtsp: false,
@@ -118,7 +120,7 @@ module.exports = () => {
             debug: {minifyEnabled: false, debuggable: true},
           },
         },
-        ios: {},
+        ios: {deploymentTarget: '26.0', ...(hasIosGooglePlist ? {useFrameworks: 'static'} : {})},
       },
     ],
 
@@ -145,7 +147,7 @@ module.exports = () => {
   return {
     expo: {
       name: 'Vega',
-      scheme: [APP_SCHEME, 'vega-cast'],
+      scheme: [APP_SCHEME, 'vega-cast', 'vega'],
       displayName: 'Vega',
       jsEngine: 'hermes',
       newArchEnabled: true,
@@ -206,6 +208,10 @@ module.exports = () => {
         supportsPictureInPicture: true,
       },
       ios: {
+        bundleIdentifier: process.env.IOS_BUNDLE_IDENTIFIER || 'org.vega.ios',
+        buildNumber: process.env.IOS_BUILD_NUMBER || '1',
+        supportsTablet: true,
+        icon: './assets/ios/icon.png',
         ...(!IS_PLAYSTORE && hasIosGooglePlist
           ? {googleServicesFile: iosGoogleServicesFile}
           : {}),
@@ -221,7 +227,9 @@ module.exports = () => {
           process.env.VEGA_CAST_ICE_SERVERS || '[]',
         ),
         eas: {
-          projectId: '40d98354-d3c8-4616-ab2e-70d9c297091f',
+          projectId:
+            process.env.EAS_PROJECT_ID ||
+            '40d98354-d3c8-4616-ab2e-70d9c297091f',
         },
         hasFirebase: HAS_FIREBASE,
         isPlayStore: IS_PLAYSTORE,

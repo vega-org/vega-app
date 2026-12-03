@@ -451,6 +451,10 @@ const getBackupFileName = () =>
  */
 export const exportBackup = async (selection: BackupSelection = ALL_SECTIONS): Promise<boolean> => {
   const contents = JSON.stringify(createBackup(selection), null, 2);
+  if (Platform.OS === 'ios') {
+    const {iosFiles} = require('../platform/iosFiles') as typeof import('../platform/iosFiles');
+    return iosFiles().exportText(`${getBackupFileName()}.json`, contents);
+  }
   if (Platform.OS === 'android') {
     if (!NativeModules.BackupExport?.save) {
       throw new Error('Please update the app to use the backup save dialog.');

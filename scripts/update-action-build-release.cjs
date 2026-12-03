@@ -1,16 +1,94 @@
 const {readFileSync, statSync} = require('node:fs');
 const path = require('node:path');
 
-module.exports = async ({github, context, core, artifactDirectory}) => {
+const PUBLISHED_RELEASE_ERROR =
+  'action-build is published. Refusing to upload private build assets to a public release.';
+
+const getPlatformAssets = (artifactDirectory, platform) => {
+  if (platform === 'android') {
+    const apkName = readFileSync(path.join(artifactDirectory, 'apk-name.txt'), 'utf8').trim();
+    if (!/^vega-v[0-9][a-zA-Z0-9.+_-]*\.apk$/.test(apkName)) throw new Error('Invalid generated APK name');
+    return [
+      {
+        name: apkName,
+        file: 'vega-tv.apk',
+        type: 'application/vnd.android.package-archive',
+        isPrevious: item =>
+          item.name === apkName || item.name === 'vega-tv.apk' || /^vega-v.*\.apk$/.test(item.name),
+      },
+      {
+        name: 'vega-tv-playstore.aab',
+        type: 'application/octet-stream',
+        isPrevious: item => item.name === 'vega-tv-playstore.aab',
+      },
+    ];
+  }
+  if (platform === 'ios') {
+    const ipaName = readFileSync(path.join(artifactDirectory, 'ipa-name.txt'), 'utf8').trim();
+    if (!/^vega-v[0-9][a-zA-Z0-9.+_-]*-ios-unsigned\.ipa$/.test(ipaName)) {
+      throw new Error('Invalid generated IPA name');
+    }
+    return [
+      {
+        name: ipaName,
+        file: 'vega-ios-unsigned.ipa',
+        type: 'application/octet-stream',
+        isPrevious: item =>
+          item.name === ipaName ||
+          item.name === 'Vega-iOS-unsigned.ipa' ||
+          item.name === 'vega-ios-unsigned.ipa' ||
+          /^vega-v.*-ios.*\.ipa$/i.test(item.name),
+      },
+    ];
+  }
+  throw new Error(`Unsupported platform: ${platform}`);
+};
+
+const listMatchingReleases = async (github, repo, tag) => {
+  const releases = await github.paginate(github.rest.repos.listReleases, {...repo, per_page: 100});
+  return releases.filter(item => item.tag_name === tag).sort((a, b) => a.id - b.id);
+};
+
+const findOrCreateDraftRelease = async (github, repo, tag, metadata) => {
+  const matching = await listMatchingReleases(github, repo, tag);
+  if (matching.some(item => !item.draft)) throw new Error(PUBLISHED_RELEASE_ERROR);
+  if (matching.length > 0) return matching[0];
+
+  const created = (await github.rest.repos.createRelease(metadata)).data;
+  const afterCreate = await listMatchingReleases(github, repo, tag);
+  if (afterCreate.some(item => !item.draft)) throw new Error(PUBLISHED_RELEASE_ERROR);
+  const canonical = afterCreate[0] || created;
+  if (canonical.id !== created.id) {
+    try {
+      await github.rest.repos.deleteRelease({...repo, release_id: created.id});
+    } catch (error) {
+      if (error.status !== 404) throw error;
+    }
+  }
+  return canonical;
+};
+
+const syncActionBuildTag = async (github, repo, tag, sha) => {
+  try {
+    const {data} = await github.rest.git.getRef({...repo, ref: `tags/${tag}`});
+    if (data.object.sha === sha) return;
+    try {
+      await github.rest.git.updateRef({...repo, ref: `tags/${tag}`, sha, force: true});
+    } catch (error) {
+      if (error.status !== 422) throw error;
+      const {data: latest} = await github.rest.git.getRef({...repo, ref: `tags/${tag}`});
+      if (latest.object.sha !== sha) throw error;
+    }
+  } catch (error) {
+    if (error.status !== 404) throw error;
+  }
+};
+
+module.exports = async ({github, context, core, artifactDirectory, platform = 'android'}) => {
   const repo = context.repo;
   const tag = 'action-build';
-  const apkName = readFileSync(path.join(artifactDirectory, 'apk-name.txt'), 'utf8').trim();
-  if (!/^vega-v[0-9][a-zA-Z0-9.+_-]*\.apk$/.test(apkName)) throw new Error('Invalid generated APK name');
-  const assets = [
-    {name: apkName, file: 'vega-tv.apk', type: 'application/vnd.android.package-archive'},
-    {name: 'vega-tv-playstore.aab', type: 'application/octet-stream'},
-  ];
-  // Both outputs must exist before touching the previous successful draft.
+  const assets = getPlatformAssets(artifactDirectory, platform);
+  // All platform outputs must exist before touching the previous successful draft.
   for (const asset of assets) {
     if (!statSync(path.join(artifactDirectory, asset.file || asset.name)).size) throw new Error(`Empty build: ${asset.name}`);
   }
@@ -19,20 +97,21 @@ module.exports = async ({github, context, core, artifactDirectory}) => {
     if (data.object.sha !== context.sha) throw new Error('A newer main commit exists; refusing to replace its draft build.');
   };
   await assertLatest();
-  const releases = await github.paginate(github.rest.repos.listReleases, {...repo, per_page: 100});
-  let release = releases.find(item => item.tag_name === tag);
-  if (release && !release.draft) throw new Error('action-build is published. Refusing to upload private build assets to a public release.');
   const metadata = {
     ...repo, tag_name: tag, name: 'Action build', draft: true, prerelease: true,
     target_commitish: context.sha,
     body: `Latest successful main build.\n\nCommit: ${context.sha}\nRun: ${context.serverUrl}/${repo.owner}/${repo.repo}/actions/runs/${context.runId}\n`,
   };
-  if (!release) release = (await github.rest.repos.createRelease(metadata)).data;
+  const release = await findOrCreateDraftRelease(github, repo, tag, metadata);
   const currentAssets = await github.paginate(github.rest.repos.listReleaseAssets, {...repo, release_id: release.id, per_page: 100});
   for (const asset of assets) {
     await assertLatest();
-    for (const previous of currentAssets.filter(item => item.name === asset.name || (asset.file === 'vega-tv.apk' && (item.name === 'vega-tv.apk' || /^vega-v.*\.apk$/.test(item.name))))) {
-      await github.rest.repos.deleteReleaseAsset({...repo, asset_id: previous.id});
+    for (const previous of currentAssets.filter(item => asset.isPrevious(item))) {
+      try {
+        await github.rest.repos.deleteReleaseAsset({...repo, asset_id: previous.id});
+      } catch (error) {
+        if (error.status !== 404) throw error;
+      }
     }
     await github.rest.repos.uploadReleaseAsset({
       ...repo, release_id: release.id, name: asset.name,
@@ -41,13 +120,11 @@ module.exports = async ({github, context, core, artifactDirectory}) => {
     });
   }
   await assertLatest();
-  // If the fixed tag already exists, move it to the commit these binaries came from.
-  try {
-    await github.rest.git.getRef({...repo, ref: `tags/${tag}`});
-    await github.rest.git.updateRef({...repo, ref: `tags/${tag}`, sha: context.sha, force: true});
-  } catch (error) {
-    if (error.status !== 404) throw error;
-  }
+  await syncActionBuildTag(github, repo, tag, context.sha);
   await github.rest.repos.updateRelease({...metadata, release_id: release.id});
-  core.info('Updated the Action build draft with the TV APK and Play Store TV AAB.');
+  core.info(
+    platform === 'ios'
+      ? 'Updated the Action build draft with the unsigned iOS IPA.'
+      : 'Updated the Action build draft with the TV APK and Play Store TV AAB.',
+  );
 };

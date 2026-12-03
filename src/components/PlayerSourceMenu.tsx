@@ -2,6 +2,7 @@ import React, {memo, useCallback, useMemo} from 'react';
 import {FlatList, ScrollView, Text, View} from 'react-native';
 import type {Stream} from '../lib/providers/types';
 import {isTV} from '../lib/tv/constants';
+import {serverLabels} from '../lib/player/serverLabels';
 import PlayerMenuRow from './PlayerMenuRow';
 
 type Item = {
@@ -177,8 +178,9 @@ const PlayerSourceMenu = memo(
     onTVFocus,
   }: Props) => {
     const servers = useMemo(
-      () =>
-        streams.map((stream, index): Item => {
+      () => {
+        const labels = serverLabels(streams);
+        return streams.map((stream, index): Item => {
           const rawTags = Array.isArray(stream.tags)
             ? stream.tags
             : typeof stream.tag === 'string'
@@ -193,13 +195,14 @@ const PlayerSourceMenu = memo(
             );
           return {
             key: `${index}:${stream.link}`,
-            title: stream.server || `Server ${index + 1}`,
+            ...labels[index],
             quality: stream.quality,
             tags: tags.length ? tags : undefined,
             icon: 'dns',
             stream,
           };
-        }),
+        });
+      },
       [streams],
     );
     const qualities = useMemo(() => {

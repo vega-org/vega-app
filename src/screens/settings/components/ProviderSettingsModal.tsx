@@ -1,23 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Animated,
-  BackHandler,
-  Easing,
-  Image,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  TextInput,
-  ToastAndroid,
-  View,
-  findNodeHandle,
-  useWindowDimensions,
-} from 'react-native';
+import {ActivityIndicator, Animated, BackHandler, Easing, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View, findNodeHandle, useWindowDimensions} from 'react-native';
+import {Toast} from '../../../platform/feedback';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { providerManager } from '../../../lib/services/ProviderManager';
 import { providerKvStorage } from '../../../lib/storage/StorageService';
@@ -201,7 +185,7 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
             }
             setValues(defaultValues);
             if (Platform.OS === 'android') {
-              ToastAndroid.show('Provider reset to default', ToastAndroid.SHORT);
+              Toast.show('Provider reset to default', Toast.SHORT);
             }
           },
         },
@@ -309,9 +293,9 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
           setRunningAction(field.key);
           try {
             await providerManager.runSettingsAction({providerValue: provider.value, sourceAuthor: provider.source?.author, key: field.key});
-            ToastAndroid.show('Action completed', ToastAndroid.SHORT);
+            Toast.show('Action completed', Toast.SHORT);
           } catch (error) {
-            ToastAndroid.show(error instanceof Error ? error.message : 'Action failed', ToastAndroid.LONG);
+            Toast.show(error instanceof Error ? error.message : 'Action failed', Toast.LONG);
           } finally { actionBusy.current = false; setRunningAction(null); }
         }}>
         {field.buttonLabel ? <AppText style={{color: colors.onSurface}}>{field.label}</AppText> : null}

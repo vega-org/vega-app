@@ -1,8 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Platform, Switch, Text, View} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import {Host, Slider} from '@expo/ui/jetpack-compose';
-import {fillMaxWidth} from '@expo/ui/jetpack-compose/modifiers';
+import {Host, Slider} from '../platform/controls';
+import {fillMaxWidth} from '../platform/controlModifiers';
 import {useM3HostTheme} from '../theme/M3PaletteContext';
 import {isTV} from '../lib/tv/constants';
 import {TVFocusable} from './tv';

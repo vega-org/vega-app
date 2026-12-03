@@ -99,3 +99,7 @@ google-services.json
 
 # Source-built and cached FFmpeg ARMv7 output
 .native/
+
+# iOS port generated output
+/artifacts/
+/dist-ios/

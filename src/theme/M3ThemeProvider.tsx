@@ -1,7 +1,7 @@
 import React, {useMemo} from 'react';
 import {View} from 'react-native';
 import {vars} from 'nativewind';
-import {getMaterialColors} from '@expo/ui/jetpack-compose';
+import {getMaterialColors} from '../platform/materialColors';
 import {M3_COLOR_ROLES, roleToCssVar} from './colors';
 import {
   createCoherentAccentRoles,

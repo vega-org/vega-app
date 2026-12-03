@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {stripTypeScriptTypes} from 'node:module';
+import vm from 'node:vm';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+// Execute the real adapter code with only platform boundaries replaced.
+async function load(file, mocks = {}) {
+  const context = vm.createContext({console, URL, setTimeout, clearTimeout, Date, Map, Set, Error, Uint8Array, Buffer});
+  const modules = new Map();
+  async function compile(name, supplied) {
+    if (modules.has(name)) return modules.get(name);
+    const module = supplied ? new vm.SyntheticModule(Object.keys(supplied), function() {
+      for (const [key,value] of Object.entries(supplied)) this.setExport(key,value);
+    }, {context, identifier:name}) : new vm.SourceTextModule(stripTypeScriptTypes(await readFile(name,'utf8'), {mode:'transform'}), {context, identifier:name});
+    modules.set(name,module);
+    await module.link(async (specifier, parent) => {
+      if (Object.hasOwn(mocks,specifier)) return compile(`mock:${specifier}`,mocks[specifier]);
+      if (specifier.startsWith('.')) return compile(path.resolve(path.dirname(parent.identifier),specifier)+'.ts');
+      throw new Error(`Unmocked boundary: ${specifier}`);
+    });
+    return module;
+  }
+  const module=await compile(path.join(root,file)); await module.evaluate(); return module.namespace;
+}
+const disk = new Map();
+const plain=p=>p.replace(/^file:\/\//,'');
+const fs = {
+  CachesDirectoryPath:'/cache', LibraryDirectoryPath:'/library', DocumentDirectoryPath:'/documents',
+  exists:async p=>disk.has(plain(p)),
+  mkdir:async p=>{disk.set(plain(p),null);},
+  readFile:async p=>{if (!disk.has(plain(p))) throw Error('missing');return disk.get(plain(p));},
+  writeFile:async(p,data)=>{disk.set(plain(p),data);},
+  unlink:async p=>{p=plain(p);for(const key of disk.keys()) if(key===p||key.startsWith(p+'/'))disk.delete(key);},
+  moveFile:async(a,b)=>{if(!disk.has(plain(a)))throw Error('missing');disk.set(plain(b),disk.get(plain(a)));disk.delete(plain(a));},
+  stat:async p=>({size:Buffer.byteLength(disk.get(plain(p))||'')}),
+  readDir:async p=>{p=plain(p);return [...disk.keys()].filter(k=>k.startsWith(p+'/')&&!k.slice(p.length+1).includes('/')).map(k=>({path:k,name:k.slice(p.length+1),isDirectory:()=>disk.get(k)===null}));},
+};
+const progress=[], updates=[];
+const store={getState:()=>({updateDownload:(...v)=>updates.push(v),updateProgress:(...v)=>progress.push(v)})};
+const ids={hashDownloadId:id=>id, createDownloadStagingDirectoryName:id=>id, sanitizeDownloadFileName:s=>s.replace(/[\\/]/g,'_')};
+const tests=[];
+const test=(name,fn)=>tests.push([name,fn]);
+const base={'@dr.pogodin/react-native-fs':fs,'../zustand/downloadsStore':{default:store},'../downloadId':ids,'../downloadDestination':{cleanupDownloadStaging:async id=>fs.unlink(`/cache/downloads/${id}`)}};
+const pending=[];let httpMode='complete',lastResume;
+const expo={FileSystemSessionType:{BACKGROUND:0},createDownloadResumable:(url,fileUri,options,callback,resumeData)=>{
+  lastResume=resumeData;
+  const promise=new Promise((resolve,reject)=>pending.push({resolve,reject}));
+  const gate=pending.at(-1);
+  return {
+    downloadAsync:async()=>{if(httpMode==='error')return {status:403};if(httpMode==='pending')return promise;callback({totalBytesWritten:32,totalBytesExpectedToWrite:32});return {status:200};},
+    resumeAsync:async()=>({status:200}),
+    pauseAsync:async()=>{gate.resolve(undefined);return {url,fileUri,options,resumeData:'native-resume-token'};},
+    cancelAsync:async()=>{gate.resolve(undefined);},
+  };
+}};
+const http=(await load('src/lib/downloadBackends/httpBackend.ios.ts',{...base,'expo-file-system/legacy':expo})).httpDownloadBackend;
+const record={id:'job',url:'https://media.example/movie.mp4',headers:{Referer:'https://provider.example'},title:'Movie'};
+const destination={stagingDirectory:'/cache/downloads/job',stagingPath:'/cache/downloads/job/movie.part'};
+const snapshotPath='/library/Application Support/VegaTransfers/job.json';
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+test('HTTP success reports completion and removes obsolete resume state',async()=>{disk.clear();await http.start({record,destination});assert.equal(progress.at(-1)[2],32);assert.equal(disk.has(snapshotPath),false);});
+test('HTTP errors are rejected, not marked as successful downloads',async()=>{httpMode='error';await assert.rejects(http.start({record,destination}),/HTTP 403/);httpMode='complete';});
+test('HTTP pause persists identity and resume data, then resume consumes it',async()=>{httpMode='pending';const running=http.start({record,destination});const rejection=assert.rejects(running,/Download paused/);await tick();await http.pause('job');await rejection;assert.equal(JSON.parse(disk.get(snapshotPath)).resumeData,'native-resume-token');await http.start({record,destination});assert.equal(lastResume,'native-resume-token');assert.equal(disk.has(snapshotPath),false);httpMode='complete';});
+test('HTTP changed source or headers never reuse a previous native resume token',async()=>{disk.set(snapshotPath,JSON.stringify({url:record.url,fileUri:'file://'+destination.stagingPath,options:{headers:{Authorization:'old'}},resumeData:'stale'}));await http.start({record,destination});assert.equal(lastResume,undefined);});
+test('HTTP cancel settles the running transfer and removes resume state',async()=>{httpMode='pending';const running=http.start({record,destination});const rejected=assert.rejects(running,/cancelled/);await tick();await http.cancel('job');await rejected;assert.equal(disk.has(snapshotPath),false);httpMode='complete';});
+let removed=0,listener;
+const nativeHls={start:async()=>({uri:'file:///library/offline.movpkg',size:1024}),pause:async()=>true,resume:async()=>true,cancel:async()=>true};
+const hls=(await load('src/lib/downloadBackends/hlsBackend.ios.ts',{...base,'react-native':{NativeModules:{VegaHLS:nativeHls},NativeEventEmitter:class{addListener(_name,fn){listener=fn;return {remove(){removed++;}};}}}})).hlsDownloadBackend;
+test('HLS output retains the AVFoundation package path and real final size',async()=>{const target={...destination};await hls.start({record,destination:target});assert.equal(target.directFinalDocumentUri,'file:///library/offline.movpkg');assert.equal(target.nativeOutputSize,1024);assert.equal(removed,1);});
+const locationMock={copyFileToSaf:async()=>{throw Error('SAF forbidden');},findSafEntryByName:async()=>null,getDownloadFileName:(name,type)=>`${name}.${type}`,getDownloadMimeType:()=>'',getOrCreateSafDirectory:async()=>'',getTVDefaultDownloadLocation:()=>({path:'/android'}),isSafDownloadLocation:loc=>loc.type==='saf',validateDownloadLocationAccess:async()=>true};
+const output=await load('src/lib/downloadDestination.ts',{'@dr.pogodin/react-native-fs':fs,'expo-file-system/legacy':{getInfoAsync:async()=>{throw Error('unexpected legacy access');}},'react-native':{Platform:{OS:'ios',isTV:false},NativeModules:{}},'./downloadLocation':locationMock,'./downloadId':ids});
+const finish={downloadId:'job',location:{type:'path',path:'/documents/Downloads'},stagingPath:destination.stagingPath,fileName:'Movie',fileType:'mp4'};
+test('Finalizing an iOS download preserves an existing same-named file',async()=>{disk.clear();disk.set(destination.stagingPath,'new-content');disk.set('/documents/Downloads/Movie.mp4','old-content');const result=await output.finalizeDownloadOutput(finish);assert.equal(result.filePath,'/documents/Downloads/Movie (1).mp4');assert.equal(result.size,11);assert.equal(disk.get('/documents/Downloads/Movie.mp4'),'old-content');});
+test('Empty downloads cannot be finalized',async()=>{disk.set(destination.stagingPath,'');await assert.rejects(output.finalizeDownloadOutput(finish),/empty/);});
+test('HLS finalization uses native package size without Android SAF',async()=>{const result=await output.finalizeDownloadOutput({...finish,directFinalDocumentUri:'file:///library/offline.movpkg',nativeOutputSize:1024});assert.equal(result.size,1024);});
+test('Discarding a local offline package uses local deletion',async()=>{disk.set('/library/offline.movpkg',null);await output.discardDownloadDestination('job',{...destination,directFinalDocumentUri:'file:///library/offline.movpkg'});assert.equal(disk.has('/library/offline.movpkg'),false);});
+let choice='vlc-x-callback', opened,shareCount=0;
+const external=await load('src/lib/externalApps.ios.ts',{'react-native':{Linking:{canOpenURL:async()=>true,openURL:async url=>{opened=url;}},Share:{share:async()=>{shareCount++;return {action:'shared'};},dismissedAction:'dismissed'},ActionSheetIOS:{showActionSheetWithOptions:(options,callback)=>callback(options.cancelButtonIndex)}},'./storage':{mainStorage:{getString:()=>choice},settingsStorage:{getBool:()=>true}},'../platform/iosFiles':{iosFiles:()=>({shareFile:async()=>{shareCount++;return true;}})}});
+test('External player receives the fully encoded video URL',async()=>{const url='https://example.test/movie?q=a&token=b#x';await external.openExternalApp('player',url,null);assert.equal(new URL(opened).searchParams.get('url'),url);});
+test('Header-dependent streams fail explicitly instead of launching a broken external link',async()=>{await assert.rejects(external.openExternalApp('player','https://example.test/movie',null,{Cookie:'session=secret'}),/request headers/);});
+test('External-app cancellation returns false and does not open anything',async()=>{choice='ask';opened=undefined;assert.equal(await external.openExternalApp('player','https://example.test/movie',null),false);assert.equal(opened,undefined);});
+test('Local video export opens the native share sheet',async()=>{await external.openExternalApp('player','file:///documents/a.mp4',null);assert.equal(shareCount,1);});
+const manifest=revision=>({schemaVersion:1,deviceId:'phone',revision,generatedAt:revision,downloads:{},history:{},watchlist:{},tombstones:{}});
+const sync=await load('src/lib/sync/mobileManifestStorage.ios.ts',{'@dr.pogodin/react-native-fs':fs,'../../platform/iosFiles':{iosFiles:()=>({writeText:fs.writeFile,restoreAccess:async path=>path.replace('/old','/documents')}),ensureIOSDownloadPath:async path=>path.replace('/old','/documents')},'../storage':{settingsStorage:{isSyncEnabled:()=>true}}});
+const syncLocation={type:'path',path:'/old/Downloads'};
+test('Folder sync restores its bookmark and rewrites one device manifest',async()=>{disk.clear();disk.set('/documents/Downloads',null);for(let i=1;i<=3;i++)assert.equal(await sync.writeMobileSyncManifest(syncLocation,manifest(i)),true);const data=await sync.readMobileSyncManifests(syncLocation);assert.equal(data.length,1);assert.equal(data[0].revision,3);assert.equal([...disk.keys()].filter(k=>k.endsWith('.pending')).length,0);});
+test('Sync ownership conflicts preserve the previous device manifest',async()=>{assert.equal(await sync.writeMobileSyncManifest(syncLocation,manifest(9),()=>false),false);assert.equal((await sync.readMobileSyncManifests(syncLocation))[0].revision,3);});
+test('Synced videos are found under restored folder paths',async()=>{disk.set('/documents/Downloads/Movie.mp4','movie');assert.equal(await sync.resolveMobileSyncFile(syncLocation,'Movie.mp4'),'/documents/Downloads/Movie.mp4');});
+let incoming='';
+const linkMock={Linking:{getInitialURL:async()=>incoming,addEventListener:()=>({remove(){}})}};
+const source=await load('src/lib/services/sourceIntent.ios.ts',{'react-native':linkMock});
+test('Source deep links accept HTTP repositories and reject executable schemes',async()=>{incoming='vega://source?url='+encodeURIComponent('https://example.test/source.json');assert.equal((await source.getInitialSourceIntent()).url,'https://example.test/source.json');incoming='vega://source?url=javascript:alert(1)';assert.equal(await source.getInitialSourceIntent(),null);});
+
+const errors = await load('src/lib/player/playbackErrorRetry.ts');
+test('iOS format errors retain native code, domain and reason in copied diagnostics', async () => {
+  const event={error:{code:-11828,domain:'AVFoundationErrorDomain',localizedDescription:'Cannot Open',localizedFailureReason:'This media format is not supported.'}};
+  const result=errors.formatPlaybackErrorDetails(event,{streamTitle:'CF Storage',decoderMode:'Automatic (iOS)'});
+  assert.equal(errors.getPlaybackErrorCode(event),-11828);
+  assert.equal(result.title,'Unsupported Stream Format');
+  assert.equal(result.isNetwork,false);
+  for(const text of ['-11828','AVFoundationErrorDomain','Cannot Open','This media format is not supported.']) assert.ok(result.rawMessage.includes(text));
+});
+test('Native network errors and Android Media3 errors keep distinct retry policies', async () => {
+  assert.equal(errors.isNetworkPlaybackError({error:{domain:'NSURLErrorDomain',code:-1001}}),true);
+  assert.equal(errors.isNetworkPlaybackError({error:{domain:'NSURLErrorDomain',code:-1200}}),false);
+  assert.equal(errors.getPlaybackErrorCode({error:{errorCode:'22001'}}),2001);
+  assert.equal(errors.isNetworkPlaybackError({error:{errorCode:'22001'}}),true);
+});
+const iosPaths = await load('src/platform/iosFiles.ts', {'@dr.pogodin/react-native-fs':fs,
+  'react-native':{NativeModules:{VegaIOS:{restoreAccess:async p=>p.replace('/old','/documents')}}}});
+test('Fresh installs create default Downloads before a read, including re-rooted paths', async () => {
+  disk.clear();
+  assert.equal(await iosPaths.ensureIOSDownloadPath('/old/Downloads'),'/documents/Downloads');
+  assert.equal(await fs.exists('/documents/Downloads'),true);
+  await fs.writeFile('/documents/Downloads/keep.mkv','keep');
+  await iosPaths.ensureIOSDownloadPath('/documents/Downloads');
+  assert.equal(await fs.readFile('/documents/Downloads/keep.mkv'),'keep');
+});
+test('Missing user-selected folders are never silently recreated', async () => {
+  await iosPaths.ensureIOSDownloadPath('/external/Downloads');
+  assert.equal(await fs.exists('/external/Downloads'),false);
+});
+let count=0;
+for(const [name,fn] of tests){try{await fn();count++;console.log(`PASS ${name}`);}catch(error){console.error(`FAIL ${name}`,error);process.exitCode=1;}}
+console.log(`${count}/${tests.length} adapter tests passed. Native modules are mocked; this is not an iPhone test.`);

@@ -1,18 +1,8 @@
 import {usesExternalApp} from '../lib/externalApps';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import {
-  Text,
-  TouchableOpacity,
-  ToastAndroid,
-  View,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  UIManager,
-  findNodeHandle,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import {Platform, Text, TouchableOpacity, View, Modal, ScrollView, StyleSheet, UIManager, findNodeHandle, type StyleProp, type ViewStyle} from 'react-native';
+import {Toast} from '../platform/feedback';
+import {isTorrentStream} from '../lib/torrentStream';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Stream } from '../lib/providers/types';
 import BottomSheet, {
@@ -209,7 +199,14 @@ const DownloadBottomSheet = ({
   }, [subtitleSearchQuery]);
   const isAlwaysExternal =
     usesExternalApp('downloader');
-  const streams = useMemo(() => Array.isArray(data) ? data : [], [data]);
+  const rawStreams = useMemo(() => (Array.isArray(data) ? data : []), [data]);
+  const isIOS = Platform?.OS === 'ios';
+  const streams = useMemo(
+    () => (isIOS ? rawStreams.filter(item => !isTorrentStream(item)) : rawStreams),
+    [isIOS, rawStreams],
+  );
+  const hasOnlyUnsupportedTorrentStreams =
+    isIOS && rawStreams.length > 0 && streams.length === 0;
 
   const downloadedSubs = downloadedSubtitles || [];
   const hasDownloadedSubs = downloadedSubs.length > 0;
@@ -248,7 +245,7 @@ const DownloadBottomSheet = ({
       });
     }
     Clipboard.setString(link);
-    ToastAndroid.show('Link copied', ToastAndroid.SHORT);
+    Toast.show('Link copied', Toast.SHORT);
   };
 
   useEffect(() => {
@@ -381,7 +378,9 @@ const DownloadBottomSheet = ({
               marginTop: 10,
               textAlign: 'center',
             }}>
-            No download servers available
+            {hasOnlyUnsupportedTorrentStreams
+              ? 'Torrent downloads are not supported on iOS'
+              : 'No download servers available'}
           </Text>
         </View>
       );

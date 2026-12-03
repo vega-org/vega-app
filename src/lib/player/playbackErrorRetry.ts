@@ -32,8 +32,9 @@ export const NO_PLAYBACK_RETRY: PlaybackRetryState = {
  * itself (e.g. "1001" when the player fails to start) have no prefix.
  */
 export function getPlaybackErrorCode(event: unknown): number | null {
-  const raw = (event as {error?: {errorCode?: unknown}} | undefined)?.error
-    ?.errorCode;
+  const error = (event as {error?: {code?: unknown; errorCode?: unknown}} | undefined)?.error;
+  if (typeof error?.code === 'number' && Number.isFinite(error.code)) return error.code;
+  const raw = error?.errorCode;
   if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
     return null;
   }
@@ -49,7 +50,7 @@ function isPermanentPlaybackError(code: number | null): boolean {
   if (code === null || code === 4006) {
     return false;
   }
-  return (code >= 3000 && code < 5000) || (code >= 6000 && code < 8000);
+  return [-11828, -11829, -11833].includes(code) || (code >= 3000 && code < 5000) || (code >= 6000 && code < 8000);
 }
 
 const forStream = (
@@ -110,7 +111,9 @@ export function isContainerParsingError(event: unknown): boolean {
   const error = (event as {error?: {errorStackTrace?: string; errorException?: string; cause?: {message?: string}}})?.error;
   const detail = [error?.errorStackTrace, error?.errorException, error?.cause?.message].join(' ');
   const code = getPlaybackErrorCode(event);
-  return (code !== null && code >= 3000 && code < 4000) ||
+  const domain = (event as {error?: {domain?: string}})?.error?.domain;
+  return (domain === 'AVFoundationErrorDomain' && (code === -11828 || code === -11829)) ||
+    (code !== null && code >= 3000 && code < 4000) ||
     /No valid varint length mask found|ParserException|MalformedContainer/i.test(detail);
 }
 
@@ -133,6 +136,8 @@ export function isNetworkPlaybackError(event: unknown): boolean {
   }
   const code = getPlaybackErrorCode(event);
   if (code !== null) {
+    const domain = (event as {error?: {domain?: string}})?.error?.domain;
+    if (domain === 'NSURLErrorDomain') return [-1001, -1003, -1004, -1005, -1006, -1009].includes(code);
     return code >= 2000 && code < 3000;
   }
   const error = (event as {error?: {errorString?: string; errorException?: string; cause?: {message?: string}}})?.error;
@@ -159,6 +164,10 @@ export function formatPlaybackErrorDetails(
       errorException?: unknown;
       errorStackTrace?: unknown;
       localizedDescription?: unknown;
+      localizedFailureReason?: unknown;
+      localizedRecoverySuggestion?: unknown;
+      domain?: unknown;
+      kind?: unknown;
       cause?: {message?: unknown};
     };
   })?.error;
@@ -184,6 +193,7 @@ export function formatPlaybackErrorDetails(
   }
 
   const parts = [
+    error?.localizedFailureReason,
     error?.errorString,
     error?.localizedDescription,
     error?.errorException,
@@ -210,6 +220,10 @@ export function formatPlaybackErrorDetails(
   if (options?.streamTitle) rawLines.push(`Server: ${options.streamTitle}`);
   if (options?.decoderMode) rawLines.push(`Decoder: ${options.decoderMode}`);
   if (codeLabel) rawLines.push(`Code: ${codeLabel}`);
+  for (const [label, value] of [['Domain', error?.domain], ['Description', error?.localizedDescription],
+    ['Reason', error?.localizedFailureReason], ['Recovery', error?.localizedRecoverySuggestion], ['Kind', error?.kind]]) {
+    if (typeof value === 'string' && value.trim()) rawLines.push(`${label}: ${value.trim()}`);
+  }
   if (typeof error?.errorString === 'string' && error.errorString.trim()) {
     rawLines.push(`Error: ${error.errorString.trim()}`);
   }
