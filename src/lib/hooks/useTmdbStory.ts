@@ -1,5 +1,5 @@
 import axios from 'axios';
-import Constants from 'expo-constants';
+import {getEmbeddedAppExtra} from '../appBuildConfig';
 import {useQuery} from '@tanstack/react-query';
 import {settingsStorage} from '../storage';
 
@@ -112,14 +112,14 @@ const TMDB_API_URL = 'https://api.themoviedb.org/3';
 
 export const getProxyApiUrl = (): string =>
   String(
-    Constants.expoConfig?.extra?.proxyApiUrl ||
+    getEmbeddedAppExtra().proxyApiUrl ||
       process.env.EXPO_PUBLIC_PROXY_API_URL ||
       '',
   ).trim();
 
 export const getTmdbApiKey = (): string =>
   settingsStorage.getTmdbApiKey() ||
-  String(Constants.expoConfig?.extra?.tmdbApiKey || '').trim();
+  String(getEmbeddedAppExtra().tmdbApiKey || '').trim();
 
 const getPreferredMediaType = (type?: string): TmdbMediaType =>
   type?.toLowerCase() === 'series' || type?.toLowerCase() === 'tv'
@@ -663,7 +663,7 @@ export const fetchStoryData = async (
   }
 
   // Fallback to TMDB if proxy is not configured in env or if proxy failed / no imdbId
-  const envKey = String(Constants.expoConfig?.extra?.tmdbApiKey || '').trim();
+  const envKey = String(getEmbeddedAppExtra().tmdbApiKey || '').trim();
   if (envKey || userTmdbKey) {
     return fetchTmdbStory(options);
   }
