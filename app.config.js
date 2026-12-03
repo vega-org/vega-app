@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const {version: appVersion} = require('./package.json');
 
 const androidGoogleServicesFile = './google-services.json';
 const iosGoogleServicesFile = './GoogleService-Info.plist';
@@ -155,9 +156,9 @@ module.exports = () => {
       plugins,
       slug: 'vega',
       version: process.env.VEGA_NIGHTLY_DATE
-        ? `5.5.2-nightly.${process.env.VEGA_NIGHTLY_DATE}`
-        : '5.5.2',
-      runtimeVersion: '5.5.2-native.1',
+        ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
+        : appVersion,
+      runtimeVersion: '5.6.0-native.1',
       updates: {
         enabled: true,
         url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
@@ -181,7 +182,7 @@ module.exports = () => {
           ? {googleServicesFile: androidGoogleServicesFile}
           : {}),
         package: PACKAGE_NAME,
-        versionCode: 223,
+        versionCode: 224,
         permissions: [
           'FOREGROUND_SERVICE',
           'FOREGROUND_SERVICE_DATA_SYNC',
