@@ -14,7 +14,7 @@ import {languageLabel, shortLanguageLabel} from '../../lib/player/languageLabel'
 import {usePlayerControlAnimations} from '../../components/media-console/hooks/usePlayerControlAnimations';
 import {isRemotePlaybackCanceled} from '../../lib/remote/remotePlaybackErrors';
 import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
-import {Animated as NativeAnimated, AppState, NativeModules, DeviceEventEmitter, AppStateStatus, BackHandler, FlatList, findNodeHandle, Image, Pressable, ScrollView, Text, TouchableOpacity, View, Platform, TouchableNativeFeedback, Modal, UIManager, useWindowDimensions, type LayoutChangeEvent} from 'react-native';
+import {Alert, Clipboard, Share, Animated as NativeAnimated, AppState, NativeModules, DeviceEventEmitter, AppStateStatus, BackHandler, FlatList, findNodeHandle, Image, Pressable, ScrollView, Text, TouchableOpacity, View, Platform, TouchableNativeFeedback, Modal, UIManager, useWindowDimensions, type LayoutChangeEvent} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import Animated, {
   FadeIn,
@@ -113,6 +113,7 @@ import PlayerSleepControl from '../../components/PlayerSleepControl';
 import {serverLabels} from '../../lib/player/serverLabels';
 import PlayerSourceMenu from '../../components/PlayerSourceMenu';
 import PlayerControlBar, {PlayerBottomControlBar, PlayerControl} from '../../components/PlayerControlBar';
+import {playbackReport, type IOSVideoInfo} from '../../lib/player/playbackReport';
 import HdrBadge from '../../components/media-console/components/HdrBadge';
 import PlayerControlEditor from '../../components/PlayerControlEditor';
 import {SubtitleQuickStyle} from '../../components/PlayerSubtitleStyleEditor';
@@ -1631,6 +1632,15 @@ const Player = ({route}: Props): React.JSX.Element => {
     return () => subscription.remove();
   }, []);
   const playbackUri = isTorrentStream(selectedStream) ? processedStreamUrl : selectedStream.link;
+  const videoInfoRef = useRef<IOSVideoInfo | undefined>(undefined);
+  useEffect(() => {
+    videoInfoRef.current = undefined;
+    if (Platform.OS !== 'ios') return;
+    const sub = DeviceEventEmitter.addListener('VegaIOSPlaybackInfo', (info: IOSVideoInfo) => {
+      if (info.uri === playbackUri) videoInfoRef.current = info.cleared ? undefined : info;
+    });
+    return () => sub.remove();
+  }, [playbackUri]);
   const supportsPlaybackDelays = Platform.OS !== 'ios' ||
     (iosPlaybackRoute.uri === playbackUri && iosPlaybackRoute.compatibility === true);
 
@@ -3818,6 +3828,24 @@ const Player = ({route}: Props): React.JSX.Element => {
         ? currentStreamIndex < streamData.length - 1
         : streamData.length > 1);
   const showPlayerSettings = !isCasting && !streamLoading && !isPlayerLocked && showSettings;
+  const report = () => playbackReport({
+    version: require('../../../package.json').version,
+    info: videoInfoRef.current?.uri === playbackUri ? videoInfoRef.current : undefined,
+    server: selectedStream.server,
+    audio: languageLabel(audioTracks.find(track => track.index === selectedAudioTrackIndex)?.language),
+    error: playbackError,
+  });
+  const shareReport = (message: string) => {
+    void Share.share({message}).catch(() => Toast.show('Could not share playback report', Toast.SHORT));
+  };
+  const showPlaybackDetails = () => {
+    const message = report();
+    Alert.alert('Playback details', message, [
+      {text: 'Copy report', onPress: () => Clipboard.setString(message)},
+      {text: 'Share report', onPress: () => shareReport(message)},
+      {text: 'Close', style: 'cancel'},
+    ]);
+  };
   const recoveryLabels = playbackError ? serverLabels(streamData ?? []) : [];
   const actionBottom = portraitPlayback
     ? Math.max(95, Math.ceil(10 + bottomControlHeight + 40 * controlStyle.scale))
@@ -4191,7 +4219,7 @@ const Player = ({route}: Props): React.JSX.Element => {
               )}
               <HdrBadge videoView={nativeVideoViewRef} source={String(videoPlayerProps.source?.uri || '')}
                 suspended={streamLoading || editingControls || isPlayerLocked} scale={controlStyle.scale} backgroundOpacity={controlStyle.backgroundOpacity}
-                onWidthChange={setHdrWidth} onInteract={() => setShowControls(true)} />
+                onOpenDetails={Platform.OS === 'ios' ? showPlaybackDetails : undefined} onWidthChange={setHdrWidth} onInteract={() => setShowControls(true)} />
             {toolbarControls.some(control => control.visible) ? (
                 <PlayerControlBar ids={fittedControlLayout.top} controls={toolbarControls} top
                   nextFocusDown={playPauseTVHandle ?? undefined}
@@ -4606,6 +4634,8 @@ const Player = ({route}: Props): React.JSX.Element => {
 
                 {/* Server Tab */}
                 {activeTab === 'server' && (
+                  <>
+                  {Platform.OS === 'ios' && <PlayerMenuRow title="Playback details" icon="info" accentColor={primary} onPress={showPlaybackDetails} />}
                   <PlayerSourceMenu
                     streams={streamData}
                     selectedUrl={selectedStream.link}
@@ -4623,6 +4653,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                     onSelectLocal={handleSelectLocalVideo}
                     onTVFocus={handleSettingsMenuFocus}
                   />
+                  </>
                 )}
 
                 {/* Speed Tab */}
@@ -4852,6 +4883,8 @@ const Player = ({route}: Props): React.JSX.Element => {
       {!isRemoteActive && playbackError && !showPlayerSettings ? (
         <PlayerErrorOverlay
           error={playbackError}
+          getReport={Platform.OS === 'ios' ? report : undefined}
+          onShareReport={Platform.OS === 'ios' ? () => shareReport(report()) : undefined}
           primaryColor={primary}
           hasNextServer={hasNextServer}
           nextServerTitle={currentStreamIndex >= 0 && selectedStream.type !== 'local' ? recoveryLabels[currentStreamIndex + 1]?.title : undefined}

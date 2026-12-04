@@ -10,10 +10,11 @@ type HdrStatus = {
   maxCllNits?: number; sourceProfile?: number; conversion?: string;
 };
 
-export default function HdrBadge({videoView, source, suspended, scale, backgroundOpacity = 0, onInteract, onWidthChange}: {
+export default function HdrBadge({videoView, source, suspended, scale, backgroundOpacity = 0, onInteract, onWidthChange, onOpenDetails}: {
   videoView: React.RefObject<View | null>; source: string; suspended: boolean;
   scale: number; onInteract: () => void; onWidthChange?: (width: number) => void;
   backgroundOpacity?: number;
+  onOpenDetails?: () => void;
 }) {
   const [status, setStatus] = useState<HdrStatus | null>(null);
   const [details, setDetails] = useState<HdrStatus | null>(null);
@@ -80,7 +81,7 @@ export default function HdrBadge({videoView, source, suspended, scale, backgroun
     {status && <View style={{justifyContent: 'center', marginRight: 20 * scale,
       backgroundColor: `rgba(0,0,0,${backgroundOpacity})`, borderRadius: 20 * scale}}>
       <TVFocusable registerScreenFocus={false} accessibilityRole="button" accessibilityLabel="HDR playback details"
-        onPress={() => {onInteract(); setDetails(status);}}
+        onPress={() => {onInteract(); if (onOpenDetails) onOpenDetails(); else setDetails(status);}}
         borderRadius={20 * scale} style={{...topControlPillStyle(scale), width: buttonWidth,
           alignItems: 'center', justifyContent: 'center', borderRadius: 20 * scale}}>
         <HdrFormatIcon type={status.type} height={status.type === 'Dolby Vision' ? 14 * scale : iconHeight} />
