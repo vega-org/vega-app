@@ -160,6 +160,15 @@ export const Seekbar = ({
             ) : (
               <View style={styles.previewPlaceholder} />
             )}
+            {Platform.OS === 'ios' && !Platform.isTV ? (
+              <Text style={{
+                position: 'absolute', top: 4, alignSelf: 'center',
+                color: '#fff', backgroundColor: 'rgba(0,0,0,0.72)',
+                fontSize: 10, paddingHorizontal: 4,
+              }}>
+                Slide up for fine seeking
+              </Text>
+            ) : null}
             {thumbnailLoading ? (
               <View style={styles.previewLoading}>
                 <ActivityIndicator size="small" color="#fff" />

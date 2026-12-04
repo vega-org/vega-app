@@ -1,5 +1,5 @@
 import {Dispatch, SetStateAction, useEffect, useRef} from 'react';
-import {PanResponder} from 'react-native';
+import {PanResponder, Platform} from 'react-native';
 
 interface PanRespondersProps {
   duration: number;
@@ -81,6 +81,9 @@ export const usePanResponders = ({
   const latestSeekerPosition = useRef(seekerPosition);
   const seekStartPosition = useRef(0);
   const dragStartPosition = useRef(0);
+  const fineScrubPosition = useRef(0);
+  const lastDragDelta = useRef(0);
+  const isDragging = useRef(false);
   const seekTrackPageOffset = useRef(0);
   const hasLeftStartPoint = useRef(false);
   const isSnappedToStart = useRef(false);
@@ -89,7 +92,7 @@ export const usePanResponders = ({
   const SNAP_EXIT_DISTANCE = 24;
 
   useEffect(() => {
-    latestSeekerPosition.current = seekerPosition;
+    if (!isDragging.current) latestSeekerPosition.current = seekerPosition;
   }, [seekerPosition]);
 
   const respondersRef = useRef<{
@@ -146,6 +149,9 @@ export const usePanResponders = ({
         );
 
         seekStartPosition.current = playbackPosition;
+        isDragging.current = true;
+        fineScrubPosition.current = position;
+        lastDragDelta.current = 0;
         dragStartPosition.current = position;
         hasLeftStartPoint.current = false;
         isSnappedToStart.current = false;
@@ -168,11 +174,21 @@ export const usePanResponders = ({
         const fallbackDiff = h ? gestureState.dx : gestureState.dy;
         const fallbackPosition =
           dragStartPosition.current + fallbackDiff * (inv ? -1 : 1);
-        const rawPosition = Number.isFinite(pointerPosition)
+        let rawPosition = Number.isFinite(pointerPosition)
           ? inv
             ? sWidth - pointerPosition
             : pointerPosition
           : fallbackPosition;
+        const iosTimeline = Platform.OS === 'ios' && h && !Platform.isTV;
+        const fineScrubbing = iosTimeline && gestureState.dy <= -48;
+        if (iosTimeline) {
+          const delta = (gestureState.dx - lastDragDelta.current) * (inv ? -1 : 1);
+          lastDragDelta.current = gestureState.dx;
+          rawPosition = Math.max(0, Math.min(sWidth,
+            fineScrubPosition.current + delta * (fineScrubbing ? 0.25 : 1),
+          ));
+          fineScrubPosition.current = rawPosition;
+        }
         const distanceFromStart = Math.abs(
           rawPosition - seekStartPosition.current,
         );
@@ -185,7 +201,7 @@ export const usePanResponders = ({
         }
 
         let position = rawPosition;
-        if (hasLeftStartPoint.current) {
+        if (!fineScrubbing && hasLeftStartPoint.current) {
           if (isSnappedToStart.current) {
             if (distanceFromStart <= SNAP_EXIT_DISTANCE) {
               position = seekStartPosition.current;
@@ -204,6 +220,7 @@ export const usePanResponders = ({
         setSeek(true);
       },
       onPanResponderRelease: () => {
+        isDragging.current = false;
         const {
           seekerWidth: sWidth,
           duration: dur,
@@ -234,6 +251,15 @@ export const usePanResponders = ({
         setTimeoutFn();
       },
       onPanResponderTerminate: () => {
+        isDragging.current = false;
+        if (Platform.OS === 'ios' && !Platform.isTV) {
+          latestSeekerPosition.current = seekStartPosition.current;
+          propsRef.current.setSeekerPosition(seekStartPosition.current);
+          propsRef.current.setSeeking(false);
+          propsRef.current.setSeekSnapPosition(null);
+          propsRef.current.setControlTimeout();
+          return;
+        }
         const {
           seekerWidth: sWidth,
           duration: dur,
