@@ -366,43 +366,27 @@ const WafWebViewDialog = () => {
           {/* Footer */}
           <View className="flex-row items-center gap-3 px-4 py-3">
             {isTV && (
-              <>
-                <TVFocusable
-                  ref={cursorButtonRef}
-                  registerScreenFocus={false}
-                  accessibilityLabel={cursorMode ? 'Exit cursor mode' : 'Enable cursor mode'}
-                  accessibilityRole="button"
-                  borderRadius={6}
-                  onPress={() => setCursorMode(v => !v)}
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                    borderRadius: 6,
-                    backgroundColor: cursorMode ? primary : 'rgba(255,255,255,0.1)',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}>
-                  <AppText
-                    className="text-sm font-semibold"
-                    style={{color: cursorMode ? onPrimary : '#ffffff'}}>
-                    Cursor
-                  </AppText>
-                </TVFocusable>
-                <TVTouchable
-                  accessibilityLabel="Scroll page up"
-                  accessibilityRole="button"
-                  onPress={() => scrollWebView(-260)}
-                  className="px-2.5 py-2 rounded-md bg-white/10 items-center justify-center">
-                  <MaterialIcons name="keyboard-arrow-up" size={20} color="#ffffff" />
-                </TVTouchable>
-                <TVTouchable
-                  accessibilityLabel="Scroll page down"
-                  accessibilityRole="button"
-                  onPress={() => scrollWebView(260)}
-                  className="px-2.5 py-2 rounded-md bg-white/10 items-center justify-center">
-                  <MaterialIcons name="keyboard-arrow-down" size={20} color="#ffffff" />
-                </TVTouchable>
-              </>
+              <TVFocusable
+                ref={cursorButtonRef}
+                registerScreenFocus={false}
+                accessibilityLabel={cursorMode ? 'Exit cursor mode' : 'Enable cursor mode'}
+                accessibilityRole="button"
+                borderRadius={6}
+                onPress={() => setCursorMode(v => !v)}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 6,
+                  backgroundColor: cursorMode ? primary : 'rgba(255,255,255,0.1)',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}>
+                <AppText
+                  className="text-sm font-semibold"
+                  style={{color: cursorMode ? onPrimary : '#ffffff'}}>
+                  Cursor
+                </AppText>
+              </TVFocusable>
             )}
             <TVTouchable
               onPress={() => webViewRef.current?.reload()}
