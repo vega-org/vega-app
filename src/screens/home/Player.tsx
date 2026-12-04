@@ -9,6 +9,7 @@ import {localContentId} from '../../lib/localContent/library';
 import useLocalContentStore from '../../lib/zustand/localContentStore';
 import PlayerMoreMenu from '../../components/PlayerMoreMenu';
 import {PlayerControlStyle} from '../../lib/player/controlStyle';
+import {preferredSubtitleIndex, subtitleLanguagePreference, subtitlePreferenceKey} from '../../lib/player/subtitlePreference';
 import {languageLabel, shortLanguageLabel} from '../../lib/player/languageLabel';
 import {usePlayerControlAnimations} from '../../components/media-console/hooks/usePlayerControlAnimations';
 import {isRemotePlaybackCanceled} from '../../lib/remote/remotePlaybackErrors';
@@ -2913,6 +2914,20 @@ const Player = ({route}: Props): React.JSX.Element => {
     setSearchQuery(route.params?.primaryTitle || '');
   }, [route.params?.primaryTitle]);
 
+  const subtitleKey = Platform.OS === 'ios' && !isAdultContent && route.params.infoUrl && !route.params.externalVideo
+    ? subtitlePreferenceKey(route.params.localContent ? 'local' : route.params.providerValue || provider.value, route.params.infoUrl, route.params.type === 'movie')
+    : '';
+  const [, refreshSubtitlePreference] = useState(0);
+  const subtitlePreference = subtitleKey ? cacheStorage.getString(subtitleKey) || '' : '';
+  const saveSubtitlePreference = (value: string) => {
+    cacheStorage.setString(subtitleKey, value);
+    refreshSubtitlePreference(previous => previous + 1);
+  };
+
+  useEffect(() => {
+    hasSetInitialTextRef.current = false;
+  }, [subtitleKey]);
+
   // Set last selected audio and subtitle tracks
   useEffect(() => {
     const lastAudioTrack = cacheStorage.getString('lastAudioTrack') || 'auto';
@@ -2932,8 +2947,21 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
     }
 
-    if (!hasSetInitialTextRef.current && textTracks.length > 0) {
+    if (!hasSetInitialTextRef.current && subtitlePreference === 'off') {
       hasSetInitialTextRef.current = true;
+      setSelectedTextTrack({type: SelectedTrackType.DISABLED});
+      setSelectedTextTrackIndex(1000);
+      return;
+    }
+    if (!hasSetInitialTextRef.current && textTracks.length > 0) {
+      const preferredIndex = preferredSubtitleIndex(subtitlePreference, textTracks);
+      if (preferredIndex !== undefined) {
+        hasSetInitialTextRef.current = true;
+        setSelectedTextTrack({type: SelectedTrackType.INDEX, value: preferredIndex});
+        setSelectedTextTrackIndex(preferredIndex);
+        return;
+      }
+      hasSetInitialTextRef.current = !subtitlePreference.startsWith('language:');
       let textTrackIndex = textTracks.findIndex(
         track =>
           track.language === lastTextTrack ||
@@ -2962,6 +2990,8 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
     }
   }, [
+    subtitlePreference,
+    subtitleKey,
     textTracks,
     audioTracks,
     setSelectedAudioTrackIndex,
@@ -3095,8 +3125,10 @@ const Player = ({route}: Props): React.JSX.Element => {
     (e: any) => {
       const tracks = e?.textTracks || [];
       setTextTracks(tracks);
+      if (subtitleKey && cacheStorage.getString(subtitleKey) === 'off') return;
       const selectedSaved = tracks.find((track: any) => track.selected && track.title?.startsWith('vega-saved-subtitle:'));
       if (selectedSaved) {setSelectedTextTrackIndex(selectedSaved.index); return;}
+      if (subtitleKey && cacheStorage.getString(subtitleKey)) return;
       if (selectedTextTrackIndexRef.current === 1000 && tracks.length > 0) {
         const downloadedTrack = tracks.find(
           (t: any) =>
@@ -3112,7 +3144,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         }
       }
     },
-    [setTextTracks, setSelectedTextTrackIndex],
+    [subtitleKey, setTextTracks, setSelectedTextTrackIndex],
   );
   const handleVideoTracks = useCallback(
     (e: any) => {
@@ -4390,6 +4422,20 @@ const Player = ({route}: Props): React.JSX.Element => {
                         <Text className="mb-2 text-lg font-bold text-center text-white">
                           Subtitle
                         </Text>
+                        {subtitleKey ? (
+                          <PlayerMenuRow
+                            title={route.params.type === 'movie' ? 'Remember subtitles for this movie' : 'Remember subtitles for this series'}
+                            detail={subtitlePreference === 'off' ? 'Subtitles off' : subtitlePreference.startsWith('language:') ? subtitlePreference.slice(9) : subtitlePreference ? 'Choose a subtitle language' : 'Use app default'}
+                            selected={Boolean(subtitlePreference)}
+                            icon="bookmark"
+                            accentColor={primary}
+                            onTVFocus={() => setSettingsCloseFocused(false)}
+                            onPress={() => {
+                              const track = textTracks.find(item => item.index === selectedTextTrackIndex);
+                              saveSubtitlePreference(subtitlePreference ? '' : selectedTextTrackIndex === 1000 ? 'off' : subtitleLanguagePreference(track?.language));
+                            }}
+                          />
+                        ) : null}
                         {supportsPlaybackDelays && selectedTextTrackIndex !== 1000 ? (
                           <PlayerDelayControl
                             title="Subtitle delay"
@@ -4419,7 +4465,9 @@ const Player = ({route}: Props): React.JSX.Element => {
                               type: SelectedTrackType.DISABLED,
                             });
                             setSelectedTextTrackIndex(1000);
-                            cacheStorage.setString('lastTextTrack', '');
+                            hasSetInitialTextRef.current = true;
+                            if (subtitlePreference) saveSubtitlePreference('off');
+                            else cacheStorage.setString('lastTextTrack', '');
                             setShowSettings(false);
                           }}
                         />
@@ -4434,6 +4482,8 @@ const Player = ({route}: Props): React.JSX.Element => {
                             <PlayerMenuRow title={languageLabel(saved.language, 'Unknown')} detail={`${saved.title} · Saved`}
                               icon="subtitles" accentColor={primary} onTVFocus={() => setSettingsCloseFocused(false)}
                               onPress={() => {
+                                hasSetInitialTextRef.current = true;
+                                if (subtitlePreference) saveSubtitlePreference(subtitleLanguagePreference(saved.language));
                                 setSelectedTextTrack({type: SelectedTrackType.TITLE, value: savedSubtitleLabel(saved.id)});
                                 setShowSettings(false);
                               }} />
@@ -4543,10 +4593,9 @@ const Player = ({route}: Props): React.JSX.Element => {
                             value: String(track.index),
                           });
                           setSelectedTextTrackIndex(track.index);
-                          cacheStorage.setString(
-                            'lastTextTrack',
-                            track.language || '',
-                          );
+                          hasSetInitialTextRef.current = true;
+                          if (subtitlePreference) saveSubtitlePreference(subtitleLanguagePreference(saved?.language || track.language));
+                          else cacheStorage.setString('lastTextTrack', track.language || '');
                           setShowSettings(false);
                         }}
                       />
