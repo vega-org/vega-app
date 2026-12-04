@@ -15,6 +15,7 @@ export {SettingsKeys};
  * Storage keys for settings
  */
 export type VerificationWindowPolicy = 'ask' | 'allow' | 'block';
+export type UpdateChannel = 'stable' | 'beta' | 'internal';
 
 /**
  * Settings storage manager
@@ -325,12 +326,24 @@ export class SettingsStorage {
   }
 
   // Update settings
-  getUpdateChannel(): 'stable' | 'beta' {
-    return mainStorage.getString(SettingsKeys.UPDATE_CHANNEL) === 'beta' ? 'beta' : 'stable';
+  getUpdateChannel(): UpdateChannel {
+    const channel = mainStorage.getString(SettingsKeys.UPDATE_CHANNEL);
+    if (channel === 'beta' || channel === 'internal') {
+      return channel;
+    }
+    return 'stable';
   }
 
-  setUpdateChannel(channel: 'stable' | 'beta'): void {
+  setUpdateChannel(channel: UpdateChannel): void {
     mainStorage.setString(SettingsKeys.UPDATE_CHANNEL, channel);
+  }
+
+  isInternalChannelUnlocked(): boolean {
+    return mainStorage.getBool(SettingsKeys.INTERNAL_CHANNEL_UNLOCKED, false);
+  }
+
+  setInternalChannelUnlocked(unlocked: boolean): void {
+    mainStorage.setBool(SettingsKeys.INTERNAL_CHANNEL_UNLOCKED, unlocked);
   }
 
   isAutoCheckUpdateEnabled(): boolean {

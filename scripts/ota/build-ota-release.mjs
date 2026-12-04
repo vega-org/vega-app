@@ -10,7 +10,7 @@ const codeSigning = require('@expo/code-signing-certificates');
 
 const SOURCE_REPO_URL = 'https://github.com/vega-org/vega-app';
 const OTA_REPO_URL = 'https://github.com/vega-org/vega-ota';
-const ALLOWED_CHANNELS = new Set(['stable', 'beta']);
+const ALLOWED_CHANNELS = new Set(['stable', 'beta', 'internal']);
 const DEFAULT_CAST_SERVICE_URL = 'https://cast.vega-app.in/vega-cast/v1';
 
 const CONTENT_TYPES = {
@@ -62,7 +62,7 @@ export function buildOtaRelease({
   if (!releaseTag) throw new Error('releaseTag is required');
   if (!runtimeVersion) throw new Error('runtimeVersion is required');
   if (!ALLOWED_CHANNELS.has(channel)) {
-    throw new Error(`Invalid channel "${channel}". Expected "stable" or "beta".`);
+    throw new Error(`Invalid channel "${channel}". Expected "stable", "beta", or "internal".`);
   }
   if (!commitSha) throw new Error('commitSha is required');
   if (!privateKeyPem) throw new Error('privateKeyPem is required');

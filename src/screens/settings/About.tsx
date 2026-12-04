@@ -230,7 +230,7 @@ export const checkForUpdate = async (
   }
   setUpdateLoading(true);
   try {
-    const beta = settingsStorage.getUpdateChannel() === 'beta';
+    const beta = settingsStorage.getUpdateChannel() !== 'stable';
     const endpoint = beta ? 'releases?per_page=100' : 'releases/latest';
     const res = await fetch(`https://api.github.com/repos/vega-org/vega-app/${endpoint}`);
     if (res.status === 403 || res.status === 429) {
@@ -304,10 +304,25 @@ export const checkForUpdate = async (
   return false;
 };
 
-const updateChannels = [
+const PUBLIC_UPDATE_CHANNELS = [
   {value: 'stable', label: 'Stable', description: 'Receive stable releases only.'},
   {value: 'beta', label: 'Beta', description: 'Receive stable releases and prereleases.'},
 ] as const;
+
+const INTERNAL_UPDATE_CHANNEL = {
+  value: 'internal',
+  label: 'Internal',
+  description: 'Private testing channel for pre-beta OTA updates.',
+} as const;
+
+const INTERNAL_UNLOCK_TAPS = 7;
+const INTERNAL_UNLOCK_WINDOW_MS = 3000;
+
+const getChannelLabel = (channel: string): string => {
+  if (channel === 'internal') return 'Internal';
+  if (channel === 'beta') return 'Beta';
+  return 'Stable';
+};
 
 const About = ({navigation}: any) => {
   const isPlayStore = Platform.OS === 'ios' || isPlayStoreBuild();
@@ -327,6 +342,39 @@ const About = ({navigation}: any) => {
   );
   const [channelChooserOpen, setChannelChooserOpen] = useState(false);
   const [updateChannel, setUpdateChannel] = useState(() => settingsStorage.getUpdateChannel());
+  const [internalUnlocked, setInternalUnlocked] = useState(
+    () => settingsStorage.isInternalChannelUnlocked() || settingsStorage.getUpdateChannel() === 'internal',
+  );
+  const versionTapCountRef = useRef(0);
+  const lastVersionTapAtRef = useRef(0);
+  const availableChannels = internalUnlocked
+    ? [...PUBLIC_UPDATE_CHANNELS, INTERNAL_UPDATE_CHANNEL]
+    : [...PUBLIC_UPDATE_CHANNELS];
+
+  const handleVersionPress = () => {
+    if (internalUnlocked) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastVersionTapAtRef.current > INTERNAL_UNLOCK_WINDOW_MS) {
+      versionTapCountRef.current = 0;
+    }
+    lastVersionTapAtRef.current = now;
+    versionTapCountRef.current += 1;
+
+    const remaining = INTERNAL_UNLOCK_TAPS - versionTapCountRef.current;
+    if (remaining <= 0) {
+      settingsStorage.setInternalChannelUnlocked(true);
+      setInternalUnlocked(true);
+      versionTapCountRef.current = 0;
+      Toast.show('Internal OTA channel unlocked', Toast.SHORT);
+    } else if (remaining <= 3) {
+      Toast.show(
+        `${remaining} more ${remaining === 1 ? 'tap' : 'taps'} to unlock internal channel`,
+        Toast.SHORT,
+      );
+    }
+  };
   const [autoCheckUpdate, setAutoCheckUpdate] = useState<boolean>(
     settingsStorage.isAutoCheckUpdateEnabled(),
   );
@@ -440,6 +488,8 @@ const About = ({navigation}: any) => {
             description={`Vega ${Application.nativeApplicationVersion || ''}`}
             icon="information-outline"
             divider={isPlayStore}
+            trailing={<View />}
+            onPress={handleVersionPress}
           />
 
           {Platform.OS === 'ios' && <SettingsRow title="iOS updates" description="Install through your signing service or TestFlight" icon="update" onPress={() => checkForUpdate(setUpdateLoading, false, true)} />}
@@ -467,7 +517,7 @@ const About = ({navigation}: any) => {
               />
               <SettingsRow
                 title="Update channel"
-                description={updateChannel === 'beta' ? 'Beta' : 'Stable'}
+                description={getChannelLabel(updateChannel)}
                 icon="source-branch"
                 onPress={() => setChannelChooserOpen(true)}
               />
@@ -499,6 +549,14 @@ const About = ({navigation}: any) => {
               settingsStorage.setOtaUpdatesEnabled(next);
             }}
           />
+          {isPlayStore && internalUnlocked && (
+            <SettingsRow
+              title="Update channel"
+              description={getChannelLabel(updateChannel)}
+              icon="source-branch"
+              onPress={() => setChannelChooserOpen(true)}
+            />
+          )}
           <SettingsRow
             title="Check for OTA update"
             description="Fetch and verify the latest signed OTA manifest from GitHub"
@@ -554,10 +612,10 @@ const About = ({navigation}: any) => {
           </SettingsSection>
         )}
       </SettingsSearchScrollView>
-      {!isPlayStore && channelChooserOpen && (
+      {(!isPlayStore || internalUnlocked) && channelChooserOpen && (
         <SettingsChoiceDialog
           title="Update channel"
-          choices={updateChannels}
+          choices={availableChannels}
           selected={updateChannel}
           onDismiss={() => setChannelChooserOpen(false)}
           onSelect={channel => {
