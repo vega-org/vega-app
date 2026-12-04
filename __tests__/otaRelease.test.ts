@@ -184,7 +184,7 @@ describe('OTA release helpers', () => {
     expect(manifest.runtimeVersion).toBe('5.5.2-native.1');
     expect(manifest.assets).toHaveLength(1);
     expect(manifest.launchAsset.url).toMatch(
-      /^https:\/\/github\.com\/vega-org\/vega-app\/releases\/download\/ota-stable-5\.5\.2-native\.1-abcdef1-7\/bundle-android-/,
+      /^https:\/\/github\.com\/vega-org\/vega-ota\/releases\/download\/ota-stable-5\.5\.2-native\.1-abcdef1-7\/bundle-android-/,
     );
     expect(manifest.launchAsset.hash).toBe(
       crypto.createHash('sha256').update(androidBundle).digest().toString('base64url'),
@@ -193,6 +193,12 @@ describe('OTA release helpers', () => {
       'https://cast.vega-app.in/vega-cast/v1',
     );
     expect(manifest.extra.vegaOta.commitSha).toBe('abcdef1234567890abcdef1234567890abcdef12');
+    expect(manifest.extra.vegaOta.commitUrl).toBe(
+      'https://github.com/vega-org/vega-app/commit/abcdef1234567890abcdef1234567890abcdef12',
+    );
+    expect(manifest.extra.vegaOta.releaseUrl).toBe(
+      'https://github.com/vega-org/vega-ota/releases/tag/ota-stable-5.5.2-native.1-abcdef1-7',
+    );
     expect(manifest.extra.vegaOta.runUrl).toBe('https://github.com/vega-org/vega-app/actions/runs/998877');
 
     const sigFile = fs.readFileSync(path.join(outDir, 'manifest-android.sig'), 'utf8').trim();
@@ -232,7 +238,7 @@ describe('OTA release helpers', () => {
       commitUrl: 'https://github.com/vega-org/vega-app/commit/2222222222222222222222222222222222222222',
       runUrl: 'https://github.com/vega-org/vega-app/actions/runs/42',
       releaseTag: 'ota-stable-5.5.2-native.1-2222222-1',
-      releaseUrl: 'https://github.com/vega-org/vega-app/releases/tag/ota-stable-5.5.2-native.1-2222222-1',
+      releaseUrl: 'https://github.com/vega-org/vega-ota/releases/tag/ota-stable-5.5.2-native.1-2222222-1',
       releaseNotes: 'Adjusted button spacing',
       bundleSha256: fullHash,
     };
@@ -305,7 +311,7 @@ describe('OTA release helpers', () => {
               commitSha: '3333333333333333333333333333333333333333',
               shortSha: '3333333',
               commitUrl: 'https://github.com/vega-org/vega-app/commit/3333333333333333333333333333333333333333',
-              releaseUrl: 'https://github.com/vega-org/vega-app/releases/tag/ota-stable-1',
+              releaseUrl: 'https://github.com/vega-org/vega-ota/releases/tag/ota-stable-1',
             },
           },
         },

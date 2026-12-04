@@ -8,7 +8,8 @@ import {pathToFileURL} from 'node:url';
 const require = createRequire(import.meta.url);
 const codeSigning = require('@expo/code-signing-certificates');
 
-const REPO_URL = 'https://github.com/vega-org/vega-app';
+const SOURCE_REPO_URL = 'https://github.com/vega-org/vega-app';
+const OTA_REPO_URL = 'https://github.com/vega-org/vega-ota';
 const ALLOWED_CHANNELS = new Set(['stable', 'beta']);
 const DEFAULT_CAST_SERVICE_URL = 'https://cast.vega-app.in/vega-cast/v1';
 
@@ -85,11 +86,11 @@ export function buildOtaRelease({
   const assetsOutDir = path.join(outDir, 'assets');
   fs.mkdirSync(assetsOutDir, {recursive: true});
 
-  const downloadBase = `${REPO_URL}/releases/download/${encodeURIComponent(releaseTag)}`;
+  const downloadBase = `${OTA_REPO_URL}/releases/download/${encodeURIComponent(releaseTag)}`;
   const shortSha = commitSha.slice(0, 7);
-  const commitUrl = `${REPO_URL}/commit/${commitSha}`;
-  const runUrl = runId ? `${REPO_URL}/actions/runs/${runId}` : `${REPO_URL}/actions`;
-  const releaseUrl = `${REPO_URL}/releases/tag/${encodeURIComponent(releaseTag)}`;
+  const commitUrl = `${SOURCE_REPO_URL}/commit/${commitSha}`;
+  const runUrl = runId ? `${SOURCE_REPO_URL}/actions/runs/${runId}` : `${SOURCE_REPO_URL}/actions`;
+  const releaseUrl = `${OTA_REPO_URL}/releases/tag/${encodeURIComponent(releaseTag)}`;
   const createdAt = new Date().toISOString();
 
   const copiedAssets = new Set();

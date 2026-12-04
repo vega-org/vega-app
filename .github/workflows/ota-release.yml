@@ -36,6 +36,7 @@ jobs:
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
+      OTA_REPO: vega-org/vega-ota
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -110,18 +111,20 @@ jobs:
       - name: Publish immutable OTA GitHub Release
         if: ${{ !inputs.dry_run }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.OTA_REPO_TOKEN }}
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
           OTA_CHANNEL: ${{ inputs.channel }}
           OTA_RELEASE_NOTES: ${{ inputs.release_notes }}
         shell: bash
         run: |
           set -euo pipefail
+          : "${GH_TOKEN:?Missing OTA_REPO_TOKEN secret in ota-release environment}"
           PRERELEASE_FLAG=""
           if [ "$OTA_CHANNEL" = "beta" ]; then
             PRERELEASE_FLAG="--prerelease"
           fi
-          NOTES="Transparent OTA update built from commit \`${GITHUB_SHA}\` in [Workflow Run #${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          NOTES="Transparent OTA update built from commit [${SHORT_SHA}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}) in [Workflow Run #${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})."
           if [ -n "$OTA_RELEASE_NOTES" ]; then
             NOTES="${OTA_RELEASE_NOTES}"$'\n\n'"${NOTES}"
           fi
@@ -130,16 +133,17 @@ jobs:
             dist-ota-release/manifest-*.sig \
             dist-ota-release/pointer-*.json \
             dist-ota-release/assets/* \
+            --repo "$OTA_REPO" \
             --title "OTA ${RELEASE_TAG} (${OTA_CHANNEL})" \
             --notes "$NOTES" \
-            --target "$GITHUB_SHA" \
+            --target main \
             --latest=false \
             $PRERELEASE_FLAG
 
       - name: Update channel pointer release
         if: ${{ !inputs.dry_run }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.OTA_REPO_TOKEN }}
           POINTER_TAG: ${{ steps.meta.outputs.pointer_tag }}
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
           RUNTIME_VERSION: ${{ steps.meta.outputs.runtime_version }}
@@ -147,22 +151,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          : "${GH_TOKEN:?Missing OTA_REPO_TOKEN secret in ota-release environment}"
           PRERELEASE_FLAG=""
           if [ "$OTA_CHANNEL" = "beta" ]; then
             PRERELEASE_FLAG="--prerelease"
           fi
-          NOTES="Latest ${OTA_CHANNEL} OTA manifest pointer for runtime \`${RUNTIME_VERSION}\` -> \`${RELEASE_TAG}\` (commit \`${GITHUB_SHA}\`)."
-          if gh release view "$POINTER_TAG" >/dev/null 2>&1; then
-            gh release edit "$POINTER_TAG" --notes "$NOTES" --latest=false
-            gh release upload "$POINTER_TAG" dist-ota-release/pointer-*.json dist-ota-release/manifest-*.json dist-ota-release/manifest-*.sig --clobber
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          NOTES="Latest ${OTA_CHANNEL} OTA manifest pointer for runtime \`${RUNTIME_VERSION}\` -> [${RELEASE_TAG}](${GITHUB_SERVER_URL}/${OTA_REPO}/releases/tag/${RELEASE_TAG}) (source commit [${SHORT_SHA}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}))."
+          if gh release view "$POINTER_TAG" --repo "$OTA_REPO" >/dev/null 2>&1; then
+            gh release edit "$POINTER_TAG" --repo "$OTA_REPO" --notes "$NOTES" --latest=false
+            gh release upload "$POINTER_TAG" dist-ota-release/pointer-*.json dist-ota-release/manifest-*.json dist-ota-release/manifest-*.sig --repo "$OTA_REPO" --clobber
           else
             gh release create "$POINTER_TAG" \
               dist-ota-release/pointer-*.json \
               dist-ota-release/manifest-*.json \
               dist-ota-release/manifest-*.sig \
+              --repo "$OTA_REPO" \
               --title "OTA Latest (${OTA_CHANNEL} · ${RUNTIME_VERSION})" \
               --notes "$NOTES" \
-              --target "$GITHUB_SHA" \
+              --target main \
               --latest=false \
               $PRERELEASE_FLAG
           fi
