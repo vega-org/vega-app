@@ -1,3 +1,5 @@
+import {BlurView} from 'expo-blur';
+import {useSafeAreaInsets as useInfoInsets} from 'react-native-safe-area-context';
 import {isExcludedQuality} from '../../lib/streamQuality';
 import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
 import {
@@ -133,6 +135,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const lastRefreshTokenRef = useRef<number | undefined>(undefined);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [isAtTop, setIsAtTop] = useState(true);
+  const {top: statusInset} = useInfoInsets();
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
   const dynamicInfoAccentEnabled = settingsStorage.isDynamicInfoAccentEnabled();
   const {accent: imageAccent, ready: initialAccentReady} = useInfoAccent({
@@ -545,7 +548,9 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           />
           </ScreenOverlayHost>
           </TVFocusGuide>
-          {Platform.OS !== 'ios' && <StatusBarScrim visible={statusBarScrimVisible} />}
+          {Platform.OS === 'ios' && !isTV ? (
+            statusBarScrimVisible && <BlurView pointerEvents="none" intensity={90} tint="systemThinMaterialDark" style={{position: 'absolute', top: 0, left: 0, right: 0, height: statusInset}} />
+          ) : <StatusBarScrim visible={statusBarScrimVisible} />}
           <InfoStoryModal
             fallbackBackdrop={backgroundImage}
             fallbackOverview={synopsis}

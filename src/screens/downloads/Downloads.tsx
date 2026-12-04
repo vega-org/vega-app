@@ -507,7 +507,7 @@ const Downloads = () => {
           ) : null
         }
         ListEmptyComponent={
-          localItems.length === 0 ? (
+          localItems.length === 0 && currentDownloads.length === 0 ? (
             <DownloadsEmptyState
               exploreButtonRef={exploreButtonRef}
               onExploreLayout={updateExploreButtonNode}

@@ -12,7 +12,11 @@ import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks
 import useTitlePreviewStore from '../../lib/zustand/titlePreviewStore';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
-import HeroOptimized from '../../components/Hero';
+import {BlurView} from 'expo-blur';
+import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import HomeProviderSearch from '../../components/HomeProviderSearch';
+import HeroOptimized, {HeroTopButton} from '../../components/Hero';
 import useContentStore from '../../lib/zustand/contentStore';
 import useHeroStore from '../../lib/zustand/herostore';
 import {syncFromSharedFolder} from '../../lib/sync/syncService';
@@ -65,6 +69,13 @@ const HOME_DRAW_DISTANCE = isTV ? 800 : 250;
 const Home = ({}: Props) => {
   const holdPreviewActive = useTitlePreviewStore(state => state.activePreview?.dismissOnRelease === true);
   const colors = useM3Colors();
+  const pinned = Platform.OS === 'ios' && !isTV;
+  const {top} = useSafeAreaInsets();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const showMenu = useNavigationPreferencesStore(state => state.showHamburgerMenu ?? true);
+  const underlap = useSharedValue(0);
+  const blurStyle = useAnimatedStyle(() => ({opacity: underlap.value}));
+  const controlStyle = useAnimatedStyle(() => ({transform: [{translateY: underlap.value * 4}]}));
   const floatingTabBarInset = useFloatingTabBarInset();
   const isFocused = useIsFocused();
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
@@ -132,10 +143,11 @@ const Home = ({}: Props) => {
   // Memoized scroll handler
   const handleScroll = useCallback((event: any) => {
     const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
+    if (pinned) underlap.value = Math.max(0, Math.min(offsetY / 48, 1));
     setStatusBarScrimVisible(offsetY > 12);
     setIsAtTop(offsetY <= 0);
     setHeroVisible(offsetY < 410);
-  }, []);
+  }, [pinned, underlap]);
 
   // Heroes are kept per provider, so a refetch does not pick new ones.
   const heroPosts = useMemo(
@@ -313,7 +325,7 @@ const Home = ({}: Props) => {
             onGestureCancel={endDrawerGesture}
             drawerPosition="left"
             drawerType="front"
-            drawerStyle={{width: 200, backgroundColor: 'transparent'}}
+            drawerStyle={{width: 200, backgroundColor: 'transparent', ...(pinned ? {borderTopRightRadius: 14, borderBottomRightRadius: 14, overflow: 'hidden' as const} : {})}}
             swipeEdgeWidth={disableDrawer ? 0 : 70}
             swipeEnabled={!disableDrawer && !isTV}
             renderDrawerContent={() =>
@@ -359,8 +371,9 @@ const Home = ({}: Props) => {
               ListHeaderComponent={
                 <>
                   <HeroOptimized
+                    externalControls={pinned}
                     isDrawerOpen={isTV ? isDrawerOpen : drawerSceneActive}
-                    isVisible={heroVisible}
+                    isVisible={heroVisible && !searchOpen}
                     onOpenDrawer={openDrawer}
                   />
                   {showContinueWatching && <ContinueWatching />}
@@ -373,6 +386,18 @@ const Home = ({}: Props) => {
                 </View>
               }
             />
+            {pinned && (
+              <View pointerEvents="box-none" style={{position: 'absolute', top: 0, left: 0, right: 0, paddingTop: top + 6, paddingBottom: 10}}>
+                <Animated.View pointerEvents="none" style={[{position: 'absolute', inset: 0}, blurStyle]}>
+                  <BlurView tint="systemThinMaterialDark" intensity={90} style={{flex: 1}} />
+                </Animated.View>
+                <Animated.View pointerEvents="box-none" style={[{marginHorizontal: 16, flexDirection: 'row', justifyContent: showMenu && !disableDrawer ? 'space-between' : 'flex-end'}, controlStyle]}>
+                  {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor="#fff" label="Open provider drawer" onPress={openDrawer} />}
+                  <HeroTopButton icon="magnify" iconColor="#fff" label={`Search in ${provider.display_name}`} onPress={() => setSearchOpen(true)} />
+                </Animated.View>
+                <HomeProviderSearch searchActive={searchOpen} setSearchActive={setSearchOpen} />
+              </View>
+            )}
           </Drawer>
 
           {isTV && isDrawerOpen ? (

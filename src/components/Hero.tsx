@@ -17,11 +17,9 @@ import {
   useWindowDimensions,
   AppState,
   Image,
-  Modal,
   Pressable,
   View,
   findNodeHandle,
-  Keyboard,
 } from 'react-native';
 import {extractImageAccent} from '../lib/imageAccent';
 import LinearGradient from 'react-native-linear-gradient';
@@ -34,7 +32,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {HomeStackParamList} from '../App';
 import {
   useArtworkShape,
@@ -48,20 +46,17 @@ import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesS
 import LibraryCollectionDialog from './library/LibraryCollectionDialog';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {mixHex} from '../theme/seeds';
-import {
-  fetchIMDbSuggestions,
-  type IMDbSuggestion,
-} from '../lib/services/imdbSuggestions';
-import {sanitizeSearchQuery} from '../lib/utils/helpers';
-import SearchSuggestions from './search/SearchSuggestions';
+
 import Button from './ui/Button';
-import SearchField, {type SearchFieldRef} from './ui/SearchField';
 import AppText from './ui/Text';
 import {isTV} from '../lib/tv';
 import {TVFocusable, TVFocusGuide} from './tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
 
+import HomeProviderSearch from './HomeProviderSearch';
+
 interface HeroProps {
+  externalControls?: boolean;
   isDrawerOpen: boolean;
   isVisible?: boolean;
   onOpenDrawer: () => void;
@@ -109,7 +104,7 @@ const useAppActive = () => {
   return active;
 };
 
-const HeroTopButton = React.forwardRef<
+export const HeroTopButton = React.forwardRef<
   View,
   {
     disabled?: boolean;
@@ -216,17 +211,14 @@ const HeroTopButton = React.forwardRef<
 );
 
 const Hero = memo(
-  ({isDrawerOpen, isVisible = true, onOpenDrawer}: HeroProps) => {
+  ({isDrawerOpen, isVisible = true, externalControls = false, onOpenDrawer}: HeroProps) => {
     const colors = useM3Colors();
     const insets = useSafeAreaInsets();
     const [logoFailed, setLogoFailed] = useState(false);
     const [searchActive, setSearchActive] = useState(false);
     const [libraryItem, setLibraryItem] = useState<WatchList | null>(null);
-    const [searchText, setSearchText] = useState('');
-    const [suggestions, setSuggestions] = useState<IMDbSuggestion[]>([]);
     const [searchButtonColor, setSearchButtonColor] = useState('#FFFFFF');
     const [loadedImageUri, setLoadedImageUri] = useState('');
-    const searchFieldRef = useRef<SearchFieldRef>(null);
     const hamburgerRef = useRef<View>(null);
     const searchRef = useRef<View>(null);
     const watchNowRef = useRef<View>(null);
@@ -414,91 +406,6 @@ const Hero = memo(
       setLogoFailed(false);
     }, [heroData?.logo]);
 
-    useEffect(() => {
-      if (!searchActive) {
-        return;
-      }
-      const frame = requestAnimationFrame(() =>
-        searchFieldRef.current?.focus(),
-      );
-      return () => cancelAnimationFrame(frame);
-    }, [searchActive]);
-
-    const suppressSuggestionsRef = useRef(false);
-
-    const handleTextChange = useCallback((text: string) => {
-      suppressSuggestionsRef.current = false;
-      setSearchText(text);
-    }, []);
-
-    const submitProviderSearch = useCallback(
-      (value: string) => {
-        Keyboard.dismiss();
-        const query = value.trim();
-        if (!query) {
-          return;
-        }
-        setSearchActive(false);
-        setSearchText('');
-        setSuggestions([]);
-        if (/^https?:\/\//i.test(query)) {
-          navigation.navigate('Info', {
-            link: query,
-            provider: provider.value,
-          });
-          return;
-        }
-        navigation.navigate('ScrollList', {
-          providerValue: provider.value,
-          filter: query,
-          title: provider.display_name,
-          isSearch: true,
-        });
-      },
-      [navigation, provider.display_name, provider.value],
-    );
-
-    const handleSelectSuggestion = useCallback(
-      (title: string) => {
-        const cleanTitle = sanitizeSearchQuery(title);
-        Keyboard.dismiss();
-        suppressSuggestionsRef.current = true;
-        setSuggestions([]);
-        setSearchText(cleanTitle);
-        submitProviderSearch(cleanTitle);
-      },
-      [submitProviderSearch],
-    );
-
-    // Fill the field for editing; suggestions refresh for the new text.
-    const handleFillSuggestion = useCallback((title: string) => {
-      setSearchText(sanitizeSearchQuery(title));
-    }, []);
-
-    // Debounced IMDb search suggestions for home page search. The timer lives in
-    // the effect so the component stays compatible with React Compiler.
-    useEffect(() => {
-      if (!searchActive || searchText.trim().length < 2) {
-        setSuggestions([]);
-        return;
-      }
-      let cancelled = false;
-      const timer = setTimeout(async () => {
-        if (suppressSuggestionsRef.current) {
-          setSuggestions([]);
-          return;
-        }
-        const results = await fetchIMDbSuggestions(searchText.trim());
-        if (!cancelled) {
-          setSuggestions(results);
-        }
-      }, 250);
-      return () => {
-        cancelled = true;
-        clearTimeout(timer);
-      };
-    }, [searchText, searchActive]);
-
     const updateSearchButtonColor = useCallback(
       () => setLoadedImageUri(imageUri || ''),
       [imageUri],
@@ -639,7 +546,7 @@ const Hero = memo(
             </Animated.View>
           ) : null}
 
-          <TVFocusGuide
+          {!externalControls && <TVFocusGuide
             trapFocusUp={true}
             style={{
               alignItems: 'center',
@@ -679,7 +586,7 @@ const Hero = memo(
               nextFocusUp={searchNode ?? undefined}
               onPress={() => setSearchActive(true)}
             />
-          </TVFocusGuide>
+          </TVFocusGuide>}
 
           <Animated.View
             entering={FadeInDown.delay(100)
@@ -835,128 +742,7 @@ const Hero = memo(
           )}
 
           {/* Full-screen Search Overlay with Auto-completion Suggestions */}
-          <Modal
-            visible={searchActive}
-            animationType="fade"
-            statusBarTranslucent
-            onRequestClose={() => {
-              setSearchActive(false);
-              setSearchText('');
-              setSuggestions([]);
-            }}>
-            <SafeAreaView
-              style={{flex: 1, backgroundColor: colors.background}}
-              edges={['top', 'left', 'right']}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  paddingHorizontal: 16,
-                  paddingTop: 8,
-                  paddingBottom: 10,
-                  gap: 8,
-                }}>
-                {isTV ? (
-                  <TVFocusable
-                    accessibilityLabel="Close search"
-                    accessibilityRole="button"
-                    hasTVPreferredFocus={true}
-                    borderRadius={22}
-                    focusScale={1.1}
-                    onPress={() => {
-                      setSearchActive(false);
-                      setSearchText('');
-                      setSuggestions([]);
-                    }}
-                    style={{
-                      alignItems: 'center',
-                      borderRadius: 22,
-                      height: 44,
-                      justifyContent: 'center',
-                      width: 44,
-                    }}>
-                    <MaterialCommunityIcons
-                      name="arrow-left"
-                      size={26}
-                      color={colors.onSurface}
-                    />
-                  </TVFocusable>
-                ) : (
-                  <Pressable
-                    accessibilityLabel="Close search"
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setSearchActive(false);
-                      setSearchText('');
-                      setSuggestions([]);
-                    }}
-                    style={({pressed}) => ({
-                      alignItems: 'center',
-                      height: 48,
-                      justifyContent: 'center',
-                      opacity: pressed ? 0.62 : 1,
-                      width: 44,
-                    })}>
-                    <MaterialCommunityIcons
-                      name="arrow-left"
-                      size={26}
-                      color={colors.onSurface}
-                    />
-                  </Pressable>
-                )}
-
-                <View style={{flex: 1}}>
-                  <SearchField
-                    ref={searchFieldRef}
-                    value={searchText}
-                    onChangeText={handleTextChange}
-                    onSubmit={submitProviderSearch}
-                    onClear={() => {
-                      suppressSuggestionsRef.current = false;
-                      setSearchText('');
-                      setSuggestions([]);
-                    }}
-                    placeholder={`Search in ${provider.display_name}...`}
-                  />
-                </View>
-
-                {isTV && searchText.length > 0 && (
-                  <TVFocusable
-                    accessibilityLabel="Clear search"
-                    accessibilityRole="button"
-                    borderRadius={22}
-                    focusScale={1.1}
-                    onPress={() => {
-                      suppressSuggestionsRef.current = false;
-                      setSearchText('');
-                      setSuggestions([]);
-                    }}
-                    style={{
-                      alignItems: 'center',
-                      borderRadius: 22,
-                      height: 44,
-                      justifyContent: 'center',
-                      width: 44,
-                    }}>
-                    <MaterialCommunityIcons
-                      name="close"
-                      size={22}
-                      color={colors.onSurfaceVariant}
-                    />
-                  </TVFocusable>
-                )}
-              </View>
-
-              {/* Real-time Search Suggestions */}
-              <View style={{flex: 1}}>
-                <SearchSuggestions
-                  suggestions={suggestions}
-                  onSelectSuggestion={handleSelectSuggestion}
-                  onFillSuggestion={handleFillSuggestion}
-                />
-              </View>
-            </SafeAreaView>
-          </Modal>
+{!externalControls && <HomeProviderSearch searchActive={searchActive} setSearchActive={setSearchActive} />}
         </View>
       </GestureDetector>
     );
