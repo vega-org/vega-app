@@ -5,7 +5,7 @@ import {
   beginUIInteraction,
   endUIInteraction,
 } from '../../lib/performance/idleWork';
-import {RefreshControl, ScrollView, View, Modal, Pressable} from 'react-native';
+import {Platform, RefreshControl, ScrollView, View, Modal, Pressable} from 'react-native';
 import {FlashList} from '@shopify/flash-list';
 import Slider from '../../components/Slider';
 import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
@@ -33,7 +33,7 @@ import {StatusBar} from 'expo-status-bar';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import ContinueWatching from '../../components/ContinueWatching';
-import HomeStatusBar from '../../components/ui/HomeStatusBar';
+import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {isTV} from '../../lib/tv/constants';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
@@ -405,7 +405,7 @@ const Home = ({}: Props) => {
             </Modal>
           ) : null}
         </View>
-        <HomeStatusBar visible={statusBarScrimVisible} />
+        {Platform.OS !== 'ios' && <StatusBarScrim visible={statusBarScrimVisible} />}
       </GestureHandlerRootView>
     </QueryErrorBoundary>
   );

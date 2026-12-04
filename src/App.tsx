@@ -1,3 +1,4 @@
+import MenuStatusBar from './components/ui/HomeStatusBar';
 import {getPlayerOrientation} from './lib/player/playerOrientation';
 import type {SettingsSearchParams} from './components/ui/SettingsSearchTarget';
 import {
@@ -744,6 +745,10 @@ function TabStack() {
       />
     </Tab.Navigator>
   );
+
+  if (Platform.OS === 'ios' && !isTV) {
+    return <View style={{flex: 1}}>{tabs}<MenuStatusBar visible /></View>;
+  }
 
   if (!useAndroidBlurTarget) {
     return tabs;

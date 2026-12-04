@@ -1,3 +1,4 @@
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ScreenSafeArea from '../../components/ui/ScreenSafeArea';
 import ProviderAdultBadge from '../../components/ProviderAdultBadge';
 import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
@@ -235,6 +236,7 @@ const Settings = ({navigation}: Props) => {
   const tabNavigation =
     useNavigation<NativeStackNavigationProp<TabStackParamList>>();
   const colors = useM3Colors();
+  const {top} = useSafeAreaInsets();
   const floatingTabBarInset = useFloatingTabBarInset();
   const provider = useBrowsingProvider();
   const setProvider = useContentStore(state => state.setProvider);
@@ -325,7 +327,7 @@ const Settings = ({navigation}: Props) => {
   );
 
   return (
-    <ScreenSafeArea className="bg-m3-background">
+    <ScreenSafeArea className="bg-m3-background" {...(Platform.OS === 'ios' && !isTV ? {edges: ['left', 'right'] as const} : {})}>
       <TVFocusGuide
         autoFocus={true}
         trapFocusRight={true}
@@ -341,7 +343,7 @@ const Settings = ({navigation}: Props) => {
           bounces={true}
           overScrollMode="always"
           contentContainerStyle={{
-            paddingTop: 15,
+            paddingTop: 15 + (Platform.OS === 'ios' && !isTV ? top : 0),
             paddingBottom: 24 + floatingTabBarInset,
             flexGrow: 1,
           }}>

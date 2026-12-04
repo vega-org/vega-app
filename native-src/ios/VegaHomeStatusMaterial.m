@@ -42,7 +42,7 @@
 - (void)refreshMaterial {
   BOOL reduced = UIAccessibilityIsReduceTransparencyEnabled();
   _material.effect = reduced ? nil : [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
-  _material.contentView.backgroundColor = reduced ? UIColor.blackColor : UIColor.clearColor;
+  _material.contentView.backgroundColor = reduced ? UIColor.blackColor : [UIColor colorWithWhite:1 alpha:0.035];
 }
 
 - (void)layoutSubviews {

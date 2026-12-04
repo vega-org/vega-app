@@ -6,8 +6,8 @@ import {isTV} from '../../lib/tv';
 // bottom inset; full-screen artwork and players handle their own overlays.
 const ScreenSafeArea = ({style, ...props}: SafeAreaViewProps) => (
   <SafeAreaView
-    {...props}
     edges={isTV ? [] : ['top', 'left', 'right']}
+    {...props}
     style={[{flex: 1}, style]}
   />
 );
