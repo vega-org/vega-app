@@ -26,6 +26,7 @@ export type FormatOtaProvenanceOptions = {
 };
 
 const REPO_URL = 'https://github.com/vega-org/vega-app';
+const OTA_RELEASES_URL = 'https://github.com/vega-org/vega-ota/releases';
 
 let checkInFlight: Promise<boolean> | null = null;
 let downloadInFlight = false;
@@ -112,7 +113,7 @@ export function showInstalledOtaDetails(): void {
         label: 'Open on GitHub',
         variant: 'primary',
         onPress: () => {
-          const url = installed.releaseUrl || installed.commitUrl || `${REPO_URL}/releases`;
+          const url = installed.releaseUrl || installed.commitUrl || OTA_RELEASES_URL;
           void Linking.openURL(url).catch(() => {
             Toast.show('Could not open GitHub', Toast.SHORT);
           });
