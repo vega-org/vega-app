@@ -67,6 +67,7 @@ import {useStreamTrackSelections} from '../../lib/hooks/useStreamTrackSelections
 import {useStreamResumePosition} from '../../lib/hooks/useStreamResumePosition';
 import {getNextEpisode, isWatched} from '../../lib/player/upNext';
 import {isRemoteSourceReady} from '../../lib/player/remoteSourceReady';
+import {episodeTargetFromLink, pickVideoFileIndex} from '../../lib/player/episodeFile';
 import {
   usePlayerProgress,
   usePlayerSettings,
@@ -77,7 +78,6 @@ import {splitStreamTags} from '../../lib/streamTags';
 import {
   isDummyTorrentLink,
   isTorrentStream,
-  pickVideoFileIndex,
   resolveTorrentStream,
 } from '../../lib/torrentStream';
 import {syncFromSharedFolder} from '../../lib/sync/syncService';
@@ -1706,8 +1706,13 @@ const Player = ({route}: Props): React.JSX.Element => {
   const [torrentState, setTorrentState] = useState<string>('');
   const [torrentDownloaded, setTorrentDownloaded] = useState<number>(0);
   const [torrentDownloadSpeed, setTorrentDownloadSpeed] = useState<number>(0);
-  const findVideoFileIndex = async (infoHash: string): Promise<number> =>
-    pickVideoFileIndex(await torrentManager.getFiles(infoHash));
+  const findVideoFileIndex = async (infoHash: string): Promise<number> => {
+    const files = await torrentManager.getFiles(infoHash);
+    if (!files || files.length === 0) {
+      throw new Error('No files found in torrent');
+    }
+    return pickVideoFileIndex(files, episodeTargetFromLink(activeEpisode?.link));
+  };
 
   const activeTorrentRef = useRef<string | null>(null);
 

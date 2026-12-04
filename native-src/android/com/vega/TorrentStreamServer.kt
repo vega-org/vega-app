@@ -25,6 +25,13 @@ class TorrentStreamServer : NanoHTTPD("127.0.0.1", 0) {
         // With full download off, only this much video past the reader is fetched.
         private const val LIMITED_BUFFER_SECONDS = 60.0
         private const val MIN_LIMITED_READAHEAD_BYTES = 4L * 1024L * 1024L
+        // Only the next few pieces get deadlines so missed deadlines do not waste bandwidth on duplicates.
+        private const val CRITICAL_BYTES = 12L * 1024L * 1024L
+        // Until the player reports the duration, assume a two-hour film.
+        private const val ASSUMED_DURATION_SECONDS = 7200.0
+        private const val MIN_BYTES_PER_SECOND = 256.0 * 1024.0
+        // A piece still missing after this long gets its deadline again.
+        private const val DEADLINE_REFRESH_ITERATIONS = 50
     }
 
     var sessionManager: org.libtorrent4j.SessionManager? = null
@@ -85,7 +92,8 @@ class TorrentStreamServer : NanoHTTPD("127.0.0.1", 0) {
             val th = freshHandle(infoHash) ?: return false
             try {
                 if (th.havePiece(pieceIndex)) return true
-                if (waitCount == 0) {
+                // Refresh periodic deadlines so peer reconnects cannot leave a blocked piece unprioritized.
+                if (waitCount % DEADLINE_REFRESH_ITERATIONS == 0) {
                     th.piecePriority(pieceIndex, Priority.TOP_PRIORITY)
                     th.setPieceDeadline(pieceIndex, 1000)
                 }
@@ -99,8 +107,7 @@ class TorrentStreamServer : NanoHTTPD("127.0.0.1", 0) {
         return false
     }
 
-    // Requests the pieces just ahead of the reader first, in order, so playback
-    // keeps going while the rest of the file downloads at normal priority.
+    // Requests the pieces just ahead of the reader first; only nearest pieces get deadlines.
     private fun prefetchNextPieces(infoHash: String, currentPiece: Int, fileSize: Long) {
         try {
             val th = freshHandle(infoHash) ?: return
@@ -109,12 +116,18 @@ class TorrentStreamServer : NanoHTTPD("127.0.0.1", 0) {
             val pieceLength = ti.pieceLength().toLong()
             val readahead = readaheadBytes(infoHash, fileSize)
             val count = ((readahead + pieceLength - 1) / pieceLength).toInt()
+            val duration = durations[infoHash]?.takeIf { it > 0 } ?: ASSUMED_DURATION_SECONDS
+            val bytesPerSecond = maxOf(fileSize / duration, MIN_BYTES_PER_SECOND)
+            val criticalBytes = maxOf(CRITICAL_BYTES, pieceLength * 2)
             for (i in 1..count) {
                 val next = currentPiece + i
                 if (next >= numPieces) break
-                if (!th.havePiece(next)) {
-                    th.piecePriority(next, Priority.TOP_PRIORITY)
-                    th.setPieceDeadline(next, 1000 + i * 250)
+                if (th.havePiece(next)) continue
+                th.piecePriority(next, Priority.TOP_PRIORITY)
+                val ahead = i * pieceLength
+                if (ahead <= criticalBytes) {
+                    val dueMs = (ahead / bytesPerSecond * 600.0).toLong().coerceIn(1500L, 60_000L)
+                    th.setPieceDeadline(next, dueMs.toInt())
                 }
             }
         } catch (_: Exception) {}
@@ -231,7 +244,6 @@ class TorrentStreamServer : NanoHTTPD("127.0.0.1", 0) {
         }
         response.addHeader("Accept-Ranges", "bytes")
         response.addHeader("Content-Length", contentLength.toString())
-        response.addHeader("Connection", "keep-alive")
 
         VegaLog.d(TAG, "Response ready: 206, Content-Length=$contentLength, Content-Range=bytes $start-$end/$fileSize")
         return response
