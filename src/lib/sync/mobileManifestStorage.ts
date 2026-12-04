@@ -45,6 +45,16 @@ const createDocument = (uri: string, name: string, directory: boolean) => {
   return storage.createDocument(uri, name, directory);
 };
 
+const readSafManifest = (uri: string): Promise<string> => {
+  const storage = NativeModules.VegaSyncStorage as
+    | {readManifest?: (document: string) => Promise<string>}
+    | undefined;
+  if (storage?.readManifest) {
+    return storage.readManifest(uri);
+  }
+  return FileSystem.StorageAccessFramework.readAsStringAsync(uri);
+};
+
 const writeSafManifest = async (uri: string, content: string): Promise<void> => {
   const writer = NativeModules.VegaSyncStorage as
     | {writeManifest: (targetUri: string, text: string) => Promise<void>}
@@ -64,7 +74,7 @@ const {
   getRoot: location => location.uri,
   listDirectory,
   createDocument,
-  readFile: uri => FileSystem.StorageAccessFramework.readAsStringAsync(uri),
+  readFile: readSafManifest,
   writeFile: writeSafManifest,
 });
 
