@@ -398,6 +398,20 @@ tasks.configureEach { task ->
         s => s.$ && (s.$['android:name'] === serviceName || s.$['android:name'] === 'com.vega.RemoteDeliveryService'),
       );
       if (deliveryService) deliveryService.$['android:stopWithTask'] = 'false';
+      const proxyServiceName = '.CommonProxyService';
+      const proxyExists = app.service.some(
+        s => s.$ && (s.$['android:name'] === proxyServiceName || s.$['android:name'] === 'com.vega.CommonProxyService'),
+      );
+      if (!proxyExists) {
+        app.service.push({
+          $: {
+            'android:name': proxyServiceName,
+            'android:exported': 'false',
+            'android:foregroundServiceType': 'dataSync',
+            'android:stopWithTask': 'false',
+          },
+        });
+      }
     }
     return cfg;
   });
