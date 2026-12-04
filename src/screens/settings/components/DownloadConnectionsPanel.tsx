@@ -28,11 +28,32 @@ const DownloadConnectionsPanel = ({
   const colors = useM3Colors();
   const [width, setWidth] = useState(0);
   const cells = useMemo(
-    () => buildSegmentCells(totalBytes, details.ranges, COLUMNS * ROWS),
-    [totalBytes, details.ranges],
+    () => details.parts ? [] : buildSegmentCells(totalBytes, details.ranges, COLUMNS * ROWS),
+    [totalBytes, details.ranges, details.parts],
   );
   const activeRanges = details.ranges.filter(range => range.active);
   const cellSize = width > 0 ? (width - GAP * (COLUMNS - 1)) / COLUMNS : 0;
+
+  if (details.parts) {
+    return <View testID="download-connections-panel" className="mt-3 gap-3 p-3"
+      style={{borderRadius: 16, backgroundColor: colors.surfaceContainer}}>
+      {details.parts.map((part, index) => {
+        const percent = Math.floor(part.bytes * 100 / part.total);
+        return <View key={index} accessible accessibilityRole="progressbar"
+          accessibilityLabel={'Part ' + (index + 1)} accessibilityValue={{min: 0, max: 100, now: percent}}>
+          <View className="mb-1 flex-row items-center justify-between">
+            <Text style={{color: colors.onSurface}}>Part {index + 1}</Text>
+            <Text style={{color: colors.onSurfaceVariant, fontVariant: ['tabular-nums'], fontSize: 12}}>
+              {formatDownloadBytes(part.bytes)} / {formatDownloadBytes(part.total)} · {percent}%
+            </Text>
+          </View>
+          <View style={{height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: colors.surfaceContainerHighest}}>
+            <View style={{height: 4, width: `${percent}%`, backgroundColor: primary}} />
+          </View>
+        </View>;
+      })}
+    </View>;
+  }
 
   return (
     <View

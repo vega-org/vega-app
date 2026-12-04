@@ -1,3 +1,4 @@
+import useDownloadConnectionsStore from '../zustand/downloadConnectionsStore';
 import {clearRanges, downloadRanges} from './rangeTransfer.ios';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as RNFS from '@dr.pogodin/react-native-fs';
@@ -42,7 +43,9 @@ export const httpDownloadBackend: DownloadBackend = {
       useDownloadsStore.getState().updateDownload(record.id, {backendJobId: record.id, status: 'downloading', canPause: true, canResume: false});
       if (!snapshot?.resumeData && record.downloadConnections !== undefined && record.downloadConnections !== 1) {
         const complete = await downloadRanges({record, destination}, transfer.controller,
-          (bytesWritten, totalBytes) => report({bytesWritten, totalBytes}));
+          (bytesWritten, totalBytes) => report({bytesWritten, totalBytes}),
+          details => useDownloadConnectionsStore.getState().setDetails(record.id, details));
+        useDownloadConnectionsStore.getState().clearDetails(record.id);
         if (transfer.paused) throw new DownloadPausedError();
         if (transfer.cancelled) throw new Error('Download cancelled');
         await clearRanges(record.id);
@@ -66,7 +69,7 @@ export const httpDownloadBackend: DownloadBackend = {
         if (snapshot?.resumeData) await removeState(record.id);
         throw error;
       }
-    } finally { finish(); if (active.get(record.id) === transfer) active.delete(record.id); }
+    } finally { useDownloadConnectionsStore.getState().clearDetails(record.id); finish(); if (active.get(record.id) === transfer) active.delete(record.id); }
   },
   async pause(id) {
     const transfer = active.get(id);

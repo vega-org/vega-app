@@ -1,3 +1,4 @@
+import type {DownloadConnectionDetails} from '../zustand/downloadConnectionsStore';
 import {fetch} from 'expo/fetch';
 import * as FS from '@dr.pogodin/react-native-fs';
 import {fromByteArray} from 'base64-js';
@@ -15,7 +16,8 @@ export async function clearRanges(id: string) {
 
 // A marker is committed only after every byte of its block is on disk.
 export async function downloadRanges({record, destination}: DownloadBackendContext, controller: AbortController,
-  progress: (bytes: number, total: number) => void): Promise<boolean> {
+  progress: (bytes: number, total: number) => void,
+  reportParts?: (details: DownloadConnectionDetails) => void): Promise<boolean> {
   const {url, headers, id} = record;
   const {size, etag} = await probeDownload(url, headers, controller.signal);
   if (!etag || !size || size < multipartMinimum || controller.signal.aborted) return false;
@@ -29,21 +31,38 @@ export async function downloadRanges({record, destination}: DownloadBackendConte
     await FS.writeFile(path, '', 'base64');
   }
   const completed = new Set(await FS.readdir(checkpoint));
-  const remaining: number[] = [];
-  let bytes = 0;
-  for (let index = 0; index < Math.ceil(total / blockSize); index++) {
-    if (completed.has(String(index))) bytes += Math.min(blockSize, total - index * blockSize);
-    else remaining.push(index);
+  const blockCount = Math.ceil(total / blockSize);
+  const limit = Math.min(blockCount, [2, 4, 6].includes(record.downloadConnections || 0) ? record.downloadConnections! : 4);
+  const parts = Array.from({length: limit}, (_, index) => {
+    const first = Math.floor(index * blockCount / limit);
+    const stop = Math.floor((index + 1) * blockCount / limit);
+    const remaining: number[] = [];
+    let bytes = 0;
+    for (let block = first; block < stop; block++) {
+      if (completed.has(String(block))) bytes += Math.min(blockSize, total - block * blockSize);
+      else remaining.push(block);
+    }
+    return {remaining, bytes, total: Math.min(total, stop * blockSize) - first * blockSize};
+  });
+  let bytes = parts.reduce((sum, part) => sum + part.bytes, 0);
+  let lastUpdate = -Infinity;
+  function publish() {
+    progress(bytes, total);
+    const now = Date.now();
+    if (now - lastUpdate < 400 && bytes !== total) return;
+    lastUpdate = now;
+    reportParts?.({ranges: [], connectionLimit: limit,
+      connections: parts.filter(part => part.bytes < part.total).length,
+      parts: parts.map(part => ({bytes: part.bytes, total: part.total}))});
   }
-  progress(bytes, total);
+  publish();
   const requests = new AbortController();
   const stop = () => requests.abort();
   controller.signal.addEventListener('abort', stop);
-  let cursor = 0;
-  async function worker() {
+  async function worker(part: typeof parts[number]) {
     try {
-      while (!controller.signal.aborted && !requests.signal.aborted && cursor < remaining.length) {
-        const index = remaining[cursor++];
+      for (const index of part.remaining) {
+        if (controller.signal.aborted || requests.signal.aborted) break;
         const start = index * blockSize;
         const end = Math.min(total, start + blockSize) - 1;
         const range = start + '-' + end;
@@ -62,7 +81,8 @@ export async function downloadRanges({record, destination}: DownloadBackendConte
           await FS.write(path, fromByteArray(result.value), offset, 'base64');
           offset += result.value.length;
           bytes += result.value.length;
-          progress(bytes, total);
+          part.bytes += result.value.length;
+          publish();
         }
         if (offset !== end + 1) throw new Error('Incomplete range');
         await FS.writeFile(checkpoint + '/' + index, '', 'utf8');
@@ -73,8 +93,7 @@ export async function downloadRanges({record, destination}: DownloadBackendConte
     }
   }
   try {
-    const count = Math.min(remaining.length, [2, 4, 6].includes(record.downloadConnections || 0) ? record.downloadConnections! : 4);
-    const results = await Promise.allSettled(Array.from({length: count}, worker));
+    const results = await Promise.allSettled(parts.map(worker));
     return !controller.signal.aborted && results.every(result => result.status === 'fulfilled') && Number((await FS.stat(path)).size) === total;
   } finally {
     stop();

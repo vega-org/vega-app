@@ -71,7 +71,8 @@ const CurrentDownloadRow = ({
   const details = useDownloadConnectionsStore(
     state => state.details[item.id],
   );
-  const [expanded, setExpanded] = useState(false);
+  const [expansion, setExpanded] = useState<boolean | null>(null);
+  const expanded = expansion ?? Boolean(details?.parts?.length);
   const showDetails = expanded && details && item.totalBytes > 0;
 
   return (
@@ -89,7 +90,7 @@ const CurrentDownloadRow = ({
         accessibilityLabel={`${expanded ? 'Hide' : 'Show'} connections for ${item.title}`}
         accessibilityState={{expanded}}
         disabled={!details}
-        onPress={() => setExpanded(value => !value)}
+        onPress={() => setExpanded(!expanded)}
         borderRadius={16}
         focusBorderColor={focusBorderColor}
         style={{flexDirection: 'row'}}>

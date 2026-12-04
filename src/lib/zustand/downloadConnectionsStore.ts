@@ -3,6 +3,7 @@ import type {DownloadRange} from '../downloadSegmentMap';
 
 export interface DownloadConnectionDetails {
   ranges: DownloadRange[];
+  parts?: {bytes: number; total: number}[];
   /** Connections receiving data now. */
   connections: number;
   /** Connections allowed now; below the setting after a rate limit. */

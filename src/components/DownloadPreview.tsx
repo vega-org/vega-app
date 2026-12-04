@@ -1,3 +1,4 @@
+import {formatDownloadBytes} from '../lib/downloadFormatting';
 import React, {useEffect, useState} from 'react';
 import {Text, TouchableOpacity, View} from 'react-native';
 import {BottomSheetScrollView} from '@gorhom/bottom-sheet';
@@ -26,19 +27,23 @@ export default function DownloadPreview({stream, confirm, back}: {
   const parallel = !!(info?.etag && info.size && info.size >= multipartMinimum);
   const rows = [
     ['Server', stream.server || 'Unknown'],
-    ['File size', info?.size ? (info.size / 1048576).toLocaleString(undefined, {maximumFractionDigits: 1}) + ' MiB' : direct && !info ? 'Checking…' : 'Unknown'],
+    ...(stream.quality ? [['Quality', stream.quality]] : []),
+    ['File size', info?.size ? formatDownloadBytes(info.size) : direct && !info ? 'Checking…' : 'Unknown'],
     ['Resume support', direct && !info ? 'Checking…' : info?.ranges === undefined ? 'Unknown' : info.ranges ? 'Byte ranges supported' : 'Unavailable'],
     ['Save to', getDownloadLocationDisplayValue(settingsStorage.getDownloadLocationConfig())],
   ];
-  return <BottomSheetScrollView contentContainerStyle={{paddingBottom: 40, gap: 12}}>
+  return <BottomSheetScrollView contentContainerStyle={{paddingBottom: 40, gap: 16}}>
     <Text accessibilityRole="header" style={{fontSize: 21, fontWeight: '700', color: colors.onSurface}}>Download details</Text>
-    {rows.map(([label, value]) => <View key={label} style={{flexDirection: 'row', justifyContent: 'space-between', gap: 12}}>
+    <View style={{backgroundColor: colors.surfaceContainerHighest, borderRadius: 16, paddingHorizontal: 16}}>
+    {rows.map(([label, value], index) => <View key={label} style={{minHeight: 46, paddingVertical: 10, alignItems: 'center',
+      borderBottomWidth: index === rows.length - 1 ? 0 : 0.5, borderColor: colors.outlineVariant, flexDirection: 'row', justifyContent: 'space-between', gap: 12}}>
       <Text style={{color: colors.onSurfaceVariant}}>{label}</Text>
       <Text style={{color: colors.onSurface, flexShrink: 1, textAlign: 'right'}}>{value}</Text>
     </View>)}
+    </View>
     {parallel && <View>
-      <Text style={{color: colors.onSurfaceVariant}}>Connections</Text>
-      <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6}}>
+      <Text style={{color: colors.onSurfaceVariant}}>Connections{connections === 0 ? ' · Auto (up to 4)' : ''}</Text>
+      <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8}}>
         {[0, 1, 2, 4, 6].map(value => <TouchableOpacity key={value} accessibilityRole="radio"
           accessibilityState={{selected: connections === value}} onPress={() => setConnections(value)}
           style={{paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', borderRadius: 12,
@@ -52,7 +57,7 @@ export default function DownloadPreview({stream, confirm, back}: {
         <Text style={{color: colors.onSurface}}>Back</Text>
       </TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" onPress={() => confirm(parallel ? connections : 1)}
-        style={{padding: 14, borderRadius: 14, backgroundColor: colors.primary}}>
+        style={{flex: 1, alignItems: 'center', padding: 14, borderRadius: 14, backgroundColor: colors.primary}}>
         <Text style={{color: colors.onPrimary}}>Download</Text>
       </TouchableOpacity>
     </View>
