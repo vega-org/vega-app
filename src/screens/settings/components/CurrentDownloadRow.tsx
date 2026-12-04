@@ -1,6 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useState} from 'react';
-import {Image, Text, View} from 'react-native';
+import {Image, LayoutAnimation, Text, View} from 'react-native';
+import {useReducedMotion} from 'react-native-reanimated';
 import {TVFocusable} from '../../../components/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {
@@ -71,9 +72,15 @@ const CurrentDownloadRow = ({
   const details = useDownloadConnectionsStore(
     state => state.details[item.id],
   );
-  const [expansion, setExpanded] = useState<boolean | null>(null);
-  const expanded = expansion ?? Boolean(details?.parts?.length);
-  const showDetails = expanded && details && item.totalBytes > 0;
+  const [expanded, setExpanded] = useState(false);
+  const reduceMotion = useReducedMotion();
+  const canExpand = !!details && (Boolean(details.parts?.length) || item.totalBytes > 0);
+  const toggleDetails = () => {
+    if (!reduceMotion) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
+    setExpanded(value => !value);
+  };
 
   return (
     <View
@@ -84,16 +91,7 @@ const CurrentDownloadRow = ({
         borderRadius: 20,
         borderWidth: 1,
       }}>
-      <TVFocusable
-        testID={`download-details-${item.id}`}
-        accessibilityRole="button"
-        accessibilityLabel={`${expanded ? 'Hide' : 'Show'} connections for ${item.title}`}
-        accessibilityState={{expanded}}
-        disabled={!details}
-        onPress={() => setExpanded(!expanded)}
-        borderRadius={16}
-        focusBorderColor={focusBorderColor}
-        style={{flexDirection: 'row'}}>
+      <View style={{flexDirection: 'row'}}>
         <View
           className="h-24 w-16 overflow-hidden"
           style={{
@@ -141,18 +139,12 @@ const CurrentDownloadRow = ({
                 }}>
                 {statusLabels[item.status]}
               </Text>
-              {details ? (
-                <MaterialCommunityIcons
-                  name={expanded ? 'chevron-up' : 'chevron-down'}
-                  size={16}
-                  color={colors.onSurfaceVariant}
-                />
-              ) : null}
             </View>
           </View>
 
           <View className="mt-3">
             <DownloadProgressBar
+              parts={details?.parts}
               progress={progress}
               color={failed ? colors.error : primary}
             />
@@ -178,9 +170,26 @@ const CurrentDownloadRow = ({
             </View>
           </View>
         </View>
-      </TVFocusable>
+      </View>
 
-      {showDetails && (
+      {canExpand && (
+        <TVFocusable
+          testID={`download-details-${item.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={`${expanded ? 'Hide' : 'Show'} download details for ${item.title}`}
+          accessibilityState={{expanded}}
+          onPress={toggleDetails}
+          borderRadius={12}
+          focusBorderColor={focusBorderColor}
+          style={{minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4}}>
+          <Text className="text-sm font-medium" style={{color: colors.onSurfaceVariant}}>
+            {details?.parts?.length ? `Parts (${details.parts.length})` : 'Connections'}
+          </Text>
+          <MaterialCommunityIcons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.onSurfaceVariant} />
+        </TVFocusable>
+      )}
+
+      {expanded && canExpand && details && (
         <DownloadConnectionsPanel
           details={details}
           totalBytes={item.totalBytes}
