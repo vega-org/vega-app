@@ -125,6 +125,7 @@ const DownloadProgress = ({
 };
 
 type PendingDownload = {
+  downloadConnections?: number;
   downloadId: string;
   title: string;
   showName?: string;
@@ -436,7 +437,7 @@ const DownloadComponent = ({
     );
   };
 
-  const downloadSingleVideoStream = async (server: Stream) => {
+  const downloadSingleVideoStream = async (server: Stream, downloadConnections?: number) => {
     const resolvedSkip =
       server.skip && server.skip.length > 0
         ? server.skip
@@ -450,6 +451,7 @@ const DownloadComponent = ({
 
     await startDownloadWithLocation({
       downloadId: targetDownloadId,
+      downloadConnections,
       title: title,
       showName,
       episodeName,
@@ -747,8 +749,8 @@ const DownloadComponent = ({
         isSubDownloaded={isSubDownloaded}
         onDeleteSub={deleteSubtitleDownload}
         subtitleSearchQuery={imdbId || showName || title}
-        onPressVideo={(server: Stream) => {
-          downloadSingleVideoStream(server);
+        onPressVideo={(server: Stream, connections?: number) => {
+          downloadSingleVideoStream(server, connections);
         }}
         onPressExternalVideo={(server: Stream) => {
           openExternalApp(server.link, server.type, server.headers);
