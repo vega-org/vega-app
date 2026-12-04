@@ -103,17 +103,36 @@ class DlnaService {
       subtitleUrl,
     });
     console.info('[DlnaLoad] subtitleUrl:', subtitleUrl || 'none');
-    await VegaDlna.setAVTransportURI(
-      device.controlUrl,
-      mediaUrl,
-      title,
-      subtitleUrl || null,
-    );
-    if (!isCurrent() || generation !== this.pollingGeneration)
-      throw new RemotePlaybackCanceledError('DLNA load canceled');
+    const assertCurrent = () => {
+      if (!isCurrent() || generation !== this.pollingGeneration)
+        throw new RemotePlaybackCanceledError('DLNA load canceled');
+    };
+    assertCurrent();
+    await VegaDlna.stop(device.controlUrl).catch(() => {});
+    assertCurrent();
+    const setUri = () =>
+      VegaDlna.setAVTransportURI(
+        device.controlUrl,
+        mediaUrl,
+        title,
+        subtitleUrl || null,
+      );
+    try {
+      await setUri();
+    } catch (error) {
+      assertCurrent();
+      if (!/UPnP error 701\b/i.test(String((error as Error)?.message || error))) {
+        throw error;
+      }
+      await VegaDlna.stop(device.controlUrl).catch(() => {});
+      assertCurrent();
+      await new Promise(resolve => setTimeout(resolve, 300));
+      assertCurrent();
+      await setUri();
+    }
+    assertCurrent();
     await VegaDlna.play(device.controlUrl);
-    if (!isCurrent() || generation !== this.pollingGeneration)
-      throw new RemotePlaybackCanceledError('DLNA load canceled');
+    assertCurrent();
     useRemoteStore.getState().setStatus('playing');
     this.startPolling(device.controlUrl);
   }

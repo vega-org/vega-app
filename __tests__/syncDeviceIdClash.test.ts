@@ -111,6 +111,7 @@ jest.mock('react-native', () => ({
         else mockFiles.set(child, '');
         return child;
       },
+      readManifest: async (uri: string) => mockFiles.get(uri) ?? '',
       writeManifest: async (uri: string, content: string) => {
         mockFiles.set(uri, content);
       },
