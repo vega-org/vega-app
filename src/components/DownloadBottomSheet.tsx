@@ -144,6 +144,7 @@ const formatQualityLabel = (quality?: string): string => {
 
 type Props = {
   data: Stream[];
+  initialPreview?: Stream | null;
   loading: boolean;
   title?: string;
   showModal: boolean;
@@ -164,6 +165,7 @@ type Props = {
 };
 const DownloadBottomSheet = ({
   data,
+  initialPreview,
   loading,
   showModal,
   setModal,
@@ -194,7 +196,9 @@ const DownloadBottomSheet = ({
   };
   const colors = useM3Colors();
   const [preview, setPreview] = React.useState<Stream | null>(null);
-  useEffect(() => { if (!showModal) setPreview(null); }, [showModal]);
+  useEffect(() => {
+    setPreview(showModal ? initialPreview ?? null : null);
+  }, [initialPreview, showModal]);
   const [activeTab, setActiveTab] = React.useState<1 | 2>(1);
   const [searchQuery, setSearchQuery] = React.useState(subtitleSearchQuery ?? '');
   useEffect(() => {
@@ -1069,7 +1073,7 @@ const DownloadBottomSheet = ({
         onLayout={event => setSheetContainerHeight(event.nativeEvent.layout.height)}>
         <BottomSheet
           ref={bottomSheetRef}
-          index={0}
+          index={initialPreview ? 1 : 0}
           enablePanDownToClose
           enableDynamicSizing={false}
           snapPoints={['50%', '85%']}

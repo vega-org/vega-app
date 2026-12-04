@@ -15,7 +15,7 @@ interface SourcePickerModalProps {
   defaultSource?: ProviderSource;
   onDismiss: () => void;
   onSelectSource: (source: ProviderSource) => void;
-  onRequestRemoveSource: (author: string) => void;
+  onRemoveSource: (author: string) => Promise<void>;
 }
 
 export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
@@ -24,16 +24,54 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
   defaultSource,
   onDismiss,
   onSelectSource,
-  onRequestRemoveSource,
+  onRemoveSource,
 }) => {
   const colors = useM3Colors();
+  const [target, setTarget] = React.useState<string>();
+  const [removing, setRemoving] = React.useState(false);
+  const busy = React.useRef(false);
+  const [error, setError] = React.useState('');
+  const cancel = () => {
+    if (busy.current) return;
+    if (target) { setTarget(undefined); setError(''); }
+    else onDismiss();
+  };
+  const remove = async () => {
+    if (!target || busy.current) return;
+    busy.current = true;
+    setRemoving(true);
+    try {
+      await onRemoveSource(target);
+      setTarget(undefined);
+      setError('');
+    } catch {
+      setError('Could not finish removing this source. Try again.');
+    } finally {
+      busy.current = false;
+      setRemoving(false);
+    }
+  };
 
   return (
     <MaterialDialogSurface
       visible={visible}
-      onDismiss={onDismiss}
+      onDismiss={cancel}
       style={{maxHeight: 560}}>
-      <TVFocusGuide autoFocus={true} trapFocusRight={true}>
+      {target ? <View>
+        <Text role="titleLarge" style={{color: colors.onSurface}}>Remove source?</Text>
+        <Text className="my-4" style={{color: colors.onSurfaceVariant}}>
+          Remove {target} and its installed providers?
+        </Text>
+        {error ? <Text accessibilityRole="alert" style={{color: colors.error}}>{error}</Text> : null}
+        <View className="flex-row justify-end gap-3">
+          <TVFocusable accessibilityRole="button" accessibilityLabel="Cancel removal" onPress={cancel} style={{padding: 12}}>
+            <Text style={{color: colors.primary}}>Cancel</Text>
+          </TVFocusable>
+          <TVFocusable accessibilityRole="button" accessibilityLabel="Confirm removal" disabled={removing} onPress={remove} style={{padding: 12}}>
+            <Text style={{color: colors.error}}>{removing ? 'Removing…' : 'Remove'}</Text>
+          </TVFocusable>
+        </View>
+      </View> : <TVFocusGuide autoFocus={true} trapFocusRight={true}>
         <View className="mb-3 flex-row items-center justify-between">
           <View>
             <Text
@@ -140,7 +178,7 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
               </TVFocusable>
               <TVFocusable
                 accessibilityLabel={`Remove ${source.author} source`}
-                onPress={() => onRequestRemoveSource(source.author)}
+                onPress={() => setTarget(source.author)}
                 borderRadius={14}
                 focusScale={1.1}
                 style={{
@@ -162,7 +200,7 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
           );
         })}
         </ScrollView>
-      </TVFocusGuide>
+      </TVFocusGuide>}
     </MaterialDialogSurface>
   );
 };
