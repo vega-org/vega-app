@@ -1,6 +1,6 @@
 import React from 'react';
 import {View} from 'react-native';
-import {Host, Switch} from '@expo/ui/jetpack-compose';
+import {Host, Switch} from '../../platform/controls';
 import {TVFocusable} from '../tv';
 import AppText from '../ui/Text';
 import {isTV} from '../../lib/tv/constants';

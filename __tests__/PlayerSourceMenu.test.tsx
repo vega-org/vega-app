@@ -197,3 +197,19 @@ it('assigns no preferred server row when the server list is empty', () => {
   expect(props.onSelectQuality).toHaveBeenCalledWith(1);
   act(() => tree.unmount());
 });
+
+it('distinguishes duplicate servers without showing their signed query', () => {
+  const duplicates = ['mkv.zip', 'mkv'].map(ext => ({
+    ...streams[0], server: 'CF Worker', link: `https://media.example/video.${ext}?signature=private`,
+  }));
+  let tree!: renderer.ReactTestRenderer;
+  act(() => { tree = renderer.create(<PlayerSourceMenu {...props} streams={duplicates} />); });
+  const rows = tree.root.findAllByType(PlayerMenuRow).filter(row => row.props.title.startsWith('CF Worker'));
+  expect(rows.map(row => [row.props.title, row.props.detail])).toEqual([
+    ['CF Worker 1', 'media.example · .mkv.zip'],
+    ['CF Worker 2', 'media.example · .mkv'],
+  ]);
+  act(() => rows[1].props.onPress());
+  expect(props.onSelectStream).toHaveBeenCalledWith(duplicates[1]);
+  act(() => tree.unmount());
+});

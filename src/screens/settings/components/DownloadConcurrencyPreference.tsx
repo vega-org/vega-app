@@ -1,8 +1,8 @@
 import {registerInteractionCommit} from '../../../lib/performance/idleWork';
-import {Host, Slider} from '@expo/ui/jetpack-compose';
-import {fillMaxWidth} from '@expo/ui/jetpack-compose/modifiers';
+import {Host, Slider} from '../../../platform/controls';
+import {fillMaxWidth} from '../../../platform/controlModifiers';
 import React, {useCallback, useRef, useState} from 'react';
-import {View, findNodeHandle} from 'react-native';
+import {View, findNodeHandle, Platform} from 'react-native';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Surface from '../../../components/ui/Surface';
@@ -214,6 +214,7 @@ const DownloadConcurrencyPreference = ({
 
         <View className="h-px bg-m3-outline-variant" />
 
+        {Platform.OS === 'android' && (
         <SettingsSliderRow
           title="Connections per Download"
           description="Faster on servers that limit speed per connection. Applies to new and resumed downloads"
@@ -228,6 +229,7 @@ const DownloadConcurrencyPreference = ({
             settingsStorage.setDownloadConnections(next)
           }
         />
+        )}
         <SettingsSwitchRow
           title="Automatically try next server"
           description="Try another compatible server if a download fails before 1%"

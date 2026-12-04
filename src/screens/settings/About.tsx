@@ -1,12 +1,14 @@
+import {Platform} from 'react-native';
 import {SettingsSearchScrollView} from '../../components/ui/SettingsSearchTarget';
 import {useFocusEffect} from '@react-navigation/native';
-import {View, ToastAndroid, Linking, BackHandler, findNodeHandle} from 'react-native';
+import {View, Linking, BackHandler, findNodeHandle} from 'react-native';
+import {Toast} from '../../platform/feedback';
 // import pkg from '../../../package.json';
 import React, {useState, useEffect, useRef, useCallback} from 'react';
 import {settingsStorage} from '../../lib/storage';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 import * as Application from 'expo-application';
-import Constants from 'expo-constants';
+import {isPlayStoreBuild} from '../../lib/appBuildConfig';
 import {notificationService} from '../../lib/services/Notification';
 import SettingsChoiceDialog from '../../components/ui/SettingsChoiceDialog';
 import SettingsRow from '../../components/ui/SettingsRow';
@@ -29,6 +31,11 @@ import {
   clearLogs,
 } from '../../lib/logging/vegaLog';
 import {selectUpdate, type AppRelease} from '../../lib/services/appUpdateReleases';
+import {
+  checkForOtaUpdate,
+  getInstalledOtaMetadata,
+  showInstalledOtaDetails,
+} from '../../lib/services/otaUpdateService';
 import {useRemoteStore} from '../../lib/remote/remoteStore';
 
 const deletePartialFile = async (filePath: string) => {
@@ -216,19 +223,23 @@ export const checkForUpdate = async (
   setUpdateLoading: React.Dispatch<React.SetStateAction<boolean>>,
   autoDownload: boolean,
   showToast: boolean = true,
-) => {
+): Promise<boolean> => {
+  if (Platform.OS === 'ios') {
+    if (showToast) showAppDialog({title: 'iOS updates', message: 'Install a newer signed Vega iOS build using the same signing service or TestFlight you used to install this version.', actions: [{label: 'OK'}]});
+    setUpdateLoading(false); return false;
+  }
   setUpdateLoading(true);
   try {
     const beta = settingsStorage.getUpdateChannel() === 'beta';
     const endpoint = beta ? 'releases?per_page=100' : 'releases/latest';
     const res = await fetch(`https://api.github.com/repos/vega-org/vega-app/${endpoint}`);
     if (res.status === 403 || res.status === 429) {
-      ToastAndroid.show(
+      Toast.show(
         'GitHub API rate limit exceeded. Please wait a few minutes before trying again.',
-        ToastAndroid.LONG,
+        Toast.LONG,
       );
       setUpdateLoading(false);
-      return;
+      return false;
     }
     if (!res.ok) {
       throw new Error(`GitHub release check failed with status ${res.status}`);
@@ -241,7 +252,7 @@ export const checkForUpdate = async (
     }
     const data = selectUpdate(releases, localVersion ?? '', beta, isTV);
     if (data) {
-      ToastAndroid.show('New update available', ToastAndroid.SHORT);
+      Toast.show('New update available', Toast.SHORT);
       const targetKeyword = isTV ? 'tv' : 'mobile';
       const apkAssets = data.assets?.filter((asset: any) =>
         asset.name?.endsWith('.apk') && asset.browser_download_url,
@@ -254,7 +265,7 @@ export const checkForUpdate = async (
         label: 'Open GitHub release',
         onPress: () => {
           void Linking.openURL(data.html_url).catch(() => {
-            ToastAndroid.show('Could not open the GitHub release', ToastAndroid.SHORT);
+            Toast.show('Could not open the GitHub release', Toast.SHORT);
           });
         },
       };
@@ -274,8 +285,10 @@ export const checkForUpdate = async (
             ]
           : [{label: 'Cancel'}, {...githubAction, variant: 'primary'}],
       });
+      setUpdateLoading(false);
+      return true;
     } else {
-      showToast && ToastAndroid.show('App is up to date', ToastAndroid.SHORT);
+      showToast && Toast.show('App is up to date', Toast.SHORT);
     }
   } catch (error) {
     const isRateLimit =
@@ -284,10 +297,11 @@ export const checkForUpdate = async (
     const msg = isRateLimit
       ? 'GitHub API rate limit exceeded. Please wait a few minutes before trying again.'
       : 'Failed to check for update';
-    ToastAndroid.show(msg, ToastAndroid.SHORT);
+    Toast.show(msg, Toast.SHORT);
     console.log('Update error', error);
   }
   setUpdateLoading(false);
+  return false;
 };
 
 const updateChannels = [
@@ -296,13 +310,18 @@ const updateChannels = [
 ] as const;
 
 const About = ({navigation}: any) => {
-  const isPlayStore = Boolean(Constants.expoConfig?.extra?.isPlayStore);
+  const isPlayStore = Platform.OS === 'ios' || isPlayStoreBuild();
   const colors = useM3Colors();
   const backRef = useRef<View>(null);
   const autoDownloadRef = useRef<View>(null);
   const [backHandle, setBackHandle] = useState<number | null>(null);
   const [autoDownloadHandle, setAutoDownloadHandle] = useState<number | null>(null);
   const [updateLoading, setUpdateLoading] = useState(false);
+  const [otaLoading, setOtaLoading] = useState(false);
+  const [otaEnabled, setOtaEnabled] = useState<boolean>(
+    settingsStorage.isOtaUpdatesEnabled(),
+  );
+  const installedOta = getInstalledOtaMetadata();
   const [autoDownload, setAutoDownload] = useState(
     settingsStorage.isAutoDownloadEnabled(),
   );
@@ -321,9 +340,9 @@ const About = ({navigation}: any) => {
     setClearingLogs(true);
     try {
       await clearLogs();
-      ToastAndroid.show('Logs cleared', ToastAndroid.SHORT);
+      Toast.show('Logs cleared', Toast.SHORT);
     } catch (error: any) {
-      ToastAndroid.show(error?.message || 'Could not clear logs', ToastAndroid.SHORT);
+      Toast.show(error?.message || 'Could not clear logs', Toast.SHORT);
     } finally {
       setClearingLogs(false);
     }
@@ -341,9 +360,9 @@ const About = ({navigation}: any) => {
           : undefined,
       );
     } catch (error: any) {
-      ToastAndroid.show(
+      Toast.show(
         error?.message || 'Could not export logs',
-        ToastAndroid.SHORT,
+        Toast.SHORT,
       );
     } finally {
       setExportingLogs(false);
@@ -412,6 +431,10 @@ const About = ({navigation}: any) => {
         </View>
 
         <SettingsSection title="App">
+          {Platform.OS === 'ios' && <SettingsRow title="Playback components"
+            description="AetherEngine 7.77.0 · LGPL-3.0; FFmpeg · LGPL; libdovi and Anime4K · MIT"
+            icon="file-document-outline" onPress={() => Linking.openURL('https://github.com/vega-org/vega-app/tree/main/licenses')} />}
+
           <SettingsRow
             title="Version"
             description={`Vega ${Application.nativeApplicationVersion || ''}`}
@@ -419,6 +442,7 @@ const About = ({navigation}: any) => {
             divider={isPlayStore}
           />
 
+          {Platform.OS === 'ios' && <SettingsRow title="iOS updates" description="Install through your signing service or TestFlight" icon="update" onPress={() => checkForUpdate(setUpdateLoading, false, true)} />}
           {!isPlayStore && (
             <>
               <SettingsSwitchRow
@@ -463,6 +487,40 @@ const About = ({navigation}: any) => {
               />
             </>
           )}
+        </SettingsSection>
+
+        <SettingsSection title="OTA updates">
+          <SettingsSwitchRow
+            title="OTA updates"
+            description="Check for verified JS & UI updates from GitHub Releases on startup"
+            value={otaEnabled}
+            onValueChange={next => {
+              setOtaEnabled(next);
+              settingsStorage.setOtaUpdatesEnabled(next);
+            }}
+          />
+          <SettingsRow
+            title="Check for OTA update"
+            description="Fetch and verify the latest signed OTA manifest from GitHub"
+            icon="cloud-download-outline"
+            trailing={otaLoading ? <LoadingIndicator size={14} /> : undefined}
+            onPress={
+              otaLoading
+                ? undefined
+                : () => void checkForOtaUpdate({manual: true, setLoading: setOtaLoading})
+            }
+          />
+          <SettingsRow
+            title="Current bundle"
+            description={
+              installedOta
+                ? `OTA ${installedOta.shortSha || 'verified'} · Verified from GitHub`
+                : `Built-in (v${Application.nativeApplicationVersion || ''})`
+            }
+            icon="shield-check-outline"
+            divider={false}
+            onPress={showInstalledOtaDetails}
+          />
         </SettingsSection>
 
         {!isTV && (

@@ -1,8 +1,8 @@
 import React from 'react';
 import { View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { Host, LoadingIndicator } from '@expo/ui/jetpack-compose';
-import { size as indicatorSize } from '@expo/ui/jetpack-compose/modifiers';
+import { Host, LoadingIndicator } from '../../../../platform/controls';
+import { size as indicatorSize } from '../../../../platform/controlModifiers';
 import AppText from '../../../../components/ui/Text';
 import { TVFocusable } from '../../../../components/tv';
 import type { MaterialColors } from '../../../../theme/colors';

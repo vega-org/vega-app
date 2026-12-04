@@ -1,6 +1,6 @@
 import {SettingsSearchAnchor} from './SettingsSearchTarget';
 import React, {useCallback, useRef, useState} from 'react';
-import {findNodeHandle, Platform, Pressable, Switch, View} from 'react-native';
+import {findNodeHandle, I18nManager, Platform, Pressable, Switch, View} from 'react-native';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
@@ -27,6 +27,7 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
   nextFocusUp,
 }: SettingsSwitchRowProps, forwardedRef) => {
   const colors = useM3Colors();
+  const touchStartX = useRef<number | null>(null);
   const rowRef = useRef<View>(null);
   const [rowHandle, setRowHandle] = useState<number | null>(null);
   const setRefs = useCallback((node: View | null) => {
@@ -54,6 +55,24 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
     [onValueChange],
   );
 
+  const toggle = (
+    <Switch
+      accessibilityLabel={title}
+      value={value}
+      disabled={isTV}
+      accessible={Platform.OS !== 'ios'}
+      focusable={false}
+      pointerEvents={isTV ? 'none' : 'auto'}
+      importantForAccessibility={isTV ? 'no' : 'auto'}
+      onValueChange={isTV || Platform.OS === 'ios' ? undefined : handleToggle}
+      thumbColor={value ? colors.onPrimary : colors.outline}
+      trackColor={{
+        false: colors.surfaceContainerHighest,
+        true: colors.primary,
+      }}
+    />
+  );
+
   const renderContent = (isFocused: boolean) => (
     <SettingsSearchAnchor label={title}>
       <View
@@ -79,20 +98,13 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
             </AppText>
           ) : null}
         </View>
-        <Switch
-          accessibilityLabel={title}
-          value={value}
-          disabled={isTV}
-          focusable={false}
-          pointerEvents={isTV ? 'none' : 'auto'}
-          importantForAccessibility={isTV ? 'no' : 'auto'}
-          onValueChange={isTV ? undefined : handleToggle}
-          thumbColor={value ? colors.onPrimary : colors.outline}
-          trackColor={{
-            false: colors.surfaceContainerHighest,
-            true: colors.primary,
-          }}
-        />
+        {Platform.OS === 'ios' ? (
+          // The row handles touch and VoiceOver. A directly touched UISwitch
+          // can produce its own feedback outside Vega's haptics preference.
+          <View pointerEvents="none" accessibilityElementsHidden>
+            {toggle}
+          </View>
+        ) : toggle}
       </View>
     </SettingsSearchAnchor>
   );
@@ -121,7 +133,17 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
       accessibilityRole="switch"
       accessibilityState={{checked: value}}
       accessibilityLabel={title}
-      onPress={() => handleToggle(!value)}
+      onPressIn={Platform.OS === 'ios' ? event => {
+        touchStartX.current = event.nativeEvent.pageX;
+      } : undefined}
+      onPress={event => {
+        const startX = touchStartX.current;
+        touchStartX.current = null;
+        const dx = startX == null ? 0 : event.nativeEvent.pageX - startX;
+        const next = Math.abs(dx) > 12 ? (I18nManager.isRTL ? dx < 0 : dx > 0) : !value;
+        if (next !== value) handleToggle(next);
+      }}
+      onAccessibilityTap={Platform.OS === 'ios' ? () => handleToggle(!value) : undefined}
       // Ripple keeps playing after a quick tap, unlike a pressed-state
       // opacity change that flips back before it can be seen.
       android_ripple={{color: rippleColor(colors.onSurface)}}

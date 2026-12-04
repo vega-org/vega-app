@@ -1,7 +1,8 @@
 import {SettingsSearchAnchor} from '../../../components/ui/SettingsSearchTarget';
 import React, {useState} from 'react';
-import {Platform, Pressable, ToastAndroid, View} from 'react-native';
-import {isDynamicColorAvailable} from '@expo/ui/jetpack-compose';
+import {Platform, Pressable, View} from 'react-native';
+import {Toast} from '../../../platform/feedback';
+import {isDynamicColorAvailable} from '../../../platform/materialColors';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import useThemeStore from '../../../lib/zustand/themeStore';
 import {M3_SEEDS} from '../../../theme/seeds';
@@ -44,51 +45,55 @@ const AppearancePreference = () => {
         Appearance
       </AppText>
       <Surface level="low" className="overflow-hidden">
-        <TVFocusable
-          testID="accent-source-wallpaper"
-          disabled={!isDynamicColorAvailable}
-          onPress={() => setSource('wallpaper')}
-          borderRadius={12}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            padding: 16,
-          }}>
-          <View
-            className="mr-4 h-11 w-11 items-center justify-center rounded-2xl"
-            style={{backgroundColor: colors.tertiaryContainer}}>
-            <MaterialCommunityIcons
-              name="wallpaper"
-              size={22}
-              color={colors.onTertiaryContainer}
-            />
-          </View>
-          <View className="mr-4 flex-1 shrink">
-            <AppText
-              role="bodyLargeEmphasized"
-              numberOfLines={1}
-              className="text-m3-on-surface">
-              Wallpaper colors
-            </AppText>
-            <AppText
-              role="bodySmall"
-              numberOfLines={2}
-              className="mt-1 text-m3-on-surface-variant">
-              {isDynamicColorAvailable
-                ? 'Match the system Material You palette'
-                : 'Requires Android 12 or newer'}
-            </AppText>
-          </View>
-          {wallpaperActive && isDynamicColorAvailable ? (
-            <MaterialCommunityIcons
-              name="check-circle"
-              size={22}
-              color={colors.primary}
-            />
-          ) : null}
-        </TVFocusable>
+        {Platform.OS === 'android' ? (
+          <>
+            <TVFocusable
+              testID="accent-source-wallpaper"
+              disabled={!isDynamicColorAvailable}
+              onPress={() => setSource('wallpaper')}
+              borderRadius={12}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                padding: 16,
+              }}>
+              <View
+                className="mr-4 h-11 w-11 items-center justify-center rounded-2xl"
+                style={{backgroundColor: colors.tertiaryContainer}}>
+                <MaterialCommunityIcons
+                  name="wallpaper"
+                  size={22}
+                  color={colors.onTertiaryContainer}
+                />
+              </View>
+              <View className="mr-4 flex-1 shrink">
+                <AppText
+                  role="bodyLargeEmphasized"
+                  numberOfLines={1}
+                  className="text-m3-on-surface">
+                  Wallpaper colors
+                </AppText>
+                <AppText
+                  role="bodySmall"
+                  numberOfLines={2}
+                  className="mt-1 text-m3-on-surface-variant">
+                  {isDynamicColorAvailable
+                    ? 'Match the system Material You palette'
+                    : 'Requires Android 12 or newer'}
+                </AppText>
+              </View>
+              {wallpaperActive && isDynamicColorAvailable ? (
+                <MaterialCommunityIcons
+                  name="check-circle"
+                  size={22}
+                  color={colors.primary}
+                />
+              ) : null}
+            </TVFocusable>
 
-        <View className="h-px bg-m3-outline-variant" />
+            <View className="h-px bg-m3-outline-variant" />
+          </>
+        ) : null}
 
         <View className="p-4">
           <SettingsSearchAnchor label="Accent color">
@@ -171,7 +176,7 @@ const AppearancePreference = () => {
                         settingsStorage.setLauncherIcon(icon.id);
                         setSelectedLauncherIcon(icon.id);
                       } catch {
-                        ToastAndroid.show('Could not change the launcher icon', ToastAndroid.LONG);
+                        Toast.show('Could not change the launcher icon', Toast.LONG);
                       }
                     }}
                     style={{

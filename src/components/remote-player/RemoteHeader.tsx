@@ -1,7 +1,8 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useState} from 'react';
-import {Host, Switch} from '@expo/ui/jetpack-compose';
-import {Clipboard, Pressable, ToastAndroid, View} from 'react-native';
+import {Host, Switch} from '../../platform/controls';
+import {Clipboard, Pressable, View} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import IconButton from '../ui/IconButton';
 import AppText from '../ui/Text';
 import {useRemoteStore} from '../../lib/remote/remoteStore';
@@ -35,11 +36,11 @@ export const RemoteHeader: React.FC<RemoteHeaderProps> = ({
 
   const copy = (value: string | undefined, label: string) => {
     if (!value) {
-      ToastAndroid.show(`No ${label} to copy`, ToastAndroid.SHORT);
+      Toast.show(`No ${label} to copy`, Toast.SHORT);
       return;
     }
     Clipboard.setString(value);
-    ToastAndroid.show(`${label[0].toUpperCase()}${label.slice(1)} copied`, ToastAndroid.SHORT);
+    Toast.show(`${label[0].toUpperCase()}${label.slice(1)} copied`, Toast.SHORT);
     setMenuVisible(false);
   };
 

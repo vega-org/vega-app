@@ -2,6 +2,7 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
 const mockFiles = new Map<string, number>();
 const mockDirectories = new Set<string>();
+let mockMkdirError: Error | null = null;
 const mockSafFiles = new Map<string, number>();
 const mockSafDirectories = new Set<string>();
 
@@ -16,7 +17,12 @@ jest.mock('@dr.pogodin/react-native-fs', () => ({
   ExternalDirectoryPath: '/app-files',
   exists: async (path: string) =>
     mockFiles.has(path) || mockDirectories.has(path),
-  mkdir: async (path: string) => mockDirectories.add(path),
+  mkdir: async (path: string) => {
+    if (mockMkdirError) {
+      throw mockMkdirError;
+    }
+    mockDirectories.add(path);
+  },
   unlink: async (path: string) => {
     mockFiles.delete(path);
     mockDirectories.delete(path);
@@ -337,6 +343,69 @@ describe('download destination service', () => {
     });
     expect(mockFiles.has(stagingPath)).toBe(false);
     expect(mockDirectories.has(stagingDirectory)).toBe(false);
+  });
+
+  it('surfaces Android TV directory creation errors without reporting expired folder access', async () => {
+    (Platform as any).isTV = true;
+    const stagingDirectory = getDownloadStagingDirectory('tv-mkdir-fail');
+    const stagingPath = `${stagingDirectory}/movie.mp4.part`;
+    mockDirectories.add(stagingDirectory);
+    mockFiles.set(stagingPath, 2048);
+
+    mockMkdirError = new Error('Disk full');
+    try {
+      await expect(
+        finalizeDownloadOutput({
+          downloadId: 'tv-mkdir-fail',
+          location: {
+            type: 'path',
+            path: '/app-files/Vega Downloads',
+            label: 'Vega app storage',
+          },
+          stagingPath,
+          fileName: 'movie',
+          fileType: 'mp4',
+          outputDirectoryNames: ['Example Show'],
+        }),
+      ).rejects.toThrow('Disk full');
+    } finally {
+      mockMkdirError = null;
+    }
+  });
+
+  it('rejects iOS path finalization when bookmark access restoration fails', async () => {
+    const originalOs = Platform.OS;
+    const nativeModules = require('react-native').NativeModules;
+    const stagingDirectory = getDownloadStagingDirectory('ios-expired');
+    const stagingPath = `${stagingDirectory}/movie.mp4.part`;
+    mockDirectories.add(stagingDirectory);
+    mockFiles.set(stagingPath, 2048);
+
+    try {
+      (Platform as any).OS = 'ios';
+      nativeModules.VegaIOS = {
+        restoreAccess: jest.fn(async () => {
+          throw new Error('Bookmark expired');
+        }),
+      };
+
+      await expect(
+        finalizeDownloadOutput({
+          downloadId: 'ios-expired',
+          location: {
+            type: 'path',
+            path: '/ios-downloads/Vega',
+            label: 'Vega',
+          },
+          stagingPath,
+          fileName: 'movie',
+          fileType: 'mp4',
+        }),
+      ).rejects.toThrow('Download folder access expired. Select the folder again.');
+    } finally {
+      (Platform as any).OS = originalOs;
+      delete nativeModules.VegaIOS;
+    }
   });
 
   it('copies and verifies a SAF destination', async () => {

@@ -4,7 +4,6 @@ import {
   Modal,
   TextInput,
   ActivityIndicator,
-  ToastAndroid,
   ScrollView,
   KeyboardAvoidingView,
   Keyboard,
@@ -12,8 +11,10 @@ import {
   Platform,
   type KeyboardTypeOptions,
   type ReturnKeyTypeOptions,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import {Toast} from '../platform/feedback';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, {useEffect, useRef, useState} from 'react';
@@ -82,7 +83,7 @@ const SubtitleTextField = ({
         onSubmitEditing={onSubmitEditing}
         value={value}
         style={[
-          containerStyle,
+          containerStyle as TextStyle,
           {color: '#FFFFFF', fontSize: 16, paddingHorizontal: 16},
         ]}
       />
@@ -249,7 +250,7 @@ const SearchSubtitles = ({
       console.log('openSubtitles err', e);
       setLoading(false);
       setError(e?.message);
-      ToastAndroid.show('Error fetching subtitles', ToastAndroid.SHORT);
+      Toast.show('Error fetching subtitles', Toast.SHORT);
     }
   };
   return (

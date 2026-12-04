@@ -6,6 +6,7 @@ import {
   ScrollView,
   findNodeHandle,
   Keyboard,
+  Platform,
   TextInput,
   BackHandler,
 } from 'react-native';
@@ -185,7 +186,7 @@ import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
-import Constants from 'expo-constants';
+import {isPlayStoreBuild} from '../../lib/appBuildConfig';
 import {searchSettings} from './settingsSearch';
 import {scheduleDeferredRender} from '../../lib/performance/idleWork';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
@@ -223,11 +224,12 @@ const Settings = ({navigation}: Props) => {
     settingsStorage.setSettingsSearchHistory(next);
     setSearchHistory(next);
   };
-  const isPlayStore = Boolean(Constants.expoConfig?.extra?.isPlayStore);
+  const isIOS = Platform.OS === 'ios';
+  const isPlayStore = isIOS || isPlayStoreBuild();
   const searching = searchQuery.trim().length > 0;
   const results = useMemo(
-    () => (searching ? searchSettings(searchQuery, {isTV, isPlayStore}) : []),
-    [isPlayStore, searchQuery, searching],
+    () => (searching ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS}) : []),
+    [isIOS, isPlayStore, searchQuery, searching],
   );
   const providerManagerRowRef = React.useRef<View>(null);
   const tabNavigation =

@@ -1,3 +1,5 @@
+import {Platform} from 'react-native';
+
 interface NativeCookie {
   name: string;
   value: string;
@@ -141,6 +143,9 @@ export const clearAllCookies = async (): Promise<void> => {
   const CookieManager = getCookieManager();
   if (CookieManager) {
     await CookieManager.clearAll();
+    if (Platform?.OS === 'ios') {
+      await CookieManager.clearAll(true);
+    }
   }
 };
 

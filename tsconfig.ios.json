@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "moduleSuffixes": [".ios", ".native", ""],
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": false,
+    "types": ["node", "react"]
+  },
+  "include": ["src/App.tsx", "index.js", "nativewind-env.d.ts"],
+  "exclude": ["node_modules", "android", "ios", "__tests__", "scripts"]
+}

@@ -57,7 +57,7 @@ class RemoteDeliveryService {
 
   async ensureServerStarted(): Promise<DeliveryServerInfo> {
     if (Platform.OS !== 'android' || !VegaRemoteDelivery) {
-      throw new Error('Remote delivery server is only supported on Android');
+      throw new Error(Platform.OS === 'ios' ? 'This stream needs a proxy or remux engine that is not implemented on iOS. Try AirPlay from the built-in player.' : 'Remote delivery server is only supported on Android');
     }
 
     if (this.startServerPromise) {

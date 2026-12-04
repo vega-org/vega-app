@@ -1,9 +1,14 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
 const mockWriteBatch = jest.fn();
+let mockPlatformOS: 'android' | 'ios' = 'android';
 
 jest.mock('react-native', () => ({
-  Platform: {OS: 'android'},
+  Platform: {
+    get OS() {
+      return mockPlatformOS;
+    },
+  },
   NativeModules: {
     VegaLog: {
       writeBatch: (...args: unknown[]) => mockWriteBatch(...args),
@@ -59,5 +64,39 @@ describe('vegaLog', () => {
     const line = written().find(text => text.startsWith('Error: boom'))!;
     expect(line.split('\n')).toHaveLength(7);
     expect(line).toContain('… 15 more frames');
+  });
+
+  it('installs on iOS and redacts URLs and credentials before writing logs', async () => {
+    const savedConsole = {
+      log: console.log,
+      debug: console.debug,
+      info: console.info,
+      warn: console.warn,
+      error: console.error,
+    };
+    mockPlatformOS = 'ios';
+    try {
+      await new Promise<void>((resolve, reject) => {
+        jest.isolateModules(() => {
+          const iosLog = require('../src/lib/logging/vegaLog');
+          iosLog.installVegaLog(false);
+          console.warn(
+            'GET https://cdn.example.com/secret/token?auth=123 failed {"authorization":"Bearer secret","cookie":"sid=abc"}',
+          );
+          iosLog.shareLogs().then(() => resolve(), reject);
+        });
+      });
+
+      const line = written()[0];
+      expect(line).toContain('https://cdn.example.com/[redacted]');
+      expect(line).not.toContain('secret/token?auth=123');
+      expect(line).toContain('"authorization":"[redacted]"');
+      expect(line).toContain('"cookie":"[redacted]"');
+      expect(line).not.toContain('Bearer secret');
+      expect(line).not.toContain('sid=abc');
+    } finally {
+      mockPlatformOS = 'android';
+      Object.assign(console, savedConsole);
+    }
   });
 });

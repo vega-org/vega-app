@@ -1,5 +1,4 @@
 import {MaterialCommunityIcons} from '@expo/vector-icons';
-import Constants from 'expo-constants';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Keyboard,
@@ -18,6 +17,7 @@ import {useM3Colors} from '../../../theme/M3PaletteContext';
 import {readableOnColor} from '../../../theme/seeds';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {isTV} from '../../../lib/tv';
+import {isPlayStoreBuild} from '../../../lib/appBuildConfig';
 
 interface AddSourceModalProps {
   visible: boolean;
@@ -42,7 +42,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
 }) => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
-  const isPlayStore = Boolean(Constants.expoConfig?.extra?.isPlayStore);
+  const isPlayStore = isPlayStoreBuild();
   const inputValueRef = useRef(initialValue || '');
   const [inputDefaultValue, setInputDefaultValue] = useState(initialValue || '');
   const [inputResetKey, setInputResetKey] = useState(0);

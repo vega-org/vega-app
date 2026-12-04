@@ -4,7 +4,8 @@ import {getPlayerControlStyleRows} from '../../components/PlayerControlStyleEdit
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import React, {useState, useCallback} from 'react';
-import {View, ToastAndroid, BackHandler, Platform} from 'react-native';
+import {View, BackHandler, Platform} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type {SettingsStackParamList} from '../../App';
 import {settingsStorage, PLAYER_RESIZE_MODES, SEEK_INTERVAL_OPTIONS, PLAYBACK_SPEED_MIN, PLAYBACK_SPEED_MAX, PLAYBACK_SPEED_STEP} from '../../lib/storage';
@@ -148,9 +149,11 @@ export default function PlayerSettings({navigation}: Props) {
 
           <SettingsSection title="Customize player">
             <SettingsRow title="Control layout" description="Arrange, move, and hide controls"
-              icon="view-dashboard-outline" onPress={() => navigation.navigate('PlayerControlSettings')} />
-            <SettingsRow title="Subtitle style" description="Font, colors, background, placement, and more"
-              icon="subtitles-outline" divider={false} onPress={() => navigation.navigate('SubTitlesPreferences')} />
+              icon="view-dashboard-outline" divider={Platform.OS === 'android'} onPress={() => navigation.navigate('PlayerControlSettings')} />
+            {Platform.OS === 'android' && (
+              <SettingsRow title="Subtitle style" description="Font, colors, background, placement, and more"
+                icon="subtitles-outline" divider={false} onPress={() => navigation.navigate('SubTitlesPreferences')} />
+            )}
           </SettingsSection>
           <SettingsSection title="Control appearance">
             {getPlayerControlStyleRows({value: controlStyle, color: colors.primary,
@@ -171,7 +174,7 @@ export default function PlayerSettings({navigation}: Props) {
                     settingsStorage.setOpenVideosFromOtherAppsEnabled(next);
                     setOpenVideosFromOtherApps(next);
                   } catch {
-                    ToastAndroid.show('Unable to update video opening support', ToastAndroid.SHORT);
+                    Toast.show('Unable to update video opening support', Toast.SHORT);
                   } finally {
                     updatingVideoIntents.current = false;
                   }
@@ -342,11 +345,13 @@ export default function PlayerSettings({navigation}: Props) {
               title="Swipe gestures"
               description="Adjust playback with gestures over the video"
               value={enableSwipeGesture}
+              divider={Platform.OS === 'android'}
               onValueChange={next => {
                 settingsStorage.setSwipeGestureEnabled(next);
                 setEnableSwipeGesture(next);
               }}
             />
+            {Platform.OS === 'android' && (
             <SettingsSwitchRow
               title="Volume boost"
               description="Allow volume up to 200% in the built-in Android player"
@@ -356,6 +361,8 @@ export default function PlayerSettings({navigation}: Props) {
                 setEnableVolumeBoost(next);
               }}
             />
+            )}
+            {Platform.OS === 'android' && (
             <SettingsSwitchRow
               title="Download full torrent"
               description={
@@ -370,9 +377,10 @@ export default function PlayerSettings({navigation}: Props) {
                 setTorrentFullDownload(next);
               }}
             />
+            )}
           </SettingsSection>
 
-          <BufferPreference />
+          {Platform.OS === 'android' && <BufferPreference />}
 
       </SettingsPage>
     </TVFocusGuide>

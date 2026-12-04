@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import Constants from 'expo-constants';
 import {DeviceEventEmitter} from 'react-native';
+import {getEmbeddedAppExtra} from '../appBuildConfig';
 import {mainStorage} from '../storage/StorageService';
 import {getCookieHeader} from '../services/cookieManager';
 import {remoteDeliveryService} from './remoteDeliveryService';
@@ -80,7 +81,7 @@ class VegaCastService {
   stopDiscovery(){if(this.discoveryTimer)clearInterval(this.discoveryTimer);this.discoveryTimer=undefined;this.discoverySubscription?.remove();this.discoverySubscription=undefined;this.discoveryAbort?.abort();this.searching=false;this.publish();}
   async refreshDiscovery(){
     if(this.searching)return;
-    const configured=String(Constants.expoConfig?.extra?.vegaCastServiceUrl||'').trim();
+    const configured=String(getEmbeddedAppExtra().vegaCastServiceUrl||'').trim();
     // Older builds embedded the previous website as their default. Keep saved
     // services and explicit custom endpoints, but discover on the current site.
     const primary=!configured||['https://vega.8man.in/vega-cast/v1','https://vega-app.in/vega-cast/v1'].includes(configured)?DEFAULT_SERVICE_URL:configured;
@@ -323,7 +324,8 @@ class VegaCastService {
     if(!this.capabilities.securePhoneDelivery||!media.proxy)return;
     // Metro loads the native module only when a receiver supports this path.
     const {SecureCastDelivery}=require('./secureCastDelivery') as typeof import('./secureCastDelivery');
-    const iceServers=Array.isArray(Constants.expoConfig?.extra?.vegaCastIceServers)?Constants.expoConfig!.extra!.vegaCastIceServers:[];
+    const extraIceServers=getEmbeddedAppExtra().vegaCastIceServers;
+    const iceServers=Array.isArray(extraIceServers)?extraIceServers:[];
     const current=this.current;if(!current)throw new Error('Receiver disconnected');
     const delivery=new SecureCastDelivery(message=>this.request(current.serviceUrl,{op:'send',auth:{kind:'controller',receiverId:current.receiverId,controllerId:current.controllerId,token:current.token},message}),media.id,[media.proxy.source.url,...(media.proxy.subtitles||[]).map(track=>track.uri)],iceServers);
     delivery.onControl=message=>{if(this.current===current&&this.secureDeliveries.get(media.id)===delivery)this.receive(message);};

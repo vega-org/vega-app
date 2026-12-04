@@ -1,14 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, {useEffect, useState} from 'react';
-import {
-  Clipboard,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  ToastAndroid,
-  View,
-} from 'react-native';
+import {Clipboard, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import {TVFocusable} from '../tv';
 import type {PlaybackErrorDetails} from '../../lib/player/playbackErrorRetry';
 
@@ -16,6 +9,8 @@ interface PlayerErrorOverlayProps {
   error: PlaybackErrorDetails | null;
   primaryColor: string;
   hasNextServer: boolean;
+  nextServerTitle?: string;
+  onChooseServer?: () => void;
   isTV: boolean;
   onTryNextServer: () => void;
   onRetry: () => void;
@@ -83,6 +78,8 @@ export default function PlayerErrorOverlay({
   error,
   primaryColor,
   hasNextServer,
+  nextServerTitle,
+  onChooseServer,
   isTV,
   onTryNextServer,
   onRetry,
@@ -106,7 +103,7 @@ export default function PlayerErrorOverlay({
     Clipboard.setString(error.rawMessage);
     setCopied(true);
     if (Platform.OS === 'android') {
-      ToastAndroid.show('Error details copied', ToastAndroid.SHORT);
+      Toast.show('Error details copied', Toast.SHORT);
     }
   };
 
@@ -132,7 +129,7 @@ export default function PlayerErrorOverlay({
         <View style={styles.actions}>
           {hasNextServer ? (
             <ActionButton
-              label="Try next server"
+              label={nextServerTitle ? `Try ${nextServerTitle}` : 'Try next server'}
               icon="skip-next"
               isTV={isTV}
               hasTVPreferredFocus={true}
@@ -141,6 +138,11 @@ export default function PlayerErrorOverlay({
               onPress={onTryNextServer}
             />
           ) : null}
+          {onChooseServer && (
+            <ActionButton label="Choose server" icon="dns" isTV={isTV}
+              backgroundColor="rgba(255, 255, 255, 0.12)" textColor="#FFFFFF"
+              onPress={onChooseServer} />
+          )}
           <ActionButton
             label={copied ? 'Copied' : 'Copy error'}
             icon={copied ? 'check' : 'content-copy'}

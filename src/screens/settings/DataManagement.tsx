@@ -1,10 +1,6 @@
 import React, {useCallback, useState} from 'react';
-import {
-  BackHandler,
-  DevSettings,
-  ToastAndroid,
-  View,
-} from 'react-native';
+import {BackHandler, DevSettings, View} from 'react-native';
+import {Toast} from '../../platform/feedback';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -76,7 +72,7 @@ export default function DataManagement({navigation}: Props) {
           variant: 'destructive',
           onPress: () => {
             clearSyncedWatchProgress();
-            ToastAndroid.show('Watch progress cleared', ToastAndroid.SHORT);
+            Toast.show('Watch progress cleared', Toast.SHORT);
           },
         },
       ],
@@ -91,7 +87,7 @@ export default function DataManagement({navigation}: Props) {
       });
     }
     await clearAppCache();
-    ToastAndroid.show('App cache cleared', ToastAndroid.SHORT);
+    Toast.show('App cache cleared', Toast.SHORT);
   }, []);
 
   const confirmClearWebViewData = useCallback(() => {
@@ -107,12 +103,12 @@ export default function DataManagement({navigation}: Props) {
           onPress: async () => {
             try {
               await clearWebViewData();
-              ToastAndroid.show('WebView data cleared', ToastAndroid.SHORT);
+              Toast.show('WebView data cleared', Toast.SHORT);
             } catch (error) {
               console.error('Failed to clear WebView data:', error);
-              ToastAndroid.show(
+              Toast.show(
                 'Failed to clear WebView data',
-                ToastAndroid.SHORT,
+                Toast.SHORT,
               );
             }
           },
@@ -155,11 +151,11 @@ export default function DataManagement({navigation}: Props) {
     setBackupOptionsVisible(false);
     try {
       if (await exportBackup(selection)) {
-        ToastAndroid.show('Backup saved', ToastAndroid.SHORT);
+        Toast.show('Backup saved', Toast.SHORT);
       }
     } catch (error) {
       console.error('Failed to export backup:', error);
-      ToastAndroid.show('Failed to save backup', ToastAndroid.SHORT);
+      Toast.show('Failed to save backup', Toast.SHORT);
     }
   }, []);
 

@@ -157,7 +157,7 @@ export const providerFetch = async (
       headers.Cookie = cookieHeader;
     }
 
-    if (Platform.OS === 'android' && NativeModules.ProviderHttpModule?.fetch) {
+    if (NativeModules.ProviderHttpModule?.fetch) {
       // Native never follows redirects. Each hop is validated here first, so a
       // public URL cannot bounce the request into the local network.
       const followRedirects = request.redirect !== 'manual';

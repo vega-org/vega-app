@@ -1,13 +1,13 @@
 import {topControlPillStyle} from '../../../lib/player/topControlPillStyle';
 import React, {useEffect, useState} from 'react';
 import HdrFormatIcon, {hdrIconWidth} from './HdrFormatIcon';
-import {AppState, findNodeHandle, Modal, NativeModules, Platform, Text, View} from 'react-native';
+import {AppState, DeviceEventEmitter, findNodeHandle, Modal, NativeModules, Platform, Text, View} from 'react-native';
 import {TVFocusable, TVFocusGuide} from '../../tv';
 
 type HdrStatus = {
   type: string; codec: string; resolution: string; transfer: string;
   colorSpace: string; headroom?: number; displayTypes: string;
-  maxCllNits?: number;
+  maxCllNits?: number; sourceProfile?: number; conversion?: string;
 };
 
 export default function HdrBadge({videoView, source, suspended, scale, backgroundOpacity = 0, onInteract, onWidthChange}: {
@@ -23,6 +23,22 @@ export default function HdrBadge({videoView, source, suspended, scale, backgroun
     return () => subscription.remove();
   }, []);
   useEffect(() => {setStatus(null);}, [source]);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const subscription = DeviceEventEmitter.addListener('VegaIOSPlaybackInfo', info => {
+      if (info.uri !== source) return;
+      const types: Record<string, string> = {dolbyVision: 'Dolby Vision', hdr10: 'HDR10', hdr10Plus: 'HDR10+', hlg: 'HLG'};
+      if (info.cleared || !info.hdrEligible || !types[info.format] || !['loopback', 'remoteBypass'].includes(info.route)) {
+        setStatus(null); return;
+      }
+      setStatus({type: types[info.format], codec: info.codec, resolution: `${info.width}×${info.height}`,
+        transfer: 'Managed by AVFoundation', colorSpace: 'Managed by AVFoundation',
+        displayTypes: 'HDR eligible (reported by iOS)', sourceProfile: info.dvProfile,
+        conversion: info.conversion});
+    });
+    return () => subscription.remove();
+  }, [source]);
+
   useEffect(() => {
     if (!active || suspended || Platform.OS !== 'android' || !NativeModules.AmbientVideo?.hdrStatus) return;
     let cancelled = false;
@@ -77,7 +93,9 @@ export default function HdrBadge({videoView, source, suspended, scale, backgroun
           style={{width: '100%', maxWidth: 440, padding: 20, borderRadius: 20, backgroundColor: '#171717'}}>
           <Text style={{color: '#eee', fontSize: 19, fontWeight: '700', marginBottom: 12}}>HDR playback</Text>
           {[
-            ['Format', details.type], ['Resolution', details.resolution], ['Codec', details.codec],
+            ['Format', details.type],
+            ...(details.sourceProfile ? [['Source Dolby Vision profile', String(details.sourceProfile)]] : []),
+            ...(details.conversion && details.conversion !== 'none' ? [['Profile conversion', details.conversion]] : []), ['Resolution', details.resolution], ['Codec', details.codec],
             ['Transfer', details.transfer], ['Color space', details.colorSpace],
             ['HDR/SDR brightness ratio', typeof details.headroom === 'number' ? `${details.headroom.toFixed(2)}×` : 'Not reported'], ['Display supports', details.displayTypes],
           ].map(([label, value]) => <Text key={label} style={{color: '#ccc', fontSize: 13, marginBottom: 8}}>{label}: {value}</Text>)}

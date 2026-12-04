@@ -357,6 +357,22 @@ export class SettingsStorage {
     mainStorage.setBool(SettingsKeys.AUTO_DOWNLOAD, enabled);
   }
 
+  isOtaUpdatesEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.OTA_UPDATES_ENABLED, true);
+  }
+
+  setOtaUpdatesEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.OTA_UPDATES_ENABLED, enabled);
+  }
+
+  getOtaDismissedId(): string | undefined {
+    return mainStorage.getString(SettingsKeys.OTA_DISMISSED_ID) || undefined;
+  }
+
+  setOtaDismissedId(id: string | undefined): void {
+    mainStorage.setString(SettingsKeys.OTA_DISMISSED_ID, id ?? '');
+  }
+
   // Player settings
   showMediaControls(): boolean {
     return mainStorage.getBool(SettingsKeys.SHOW_MEDIA_CONTROLS, true);
