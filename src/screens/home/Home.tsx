@@ -33,7 +33,7 @@ import {StatusBar} from 'expo-status-bar';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import ContinueWatching from '../../components/ContinueWatching';
-import StatusBarScrim from '../../components/ui/StatusBarScrim';
+import HomeStatusBar from '../../components/ui/HomeStatusBar';
 import {isTV} from '../../lib/tv/constants';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
@@ -301,7 +301,6 @@ const Home = ({}: Props) => {
   return (
     <QueryErrorBoundary>
       <GestureHandlerRootView style={{flex: 1}}>
-        <StatusBarScrim visible={statusBarScrimVisible} />
         <View className="flex-1 bg-m3-background">
           <Drawer
             open={!isTV && isDrawerOpen}
@@ -329,6 +328,7 @@ const Home = ({}: Props) => {
             <StatusBar style="light" />
 
             <FlashList
+              contentInsetAdjustmentBehavior="never"
               scrollEnabled={!holdPreviewActive}
               data={staged.rows}
               onViewableItemsChanged={staged.onViewableItemsChanged}
@@ -405,6 +405,7 @@ const Home = ({}: Props) => {
             </Modal>
           ) : null}
         </View>
+        <HomeStatusBar visible={statusBarScrimVisible} />
       </GestureHandlerRootView>
     </QueryErrorBoundary>
   );
