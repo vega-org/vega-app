@@ -13,8 +13,25 @@ export const DOH_PROVIDERS = [
 
 export type DohProviderValue = (typeof DOH_PROVIDERS)[number]['value'];
 
+export const setWebViewProxyEnabled = async (enabled: boolean) => {
+  if (Platform.OS !== 'android' || !DohModule) return;
+  await DohModule.setWebViewProxyEnabled?.(enabled);
+};
+
+export const setExternalPlayerProxyEnabled = async (enabled: boolean) => {
+  if (Platform.OS !== 'android' || !DohModule) return;
+  await DohModule.setExternalPlayerProxyEnabled?.(enabled);
+};
+
 export const syncDohSettings = async () => {
   if (Platform.OS !== 'android' || !DohModule) return;
+
+  await DohModule.setWebViewProxyEnabled?.(
+    settingsStorage.isWebViewProxyEnabled(),
+  );
+  await DohModule.setExternalPlayerProxyEnabled?.(
+    settingsStorage.isExternalPlayerProxyEnabled(),
+  );
 
   const enabled = settingsStorage.isDohEnabled();
   const provider = settingsStorage.getDohProvider();

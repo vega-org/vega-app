@@ -12,6 +12,10 @@ import com.facebook.react.modules.network.OkHttpClientProvider
 
 class DohModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
 
+    init {
+        CommonProxyServer.init(reactContext)
+    }
+
     override fun getName(): String = "DohModule"
 
     private fun getFactory(): DohOkHttpFactory? {
@@ -24,6 +28,7 @@ class DohModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMod
         } catch (e: Exception) {
             // ignore
         }
+        CommonProxyServer.syncWebViewProxy()
     }
 
     @ReactMethod
@@ -79,6 +84,38 @@ class DohModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMod
             factory.customUrl = url
             flushConnections()
             promise.resolve(url)
+        } catch (e: Exception) {
+            promise.reject("DOH_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun setWebViewProxyEnabled(enabled: Boolean, promise: Promise) {
+        try {
+            val factory = getFactory()
+            if (factory != null) {
+                factory.webViewProxyEnabled = enabled
+                CommonProxyServer.syncWebViewProxy()
+                promise.resolve(enabled)
+            } else {
+                promise.reject("DOH_ERROR", "DohOkHttpFactory not registered")
+            }
+        } catch (e: Exception) {
+            promise.reject("DOH_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun setExternalPlayerProxyEnabled(enabled: Boolean, promise: Promise) {
+        try {
+            val factory = getFactory()
+            if (factory != null) {
+                factory.externalPlayerProxyEnabled = enabled
+                CommonProxyServer.syncForegroundService()
+                promise.resolve(enabled)
+            } else {
+                promise.reject("DOH_ERROR", "DohOkHttpFactory not registered")
+            }
         } catch (e: Exception) {
             promise.reject("DOH_ERROR", e.message, e)
         }

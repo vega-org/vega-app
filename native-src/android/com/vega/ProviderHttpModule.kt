@@ -1,5 +1,6 @@
 package com.vega
 
+import android.net.Uri
 import android.util.Base64
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.NativeModule
@@ -9,6 +10,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.ReactPackage
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.uimanager.ViewManager
 import com.facebook.react.modules.network.OkHttpClientProvider
 import okhttp3.Call
@@ -197,11 +199,36 @@ class ProviderHttpModule(reactContext: ReactApplicationContext) : ReactContextBa
                 promise.resolve(result)
                 }
             } catch (e: Exception) {
+                if (!task.cancelled.get()) {
+                    emitNetworkBlockHintIfApplicable(url, e)
+                }
                 promise.reject(if (task.cancelled.get()) "FETCH_ABORTED" else "FETCH_ERROR", e.message ?: e.toString(), e)
             } finally {
                 if (requestId != null) requests.remove(requestId, task)
             }
         }
+    }
+
+    private fun emitNetworkBlockHintIfApplicable(url: String, error: Throwable) {
+        val likelyBlocked = generateSequence(error) { it.cause }.any { cause ->
+            cause is java.net.UnknownHostException ||
+                cause is javax.net.ssl.SSLException ||
+                cause is java.net.ConnectException ||
+                cause is java.net.SocketException ||
+                cause is java.net.SocketTimeoutException
+        }
+        if (!likelyBlocked) return
+        try {
+            val host = Uri.parse(url).host.orEmpty()
+            if (host.isBlank() || host == "127.0.0.1" || host == "localhost") return
+            val payload = Arguments.createMap().apply {
+                putString("host", host)
+                putString("reason", error.javaClass.simpleName)
+            }
+            reactApplicationContext
+                .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                .emit("providerNetworkBlockHint", payload)
+        } catch (_: Exception) {}
     }
 }
 

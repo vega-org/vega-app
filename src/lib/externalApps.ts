@@ -21,6 +21,17 @@ export async function openExternalApp(
 ) {
   if (!NativeModules.ExternalApps)
     throw new Error('Rebuild Vega to use external app selection.');
+  const allowRelay = kind === 'player';
+  if (typeof NativeModules.ExternalApps.openWithOptions === 'function') {
+    return NativeModules.ExternalApps.openWithOptions(
+      url,
+      mime,
+      getExternalApp(kind),
+      headers || null,
+      title || null,
+      allowRelay,
+    );
+  }
   return NativeModules.ExternalApps.open(
     url,
     mime,
