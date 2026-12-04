@@ -48,6 +48,12 @@ class DlnaModule(
         .readTimeout(8, TimeUnit.SECONDS)
         .build()
 
+    // LG can acknowledge Play only after opening and buffering the media.
+    private val playHttpClient = httpClient.newBuilder()
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(35, TimeUnit.SECONDS)
+        .build()
+
     private var multicastLock: WifiManager.MulticastLock? = null
     @Volatile private var isSearching = false
     private val discoveryGeneration = java.util.concurrent.atomic.AtomicInteger(0)
@@ -621,7 +627,8 @@ class DlnaModule(
                 .addHeader("SOAPAction", "\"$soapAction\"")
                 .post(body)
                 .build()
-            httpClient.newCall(request).execute().use { response ->
+            val client = if (soapAction.endsWith("#Play")) playHttpClient else httpClient
+            client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
                     SoapResult(response.body?.string() ?: "")
                 } else {
