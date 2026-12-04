@@ -615,7 +615,7 @@ function SettingsStackScreen() {
       <SettingsStack.Screen
         name="Info"
         component={Info}
-        options={subpageOptions}
+        options={Platform.OS === 'ios' ? undefined : subpageOptions}
       />
       <SettingsStack.Screen
         name="Preferences"

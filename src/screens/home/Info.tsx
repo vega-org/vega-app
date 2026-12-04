@@ -45,7 +45,7 @@ import FollowShowDialog from '../../components/FollowShowDialog';
 import ProviderMetadataDialog from '../../components/metadata/ProviderMetadataDialog';
 import LocalMetadataDialog from '../../components/metadata/LocalMetadataDialog';
 import InfoSkeleton from './components/InfoSkeleton';
-import StatusBarScrim from '../../components/ui/StatusBarScrim';
+import ArtworkStatusBar from '../../components/ui/HomeStatusBar';
 import {TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import useTVNavigationStore from '../../lib/zustand/tvNavigationStore';
@@ -436,11 +436,11 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               />
             ) : null}
           </View>
-          <StatusBarScrim visible={statusBarScrimVisible} />
           <StatusBar style="light" />
           <TVFocusGuide autoFocus={true} trapFocusDown={true} trapFocusRight={true} style={{flex: 1}}>
           <ScreenOverlayHost>
           <FlatList
+            contentInsetAdjustmentBehavior="never"
             style={{backgroundColor: 'transparent'}}
             data={[]}
             keyExtractor={(_, index) => String(index)}
@@ -545,6 +545,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           />
           </ScreenOverlayHost>
           </TVFocusGuide>
+          <ArtworkStatusBar visible={statusBarScrimVisible} />
           <InfoStoryModal
             fallbackBackdrop={backgroundImage}
             fallbackOverview={synopsis}
