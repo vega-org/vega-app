@@ -1,6 +1,6 @@
 import {fetch} from 'expo/fetch';
 
-export type RangeInfo = {size?: number; ranges?: boolean; etag?: string};
+export type RangeInfo = {size?: number; ranges?: boolean; etag?: string; lastModified?: string};
 export const multipartMinimum = 16 * 1024 * 1024;
 
 export async function probeDownload(url: string, headers: Record<string, string> = {}, signal?: AbortSignal): Promise<RangeInfo> {
@@ -15,12 +15,14 @@ export async function probeDownload(url: string, headers: Record<string, string>
       const size = Number(response.headers.get('content-length'));
       return {size: Number.isSafeInteger(size) && size > 0 ? size : undefined, ranges: false};
     }
-    const match = /^bytes 0-0\/(\d+)$/i.exec(response.headers.get('content-range') || '');
+    const match = /^bytes\s+0-0\/(\d+)$/i.exec(response.headers.get('content-range') || '');
     if (response.status !== 206 || !match) return {};
     const size = Number(match[1]);
-    const validator = response.headers.get('etag') || '';
     if (!Number.isSafeInteger(size) || size < 1) return {};
-    return {size, ranges: true, etag: /^"[^"]*"$/.test(validator) ? validator : undefined};
+    const validator = (response.headers.get('etag') || '').trim();
+    const etag = /^(?:W\/)?"[^"]+"$/.test(validator) ? validator : undefined;
+    const lastModified = (response.headers.get('last-modified') || '').trim() || undefined;
+    return {size, ranges: true, etag, lastModified};
   } catch {
     return {};
   } finally {

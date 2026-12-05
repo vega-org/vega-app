@@ -71,7 +71,8 @@ const httpBoundaries = {
     digestStringAsync: async (algorithm, value) => createHash(algorithm).update(value).digest('hex'),
   },
 };
-const http = (await load('src/lib/downloadBackends/httpBackend.ios.ts', httpBoundaries)).httpDownloadBackend;
+const httpModule = await load('src/lib/downloadBackends/httpBackend.ios.ts', httpBoundaries);
+const http = httpModule.httpDownloadBackend;
 const record={id:'job',url:'https://media.example/movie.mp4',headers:{Referer:'https://provider.example'},title:'Movie'};
 const destination={stagingDirectory:'/cache/downloads/job',stagingPath:'/cache/downloads/job/movie.part'};
 const snapshotPath='/library/Application Support/VegaTransfers/job.json';
@@ -83,10 +84,25 @@ test('Parallel download falls back to the native transfer when the origin ignore
   assert.equal(probeCalls, callsBefore + 1);
   assert.equal(progress.at(-1)[2], 32);
 });
-test('Multipart progress counts restored blocks and reports writes for each file part', async () => {
+test('Range probe accepts weak ETags and Last-Modified validators', async () => {
+  const probe = await load('src/lib/downloadRangeProbe.ts', {
+    'expo/fetch': {fetch: async () => new Response(null, {status: 206, headers: {
+      'content-range': 'bytes 0-0/33554432',
+      etag: 'W/"weak-v1"',
+      'last-modified': 'Wed, 03 Dec 2026 00:00:00 GMT',
+    }})},
+  });
+  const info = await probe.probeDownload('https://media.example/movie.mp4');
+  assert.equal(info.ranges, true);
+  assert.equal(info.size, 33554432);
+  assert.equal(info.etag, 'W/"weak-v1"');
+  assert.equal(info.lastModified, 'Wed, 03 Dec 2026 00:00:00 GMT');
+});
+test('Multipart progress counts restored blocks, retries transient errors, and reports writes for each file part', async () => {
   const block = 4 * 1024 * 1024;
   const total = 4 * block + 17;
   let writes = 0;
+  let failedOnce = false;
   const snapshots = [];
   const module = await load('src/lib/downloadBackends/rangeTransfer.ios.ts', {
     ...httpBoundaries,
@@ -96,6 +112,10 @@ test('Multipart progress counts restored blocks and reports writes for each file
     'expo/fetch': {fetch: async (_url, {headers}) => {
       const [start, end] = headers.Range.slice(6).split('-').map(Number);
       assert(start >= block);
+      if (start === block && !failedOnce) {
+        failedOnce = true;
+        return new Response(null, {status: 503});
+      }
       return new Response(new Uint8Array(end - start + 1), {status: 206,
         headers: {etag: '"v1"', 'content-range': 'bytes ' + start + '-' + end + '/' + total}});
     }},
@@ -103,10 +123,24 @@ test('Multipart progress counts restored blocks and reports writes for each file
   const success = await module.downloadRanges({record: {...record, downloadConnections: 4}, destination},
     new AbortController(), () => {}, details => snapshots.push(details.parts));
   assert(success);
+  assert(failedOnce);
   assert(writes > 0);
   assert.deepEqual(Array.from(snapshots[0], part => part.bytes), [block, 0, 0, 0]);
   assert.equal(snapshots.at(-1).reduce((sum, part) => sum + part.total, 0), total);
   assert(snapshots.at(-1).every(part => part.bytes === part.total));
+});
+test('Progress reporter seeds initial restored bytes without a speed spike', () => {
+  let nowMs = 1000;
+  const events = [];
+  const report = httpModule.createDownloadProgressReporter(
+    (done, total, speed) => events.push({done, total, speed}),
+    () => nowMs,
+  );
+  report({bytesWritten: 800, totalBytes: 2000});
+  nowMs = 1600;
+  report({bytesWritten: 1100, totalBytes: 2000});
+  assert.equal(events[0].speed, 0);
+  assert.equal(events[1].speed, 500);
 });
 test('HTTP errors are rejected, not marked as successful downloads',async()=>{httpMode='error';await assert.rejects(http.start({record,destination}),/HTTP 403/);httpMode='complete';});
 test('HTTP pause persists identity and resume data, then resume consumes it',async()=>{httpMode='pending';const running=http.start({record,destination});const rejection=assert.rejects(running,/Download paused/);await tick();await http.pause('job');await rejection;assert.equal(JSON.parse(disk.get(snapshotPath)).resumeData,'native-resume-token');await http.start({record,destination});assert.equal(lastResume,'native-resume-token');assert.equal(disk.has(snapshotPath),false);httpMode='complete';});

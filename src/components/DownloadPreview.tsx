@@ -24,7 +24,7 @@ export default function DownloadPreview({stream, confirm, back}: {
     });
     return () => controller.abort();
   }, [stream, direct]);
-  const parallel = !!(info?.etag && info.size && info.size >= multipartMinimum);
+  const parallel = !!(info?.ranges && (info.etag || info.lastModified) && info.size && info.size >= multipartMinimum);
   const rows = [
     ['Server', stream.server || 'Unknown'],
     ...(stream.quality ? [['Quality', stream.quality]] : []),

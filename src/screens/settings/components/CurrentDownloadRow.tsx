@@ -6,6 +6,7 @@ import {TVFocusable} from '../../../components/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {
   formatDownloadBytes,
+  formatDownloadEta,
   formatDownloadProgressLabel,
   formatDownloadSpeed,
 } from '../../../lib/downloadFormatting';
@@ -75,6 +76,9 @@ const CurrentDownloadRow = ({
   const [expanded, setExpanded] = useState(false);
   const reduceMotion = useReducedMotion();
   const canExpand = !!details && (Boolean(details.parts?.length) || item.totalBytes > 0);
+  const eta = item.status === 'downloading' && item.speed > 0 && item.totalBytes > item.downloadedBytes
+    ? formatDownloadEta(item.totalBytes - item.downloadedBytes, item.speed)
+    : '';
   const toggleDetails = () => {
     if (!reduceMotion) {
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -148,7 +152,7 @@ const CurrentDownloadRow = ({
               progress={progress}
               color={failed ? colors.error : primary}
             />
-            <View className="mt-2 flex-row justify-between">
+            <View className="mt-2 flex-row justify-between gap-2">
               <Text
                 className="text-xs"
                 style={{color: colors.onSurfaceVariant}}>
@@ -164,7 +168,7 @@ const CurrentDownloadRow = ({
                 <Text
                   className="text-xs"
                   style={{color: colors.onSurfaceVariant}}>
-                  {formatDownloadSpeed(item.speed)}
+                  {formatDownloadSpeed(item.speed)}{eta ? ` · ${eta}` : ''}
                 </Text>
               )}
             </View>
@@ -183,7 +187,9 @@ const CurrentDownloadRow = ({
           focusBorderColor={focusBorderColor}
           style={{minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4}}>
           <Text className="text-sm font-medium" style={{color: colors.onSurfaceVariant}}>
-            {details?.parts?.length ? `Parts (${details.parts.length})` : 'Connections'}
+            {details?.parts?.length
+              ? `Parts (${details.connections}/${details.parts.length})`
+              : 'Connections'}
           </Text>
           <MaterialCommunityIcons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.onSurfaceVariant} />
         </TVFocusable>

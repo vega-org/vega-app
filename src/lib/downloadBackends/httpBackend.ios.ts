@@ -16,9 +16,19 @@ const headerIdentity = (headers: Record<string, string> = {}) => JSON.stringify(
 
 // Kept public for progress tests and callers of the common backend interface.
 export const createDownloadProgressReporter = (report: (done: number, total: number, speed: number) => void, now = Date.now) => {
-  let bytes = 0; let time = now();
+  let bytes = 0; let time = now(); let seeded = false;
   return ({bytesWritten, totalBytes}: {bytesWritten: number; totalBytes: number}) => {
-    const next = now(); const elapsed = next - time;
+    const next = now();
+    if (!seeded) {
+      seeded = true;
+      bytes = bytesWritten;
+      time = next;
+      if (!(totalBytes > 0 && bytesWritten >= totalBytes)) {
+        report(bytesWritten, Math.max(0, totalBytes), 0);
+        return;
+      }
+    }
+    const elapsed = next - time;
     if (elapsed < 500 && !(totalBytes > 0 && bytesWritten >= totalBytes)) return;
     report(bytesWritten, Math.max(0, totalBytes), Math.max(0, bytesWritten - bytes) * 1000 / Math.max(1, elapsed));
     time = next; bytes = bytesWritten;
@@ -39,11 +49,12 @@ export const httpDownloadBackend: DownloadBackend = {
       if (snapshot && (snapshot.url !== record.url || snapshot.fileUri !== fileUri || headerIdentity(snapshot.options.headers) !== headerIdentity(record.headers))) {
         snapshot = undefined; await removeState(record.id);
       }
-      const report = createDownloadProgressReporter((done, total, speed) => useDownloadsStore.getState().updateProgress(record.id, done, total, speed));
+      const makeReporter = () => createDownloadProgressReporter((done, total, speed) => useDownloadsStore.getState().updateProgress(record.id, done, total, speed));
       useDownloadsStore.getState().updateDownload(record.id, {backendJobId: record.id, status: 'downloading', canPause: true, canResume: false});
-      if (!snapshot?.resumeData && record.downloadConnections !== undefined && record.downloadConnections !== 1) {
+      if (!snapshot?.resumeData && record.downloadConnections !== 1 && !record.isSubtitle) {
+        const rangeReport = makeReporter();
         const complete = await downloadRanges({record, destination}, transfer.controller,
-          (bytesWritten, totalBytes) => report({bytesWritten, totalBytes}),
+          (bytesWritten, totalBytes) => rangeReport({bytesWritten, totalBytes}),
           details => useDownloadConnectionsStore.getState().setDetails(record.id, details));
         useDownloadConnectionsStore.getState().clearDetails(record.id);
         if (transfer.paused) throw new DownloadPausedError();
@@ -53,9 +64,10 @@ export const httpDownloadBackend: DownloadBackend = {
       }
       if (transfer.paused) throw new DownloadPausedError();
       if (transfer.cancelled) throw new Error('Download cancelled');
+      const fallbackReport = makeReporter();
       const task = FileSystem.createDownloadResumable(record.url, fileUri,
         {headers: record.headers || {}, sessionType: FileSystem.FileSystemSessionType.BACKGROUND},
-        progress => report({bytesWritten: progress.totalBytesWritten, totalBytes: progress.totalBytesExpectedToWrite}), snapshot?.resumeData);
+        progress => fallbackReport({bytesWritten: progress.totalBytesWritten, totalBytes: progress.totalBytesExpectedToWrite}), snapshot?.resumeData);
       transfer.task = task;
       try {
         const result = await (snapshot?.resumeData ? task.resumeAsync() : task.downloadAsync());
