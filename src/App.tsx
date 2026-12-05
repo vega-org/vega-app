@@ -129,7 +129,9 @@ import {
 } from './lib/utils/firebaseSafe';
 
 enableScreens(true);
-enableFreeze(true);
+// Freezing blurred React trees races with rapid iOS tab switching and can leave
+// nested stacks (such as Settings) blank until re-navigated.
+enableFreeze(false);
 
 const NAVIGATION_PREF_KEYS = new Set<string>([
   SettingsKeys.GLASS_TAB_BAR,
@@ -389,7 +391,7 @@ const stackScreenOptions = {
   headerShown: false,
   animation: 'ios_from_right',
   animationDuration: 200,
-  freezeOnBlur: true,
+  freezeOnBlur: false,
 } as const;
 
 // UIKit draws the soft edge on scrolling menu content, leaving empty screens clear.
@@ -656,6 +658,7 @@ type TabScreenLayoutProps = Parameters<
 
 function TabStack() {
   // Native tab retention can leave inactive Screen roots above Home on Android.
+  // On iOS, detaching or fading tabs during fast tab switches can blank nested stacks.
   const insets = useSafeAreaInsets();
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
   const isLargeScreen = isTV || Math.min(windowWidth, windowHeight) >= 600;
@@ -675,11 +678,15 @@ function TabStack() {
       : 0;
   const screenOptions = useMemo(
     () => ({
-      animation: isTV ? ('shift' as const) : ('fade' as const),
+      animation: isTV
+        ? ('shift' as const)
+        : Platform.OS === 'ios'
+          ? ('none' as const)
+          : ('fade' as const),
       popToTopOnBlur: isTV ? true : false,
       tabBarPosition: isLargeScreen ? ('left' as const) : ('bottom' as const),
       headerShown: false,
-      freezeOnBlur: true,
+      freezeOnBlur: false,
       tabBarHideOnKeyboard: true,
     }),
     [isLargeScreen],
@@ -722,7 +729,7 @@ function TabStack() {
   const tabs = (
     <Tab.Navigator
       screenListeners={navigationWorkListeners}
-      detachInactiveScreens
+      detachInactiveScreens={Platform.OS === 'android'}
       screenLayout={renderScreenLayout}
       tabBar={renderTabBar}
       screenOptions={screenOptions}>
