@@ -4,7 +4,6 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import React, {useCallback, useState} from 'react';
 import {BackHandler, View} from 'react-native';
-import {Toast} from '../../platform/feedback';
 import type {SettingsStackParamList} from '../../App';
 import AppearancePreference from './components/AppearancePreference';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
@@ -12,10 +11,10 @@ import SettingsChoiceDialog from '../../components/ui/SettingsChoiceDialog';
 import SettingsRow from '../../components/ui/SettingsRow';
 import SettingsSection from '../../components/ui/SettingsSection';
 import SettingsSwitchRow from '../../components/ui/SettingsSwitchRow';
+import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
-import {settingsStorage} from '../../lib/storage';
 import {isTV} from '../../lib/tv';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 
@@ -33,9 +32,13 @@ const glassSettingsSearchFallback = {
 const Appearance = ({navigation}: Props) => {
   const colors = useM3Colors();
   const floatingTabBarInset = useFloatingTabBarInset();
+  const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
   const [showBottomBarStyles, setShowBottomBarStyles] = useState(false);
-  const [showTabBarLabels, setShowTabBarLabels] = useState(() =>
-    settingsStorage.showTabBarLabels(),
+  const showTabBarLabels = useNavigationPreferencesStore(
+    state => state.showTabBarLabels,
+  );
+  const setShowTabBarLabels = useNavigationPreferencesStore(
+    state => state.setShowTabBarLabels,
   );
   const showHamburgerMenu = useNavigationPreferencesStore(
     state => state.showHamburgerMenu,
@@ -78,7 +81,13 @@ const Appearance = ({navigation}: Props) => {
         accessible={false}
         searchFallback={glassTabBar ? undefined : glassSettingsSearchFallback}
         style={{backgroundColor: colors.background}}
-        contentContainerStyle={{padding: 20, paddingBottom: 40 + floatingTabBarInset}}
+        onScroll={handleTopBlurScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingTop: 20 + topInset,
+          paddingBottom: 40 + floatingTabBarInset,
+        }}
         showsVerticalScrollIndicator={false}>
         <View
           style={{alignItems: 'center', flexDirection: 'row', marginBottom: 24}}>
@@ -128,11 +137,7 @@ const Appearance = ({navigation}: Props) => {
             title="Tab bar labels"
             description="Show destination names below navigation icons"
             value={showTabBarLabels}
-            onValueChange={next => {
-              settingsStorage.setShowTabBarLabels(next);
-              setShowTabBarLabels(next);
-              Toast.show('Restart App to Apply Changes', Toast.SHORT);
-            }}
+            onValueChange={setShowTabBarLabels}
           />
           <SettingsSwitchRow
             title="Hide downloads tab"
@@ -158,6 +163,7 @@ const Appearance = ({navigation}: Props) => {
           />
         </SettingsSection>
       </SettingsSearchScrollView>
+      {blurElement}
       {showBottomBarStyles && (
         <SettingsChoiceDialog
           title="Bottom bar style"

@@ -6,6 +6,8 @@ interface NavigationPreferencesState {
   setGlassTabBar: (enabled: boolean) => void;
   hideGlassTabBarInSubpages: boolean;
   setHideGlassTabBarInSubpages: (hide: boolean) => void;
+  showTabBarLabels: boolean;
+  setShowTabBarLabels: (show: boolean) => void;
   hideDownloadsTab: boolean;
   setHideDownloadsTab: (hide: boolean) => void;
   showContinueWatching: boolean;
@@ -30,6 +32,10 @@ interface NavigationPreferencesState {
 const readNavigationPreferences = () => ({
   glassTabBar: settingsStorage.isGlassTabBarEnabled(),
   hideGlassTabBarInSubpages: settingsStorage.hideGlassTabBarInSubpages(),
+  showTabBarLabels:
+    typeof settingsStorage.showTabBarLabels === 'function'
+      ? settingsStorage.showTabBarLabels()
+      : true,
   hideDownloadsTab: settingsStorage.hideDownloadsTab(),
   showContinueWatching: settingsStorage.showContinueWatching(),
   showHeroLibraryButton: settingsStorage.showHeroLibraryButton(),
@@ -66,6 +72,12 @@ const useNavigationPreferencesStore = create<NavigationPreferencesState>(
     setHideGlassTabBarInSubpages: hide => {
       settingsStorage.setHideGlassTabBarInSubpages(hide);
       set({hideGlassTabBarInSubpages: hide});
+    },
+    setShowTabBarLabels: show => {
+      if (typeof settingsStorage.setShowTabBarLabels === 'function') {
+        settingsStorage.setShowTabBarLabels(show);
+      }
+      set({showTabBarLabels: show});
     },
     setHideDownloadsTab: hide => {
       settingsStorage.setHideDownloadsTab(hide);
