@@ -26,7 +26,9 @@ const roundButton = {
   width: 36,
   height: 36,
   borderRadius: 18,
-  backgroundColor: '#262626',
+  backgroundColor: 'rgba(255,255,255,0.08)',
+  borderColor: 'rgba(255,255,255,0.1)',
+  borderWidth: 1,
   alignItems: 'center' as const,
   justifyContent: 'center' as const,
 };
@@ -56,9 +58,11 @@ const PlayerSleepControl = forwardRef<View, Props>(
         contentContainerStyle={{paddingHorizontal: 8, paddingBottom: 8}}>
         <Text
           style={{
-            color: 'white',
-            fontSize: 15,
+            color: 'rgba(255,255,255,0.68)',
+            fontSize: 12,
             fontWeight: '700',
+            textTransform: 'uppercase',
+            letterSpacing: 0.8,
             textAlign: 'center',
             marginBottom: 2,
           }}>
@@ -68,7 +72,7 @@ const PlayerSleepControl = forwardRef<View, Props>(
           accessibilityLiveRegion="polite"
           style={{
             color: 'white',
-            fontSize: 19,
+            fontSize: 20,
             fontWeight: '700',
             textAlign: 'center',
             fontVariant: ['tabular-nums'],
@@ -108,7 +112,7 @@ const PlayerSleepControl = forwardRef<View, Props>(
               <View
                 style={{
                   height: 6,
-                  backgroundColor: '#555555',
+                  backgroundColor: 'rgba(255,255,255,0.2)',
                   borderRadius: 3,
                   overflow: 'hidden',
                 }}>
@@ -124,7 +128,8 @@ const PlayerSleepControl = forwardRef<View, Props>(
               <Host
                 matchContents={{vertical: true}}
                 style={{width: '100%'}}
-                {...hostTheme}>
+                {...hostTheme}
+                colorScheme="dark">
                 <Slider
                   value={draft}
                   min={0}
@@ -165,10 +170,10 @@ const PlayerSleepControl = forwardRef<View, Props>(
         </View>
         <Text
           style={{
-            color: '#bbbbbb',
+            color: 'rgba(255,255,255,0.6)',
             textAlign: 'center',
             fontSize: 12,
-            marginBottom: 6,
+            marginBottom: 8,
           }}>
           Adjust by 5 minutes
         </Text>
@@ -195,10 +200,14 @@ const PlayerSleepControl = forwardRef<View, Props>(
                 style={{
                   minWidth: 68,
                   minHeight: 34,
-                  paddingHorizontal: 10,
+                  paddingHorizontal: 12,
                   paddingVertical: 4,
                   borderRadius: 18,
-                  backgroundColor: selected ? '#444444' : '#262626',
+                  backgroundColor: selected
+                    ? 'rgba(255,255,255,0.14)'
+                    : 'rgba(255,255,255,0.06)',
+                  borderWidth: 1,
+                  borderColor: selected ? accentColor : 'rgba(255,255,255,0.08)',
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}>

@@ -93,11 +93,12 @@ export const Seekbar = ({
   const live = timeline?.isLive === true;
   const canSeek = timeline?.canSeek ?? duration > 0;
   const timestampStyle = {
-    color: 'hsl(0, 0%, 70%)',
+    color: 'rgba(255, 255, 255, 0.92)',
     fontSize: 12 * controlScale,
     lineHeight: 16 * controlScale,
     includeFontPadding: false,
-    fontWeight: '300' as const,
+    fontWeight: '600' as const,
+    fontVariant: ['tabular-nums' as const],
     letterSpacing: 0.2,
   };
 
@@ -161,11 +162,7 @@ export const Seekbar = ({
               <View style={styles.previewPlaceholder} />
             )}
             {Platform.OS === 'ios' && !Platform.isTV && !live ? (
-              <Text style={{
-                position: 'absolute', top: 4, alignSelf: 'center',
-                color: '#fff', backgroundColor: 'rgba(0,0,0,0.72)',
-                fontSize: 10, paddingHorizontal: 4,
-              }}>
+              <Text style={styles.previewHint}>
                 Slide up for fine seeking
               </Text>
             ) : null}
@@ -222,7 +219,7 @@ export const Seekbar = ({
           <View
             style={{
               width: cachedPosition,
-              backgroundColor: '#dedede',
+              backgroundColor: 'rgba(255, 255, 255, 0.34)',
               height: 2 * size,
               position: 'absolute',
               top: 0,
@@ -312,6 +309,20 @@ export const Seekbar = ({
             },
           ]}
           pointerEvents="none">
+          {seeking ? (
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 2 * size,
+                width: 20 * size,
+                height: 20 * size,
+                borderRadius: 10 * size,
+                backgroundColor: 'rgba(255, 255, 255, 0.24)',
+              }}
+              pointerEvents="none"
+            />
+          ) : null}
           <View
             style={[
               styles.circle,

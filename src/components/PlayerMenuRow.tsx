@@ -39,16 +39,28 @@ const PlayerMenuRow = React.forwardRef<View, PlayerMenuRowProps>(({
   const content = (
     <>
       {icon && (
-        <MaterialIcons
-          name={icon}
-          size={21}
-          color={selected ? accentColor : 'rgba(255,255,255,0.78)'}
-          style={{marginRight: 12}}
-        />
+        <View
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 10,
+            backgroundColor: selected
+              ? 'rgba(255,255,255,0.12)'
+              : 'rgba(255,255,255,0.06)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginRight: 12,
+          }}>
+          <MaterialIcons
+            name={icon}
+            size={19}
+            color={selected ? accentColor : 'rgba(255,255,255,0.85)'}
+          />
+        </View>
       )}
       <View className="min-w-0 flex-1">
         <Text
-          className="text-base font-semibold text-white"
+          className="text-[15px] font-semibold text-white"
           numberOfLines={1}>
           {title}
         </Text>
@@ -58,8 +70,8 @@ const PlayerMenuRow = React.forwardRef<View, PlayerMenuRowProps>(({
               <View
                 key={idx}
                 className="rounded-md px-2 py-0.5"
-                style={{backgroundColor: 'rgba(255,255,255,0.12)'}}>
-                <Text className="text-[10px] font-bold text-white uppercase tracking-wider">
+                style={{backgroundColor: 'rgba(255,255,255,0.1)'}}>
+                <Text className="text-[10px] font-bold text-white/90 uppercase tracking-wider">
                   {t}
                 </Text>
               </View>
@@ -68,7 +80,7 @@ const PlayerMenuRow = React.forwardRef<View, PlayerMenuRowProps>(({
         )}
         {!!detail && (
           <Text
-            className="mt-0.5 text-xs text-white/55"
+            className="mt-0.5 text-xs text-white/60"
             numberOfLines={1}>
             {detail}
           </Text>
@@ -77,9 +89,9 @@ const PlayerMenuRow = React.forwardRef<View, PlayerMenuRowProps>(({
       {selected && (
         <MaterialIcons
           name="check-circle"
-          size={22}
+          size={20}
           color={accentColor}
-          style={{marginLeft: 12}}
+          style={{marginLeft: 10}}
         />
       )}
     </>
@@ -91,13 +103,13 @@ const PlayerMenuRow = React.forwardRef<View, PlayerMenuRowProps>(({
         activeOpacity={0.72}
         accessibilityRole="button"
         accessibilityState={{selected}}
-        className="mx-1 my-1 min-h-12 flex-row items-center rounded-xl px-3 py-2.5"
+        className="mx-1 my-1 min-h-12 flex-row items-center rounded-2xl px-3 py-2.5"
         style={{
           backgroundColor: selected
             ? 'rgba(255,255,255,0.11)'
-            : 'rgba(255,255,255,0.045)',
+            : 'rgba(255,255,255,0.05)',
           borderWidth: 1,
-          borderColor: selected ? accentColor : 'rgba(255,255,255,0.07)',
+          borderColor: selected ? accentColor : 'rgba(255,255,255,0.08)',
         }}
         onPress={onPress}>
         {content}
@@ -118,11 +130,11 @@ const PlayerMenuRow = React.forwardRef<View, PlayerMenuRowProps>(({
         onTVFocus?.();
       }}
       onBlur={() => setTvFocused(false)}
-      className="mx-1 my-1 min-h-12 flex-row items-center rounded-xl px-3 py-2.5"
+      className="mx-1 my-1 min-h-12 flex-row items-center rounded-2xl px-3 py-2.5"
       style={{
-        backgroundColor: 'rgba(255,255,255,0.045)',
+        backgroundColor: 'rgba(255,255,255,0.05)',
         borderWidth: tvFocused ? 2.5 : 1,
-        borderColor: tvFocused ? focusBorderColor : 'rgba(255,255,255,0.07)',
+        borderColor: tvFocused ? focusBorderColor : 'rgba(255,255,255,0.08)',
       }}
       onPress={onPress}>
       {content}
@@ -131,4 +143,3 @@ const PlayerMenuRow = React.forwardRef<View, PlayerMenuRowProps>(({
 });
 
 export default PlayerMenuRow;
-

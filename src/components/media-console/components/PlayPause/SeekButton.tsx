@@ -43,7 +43,7 @@ const SeekArcIcon = ({
     viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
     fill="none"
     stroke={color}
-    strokeWidth={3}
+    strokeWidth={3.25}
     strokeLinecap="round"
     strokeLinejoin="round">
     <G transform={isForward ? undefined : 'translate(64 0) scale(-1 1)'}>
@@ -278,13 +278,14 @@ export const SeekButton = ({
   );
 
   const isActive = displaySkip > 0;
-  const color = isActive ? '#FFFFFF' : 'rgba(255,255,255,0.78)';
+  const color = isActive ? '#FFFFFF' : 'rgba(255,255,255,0.92)';
 
   const labelTextStyle = useMemo(
     () => ({
       color,
-      fontSize: size * 0.29,
-      fontWeight: '400' as const,
+      fontSize: size * 0.28,
+      fontWeight: '600' as const,
+      fontVariant: ['tabular-nums' as const],
       includeFontPadding: false,
       textAlign: 'center' as const,
     }),
@@ -397,6 +398,6 @@ const styles = {
     width: '35%' as const,
   },
   control: {
-    opacity: 0.7,
+    opacity: 0.94,
   },
 };

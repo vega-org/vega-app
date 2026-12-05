@@ -52,9 +52,11 @@ const PlayerSpeedControl = forwardRef<View, Props>(
         contentContainerStyle={{paddingHorizontal: 8, paddingBottom: 8}}>
         <Text
           style={{
-            color: 'white',
-            fontSize: 15,
+            color: 'rgba(255,255,255,0.68)',
+            fontSize: 12,
             fontWeight: '700',
+            textTransform: 'uppercase',
+            letterSpacing: 0.8,
             textAlign: 'center',
             marginBottom: 2,
           }}>
@@ -64,7 +66,7 @@ const PlayerSpeedControl = forwardRef<View, Props>(
           accessibilityLiveRegion="polite"
           style={{
             color: 'white',
-            fontSize: 19,
+            fontSize: 22,
             fontWeight: '700',
             textAlign: 'center',
             fontVariant: ['tabular-nums'],
@@ -76,7 +78,7 @@ const PlayerSpeedControl = forwardRef<View, Props>(
             flexDirection: 'row',
             alignItems: 'center',
             gap: 8,
-            marginVertical: 4,
+            marginVertical: 6,
           }}>
           <TVFocusable
             ref={ref}
@@ -92,7 +94,9 @@ const PlayerSpeedControl = forwardRef<View, Props>(
               width: 36,
               height: 36,
               borderRadius: 18,
-              backgroundColor: '#262626',
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              borderColor: 'rgba(255,255,255,0.1)',
+              borderWidth: 1,
               alignItems: 'center',
               justifyContent: 'center',
             }}>
@@ -107,7 +111,7 @@ const PlayerSpeedControl = forwardRef<View, Props>(
               <View
                 style={{
                   height: 6,
-                  backgroundColor: '#555555',
+                  backgroundColor: 'rgba(255,255,255,0.2)',
                   borderRadius: 3,
                   overflow: 'hidden',
                 }}>
@@ -123,7 +127,8 @@ const PlayerSpeedControl = forwardRef<View, Props>(
               <Host
                 matchContents={{vertical: true}}
                 style={{width: '100%'}}
-                {...hostTheme}>
+                {...hostTheme}
+                colorScheme="dark">
                 <Slider
                   value={draft}
                   min={MIN}
@@ -155,7 +160,9 @@ const PlayerSpeedControl = forwardRef<View, Props>(
               width: 36,
               height: 36,
               borderRadius: 18,
-              backgroundColor: '#262626',
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              borderColor: 'rgba(255,255,255,0.1)',
+              borderWidth: 1,
               alignItems: 'center',
               justifyContent: 'center',
             }}>
@@ -181,10 +188,16 @@ const PlayerSpeedControl = forwardRef<View, Props>(
               style={{
                 minWidth: 60,
                 minHeight: 34,
-                paddingHorizontal: 10,
+                paddingHorizontal: 12,
                 paddingVertical: 4,
                 borderRadius: 18,
-                backgroundColor: draft === speed ? '#444444' : '#262626',
+                backgroundColor:
+                  draft === speed
+                    ? 'rgba(255,255,255,0.14)'
+                    : 'rgba(255,255,255,0.06)',
+                borderWidth: 1,
+                borderColor:
+                  draft === speed ? accentColor : 'rgba(255,255,255,0.08)',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}>
@@ -193,11 +206,14 @@ const PlayerSpeedControl = forwardRef<View, Props>(
                   color: draft === speed ? accentColor : 'white',
                   fontSize: 13,
                   fontWeight: '700',
+                  fontVariant: ['tabular-nums'],
                 }}>
                 {Number.isInteger(speed) ? speed.toFixed(1) : speed}x
               </Text>
               {speed === 1 && (
-                <Text style={{color: '#bbbbbb', fontSize: 10}}>Normal</Text>
+                <Text style={{color: 'rgba(255,255,255,0.65)', fontSize: 10}}>
+                  Normal
+                </Text>
               )}
             </TVFocusable>
           ))}

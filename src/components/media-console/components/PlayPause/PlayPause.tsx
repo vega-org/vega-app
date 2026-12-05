@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, {createRef} from 'react';
-import {Platform, TouchableHighlight} from 'react-native';
+import {Platform, StyleSheet, TouchableHighlight, View} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {Control} from '../Control';
 import {NullControl} from '../NullControl';
@@ -43,6 +43,8 @@ export const PlayPause = ({
     return <NullControl />;
   }
 
+  const buttonSize = 68 * controlScale;
+
   return (
     <AnimatedView
       pointerEvents={showControls ? 'box-none' : 'none'}
@@ -56,13 +58,37 @@ export const PlayPause = ({
         {...(Platform.isTV ? {hasTVPreferredFocus: showControls} : {})}>
         {buffering ? (
           <Loader color={primaryColor} />
-        ) : (
+        ) : Platform.isTV ? (
           <MaterialIcons
             name={paused ? 'play-arrow' : 'pause'}
-            size={70 * controlScale}
-            color="rgba(255,255,255,0.94)"
-            style={Platform.isTV && paused ? {marginLeft: 4} : undefined}
+            size={64 * controlScale}
+            color="rgba(255,255,255,0.96)"
+            style={paused ? {marginLeft: 4} : undefined}
           />
+        ) : (
+          <View
+            style={{
+              width: buttonSize,
+              height: buttonSize,
+              borderRadius: buttonSize / 2,
+              backgroundColor: 'rgba(18, 18, 22, 0.56)',
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: 'rgba(255, 255, 255, 0.24)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              shadowColor: '#000',
+              shadowOffset: {width: 0, height: 6},
+              shadowOpacity: 0.35,
+              shadowRadius: 12,
+              elevation: 8,
+            }}>
+            <MaterialIcons
+              name={paused ? 'play-arrow' : 'pause'}
+              size={38 * controlScale}
+              color="#FFFFFF"
+              style={paused ? {marginLeft: 3 * controlScale} : undefined}
+            />
+          </View>
         )}
       </Control>
     </AnimatedView>
