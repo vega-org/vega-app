@@ -99,6 +99,7 @@ class ByeDpiModule(reactContext: ReactApplicationContext) :
         } catch (e: Exception) {
             VegaLog.w(TAG, "Failed to evict connection pool: ${e.message}")
         }
+        CommonProxyServer.syncWebViewProxy()
         try {
             com.facebook.drawee.backends.pipeline.Fresco.getImagePipeline().clearMemoryCaches()
         } catch (_: Exception) {

@@ -1,19 +1,23 @@
 package com.vega
 
 import android.content.Context
-import android.util.Log
 import android.net.Uri
-import com.arthenica.ffmpegkit.FFmpegKit
+import android.os.ParcelFileDescriptor
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
+import android.util.Log
 import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.FFmpegSession
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.InputStream
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -70,6 +74,9 @@ class FFmpegMp4Packager(
         // How far past the produced data a reconnect may ask and still wait for it.
         private const val MAX_FORWARD_BYTES = 8L * 1024 * 1024
         private const val IDLE_CLOSE_MS = 60_000L
+        private val cancellationExecutor = Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "remux-cancel").apply { isDaemon = true }
+        }
     }
 
     private val outputs = CopyOnWriteArrayList<LiveOutput>()
@@ -78,6 +85,7 @@ class FFmpegMp4Packager(
         private set
 
     /** Keep buffered bytes/URLs for the receiver handover, but stop fetching the source. */
+    @Synchronized
     fun retire() {
         retired = true
         outputs.forEach { it.retire() }
@@ -295,26 +303,21 @@ class FFmpegMp4Packager(
 
     private data class ActiveStream(
         val sessionId: Long,
-        val pipePath: String,
         val session: FFmpegSession,
-        val fileStream: FileInputStream,
+        val fileStream: InputStream,
         val startSeconds: Double,
         val failure: AtomicReference<String?>,
-        val completion: CompletableFuture<Unit>
-    )
-
-    private data class PendingStream(
-        val session: FFmpegSession,
-        val pipePath: String,
-        val pipeFuture: CompletableFuture<FileInputStream>
+        val completion: CompletableFuture<Unit>,
+        val cleaned: AtomicBoolean = AtomicBoolean(false)
     )
 
     private val activeStreams = CopyOnWriteArrayList<ActiveStream>()
-    private val pendingSessions = java.util.concurrent.ConcurrentHashMap<Long, PendingStream>()
     private val closed = AtomicBoolean(false)
+    private val startupTimeoutMs =
+        if (Uri.parse(sourceUrl).host in listOf("127.0.0.1", "localhost", "::1")) 120_000L else 25_000L
 
     /**
-     * Starts an FFmpeg remuxing process producing fragmented MP4 to a named pipe,
+     * Starts an FFmpeg remuxing process producing fragmented MP4 to an anonymous pipe,
      * and returns an [InputStream] reading from that pipe.
      *
      * @param startSeconds Keyframe seek position in seconds (0.0 for start).
@@ -335,9 +338,6 @@ class FFmpegMp4Packager(
             val oldest = activeStreams.firstOrNull() ?: break
             cleanupStream(oldest)
         }
-
-        val pipePath = FFmpegKitConfig.registerNewFFmpegPipe(context)
-            ?: throw IllegalStateException("Failed to register FFmpeg pipe")
 
         val args = mutableListOf<String>()
 
@@ -377,6 +377,8 @@ class FFmpegMp4Packager(
                 target.add("1")
                 target.add("-reconnect_delay_max")
                 target.add("5")
+                target.add("-rw_timeout")
+                target.add((startupTimeoutMs * 1000).toString())
                 // HLS-demuxer option only: FFmpeg rejects it for a plain MP4/MKV input.
                 if (sourceUrl.contains(".m3u8", ignoreCase = true)) {
                     target.add("-seg_max_retry")
@@ -462,48 +464,81 @@ class FFmpegMp4Packager(
         args.add("-avoid_negative_ts")
         args.add("make_zero")
 
-        // Output to named pipe
+        // Both ends exist before FFmpeg starts, so pipe:<fd> cannot block waiting for a reader.
+        val pipe = ParcelFileDescriptor.createPipe()
+        val readPipe = pipe[0]
+        val writePipe = pipe[1]
         args.add("-y")
-        args.add(pipePath)
+        args.add("pipe:${writePipe.fd}")
 
         VegaLog.i(TAG, "Remux start id=$diagnosticId startSeconds=$startSeconds audioTrack=$audioTrackIndex sourceDuration=$durationSeconds audio=transcode-aac")
 
         val prematureEndWarning = AtomicBoolean(false)
         val failure = AtomicReference<String?>(null)
         val completion = CompletableFuture<Unit>()
-        val pipeFuture = CompletableFuture<FileInputStream>()
-        val session = FFmpegKit.executeWithArgumentsAsync(
+        val descriptor = readPipe.fileDescriptor
+        val pollFds = arrayOf(
+            StructPollfd().apply {
+                fd = descriptor
+                events = OsConstants.POLLIN.toShort()
+            }
+        )
+        val fileStream = RemuxPipeInputStream(
+            readAvailable = { bytes, offset, length ->
+                try {
+                    pollFds[0].revents = 0
+                    val ready = Os.poll(pollFds, 0)
+                    if (ready <= 0) {
+                        0
+                    } else {
+                        val revents = pollFds[0].revents.toInt()
+                        when {
+                            (revents and OsConstants.POLLIN) != 0 ->
+                                Os.read(descriptor, bytes, offset, length)
+                            (revents and (OsConstants.POLLERR or OsConstants.POLLNVAL)) != 0 ->
+                                throw java.io.IOException("FFmpeg output pipe error")
+                            else -> 0
+                        }
+                    }
+                } catch (e: ErrnoException) {
+                    if (e.errno == OsConstants.EAGAIN || e.errno == OsConstants.EINTR) 0
+                    else throw java.io.IOException("Cannot read FFmpeg output pipe", e)
+                }
+            },
+            waitForData = { Thread.sleep(20) },
+            finished = { completion.isDone },
+            failure = { failure.get() },
+            release = { readPipe.close() },
+            startupTimeoutMs = startupTimeoutMs,
+        )
+        val session = FFmpegSession.create(
             args.toTypedArray(),
             { completedSession ->
-                val returnCode = completedSession.returnCode
-                VegaLog.i(TAG, "Remux result id=$diagnosticId startSeconds=$startSeconds code=$returnCode appClosed=${closed.get()} retired=$retired mediaReady=$hasMedia outputTimeMs=${completedSession.lastReceivedStatistics?.time}")
-                // FFmpeg can recover from an EOF warning while probing the MKV tail.
-                // Judge truncation after processing ends, never while bytes still flow.
-                if (ReturnCode.isSuccess(returnCode) && RemuxCompletionPolicy.endedEarly(
-                        prematureEndWarning.get(), (durationSeconds - startSeconds) * 1000.0,
-                        completedSession.lastReceivedStatistics?.time)) {
-                    failure.compareAndSet(null, "Video stream ended unexpectedly. Refresh the link or try another server.")
+                try { writePipe.close() } catch (_: Exception) {}
+                try {
+                    val returnCode = completedSession.returnCode
+                    VegaLog.i(TAG, "Remux result id=$diagnosticId startSeconds=$startSeconds code=$returnCode appClosed=${closed.get()} retired=$retired mediaReady=$hasMedia outputTimeMs=${completedSession.lastReceivedStatistics?.time}")
+                    // FFmpeg can recover from an EOF warning while probing the MKV tail.
+                    // Judge truncation after processing ends, never while bytes still flow.
+                    if (ReturnCode.isSuccess(returnCode) && RemuxCompletionPolicy.endedEarly(
+                            prematureEndWarning.get(), (durationSeconds - startSeconds) * 1000.0,
+                            completedSession.lastReceivedStatistics?.time)) {
+                        failure.compareAndSet(null, "Video stream ended unexpectedly. Refresh the link or try another server.")
+                    }
+                    if (ReturnCode.isSuccess(returnCode) && failure.get() == null) {
+                        VegaLog.i(TAG, "FFmpeg remux session completed successfully")
+                    } else if (ReturnCode.isSuccess(returnCode)) {
+                        VegaLog.w(TAG, "FFmpeg ended with a delivery failure: ${failure.get()}")
+                    } else if (ReturnCode.isCancel(returnCode)) {
+                        VegaLog.i(TAG, "FFmpeg remux cancelled id=$diagnosticId appClosed=${closed.get()} retired=$retired")
+                    } else {
+                        failure.compareAndSet(null, "Video processing failed. Refresh the link or try another server.")
+                        VegaLog.w(TAG, "FFmpeg remux session failed with code $returnCode: ${completedSession.failStackTrace}")
+                        VegaLog.w(TAG, "FFmpeg session output id=$diagnosticId: ${completedSession.allLogsAsString?.replace(Regex("https?://[^\\s]+"), "[media URL]")?.takeLast(4000)}")
+                    }
+                } finally {
+                    completion.complete(Unit)
                 }
-                if (ReturnCode.isSuccess(returnCode) && failure.get() == null) {
-                    VegaLog.i(TAG, "FFmpeg remux session completed successfully")
-                } else if (ReturnCode.isSuccess(returnCode)) {
-                    VegaLog.w(TAG, "FFmpeg ended with a delivery failure: ${failure.get()}")
-                } else if (ReturnCode.isCancel(returnCode)) {
-                    VegaLog.i(TAG, "FFmpeg remux cancelled id=$diagnosticId appClosed=${closed.get()} retired=$retired")
-                } else {
-                    failure.compareAndSet(null, "Video processing failed. Refresh the link or try another server.")
-                    VegaLog.w(TAG, "FFmpeg remux session failed with code $returnCode: ${completedSession.failStackTrace}")
-                    VegaLog.w(TAG, "FFmpeg session output id=$diagnosticId: ${completedSession.allLogsAsString?.replace(Regex("https?://[^\\s]+"), "[media URL]")?.takeLast(4000)}")
-                    // Unblock any waiting reader in background daemon so this thread never blocks
-                    unblockPipeAsync(pipePath)
-                }
-                if (!pipeFuture.isDone) {
-                    pipeFuture.completeExceptionally(
-                        java.io.IOException(failure.get() ?: "FFmpeg exited with code $returnCode before opening pipe")
-                    )
-                    unblockPipeAsync(pipePath)
-                }
-                completion.complete(Unit)
             },
             { log ->
                 val status = Regex("HTTP error (403|429)").find(log.message)?.groupValues?.get(1)?.toIntOrNull()
@@ -520,51 +555,23 @@ class FFmpegMp4Packager(
             null
         )
 
-        val pendingEntry = PendingStream(session, pipePath, pipeFuture)
-        pendingSessions[session.sessionId] = pendingEntry
-        if (closed.get() || retired) {
-            pendingSessions.remove(session.sessionId, pendingEntry)
-            try { session.cancel() } catch (_: Exception) {}
-            unblockPipeAsync(pipePath)
-            try { FFmpegKitConfig.closeFFmpegPipe(pipePath) } catch (_: Exception) {}
-            throw java.io.IOException("Stream Closed")
-        }
-
-        // Open pipe on a dedicated daemon thread so ForkJoinPool.commonPool is never starved.
-        Thread({
-            try {
-                val opened = FileInputStream(File(pipePath))
-                if (!pipeFuture.complete(opened)) {
-                    try { opened.close() } catch (_: Exception) {}
-                }
-            } catch (t: Throwable) {
-                pipeFuture.completeExceptionally(t)
+        val activeStream = ActiveStream(session.sessionId, session, fileStream, startSeconds, failure, completion)
+        synchronized(this) {
+            activeStreams.add(activeStream)
+            if (closed.get() || retired) {
+                try { writePipe.close() } catch (_: Exception) {}
+                completion.complete(Unit)
+                cleanupStream(activeStream)
+                throw java.io.IOException("Stream Closed")
             }
-        }, "ffmpeg-pipe-open").apply {
-            isDaemon = true
-            start()
-        }
-
-        val fileStream = try {
-            pipeFuture.get(25, TimeUnit.SECONDS)
-        } catch (e: Exception) {
-            pendingSessions.remove(session.sessionId, pendingEntry)
-            pipeFuture.cancel(true)
-            session.cancel()
-            // Asynchronously unblock worker thread so this thread never blocks on FIFO open
-            unblockPipeAsync(pipePath)
             try {
-                FFmpegKitConfig.closeFFmpegPipe(pipePath)
-            } catch (_: Exception) {}
-            val rootCause = (e as? java.util.concurrent.ExecutionException)?.cause ?: e
-            throw java.io.IOException("Failed or timed out connecting to FFmpeg pipe: ${rootCause.message}", rootCause)
-        }
-        pendingSessions.remove(session.sessionId, pendingEntry)
-        val activeStream = ActiveStream(session.sessionId, pipePath, session, fileStream, startSeconds, failure, completion)
-        activeStreams.add(activeStream)
-        if (closed.get() || retired) {
-            cleanupStream(activeStream)
-            throw java.io.IOException("Stream Closed")
+                FFmpegKitConfig.asyncFFmpegExecute(session)
+            } catch (e: Exception) {
+                try { writePipe.close() } catch (_: Exception) {}
+                completion.complete(Unit)
+                cleanupStream(activeStream)
+                throw e
+            }
         }
 
         return createPatchedInputStream(activeStream, startSeconds)
@@ -793,67 +800,24 @@ class FFmpegMp4Packager(
     }
 
     private fun cleanupStream(stream: ActiveStream) {
+        if (!stream.cleaned.compareAndSet(false, true)) return
         try {
             stream.fileStream.close()
         } catch (_: Exception) {}
 
-        try {
-            if (!stream.session.state.name.equals("COMPLETED", ignoreCase = true) &&
-                !stream.session.state.name.equals("FAILED", ignoreCase = true)
-            ) {
-                stream.session.cancel()
-            }
-        } catch (e: Exception) {
-            VegaLog.w(TAG, "Error cancelling FFmpeg session: ${e.message}")
-        }
-
-        try {
-            FFmpegKitConfig.closeFFmpegPipe(stream.pipePath)
-        } catch (e: Exception) {
-            VegaLog.w(TAG, "Error closing FFmpeg pipe: ${e.message}")
+        if (!stream.completion.isDone) {
+            val cancellation = cancellationExecutor.scheduleAtFixedRate({
+                try { stream.session.cancel() } catch (_: Exception) {}
+            }, 0, 50, TimeUnit.MILLISECONDS)
+            stream.completion.whenComplete { _, _ -> cancellation.cancel(false) }
         }
 
         activeStreams.remove(stream)
     }
 
     private fun cancelAllActiveStreams() {
-        val iterator = pendingSessions.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            val pending = entry.value
-            if (pendingSessions.remove(entry.key, pending)) {
-                pending.pipeFuture.completeExceptionally(java.io.IOException("Stream Closed"))
-                try {
-                    if (!pending.session.state.name.equals("COMPLETED", ignoreCase = true) &&
-                        !pending.session.state.name.equals("FAILED", ignoreCase = true)
-                    ) {
-                        pending.session.cancel()
-                    }
-                } catch (_: Exception) {}
-                unblockPipeAsync(pending.pipePath)
-                try {
-                    FFmpegKitConfig.closeFFmpegPipe(pending.pipePath)
-                } catch (_: Exception) {}
-            }
-        }
         for (stream in activeStreams) {
             cleanupStream(stream)
-        }
-    }
-
-    private fun unblockPipeAsync(pipePath: String) {
-        Thread {
-            try {
-                java.io.RandomAccessFile(File(pipePath), "rw").use { }
-            } catch (_: Exception) {
-                try {
-                    java.io.FileOutputStream(File(pipePath)).close()
-                } catch (_: Exception) {}
-            }
-        }.apply {
-            isDaemon = true
-            name = "fifo-unblock"
-            start()
         }
     }
 

@@ -4,12 +4,15 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.uimanager.UIManagerHelper
 
 class TvCursorModule(reactContext: ReactApplicationContext) :
@@ -24,6 +27,8 @@ class TvCursorModule(reactContext: ReactApplicationContext) :
     private var activeDragRoot: View? = null
     private var pendingTapPromise: Promise? = null
     private var pendingScrollPromise: Promise? = null
+    private var padView: View? = null
+    private var padViewTag: Int = -1
 
     override fun getName(): String = "TvCursorModule"
 
@@ -226,6 +231,57 @@ class TvCursorModule(reactContext: ReactApplicationContext) :
         }
     }
 
+    @ReactMethod
+    fun attachPadKeyListener(viewTag: Int, promise: Promise) {
+        mainHandler.post {
+            try {
+                padView?.setOnKeyListener(null)
+                padView = null
+                padViewTag = -1
+
+                val view = resolveAttachedView(viewTag)
+                if (view == null) {
+                    promise.resolve(false)
+                    return@post
+                }
+                padView = view
+                padViewTag = viewTag
+                view.setOnKeyListener { _, keyCode, event ->
+                    val direction = when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+                        KeyEvent.KEYCODE_DPAD_UP -> "up"
+                        KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+                        else -> return@setOnKeyListener false
+                    }
+                    if (event.action == KeyEvent.ACTION_DOWN) {
+                        val payload = Arguments.createMap().apply {
+                            putString("direction", direction)
+                        }
+                        reactApplicationContext
+                            .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                            .emit("tvCursorKey", payload)
+                    }
+                    true
+                }
+                promise.resolve(true)
+            } catch (e: Throwable) {
+                promise.reject("TV_CURSOR_KEY_ERROR", e.message, e)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun detachPadKeyListener(viewTag: Int) {
+        mainHandler.post {
+            if (viewTag <= 0 || padViewTag == viewTag) {
+                padView?.setOnKeyListener(null)
+                padView = null
+                padViewTag = -1
+            }
+        }
+    }
+
     override fun invalidate() {
         mainHandler.removeCallbacksAndMessages(scrollToken)
         mainHandler.removeCallbacksAndMessages(tapToken)
@@ -235,6 +291,9 @@ class TvCursorModule(reactContext: ReactApplicationContext) :
             cancelActiveDrag()
             settlePendingTap(false)
             settlePendingScroll(false)
+            padView?.setOnKeyListener(null)
+            padView = null
+            padViewTag = -1
         }
         super.invalidate()
     }

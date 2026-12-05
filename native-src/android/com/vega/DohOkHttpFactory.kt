@@ -59,6 +59,12 @@ class DohOkHttpFactory(private val cacheDir: File) : OkHttpClientFactory {
     @Volatile
     var byeDpiProxyPort: Int? = null
 
+    @Volatile
+    var webViewProxyEnabled: Boolean = true
+
+    @Volatile
+    var externalPlayerProxyEnabled: Boolean = true
+
     // Every client made here (network module, Fresco images, downloads) shares one pool, so
     // turning WARP or ByeDPI on or off can drop all open connections. Otherwise a client keeps
     // reusing connections opened before the switch, which bypass the new route.
@@ -66,6 +72,16 @@ class DohOkHttpFactory(private val cacheDir: File) : OkHttpClientFactory {
 
     fun evictConnections() {
         connectionPool.evictAll()
+    }
+
+    fun isDohOrProxyActive(): Boolean {
+        return enabled ||
+            (warpProxyPort != null && warpProxyPort!! > 0) ||
+            (byeDpiProxyPort != null && byeDpiProxyPort!! > 0)
+    }
+
+    fun resolveAddresses(hostname: String): List<InetAddress> {
+        return getActiveDns().lookup(hostname)
     }
 
     private var cachedDoh: DnsOverHttps? = null
@@ -316,14 +332,34 @@ class ByeDpiSocket : Socket() {
 
 private class FallbackDns(private val primary: DnsOverHttps) : Dns {
     override fun lookup(hostname: String): List<InetAddress> {
+        val trimmed = hostname.trim()
+        val isIpLiteral = trimmed.isNotEmpty() &&
+            (trimmed.contains(':') || trimmed.all { it.isDigit() || it == '.' })
+        if (isIpLiteral || CommonProxyServer.isLocalOrPrivateHostname(trimmed)) {
+            return Dns.SYSTEM.lookup(hostname)
+        }
         return try {
             Nat64Dns.networkAddresses(primary.lookup(hostname))
-        } catch (e: UnknownHostException) {
-            VegaLog.w(TAG, "DoH lookup failed for $hostname, falling back to system DNS")
-            Dns.SYSTEM.lookup(hostname)
         } catch (e: Exception) {
-            VegaLog.w(TAG, "DoH error for $hostname, falling back to system DNS", e)
-            Dns.SYSTEM.lookup(hostname)
+            // DnsOverHttps reports a real NXDOMAIN and network failures (timeout, TLS error,
+            // blocked resolver) alike as UnknownHostException. Only NXDOMAIN is a final answer.
+            if (e is UnknownHostException && e.message?.contains("NXDOMAIN", ignoreCase = true) == true) {
+                throw e
+            }
+            if (e is UnknownHostException && DohOkHttpFactory.instance?.enabled != true) {
+                return Dns.SYSTEM.lookup(hostname)
+            }
+            VegaLog.w(TAG, "DoH transient error for $hostname, retrying once", e)
+            try {
+                Nat64Dns.networkAddresses(primary.lookup(hostname))
+            } catch (retryErr: Exception) {
+                VegaLog.w(TAG, "DoH retry failed for $hostname, filtering system DNS fallback", retryErr)
+                val sys = Dns.SYSTEM.lookup(hostname).filterNot { CommonProxyServer.isBlockedAddress(it) }
+                if (sys.isEmpty()) {
+                    throw UnknownHostException("Blocked or poisoned DNS response rejected for $hostname")
+                }
+                Nat64Dns.networkAddresses(sys)
+            }
         }
     }
 }
