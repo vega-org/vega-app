@@ -256,7 +256,7 @@ const formatTVTimelineTime = (time: number): string => {
     : `${minuteText}:${secondText}`;
 };
 
-const BOTTOM_CONTROL_ICON_COLOR = 'rgba(255,255,255,0.6)';
+const BOTTOM_CONTROL_ICON_COLOR = 'rgba(255,255,255,0.92)';
 const EditControlsButton = isTV ? TVFocusPressable : TouchableOpacity;
 /** "#RGB" / "#RRGGBB" / "#AARRGGBB" to Android "#AARRGGBB" with the given alpha. */
 const withAlpha = (hex: string, opacity: number) => {
@@ -564,10 +564,10 @@ const SidebarEpisodeRow = React.memo<SidebarEpisodeRowProps>(
             alignItems: 'center',
             padding: 8,
             marginVertical: 4,
-            borderRadius: 8,
+            borderRadius: 12,
             backgroundColor: isActive
               ? 'rgba(255, 255, 255, 0.12)'
-              : 'rgba(255, 255, 255, 0.03)',
+              : 'rgba(255, 255, 255, 0.04)',
             borderWidth: 1,
             borderColor: isActive ? primaryColor : 'rgba(255, 255, 255, 0.08)',
           }}>
@@ -590,12 +590,12 @@ const SidebarEpisodeRow = React.memo<SidebarEpisodeRowProps>(
           alignItems: 'center',
           padding: 8,
           marginVertical: 4,
-          borderRadius: 8,
+          borderRadius: 12,
           backgroundColor: tvFocused
             ? 'rgba(255, 255, 255, 0.16)'
             : isActive
               ? 'rgba(255, 255, 255, 0.12)'
-              : 'rgba(255, 255, 255, 0.03)',
+              : 'rgba(255, 255, 255, 0.04)',
           // Fixed width so focus does not shift the row content.
           borderWidth: 2.5,
           borderColor: tvFocused
@@ -4311,10 +4311,20 @@ const Player = ({route}: Props): React.JSX.Element => {
       <Animated.View
         style={[toastStyle]}
         pointerEvents="none"
-        className="absolute w-full top-12 justify-center items-center px-2">
-        <Text className="text-white bg-black/50 p-2 rounded-full text-base">
-          {toastMessage}
-        </Text>
+        className="absolute w-full top-12 justify-center items-center px-4">
+        <View
+          style={{
+            backgroundColor: 'rgba(18, 18, 22, 0.88)',
+            borderColor: 'rgba(255, 255, 255, 0.14)',
+            borderWidth: 1,
+            borderRadius: 999,
+            paddingHorizontal: 16,
+            paddingVertical: 8,
+          }}>
+          <Text className="text-white text-sm font-semibold">
+            {toastMessage}
+          </Text>
+        </View>
       </Animated.View>
 
       {/* Settings Modal */}
@@ -4331,7 +4341,7 @@ const Player = ({route}: Props): React.JSX.Element => {
               isTVSelectable={false}
               style={{
                 flex: 1,
-                backgroundColor: 'rgba(0,0,0,0.55)',
+                backgroundColor: 'rgba(0,0,0,0.62)',
                 justifyContent: 'flex-end',
                 alignItems: 'center',
               }}
@@ -4342,18 +4352,20 @@ const Player = ({route}: Props): React.JSX.Element => {
                 focusable={false}
                 isTVSelectable={false}
                 style={{
-                  padding: 12,
+                  paddingHorizontal: 14,
+                  paddingTop: 10,
+                  paddingBottom: 14,
                   width: compactSettingsTab ? 520 : 640,
                   maxWidth: portraitPlayback ? '96%' : '92%',
                   maxHeight: '90%',
-                  height: compactSettingsTab ? 240 : portraitPlayback ? Math.min(520, playerHeight * 0.65) : 330,
-                  borderTopLeftRadius: 24,
-                  borderTopRightRadius: 24,
-                  flexDirection: 'row',
+                  height: compactSettingsTab ? 250 : portraitPlayback ? Math.min(540, playerHeight * 0.68) : 340,
+                  borderTopLeftRadius: 26,
+                  borderTopRightRadius: 26,
+                  flexDirection: 'column',
                   justifyContent: 'flex-start',
-                  alignItems: 'center',
-                  backgroundColor: 'rgba(13,13,13,0.96)',
-                  borderColor: 'rgba(255,255,255,0.14)',
+                  alignItems: 'stretch',
+                  backgroundColor: 'rgba(18,18,22,0.96)',
+                  borderColor: 'rgba(255,255,255,0.12)',
                   borderWidth: 1,
                   borderBottomWidth: 0,
                   shadowColor: '#000',
@@ -4362,6 +4374,18 @@ const Player = ({route}: Props): React.JSX.Element => {
                   elevation: 24,
                 }}
                 onPress={e => e.stopPropagation()}>
+                {!isTV && (
+                  <View
+                    style={{
+                      width: 36,
+                      height: 4,
+                      borderRadius: 2,
+                      backgroundColor: 'rgba(255,255,255,0.22)',
+                      alignSelf: 'center',
+                      marginBottom: 8,
+                    }}
+                  />
+                )}
                 {isTV && (
                   <Pressable
                     accessibilityRole="button"
@@ -4390,8 +4414,8 @@ const Player = ({route}: Props): React.JSX.Element => {
                 )}
                 {/* Audio Tab */}
                 {activeTab === 'audio' && (
-                  <ScrollView className="w-full h-full p-1 px-4">
-                    <Text className="mb-2 text-lg font-bold text-center text-white">
+                  <ScrollView style={{flex: 1, width: '100%'}} className="p-1 px-3">
+                    <Text className="mb-2 text-xs font-bold uppercase tracking-wider text-center text-white/70">
                       Audio
                     </Text>
                     {supportsPlaybackDelays && <PlayerDelayControl
@@ -4405,8 +4429,8 @@ const Player = ({route}: Props): React.JSX.Element => {
                       onTVFocus={() => setSettingsCloseFocused(false)}
                     />}
                     {audioTracks.length === 0 && (
-                      <View className="flex justify-center items-center">
-                        <Text className="text-white text-xs">
+                      <View className="flex justify-center items-center py-4">
+                        <Text className="text-white/70 text-xs">
                           Loading audio tracks...
                         </Text>
                       </View>
@@ -4453,12 +4477,13 @@ const Player = ({route}: Props): React.JSX.Element => {
 
                 {/* Subtitle Tab */}
                 {activeTab === 'subtitle' && (
+                  <View style={{flex: 1, minHeight: 0, width: '100%'}}>
                   <FlashList
                     data={textTracks}
                     ListHeaderComponent={
                       <View>
-                        <Text className="mb-2 text-lg font-bold text-center text-white">
-                          Subtitle
+                        <Text className="mb-2 text-xs font-bold uppercase tracking-wider text-center text-white/70">
+                          Subtitles
                         </Text>
                         {subtitleKey ? (
                           <PlayerMenuRow
@@ -4640,54 +4665,71 @@ const Player = ({route}: Props): React.JSX.Element => {
                       </RemovableSubtitleRow>;
                     }}
                   />
+                  </View>
                 )}
 
                 {/* Server Tab */}
                 {activeTab === 'server' && (
-                  <>
-                  {Platform.OS === 'ios' && <PlayerMenuRow title="Playback details" icon="info" accentColor={primary} onPress={showPlaybackDetails} />}
-                  <PlayerSourceMenu
-                    streams={streamData}
-                    selectedUrl={selectedStream.link}
-                    isLocal={selectedStream.type === 'local'}
-                    videoTracks={videoTracks}
-                    selectedQualityIndex={selectedQualityIndex}
-                    activeResolution={selectedPlayerQuality.height ? selectedPlayerQuality.label : undefined}
-                    videoLoaded={Boolean(loadedVideoSize)}
-                    loading={streamLoading}
-                    accentColor={primary}
-                    preferredRef={preferredMenuRowRef}
-                    getQualityIcon={getQualityIconName}
-                    onSelectStream={handleSelectMenuStream}
-                    onSelectQuality={handleSelectMenuQuality}
-                    onSelectLocal={handleSelectLocalVideo}
-                    onTVFocus={handleSettingsMenuFocus}
-                  />
-                  </>
+                  <View style={{flex: 1, minHeight: 0, width: '100%'}}>
+                    {Platform.OS === 'ios' && (
+                      <View style={{paddingHorizontal: 10, marginBottom: 4}}>
+                        <PlayerMenuRow
+                          title="Playback details"
+                          icon="info"
+                          accentColor={primary}
+                          onPress={showPlaybackDetails}
+                        />
+                      </View>
+                    )}
+                    <View style={{flex: 1, minHeight: 0, width: '100%'}}>
+                      <PlayerSourceMenu
+                        streams={streamData}
+                        selectedUrl={selectedStream.link}
+                        isLocal={selectedStream.type === 'local'}
+                        videoTracks={videoTracks}
+                        selectedQualityIndex={selectedQualityIndex}
+                        activeResolution={selectedPlayerQuality.height ? selectedPlayerQuality.label : undefined}
+                        videoLoaded={Boolean(loadedVideoSize)}
+                        loading={streamLoading}
+                        accentColor={primary}
+                        preferredRef={preferredMenuRowRef}
+                        getQualityIcon={getQualityIconName}
+                        onSelectStream={handleSelectMenuStream}
+                        onSelectQuality={handleSelectMenuQuality}
+                        onSelectLocal={handleSelectLocalVideo}
+                        onTVFocus={handleSettingsMenuFocus}
+                        portrait={portraitPlayback}
+                      />
+                    </View>
+                  </View>
                 )}
 
                 {/* Speed Tab */}
                 {activeTab === 'speed' && (
-                  <PlayerSpeedControl
-                    ref={preferredMenuRowRef}
-                    value={playbackRate}
-                    accentColor={primary}
-                    onChange={selectPlaybackRate}
-                    onTVFocus={() => setSettingsCloseFocused(false)}
-                  />
+                  <View style={{flex: 1, minHeight: 0, width: '100%'}}>
+                    <PlayerSpeedControl
+                      ref={preferredMenuRowRef}
+                      value={playbackRate}
+                      accentColor={primary}
+                      onChange={selectPlaybackRate}
+                      onTVFocus={() => setSettingsCloseFocused(false)}
+                    />
+                  </View>
                 )}
 
                 {/* Sleep Tab */}
                 {activeTab === 'sleep' && (
-                  <PlayerSleepControl
-                    ref={preferredMenuRowRef}
-                    timer={sleepTimer}
-                    minutesLeft={sleepMinutesLeft}
-                    accentColor={primary}
-                    onSelect={selectSleepOption}
-                    onAdjust={adjustSleepMinutes}
-                    onTVFocus={() => setSettingsCloseFocused(false)}
-                  />
+                  <View style={{flex: 1, minHeight: 0, width: '100%'}}>
+                    <PlayerSleepControl
+                      ref={preferredMenuRowRef}
+                      timer={sleepTimer}
+                      minutesLeft={sleepMinutesLeft}
+                      accentColor={primary}
+                      onSelect={selectSleepOption}
+                      onAdjust={adjustSleepMinutes}
+                      onTVFocus={() => setSettingsCloseFocused(false)}
+                    />
+                  </View>
                 )}
               </AnimatedPressable>
             </Pressable>
@@ -4730,7 +4772,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                   bottom: 0,
                   width: 360,
                   maxWidth: portraitPlayback ? '94%' : '80%',
-                  backgroundColor: 'rgba(14, 14, 14, 0.96)',
+                  backgroundColor: 'rgba(18, 18, 22, 0.96)',
                   borderLeftWidth: 1,
                   borderColor: 'rgba(255, 255, 255, 0.12)',
                   zIndex: 100,
@@ -4963,8 +5005,8 @@ const SkipButton = ({
           alignItems: 'center',
           alignSelf: 'flex-start',
           backgroundColor:
-            !isTV && focused ? focusColor : 'rgba(20, 20, 20, 0.55)',
-          borderColor: focused ? '#FFFFFF' : 'rgba(255, 255, 255, 0.28)',
+            !isTV && focused ? focusColor : 'rgba(18, 18, 22, 0.78)',
+          borderColor: focused ? '#FFFFFF' : 'rgba(255, 255, 255, 0.22)',
           borderWidth: focused ? 2 : 1,
           borderRadius: 24,
           paddingVertical: 8,
