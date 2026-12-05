@@ -14,6 +14,7 @@ import SettingsSwitchRow from '../../components/ui/SettingsSwitchRow';
 import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
+import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
@@ -31,6 +32,7 @@ const glassSettingsSearchFallback = {
 
 const Appearance = ({navigation}: Props) => {
   const colors = useM3Colors();
+  const ThemeBackdrop = useThemeBackdrop();
   const floatingTabBarInset = useFloatingTabBarInset();
   const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
   const [showBottomBarStyles, setShowBottomBarStyles] = useState(false);
@@ -75,12 +77,16 @@ const Appearance = ({navigation}: Props) => {
   );
 
   return (
-    <TVFocusGuide autoFocus={true} trapFocusRight={true} style={{flex: 1}}>
+    <TVFocusGuide
+      autoFocus={true}
+      trapFocusRight={true}
+      style={{flex: 1, backgroundColor: colors.background}}>
+      <ThemeBackdrop />
       <SettingsSearchScrollView
         focusable={false}
         accessible={false}
         searchFallback={glassTabBar ? undefined : glassSettingsSearchFallback}
-        style={{backgroundColor: colors.background}}
+        style={{backgroundColor: 'transparent'}}
         onScroll={handleTopBlurScroll}
         scrollEventThrottle={16}
         contentContainerStyle={{

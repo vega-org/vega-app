@@ -45,7 +45,7 @@ import PlayerControlSettings from './screens/settings/PlayerControlSettings';
 import Appearance from './screens/settings/Appearance';
 import DataManagement from './screens/settings/DataManagement';
 import FollowedShows from './screens/settings/FollowedShows';
-import {M3ThemeProvider} from './theme/M3ThemeProvider';
+import {M3ThemeProvider, useM3Colors, useM3HostTheme} from './theme/M3ThemeProvider';
 import {AppState, Linking, LogBox, Platform, useWindowDimensions, View} from 'react-native';
 import {vegaCastService} from './lib/remote/vegaCastService';
 import {EpisodeLink, Stream} from './lib/providers/types';
@@ -152,6 +152,8 @@ const THEME_PREF_KEYS = new Set<string>([
   SettingsKeys.PRIMARY_COLOR,
   SettingsKeys.IS_CUSTOM_THEME,
   SettingsKeys.ACCENT_SOURCE,
+  SettingsKeys.THEME_MODE,
+  SettingsKeys.THEME_BACKGROUND,
 ]);
 
 const applyRemoteDefaultChanges = (changedKeys: string[]) => {
@@ -167,6 +169,8 @@ const applyRemoteDefaultChanges = (changedKeys: string[]) => {
       primary: settingsStorage.getPrimaryColor(),
       isCustom: settingsStorage.isCustomTheme(),
       source: settingsStorage.getAccentSource(),
+      mode: settingsStorage.getThemeMode(),
+      backgroundStyle: settingsStorage.getBackgroundStyle(),
     });
   }
   if (
@@ -404,35 +408,24 @@ const rootStackScreenOptions = {
   contentStyle: {backgroundColor: 'transparent'},
 } as const;
 
-const navigationTheme = {
-  fonts: {
-    regular: {
-      fontFamily: 'Inter_400Regular',
-      fontWeight: '400',
-    },
-    medium: {
-      fontFamily: 'Inter_500Medium',
-      fontWeight: '500',
-    },
-    bold: {
-      fontFamily: 'Inter_700Bold',
-      fontWeight: '700',
-    },
-    heavy: {
-      fontFamily: 'Inter_800ExtraBold',
-      fontWeight: '800',
-    },
+const NAVIGATION_FONTS = {
+  regular: {
+    fontFamily: 'Inter_400Regular',
+    fontWeight: '400' as const,
   },
-  dark: true,
-  colors: {
-    background: 'transparent',
-    card: 'black',
-    primary: '#E4E4E4',
-    text: 'white',
-    border: 'black',
-    notification: '#E4E4E4',
+  medium: {
+    fontFamily: 'Inter_500Medium',
+    fontWeight: '500' as const,
   },
-} as const;
+  bold: {
+    fontFamily: 'Inter_700Bold',
+    fontWeight: '700' as const,
+  },
+  heavy: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontWeight: '800' as const,
+  },
+};
 
 const playerScreenOptions = ({route}: {route: {params?: object}}) => {
   const isRemotePortrait =
@@ -779,6 +772,74 @@ function TabStack() {
   );
 }
 
+function ThemedAppShell({
+  onReady,
+  onStateChange,
+}: {
+  onReady: () => void;
+  onStateChange: () => void;
+}) {
+  const colors = useM3Colors();
+  const hostTheme = useM3HostTheme();
+  const isDark = hostTheme.colorScheme === 'dark';
+
+  const navigationTheme = useMemo(
+    () => ({
+      fonts: NAVIGATION_FONTS,
+      dark: isDark,
+      colors: {
+        background: 'transparent',
+        card: colors.background,
+        primary: colors.primary,
+        text: colors.onBackground,
+        border: colors.outlineVariant,
+        notification: colors.primary,
+      },
+    }),
+    [colors.background, colors.onBackground, colors.outlineVariant, colors.primary, isDark],
+  );
+
+  return (
+    <>
+      <SystemBars style={isDark ? 'light' : 'dark'} />
+      <AppDialogHost />
+      <GlobalErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <GestureHandlerRootView
+            style={{flex: 1, backgroundColor: colors.background}}>
+            <NavigationContainer
+              ref={navigationRef}
+              onReady={onReady}
+              onStateChange={onStateChange}
+              theme={navigationTheme}>
+              <Stack.Navigator
+                screenListeners={navigationWorkListeners}
+                screenOptions={rootStackScreenOptions}>
+                <Stack.Screen name="TabStack" component={TabStack} />
+                <Stack.Screen
+                  name="Player"
+                  component={Player}
+                  options={playerScreenOptions}
+                />
+              </Stack.Navigator>
+            </NavigationContainer>
+            {/* Global WAF / captcha solving dialog, triggered by providers via
+              providerContext.openWebView */}
+            <VerificationConsentDialog />
+            <WafWebViewDialog />
+            <RemoteVolumeToast />
+            <TitlePreviewHost />
+            {/* Isolated realm that runs untrusted provider code. Must stay
+              mounted for the app lifetime: every provider call is dispatched
+              into it. */}
+            <ProviderSandboxHost />
+          </GestureHandlerRootView>
+        </QueryClientProvider>
+      </GlobalErrorBoundary>
+    </>
+  );
+}
+
 const App = () => {
   useEffect(()=>{
     void Linking.getInitialURL().then(url=>{if(url)vegaCastService.handleInvitation(url);});
@@ -1082,41 +1143,11 @@ const App = () => {
 
   return (
     <SafeAreaProvider>
-      <SystemBars style="light" />
       <M3ThemeProvider>
-        <AppDialogHost />
-        <GlobalErrorBoundary>
-          <QueryClientProvider client={queryClient}>
-            <GestureHandlerRootView style={{flex: 1, backgroundColor: 'black'}}>
-              <NavigationContainer
-                ref={navigationRef}
-                onReady={handleNavigationReady}
-                onStateChange={handleNavigationStateChange}
-                theme={navigationTheme}>
-                <Stack.Navigator
-                  screenListeners={navigationWorkListeners}
-                  screenOptions={rootStackScreenOptions}>
-                  <Stack.Screen name="TabStack" component={TabStack} />
-                  <Stack.Screen
-                    name="Player"
-                    component={Player}
-                    options={playerScreenOptions}
-                  />
-                </Stack.Navigator>
-              </NavigationContainer>
-              {/* Global WAF / captcha solving dialog, triggered by providers via
-                providerContext.openWebView */}
-              <VerificationConsentDialog />
-              <WafWebViewDialog />
-              <RemoteVolumeToast />
-              <TitlePreviewHost />
-              {/* Isolated realm that runs untrusted provider code. Must stay
-                mounted for the app lifetime: every provider call is dispatched
-                into it. */}
-              <ProviderSandboxHost />
-            </GestureHandlerRootView>
-          </QueryClientProvider>
-        </GlobalErrorBoundary>
+        <ThemedAppShell
+          onReady={handleNavigationReady}
+          onStateChange={handleNavigationStateChange}
+        />
       </M3ThemeProvider>
     </SafeAreaProvider>
   );

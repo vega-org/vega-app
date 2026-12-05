@@ -7,6 +7,8 @@ import Animated, {
 import AppText from '../ui/Text';
 import {AnimatedTabIcon, type AnimatedTabIconName} from './AnimatedTabIcon';
 import {GLASS_BAR_PADDING} from './FloatingTabBarInsetContext';
+import {useM3Colors} from '../../theme/M3PaletteContext';
+import {isLightHex} from '../../theme/seeds';
 
 export interface GlassTabItem {
   key: string;
@@ -34,6 +36,10 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
   position,
   onSelect,
 }: GlassTabBarItemProps) {
+  const colors = useM3Colors();
+  const isLight = isLightHex(colors.background);
+  const itemColor = isLight ? '#141418' : '#FFFFFF';
+
   const contentOpacityStyle = useAnimatedStyle(() => {
     const focus = Math.max(0, 1 - Math.abs(position.get() - index));
     return {
@@ -58,7 +64,7 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
         <AnimatedTabIcon
           name={item.icon}
           active={isFocused}
-          color="#FFFFFF"
+          color={itemColor}
           size={22}
         />
         {showLabels ? (
@@ -70,7 +76,7 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
             adjustsFontSizeToFit
             minimumFontScale={0.85}
             style={{
-              color: '#FFFFFF',
+              color: itemColor,
               fontSize: compactText ? 10.5 : 11.5,
               lineHeight: compactText ? 13 : 14,
               letterSpacing: compactText ? 0.1 : 0.15,

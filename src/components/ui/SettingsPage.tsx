@@ -8,6 +8,7 @@ import Surface from './Surface';
 import AppText from './Text';
 import {scheduleDeferredRender} from '../../lib/performance/idleWork';
 import {useFloatingTabBarInset} from '../navigation/FloatingTabBarInsetContext';
+import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
 
 // React.Children does not descend into fragments: flatten them explicitly so
 // platform/conditional groups do not mount a whole section as one list row.
@@ -24,6 +25,7 @@ const SettingsPage = ({children, searchFallback}: {
   children: React.ReactNode;
   searchFallback?: Readonly<Record<string, string>>;
 }) => {
+  const ThemeBackdrop = useThemeBackdrop();
   const searchTarget = useSettingsSearchTarget();
   const floatingTabBarInset = useFloatingTabBarInset();
   const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
@@ -37,8 +39,9 @@ const SettingsPage = ({children, searchFallback}: {
   if (isTV || searchTarget) {
     return (
       <View className="flex-1 bg-m3-background">
+        <ThemeBackdrop />
         <SettingsSearchScrollView searchFallback={searchFallback} focusable={false} accessible={false}
-          className="h-full w-full bg-m3-background"
+          className="h-full w-full"
           showsVerticalScrollIndicator={false}
           onScroll={handleTopBlurScroll}
           scrollEventThrottle={16}
@@ -69,8 +72,9 @@ const SettingsPage = ({children, searchFallback}: {
   });
   return (
     <View className="flex-1 bg-m3-background">
+      <ThemeBackdrop />
       <FlatList
-        className="flex-1 w-full bg-m3-background"
+        className="flex-1 w-full"
         data={ready ? rows : rows.slice(0, 4)}
         renderItem={({item}) => <>{item}</>}
         keyExtractor={(item, index) =>

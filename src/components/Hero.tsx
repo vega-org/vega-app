@@ -45,7 +45,7 @@ import useWatchListStore, {type WatchList} from '../lib/zustand/watchListStore';
 import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesStore';
 import LibraryCollectionDialog from './library/LibraryCollectionDialog';
 import {useM3Colors} from '../theme/M3PaletteContext';
-import {mixHex} from '../theme/seeds';
+import {isLightHex, mixHex} from '../theme/seeds';
 
 import Button from './ui/Button';
 import AppText from './ui/Text';
@@ -452,11 +452,17 @@ const Hero = memo(
       });
     }, [hero, heroData, navigation, provider.value]);
 
+    const heroBottomStop = isLightHex(colors.background)
+      ? 'rgba(12, 12, 16, 0.94)'
+      : colors.background;
+
     return (
       <GestureDetector gesture={swipeGesture}>
         <View
           style={{
-            backgroundColor: colors.surfaceContainerLow,
+            backgroundColor: isLightHex(colors.background)
+              ? '#111116'
+              : colors.surfaceContainerLow,
             borderBottomLeftRadius: 28,
             borderBottomRightRadius: 28,
             height: HERO_HEIGHT,
@@ -467,35 +473,30 @@ const Hero = memo(
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: colors.surfaceContainerHighest,
+                  backgroundColor: colors.surfaceContainer,
                 }}
               />
-            ) : !artworkReady ? (
-              <View
-                style={{
-                  flex: 1,
-                  backgroundColor: colors.surfaceContainerHighest,
-                }}
-              />
-            ) : (
-              <Animated.Image
-                key={imageUri}
-                entering={FadeIn.duration(450)}
-                source={imageSource}
-                onLoad={updateSearchButtonColor}
-                resizeMode="cover"
-                resizeMethod="resize"
-                // A tall cover crop otherwise retains full-HD landscape bitmaps.
-                // Bound the phone background upload; the foreground stays sharp.
-                // Supported by the native Image view; missing from this TV fork's TS props.
-                {...{resizeMultiplier: isTV ? 1 : 0.5}}
-                blurRadius={posterLike ? (isTV ? 18 : 6) : 0}
-                style={{
-                  height: '100%',
-                  opacity: posterLike ? 0.75 : 1,
-                  width: '100%',
-                }}
-              />
+            ) : !artworkReady ? null : (
+              <Animated.View
+                key={`hero-image-${imageUri}-${posterLike ? 'blur' : 'sharp'}`}
+                entering={FadeIn.duration(400)}
+                style={{flex: 1}}>
+                <Image
+                  source={imageSource}
+                  onLoad={updateSearchButtonColor}
+                  onError={() => {
+                    useHeroStore.getState().setHero({link: '', image: '', title: ''});
+                  }}
+                  resizeMode="cover"
+                  resizeMethod="resize"
+                  blurRadius={posterLike ? 20 : 0}
+                  style={{
+                    flex: 1,
+                    opacity: posterLike ? 0.55 : 1,
+                    width: '100%',
+                  }}
+                />
+              </Animated.View>
             )}
           </Animated.View>
 
@@ -504,7 +505,7 @@ const Hero = memo(
               'rgba(0,0,0,0.2)',
               'rgba(0,0,0,0.08)',
               'rgba(0,0,0,0.72)',
-              colors.background,
+              heroBottomStop,
             ]}
             locations={[0, 0.28, 0.7, 1]}
             style={{position: 'absolute', inset: 0}}
