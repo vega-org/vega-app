@@ -87,6 +87,7 @@ export const usePanResponders = ({
   const seekTrackPageOffset = useRef(0);
   const hasLeftStartPoint = useRef(false);
   const isSnappedToStart = useRef(false);
+  const wasFineScrubbing = useRef(false);
 
   const SNAP_ENTER_DISTANCE = 12;
   const SNAP_EXIT_DISTANCE = 24;
@@ -108,7 +109,7 @@ export const usePanResponders = ({
         propsRef.current.clearControlTimeout();
       },
       onPanResponderMove: (_evt, gestureState) => {
-        const { horizontal: h, inverted: inv, volumeOffset: vOff, setVolumePosition: setVPos } = propsRef.current;
+        const {horizontal: h, inverted: inv, volumeOffset: vOff, setVolumePosition: setVPos} = propsRef.current;
         const diff = h ? gestureState.dx : gestureState.dy;
         const position = vOff + diff * (inv ? -1 : 1);
         setVPos(position);
@@ -155,6 +156,7 @@ export const usePanResponders = ({
         dragStartPosition.current = position;
         hasLeftStartPoint.current = false;
         isSnappedToStart.current = false;
+        wasFineScrubbing.current = false;
         setSnapPos(playbackPosition);
         latestSeekerPosition.current = position;
         setSPos(position);
@@ -182,6 +184,11 @@ export const usePanResponders = ({
         const iosTimeline = Platform.OS === 'ios' && h && !Platform.isTV;
         const fineScrubbing = iosTimeline && gestureState.dy <= -48;
         if (iosTimeline) {
+          if (fineScrubbing && !wasFineScrubbing.current && isSnappedToStart.current) {
+            isSnappedToStart.current = false;
+            fineScrubPosition.current = latestSeekerPosition.current;
+          }
+          wasFineScrubbing.current = fineScrubbing;
           const delta = (gestureState.dx - lastDragDelta.current) * (inv ? -1 : 1);
           lastDragDelta.current = gestureState.dx;
           rawPosition = Math.max(0, Math.min(sWidth,
@@ -221,6 +228,7 @@ export const usePanResponders = ({
       },
       onPanResponderRelease: () => {
         isDragging.current = false;
+        wasFineScrubbing.current = false;
         const {
           seekerWidth: sWidth,
           duration: dur,
@@ -252,6 +260,7 @@ export const usePanResponders = ({
       },
       onPanResponderTerminate: () => {
         isDragging.current = false;
+        wasFineScrubbing.current = false;
         if (Platform.OS === 'ios' && !Platform.isTV) {
           latestSeekerPosition.current = seekStartPosition.current;
           propsRef.current.setSeekerPosition(seekStartPosition.current);

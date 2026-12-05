@@ -160,7 +160,7 @@ export const Seekbar = ({
             ) : (
               <View style={styles.previewPlaceholder} />
             )}
-            {Platform.OS === 'ios' && !Platform.isTV ? (
+            {Platform.OS === 'ios' && !Platform.isTV && !live ? (
               <Text style={{
                 position: 'absolute', top: 4, alignSelf: 'center',
                 color: '#fff', backgroundColor: 'rgba(0,0,0,0.72)',

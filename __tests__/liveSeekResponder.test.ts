@@ -57,6 +57,18 @@ describe('live seekbar gestures', () => {
     act(() => tree.unmount());
   });
 
+  it('enters fine scrubbing from the snapped anchor without jumping', () => {
+    let tree: renderer.ReactTestRenderer;
+    act(() => { tree = renderer.create(React.createElement(Harness, {isLive: false, duration: 100})); });
+    act(() => handlers.onPanResponderGrant({nativeEvent: {locationX: 50, pageX: 50}}));
+    act(() => handlers.onPanResponderMove(null, {moveX: 80, dx: 30, dy: 0}));
+    act(() => handlers.onPanResponderMove(null, {moveX: 58, dx: 8, dy: 0}));
+    act(() => handlers.onPanResponderMove(null, {moveX: 66, dx: 16, dy: -60}));
+    act(() => handlers.onPanResponderRelease());
+    expect(seek).toHaveBeenCalledWith(52);
+    act(() => tree.unmount());
+  });
+
   it('uses a refreshed window if it changes during a drag', () => {
     let tree: renderer.ReactTestRenderer;
     act(() => { tree = renderer.create(React.createElement(Harness, {isLive: true, duration: 120})); });
