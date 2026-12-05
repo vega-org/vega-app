@@ -340,13 +340,15 @@ private class FallbackDns(private val primary: DnsOverHttps) : Dns {
         }
         return try {
             Nat64Dns.networkAddresses(primary.lookup(hostname))
-        } catch (e: UnknownHostException) {
-            if (DohOkHttpFactory.instance?.enabled == true) {
-                VegaLog.w(TAG, "DoH NXDOMAIN/failure for $hostname; not falling back to ISP DNS")
+        } catch (e: Exception) {
+            // DnsOverHttps reports a real NXDOMAIN and network failures (timeout, TLS error,
+            // blocked resolver) alike as UnknownHostException. Only NXDOMAIN is a final answer.
+            if (e is UnknownHostException && e.message?.contains("NXDOMAIN", ignoreCase = true) == true) {
                 throw e
             }
-            Dns.SYSTEM.lookup(hostname)
-        } catch (e: Exception) {
+            if (e is UnknownHostException && DohOkHttpFactory.instance?.enabled != true) {
+                return Dns.SYSTEM.lookup(hostname)
+            }
             VegaLog.w(TAG, "DoH transient error for $hostname, retrying once", e)
             try {
                 Nat64Dns.networkAddresses(primary.lookup(hostname))

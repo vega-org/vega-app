@@ -158,7 +158,7 @@ module.exports = () => {
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : appVersion,
-      runtimeVersion: '5.6.0-native.1',
+      runtimeVersion: '5.6.1-native.1',
       updates: {
         enabled: true,
         url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',

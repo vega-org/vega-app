@@ -35,6 +35,7 @@ import java.util.concurrent.TimeUnit
 object CommonProxyServer {
     private const val TAG = "CommonProxyServer"
     private const val MAX_RELAY_ENTRIES = 8192
+    private const val MAX_REQUEST_BODY_BYTES = 16 * 1024 * 1024
     private const val MAX_HEADER_LINE_BYTES = 16 * 1024
     private const val MAX_HEADERS = 128
     private val HLS_URI_ATTR_REGEX = Regex("""URI="([^"]+)"""")
@@ -66,6 +67,11 @@ object CommonProxyServer {
 
     @Volatile
     private var hasActiveRelay: Boolean = false
+
+    // CONNECT and absolute-URL requests carry no token, so any app on the device could use
+    // them. Accept them only while Vega has the WebView proxy override in place.
+    @Volatile
+    private var webViewProxyActive: Boolean = false
 
     @Volatile
     private var cachedBaseClient: OkHttpClient? = null
@@ -147,6 +153,7 @@ object CommonProxyServer {
                 val factory = DohOkHttpFactory.instance
                 if (factory != null && factory.isDohOrProxyActive() && factory.webViewProxyEnabled) {
                     val proxyPort = ensureStarted()
+                    webViewProxyActive = true
                     val config = ProxyConfig.Builder()
                         .addProxyRule("127.0.0.1:$proxyPort")
                         .addBypassRule("localhost")
@@ -157,11 +164,13 @@ object CommonProxyServer {
                         VegaLog.d(TAG, "WebView proxy override active on 127.0.0.1:$proxyPort")
                     }
                 } else {
+                    webViewProxyActive = false
                     ProxyController.getInstance().clearProxyOverride(mainExecutor) {
                         VegaLog.d(TAG, "WebView proxy override cleared")
                     }
                 }
             } catch (e: Exception) {
+                webViewProxyActive = false
                 VegaLog.w(TAG, "Failed to sync WebView proxy override: ${e.message}")
             }
         }
@@ -288,6 +297,14 @@ object CommonProxyServer {
             val method = parts[0].uppercase()
             val target = parts[1]
             val headers = readHeaders(input)
+
+            val isProxyRequest = method == "CONNECT" ||
+                target.startsWith("http://", ignoreCase = true) ||
+                target.startsWith("https://", ignoreCase = true)
+            if (isProxyRequest && !webViewProxyActive) {
+                sendSimpleError(output, 403, "Forbidden")
+                return
+            }
 
             if (method == "CONNECT") {
                 handleConnect(client, input, output, target)
@@ -541,8 +558,17 @@ object CommonProxyServer {
             sendSimpleError(output, 403, "Forbidden")
             return
         }
+        val chunked = reqHeaders["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true
         val contentLength = reqHeaders["content-length"]?.toIntOrNull() ?: 0
-        val bodyBytes = if (contentLength > 0) readExactBytes(input, contentLength) else null
+        if (!chunked && contentLength > MAX_REQUEST_BODY_BYTES) {
+            sendSimpleError(output, 413, "Payload Too Large")
+            return
+        }
+        val bodyBytes = when {
+            chunked -> readChunkedBody(input)
+            contentLength > 0 -> readExactBytes(input, contentLength)
+            else -> null
+        }
 
         val client = getProxyOkHttpClient()
         val reqBuilder = Request.Builder().url(url)
@@ -553,6 +579,8 @@ object CommonProxyServer {
                 k != "keep-alive" &&
                 k != "te" &&
                 k != "trailer" &&
+                k != "transfer-encoding" &&
+                k != "content-length" &&
                 k != "upgrade" &&
                 k != "host"
             ) {
@@ -705,6 +733,29 @@ object CommonProxyServer {
             }
         }
         return map
+    }
+
+    private fun readChunkedBody(input: InputStream): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        while (true) {
+            val sizeLine = readLineCrlf(input) ?: throw EOFException("Unexpected EOF reading chunk size")
+            val size = sizeLine.substringBefore(';').trim().toIntOrNull(16)
+                ?: throw IOException("Invalid chunk size: $sizeLine")
+            if (size == 0) {
+                // Skip optional trailers up to the blank line that ends the body.
+                while (true) {
+                    val trailer = readLineCrlf(input) ?: break
+                    if (trailer.isEmpty()) break
+                }
+                break
+            }
+            if (size < 0 || out.size() + size > MAX_REQUEST_BODY_BYTES) {
+                throw IOException("Chunked request body too large")
+            }
+            out.write(readExactBytes(input, size))
+            readLineCrlf(input)
+        }
+        return out.toByteArray()
     }
 
     private fun readExactBytes(input: InputStream, length: Int): ByteArray {

@@ -78,6 +78,15 @@ class CommonProxyService : Service() {
         return START_NOT_STICKY
     }
 
+    // Android 15+ limits dataSync foreground services to 6 hours a day. The system calls this
+    // when the limit is reached; the service must stop or the app crashes.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        VegaLog.w(TAG, "Foreground proxy service hit its time limit; stopping")
+        CommonProxyServer.onForegroundServiceStoppedByUser()
+        stopForegroundCompat()
+        stopSelf()
+    }
+
     override fun onDestroy() {
         isRunning = false
         stopForegroundCompat()
