@@ -3,6 +3,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   Animated,
   BackHandler,
+  DeviceEventEmitter,
   NativeModules,
   StyleSheet,
   Text,
@@ -24,6 +25,8 @@ const {TvCursorModule} = NativeModules as {
       yDp: number,
       deltaYDp: number,
     ) => Promise<boolean>;
+    attachPadKeyListener?: (viewTag: number) => Promise<boolean>;
+    detachPadKeyListener?: (viewTag: number) => void;
   };
 };
 
@@ -52,8 +55,8 @@ const WebViewCursorOverlay = ({
   const [padHandle, setPadHandle] = useState<number | null>(null);
   const [bounds, setBounds] = useState({width: 0, height: 0});
   const [cursorVisible, setCursorVisible] = useState(false);
+  const [cursorDisplay, setCursorDisplay] = useState({x: 0, y: 0});
 
-  const cursorPos = useRef(new Animated.ValueXY({x: 0, y: 0})).current;
   const clickScale = useRef(new Animated.Value(1)).current;
   const clickOpacity = useRef(new Animated.Value(0)).current;
 
@@ -63,6 +66,9 @@ const WebViewCursorOverlay = ({
   boundsRef.current = bounds;
   const scrollCooldownRef = useRef(0);
   const wasActiveRef = useRef(false);
+  const padListenerAttachedRef = useRef(false);
+  const onScrollFallbackRef = useRef(onScrollFallback);
+  onScrollFallbackRef.current = onScrollFallback;
 
   // Initialize cursor at center when activated or when bounds become known.
   useEffect(() => {
@@ -74,25 +80,43 @@ const WebViewCursorOverlay = ({
       };
       initializedRef.current = true;
       cursorRef.current = init;
-      cursorPos.setValue({x: init.x - 4, y: init.y - 4});
+      setCursorDisplay(init);
       setCursorVisible(true);
     }
-  }, [active, bounds.width, bounds.height, cursorPos]);
+  }, [active, bounds.width, bounds.height]);
 
   // Grab TV focus onto the invisible cursor pad when cursor mode turns on,
-  // and restore focus to returnFocusRef when exiting cursor mode.
+  // attach the native D-pad key listener so Modal/WebView cannot swallow D-pad
+  // presses, and restore focus to returnFocusRef when exiting cursor mode.
   useEffect(() => {
     if (!isTV) return;
     if (active) {
       wasActiveRef.current = true;
+      let attachedHandle: number | null = null;
+      let cancelled = false;
       const timer = setTimeout(() => {
         const handle = findNodeHandle(padRef.current);
         if (handle) {
+          attachedHandle = handle;
           setPadHandle(handle);
           UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+          TvCursorModule?.attachPadKeyListener?.(handle)
+            .then(ok => {
+              if (!cancelled && ok) {
+                padListenerAttachedRef.current = true;
+              }
+            })
+            .catch(() => {});
         }
       }, 60);
-      return () => clearTimeout(timer);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+        padListenerAttachedRef.current = false;
+        if (attachedHandle) {
+          TvCursorModule?.detachPadKeyListener?.(attachedHandle);
+        }
+      };
     }
     if (wasActiveRef.current) {
       wasActiveRef.current = false;
@@ -132,13 +156,13 @@ const WebViewCursorOverlay = ({
 
       if (viewTag && TvCursorModule?.dragScroll) {
         TvCursorModule.dragScroll(viewTag, anchorX, anchorY, deltaY).catch(
-          () => onScrollFallback?.(deltaY),
+          () => onScrollFallbackRef.current?.(deltaY),
         );
       } else {
-        onScrollFallback?.(deltaY);
+        onScrollFallbackRef.current?.(deltaY);
       }
     },
-    [onScrollFallback],
+    [],
   );
 
   const handleClick = useCallback(() => {
@@ -163,11 +187,8 @@ const WebViewCursorOverlay = ({
     }
   }, [clickOpacity, clickScale]);
 
-  useTVRemote(
-    evt => {
-      if (!active) return;
-      if (evt.eventKeyAction === 1) return;
-
+  const moveCursor = useCallback(
+    (direction: 'left' | 'right' | 'up' | 'down') => {
       const {width, height} = boundsRef.current;
       if (width <= 0 || height <= 0) return;
 
@@ -175,7 +196,7 @@ const WebViewCursorOverlay = ({
       let nextX = cur.x;
       let nextY = cur.y;
 
-      switch (evt.eventType) {
+      switch (direction) {
         case 'left':
           nextX = Math.max(8, cur.x - CURSOR_STEP_DP);
           break;
@@ -194,16 +215,57 @@ const WebViewCursorOverlay = ({
           }
           nextY = Math.min(height - 8, cur.y + CURSOR_STEP_DP);
           break;
+      }
+
+      if (nextX !== cur.x || nextY !== cur.y) {
+        const next = {x: nextX, y: nextY};
+        cursorRef.current = next;
+        setCursorDisplay(next);
+      }
+    },
+    [triggerScroll],
+  );
+
+  useEffect(() => {
+    if (!isTV || !active) return;
+    const sub = DeviceEventEmitter.addListener(
+      'tvCursorKey',
+      (evt?: {direction?: string}) => {
+        const dir = evt?.direction;
+        if (
+          dir === 'left' ||
+          dir === 'right' ||
+          dir === 'up' ||
+          dir === 'down'
+        ) {
+          padListenerAttachedRef.current = true;
+          moveCursor(dir);
+        }
+      },
+    );
+    return () => sub.remove();
+  }, [active, moveCursor]);
+
+  useTVRemote(
+    evt => {
+      if (!active) return;
+      if (evt.eventKeyAction === 1) return;
+
+      switch (evt.eventType) {
+        case 'left':
+        case 'right':
+        case 'up':
+        case 'down':
+          if (padListenerAttachedRef.current) {
+            return;
+          }
+          moveCursor(evt.eventType);
+          return;
         case 'playPause':
           handleClick();
           return;
         default:
           return;
-      }
-
-      if (nextX !== cur.x || nextY !== cur.y) {
-        cursorRef.current = {x: nextX, y: nextY};
-        cursorPos.setValue({x: nextX - 4, y: nextY - 4});
       }
     },
     isTV && active,
@@ -224,8 +286,9 @@ const WebViewCursorOverlay = ({
             const clampedX = Math.min(Math.max(cursorRef.current.x, 8), width - 8);
             const clampedY = Math.min(Math.max(cursorRef.current.y, 8), height - 8);
             if (clampedX !== cursorRef.current.x || clampedY !== cursorRef.current.y) {
-              cursorRef.current = {x: clampedX, y: clampedY};
-              cursorPos.setValue({x: clampedX - 4, y: clampedY - 4});
+              const clamped = {x: clampedX, y: clampedY};
+              cursorRef.current = clamped;
+              setCursorDisplay(clamped);
             }
           }
         }
@@ -262,7 +325,10 @@ const WebViewCursorOverlay = ({
             style={[
               styles.cursorWrap,
               {
-                transform: cursorPos.getTranslateTransform(),
+                transform: [
+                  {translateX: cursorDisplay.x - 4},
+                  {translateY: cursorDisplay.y - 4},
+                ],
               },
             ]}>
             <Animated.View
