@@ -178,6 +178,7 @@ jest.mock('../src/lib/storage', () => ({
     hideAdultProviders: () => false,
     setGlassTabBarEnabled: jest.fn(),
     setHideGlassTabBarInSubpages: jest.fn(),
+    setShowTabBarLabels: jest.fn(),
     setHideDownloadsTab: jest.fn(),
     setShowContinueWatching: jest.fn(),
   },
@@ -295,6 +296,7 @@ beforeEach(() => {
   useNavigationPreferencesStore.setState({
     glassTabBar: true,
     hideGlassTabBarInSubpages: true,
+    showTabBarLabels: true,
   });
 });
 
@@ -833,6 +835,29 @@ it('animates hiding the Glass bar on subpages when enabled and keeps Material ba
   expect(materialStyle.position).not.toBe('absolute');
   expect(materialStyle.opacity).not.toBe(0);
   expect(getTranslateX(materialStyle)).not.toBe(-390);
+
+  act(() => tree.unmount());
+});
+
+it('updates tab bar labels immediately when showTabBarLabels changes in the store', () => {
+  const props = makeBottomTabProps();
+  const blurTarget = {} as View;
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(<StreamingTabBar {...props} blurTarget={blurTarget} />);
+  });
+
+  expect(findGlassTabBar(tree).props.showLabels).toBe(true);
+
+  act(() => {
+    useNavigationPreferencesStore.getState().setShowTabBarLabels(false);
+  });
+  expect(findGlassTabBar(tree).props.showLabels).toBe(false);
+
+  act(() => {
+    useNavigationPreferencesStore.getState().setShowTabBarLabels(true);
+  });
+  expect(findGlassTabBar(tree).props.showLabels).toBe(true);
 
   act(() => tree.unmount());
 });

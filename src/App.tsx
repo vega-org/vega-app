@@ -134,6 +134,7 @@ enableFreeze(true);
 const NAVIGATION_PREF_KEYS = new Set<string>([
   SettingsKeys.GLASS_TAB_BAR,
   SettingsKeys.HIDE_GLASS_TAB_BAR_IN_SUBPAGES,
+  SettingsKeys.SHOW_TAB_BAR_LABELS,
   SettingsKeys.HIDE_DOWNLOADS_TAB,
   SettingsKeys.SHOW_CONTINUE_WATCHING,
   SettingsKeys.SHOW_HERO_LIBRARY_BUTTON,
@@ -586,7 +587,10 @@ function DownloadsStackScreen() {
 function SettingsStackScreen() {
   const insets = useSafeAreaInsets();
   const subpageOptions = useMemo(
-    () => ({contentStyle: {flex: 1, paddingTop: isTV ? 0 : insets.top}}),
+    () =>
+      Platform.OS === 'ios' || isTV
+        ? undefined
+        : {contentStyle: {flex: 1, paddingTop: insets.top}},
     [insets.top],
   );
 
@@ -652,7 +656,6 @@ type TabScreenLayoutProps = Parameters<
 
 function TabStack() {
   // Native tab retention can leave inactive Screen roots above Home on Android.
-  // Use the navigator's native detach policy until retention is touch-safe.
   const insets = useSafeAreaInsets();
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
   const isLargeScreen = isTV || Math.min(windowWidth, windowHeight) >= 600;
@@ -663,7 +666,9 @@ function TabStack() {
   const hideGlassTabBarInSubpages = useNavigationPreferencesStore(
     state => state.hideGlassTabBarInSubpages,
   );
-  const showTabBarLabels = settingsStorage.showTabBarLabels();
+  const showTabBarLabels = useNavigationPreferencesStore(
+    state => state.showTabBarLabels,
+  );
   const floatingTabBarInset =
     !isLargeScreen && glassTabBar
       ? getGlassTabBarClearance(insets.bottom, showTabBarLabels)
