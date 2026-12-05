@@ -1,4 +1,5 @@
-import {BlurView} from 'expo-blur';
+import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
+import SoftTopBlur from '../../components/ui/SoftTopBlur';
 import {useSafeAreaInsets as useInfoInsets} from 'react-native-safe-area-context';
 import {isExcludedQuality} from '../../lib/streamQuality';
 import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
@@ -135,8 +136,11 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const lastRefreshTokenRef = useRef<number | undefined>(undefined);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [isAtTop, setIsAtTop] = useState(true);
+  const iosPhone = Platform.OS === 'ios' && !isTV;
   const {top: statusInset} = useInfoInsets();
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
+  const statusUnderlap = useSharedValue(0);
+  const statusBlurStyle = useAnimatedStyle(() => ({opacity: statusUnderlap.value}));
   const dynamicInfoAccentEnabled = settingsStorage.isDynamicInfoAccentEnabled();
   const {accent: imageAccent, ready: initialAccentReady} = useInfoAccent({
     poster: route.params.poster,
@@ -234,9 +238,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
 
   const handleScroll = useCallback((event: any) => {
     const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
-    setStatusBarScrimVisible(offsetY > 12);
+    if (iosPhone) {
+      statusUnderlap.value = Math.max(0, Math.min(offsetY / 36, 1));
+    } else {
+      setStatusBarScrimVisible(offsetY > 12);
+    }
     setIsAtTop(offsetY <= 0);
-  }, []);
+  }, [iosPhone, statusUnderlap]);
 
   const toggleLibrary = useCallback(() => {
     if (settingsStorage.isHapticFeedbackEnabled()) {
@@ -548,8 +556,12 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           />
           </ScreenOverlayHost>
           </TVFocusGuide>
-          {Platform.OS === 'ios' && !isTV ? (
-            statusBarScrimVisible && <BlurView pointerEvents="none" intensity={90} tint="systemThinMaterialDark" style={{position: 'absolute', top: 0, left: 0, right: 0, height: statusInset}} />
+          {iosPhone ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[{position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1000}, statusBlurStyle]}>
+              <SoftTopBlur solidHeight={Math.max(0, statusInset - 4)} featherHeight={24} />
+            </Animated.View>
           ) : <StatusBarScrim visible={statusBarScrimVisible} />}
           <InfoStoryModal
             fallbackBackdrop={backgroundImage}

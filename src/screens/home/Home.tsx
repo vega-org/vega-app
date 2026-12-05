@@ -12,7 +12,7 @@ import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks
 import useTitlePreviewStore from '../../lib/zustand/titlePreviewStore';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
-import {BlurView} from 'expo-blur';
+import SoftTopBlur from '../../components/ui/SoftTopBlur';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import HomeProviderSearch from '../../components/HomeProviderSearch';
@@ -388,8 +388,8 @@ const Home = ({}: Props) => {
             />
             {pinned && (
               <View pointerEvents="box-none" style={{position: 'absolute', top: 0, left: 0, right: 0, paddingTop: top + 6, paddingBottom: 10}}>
-                <Animated.View pointerEvents="none" style={[{position: 'absolute', inset: 0}, blurStyle]}>
-                  <BlurView tint="systemThinMaterialDark" intensity={90} style={{flex: 1}} />
+                <Animated.View pointerEvents="none" style={[{position: 'absolute', top: 0, left: 0, right: 0}, blurStyle]}>
+                  <SoftTopBlur solidHeight={top + 36} featherHeight={34} />
                 </Animated.View>
                 <Animated.View pointerEvents="box-none" style={[{marginHorizontal: 16, flexDirection: 'row', justifyContent: showMenu && !disableDrawer ? 'space-between' : 'flex-end'}, controlStyle]}>
                   {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor="#fff" label="Open provider drawer" onPress={openDrawer} />}
