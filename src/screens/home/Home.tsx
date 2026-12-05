@@ -36,6 +36,8 @@ import {QueryErrorBoundary} from '../../components/ErrorBoundary';
 import {StatusBar} from 'expo-status-bar';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
+import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
+import {isLightHex} from '../../theme/seeds';
 import ContinueWatching from '../../components/ContinueWatching';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {isTV} from '../../lib/tv/constants';
@@ -69,6 +71,8 @@ const HOME_DRAW_DISTANCE = isTV ? 800 : 250;
 const Home = ({}: Props) => {
   const holdPreviewActive = useTitlePreviewStore(state => state.activePreview?.dismissOnRelease === true);
   const colors = useM3Colors();
+  const ThemeBackdrop = useThemeBackdrop();
+  const lightSurface = isLightHex(colors?.background);
   const pinned = Platform.OS === 'ios' && !isTV;
   const {top} = useSafeAreaInsets();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -292,28 +296,37 @@ const Home = ({}: Props) => {
     );
   }, [error, isLoading, homeData.length]);
 
+  const topIconColor = lightSurface && !isAtTop ? colors.onBackground : '#fff';
+
   // Early return for no providers
   if (
     !installedProviders ||
     installedProviders.length === 0 ||
     !provider?.value
   ) {
-    return <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
-      {showContinueWatching && <ContinueWatching localOnly />}
-      <View style={{flex: 1, minHeight: 400}}>
-        {hasInstalledProviders && installedProviders.length === 0 ? (
-          <AppText role="bodyLarge" style={{padding: 20, color: colors.onSurfaceVariant}}>
-            Your installed providers are hidden. Change the NSFW provider setting in Preferences.
-          </AppText>
-        ) : <Tutorial />}
+    return (
+      <View className="flex-1 bg-m3-background">
+        <ThemeBackdrop />
+        <StatusBar style={lightSurface ? 'dark' : 'light'} />
+        <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
+          {showContinueWatching && <ContinueWatching localOnly />}
+          <View style={{flex: 1, minHeight: 400}}>
+            {hasInstalledProviders && installedProviders.length === 0 ? (
+              <AppText role="bodyLarge" style={{padding: 20, color: colors.onSurfaceVariant}}>
+                Your installed providers are hidden. Change the NSFW provider setting in Preferences.
+              </AppText>
+            ) : <Tutorial />}
+          </View>
+        </ScrollView>
       </View>
-    </ScrollView>;
+    );
   }
 
   return (
     <QueryErrorBoundary>
       <GestureHandlerRootView style={{flex: 1}}>
         <View className="flex-1 bg-m3-background">
+          <ThemeBackdrop />
           <Drawer
             open={!isTV && isDrawerOpen}
             onOpen={openDrawer}
@@ -337,7 +350,7 @@ const Home = ({}: Props) => {
                 />
               ) : null
             }>
-            <StatusBar style="light" />
+            <StatusBar style={lightSurface && !isAtTop ? 'dark' : 'light'} />
 
             <FlashList
               contentInsetAdjustmentBehavior="never"
@@ -356,7 +369,7 @@ const Home = ({}: Props) => {
               onScroll={handleScroll}
               scrollEventThrottle={16}
               showsVerticalScrollIndicator={false}
-              style={{backgroundColor: colors.background}}
+              style={{backgroundColor: 'transparent'}}
               contentContainerStyle={{paddingBottom: isTV ? 120 : 32 + floatingTabBarInset}}
               refreshControl={
                 <RefreshControl
@@ -392,8 +405,8 @@ const Home = ({}: Props) => {
                   <SoftTopBlur solidHeight={top + 36} featherHeight={34} />
                 </Animated.View>
                 <Animated.View pointerEvents="box-none" style={[{marginHorizontal: 16, flexDirection: 'row', justifyContent: showMenu && !disableDrawer ? 'space-between' : 'flex-end'}, controlStyle]}>
-                  {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor="#fff" label="Open provider drawer" onPress={openDrawer} />}
-                  <HeroTopButton icon="magnify" iconColor="#fff" label={`Search in ${provider.display_name}`} onPress={() => setSearchOpen(true)} />
+                  {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor={topIconColor} label="Open provider drawer" onPress={openDrawer} />}
+                  <HeroTopButton icon="magnify" iconColor={topIconColor} label={`Search in ${provider.display_name}`} onPress={() => setSearchOpen(true)} />
                 </Animated.View>
                 <HomeProviderSearch searchActive={searchOpen} setSearchActive={setSearchOpen} />
               </View>
@@ -417,7 +430,7 @@ const Home = ({}: Props) => {
                   style={{
                     width: 340,
                     height: '100%',
-                    backgroundColor: '#121214',
+                    backgroundColor: colors.surfaceContainerLow,
                   }}>
                   <ProviderDrawer onClose={() => setIsDrawerOpen(false)} />
                 </View>

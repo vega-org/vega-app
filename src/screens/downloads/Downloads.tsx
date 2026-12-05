@@ -38,6 +38,8 @@ import useDownloadsStore, {
 import useLocalContentStore from '../../lib/zustand/localContentStore';
 import {useShallow} from 'zustand/react/shallow';
 import {useM3Colors} from '../../theme/M3PaletteContext';
+import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
+import {isLightHex} from '../../theme/seeds';
 import CurrentDownloadsSection from '../settings/components/CurrentDownloadsSection';
 import MissingDownloadsSection from '../settings/components/MissingDownloadsSection';
 import DownloadsEmptyState from './components/DownloadsEmptyState';
@@ -49,6 +51,8 @@ import {deleteDownloadedMediaGroups} from './utils/deleteDownloadGroups';
 const Downloads = () => {
   const insets = useSafeAreaInsets();
   const colors = useM3Colors();
+  const ThemeBackdrop = useThemeBackdrop();
+  const statusBarStyle = isLightHex(colors?.background) ? 'dark' : 'light';
   const floatingTabBarInset = useFloatingTabBarInset();
   const focusBorderColor = useTVFocusBorderColor();
   const navigation =
@@ -325,7 +329,8 @@ const Downloads = () => {
         ? [currentDownloadActionRef]
         : hasCards ? [firstCardRef] : [exploreButtonRef]}
       style={{flex: 1, backgroundColor: colors.background, paddingTop: isTV || (Platform.OS === 'ios' && !isSelectionMode) ? 0 : insets.top}}>
-      <StatusBar />
+      <ThemeBackdrop />
+      <StatusBar style={statusBarStyle} />
 
       {isSelectionMode ? (
         <DownloadsSelectionHeader

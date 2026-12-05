@@ -331,7 +331,7 @@ const Settings = ({navigation}: Props) => {
         <ScrollView
           focusable={false}
           accessible={false}
-          className="h-full w-full bg-m3-background"
+          className="h-full w-full"
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -533,7 +533,7 @@ const Settings = ({navigation}: Props) => {
                 <SettingsSection title="Options">
                   <SettingsRow
                     title="Appearance"
-                    description="Theme colors, navigation bar, and Home layout"
+                    description="Theme mode, background, colors, and layout"
                     icon="palette-outline"
                     onPress={() => navigation.navigate('Appearance')}
                   />
