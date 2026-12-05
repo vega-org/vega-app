@@ -1,7 +1,13 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useState} from 'react';
-import {Image, LayoutAnimation, Text, View} from 'react-native';
-import {useReducedMotion} from 'react-native-reanimated';
+import React, {useEffect, useState} from 'react';
+import {Image, Text, View} from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import {TVFocusable} from '../../../components/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {
@@ -15,6 +21,7 @@ import type {
   DownloadStatus,
 } from '../../../lib/zustand/downloadsStore';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
+import FluidCollapsible from '../../../components/ui/FluidCollapsible';
 import DownloadProgressBar from './DownloadProgressBar';
 import DownloadConnectionsPanel from './DownloadConnectionsPanel';
 import useDownloadConnectionsStore from '../../../lib/zustand/downloadConnectionsStore';
@@ -75,14 +82,32 @@ const CurrentDownloadRow = ({
   );
   const [expanded, setExpanded] = useState(false);
   const reduceMotion = useReducedMotion();
-  const canExpand = !!details && (Boolean(details.parts?.length) || item.totalBytes > 0);
-  const eta = item.status === 'downloading' && item.speed > 0 && item.totalBytes > item.downloadedBytes
-    ? formatDownloadEta(item.totalBytes - item.downloadedBytes, item.speed)
-    : '';
-  const toggleDetails = () => {
-    if (!reduceMotion) {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+  const chevronProgress = useSharedValue(0);
+  const canExpand =
+    !!details && (Boolean(details.parts?.length) || item.totalBytes > 0);
+  const eta =
+    item.status === 'downloading' &&
+    item.speed > 0 &&
+    item.totalBytes > item.downloadedBytes
+      ? formatDownloadEta(item.totalBytes - item.downloadedBytes, item.speed)
+      : '';
+
+  useEffect(() => {
+    if (reduceMotion) {
+      chevronProgress.value = expanded ? 1 : 0;
+      return;
     }
+    chevronProgress.value = withTiming(expanded ? 1 : 0, {
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [chevronProgress, expanded, reduceMotion]);
+
+  const chevronStyle = useAnimatedStyle(() => ({
+    transform: [{rotate: `${chevronProgress.value * 180}deg`}],
+  }));
+
+  const toggleDetails = () => {
     setExpanded(value => !value);
   };
 
@@ -168,7 +193,8 @@ const CurrentDownloadRow = ({
                 <Text
                   className="text-xs"
                   style={{color: colors.onSurfaceVariant}}>
-                  {formatDownloadSpeed(item.speed)}{eta ? ` · ${eta}` : ''}
+                  {formatDownloadSpeed(item.speed)}
+                  {eta ? ` · ${eta}` : ''}
                 </Text>
               )}
             </View>
@@ -185,22 +211,38 @@ const CurrentDownloadRow = ({
           onPress={toggleDetails}
           borderRadius={12}
           focusBorderColor={focusBorderColor}
-          style={{minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4}}>
-          <Text className="text-sm font-medium" style={{color: colors.onSurfaceVariant}}>
+          style={{
+            minHeight: 44,
+            alignSelf: 'flex-start',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+          }}>
+          <Text
+            className="text-sm font-medium"
+            style={{color: colors.onSurfaceVariant}}>
             {details?.parts?.length
               ? `Parts (${details.connections}/${details.parts.length})`
               : 'Connections'}
           </Text>
-          <MaterialCommunityIcons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.onSurfaceVariant} />
+          <Animated.View style={chevronStyle}>
+            <MaterialCommunityIcons
+              name="chevron-down"
+              size={18}
+              color={colors.onSurfaceVariant}
+            />
+          </Animated.View>
         </TVFocusable>
       )}
 
-      {expanded && canExpand && details && (
-        <DownloadConnectionsPanel
-          details={details}
-          totalBytes={item.totalBytes}
-          primary={primary}
-        />
+      {canExpand && details && (
+        <FluidCollapsible expanded={expanded}>
+          <DownloadConnectionsPanel
+            details={details}
+            totalBytes={item.totalBytes}
+            primary={primary}
+          />
+        </FluidCollapsible>
       )}
 
       {failed && item.errorMessage && (
