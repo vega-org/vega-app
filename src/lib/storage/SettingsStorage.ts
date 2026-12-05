@@ -8,6 +8,10 @@ import {
   parseDownloadLocation,
   serializeDownloadLocation,
 } from '../downloadLocation';
+import {
+  type BackgroundPresetId,
+  isValidBackgroundPresetId,
+} from '../../theme/backgrounds';
 
 export {SettingsKeys};
 
@@ -16,6 +20,7 @@ export {SettingsKeys};
  */
 export type VerificationWindowPolicy = 'ask' | 'allow' | 'block';
 export type UpdateChannel = 'stable' | 'beta' | 'internal';
+export type ThemeMode = 'system' | 'dark' | 'light';
 
 /**
  * Settings storage manager
@@ -155,6 +160,26 @@ export class SettingsStorage {
 
   setPrimaryColor(color: string): void {
     mainStorage.setString(SettingsKeys.PRIMARY_COLOR, color);
+  }
+
+  getThemeMode(): ThemeMode {
+    const mode = mainStorage.getString(SettingsKeys.THEME_MODE);
+    return mode === 'system' || mode === 'light' || mode === 'dark'
+      ? mode
+      : 'dark';
+  }
+
+  setThemeMode(mode: ThemeMode): void {
+    mainStorage.setString(SettingsKeys.THEME_MODE, mode);
+  }
+
+  getBackgroundStyle(): BackgroundPresetId {
+    const value = mainStorage.getString(SettingsKeys.THEME_BACKGROUND);
+    return isValidBackgroundPresetId(value) ? value : 'default';
+  }
+
+  setBackgroundStyle(style: BackgroundPresetId): void {
+    mainStorage.setString(SettingsKeys.THEME_BACKGROUND, style);
   }
 
   isCustomTheme(): boolean {

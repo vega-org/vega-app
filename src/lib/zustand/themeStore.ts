@@ -1,7 +1,8 @@
 import {create} from 'zustand';
 import {persist, createJSONStorage} from 'zustand/middleware';
 import {MMKVLoader} from 'react-native-mmkv-storage';
-import {settingsStorage} from '../storage';
+import {settingsStorage, type ThemeMode} from '../storage';
+import type {BackgroundPresetId} from '../../theme/backgrounds';
 
 const storage = new MMKVLoader().initialize();
 
@@ -12,9 +13,13 @@ export interface Theme {
   isCustom: boolean;
   /** Where the Material 3 palette comes from: the device wallpaper or a curated seed. */
   source: AccentSource;
+  mode: ThemeMode;
+  backgroundStyle: BackgroundPresetId;
   setPrimary: (type: Theme['primary']) => void;
   setCustom: (isCustom: boolean) => void;
   setSource: (source: AccentSource) => void;
+  setMode: (mode: ThemeMode) => void;
+  setBackgroundStyle: (style: BackgroundPresetId) => void;
 }
 
 const useThemeStore = create<Theme>()(
@@ -23,6 +28,8 @@ const useThemeStore = create<Theme>()(
       primary: settingsStorage.getPrimaryColor(),
       isCustom: settingsStorage.isCustomTheme(),
       source: settingsStorage.getAccentSource(),
+      mode: settingsStorage.getThemeMode(),
+      backgroundStyle: settingsStorage.getBackgroundStyle(),
 
       setPrimary: (primary: Theme['primary']) => {
         set({primary});
@@ -35,6 +42,14 @@ const useThemeStore = create<Theme>()(
       setSource: (source: AccentSource) => {
         set({source});
         settingsStorage.setAccentSource(source);
+      },
+      setMode: (mode: ThemeMode) => {
+        set({mode});
+        settingsStorage.setThemeMode(mode);
+      },
+      setBackgroundStyle: (backgroundStyle: BackgroundPresetId) => {
+        set({backgroundStyle});
+        settingsStorage.setBackgroundStyle(backgroundStyle);
       },
     }),
     {

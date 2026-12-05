@@ -2,6 +2,8 @@ export enum SettingsKeys {
   // UI preferences
   PRIMARY_COLOR = 'primaryColor',
   IS_CUSTOM_THEME = 'isCustomTheme',
+  THEME_MODE = 'themeMode',
+  THEME_BACKGROUND = 'themeBackground',
   SHOW_TAB_BAR_LABELS = 'showTabBarLabels',
   GLASS_TAB_BAR = 'glassTabBar',
   HIDE_GLASS_TAB_BAR_IN_SUBPAGES = 'hideGlassTabBarInSubpages',
