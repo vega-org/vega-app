@@ -1,4 +1,5 @@
 name: iOS port build
+run-name: ${{ inputs.build_name || (github.head_ref == 'feature/ios-player-improvements' && 'iOS top blur, parallel downloads, player scrub & Settings polish') || (github.ref_name == 'feature/ios-player-improvements' && 'iOS top blur, parallel downloads, player scrub & Settings polish') || github.event.pull_request.title || 'iOS port build' }}
 on:
   pull_request:
     branches: [main]
@@ -25,6 +26,11 @@ on:
         required: false
         default: false
         type: boolean
+      build_name:
+        description: 'Optional display name for the Actions run'
+        required: false
+        default: ''
+        type: string
 concurrency:
   group: ios-port-${{ github.ref }}
   cancel-in-progress: true
