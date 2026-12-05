@@ -13,6 +13,7 @@ import {showAppDialog} from '../../lib/zustand/appDialogStore';
 import SettingsRow from '../../components/ui/SettingsRow';
 import SettingsSection from '../../components/ui/SettingsSection';
 import SettingsSwitchRow from '../../components/ui/SettingsSwitchRow';
+import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import AppText from '../../components/ui/Text';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {useM3Colors} from '../../theme/M3PaletteContext';
@@ -213,6 +214,7 @@ const FollowedShowRow = ({
 export default function FollowedShows({navigation}: Props) {
   const colors = useM3Colors();
   const floatingTabBarInset = useFloatingTabBarInset();
+  const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
   const shows = useFollowedShowsStore(state => state.shows);
   const updateInterval = useFollowedShowsStore(state => state.updateInterval);
   const customSchedule = useFollowedShowsStore(state => state.customSchedule);
@@ -362,8 +364,11 @@ export default function FollowedShows({navigation}: Props) {
         accessible={false}
         searchFallback={activeCustomSchedule ? undefined : scheduleSearchFallback}
         style={{backgroundColor: colors.background}}
+        onScroll={handleTopBlurScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={{
-          padding: 20,
+          paddingHorizontal: 20,
+          paddingTop: 20 + topInset,
           paddingBottom: 40 + floatingTabBarInset,
         }}
         showsVerticalScrollIndicator={false}>
@@ -515,6 +520,7 @@ export default function FollowedShows({navigation}: Props) {
           )}
         </SettingsSection>
       </SettingsSearchScrollView>
+      {blurElement}
 
       {showIntervalDialog && (
         <SettingsChoiceDialog
