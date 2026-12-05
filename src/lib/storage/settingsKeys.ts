@@ -98,6 +98,8 @@ export enum SettingsKeys {
   DOH_ENABLED = 'dohEnabled',
   DOH_PROVIDER = 'dohProvider',
   DOH_CUSTOM_URL = 'dohCustomUrl',
+  WEBVIEW_PROXY_ENABLED = 'webViewProxyEnabled',
+  EXTERNAL_PLAYER_PROXY_ENABLED = 'externalPlayerProxyEnabled',
 
   // Cloudflare WARP
   WARP_ENABLED = 'warpEnabled',

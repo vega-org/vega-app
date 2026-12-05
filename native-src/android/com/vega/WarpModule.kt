@@ -138,6 +138,7 @@ class WarpModule(reactContext: ReactApplicationContext) :
         } catch (e: Exception) {
             VegaLog.w(TAG, "Failed to evict connection pool: ${e.message}")
         }
+        CommonProxyServer.syncWebViewProxy()
     }
 
     private fun killOrphanProcesses() {

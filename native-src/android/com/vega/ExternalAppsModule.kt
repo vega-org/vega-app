@@ -12,6 +12,10 @@ import com.facebook.react.uimanager.ViewManager
 import java.io.ByteArrayOutputStream
 
 class ExternalAppsModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+    init {
+        CommonProxyServer.init(context)
+    }
+
     override fun getName() = "ExternalApps"
     private fun intent(url: String, mime: String?): Intent = Intent(Intent.ACTION_VIEW).apply {
         if (mime == null) data = Uri.parse(url) else setDataAndType(Uri.parse(url), mime)
@@ -43,17 +47,42 @@ class ExternalAppsModule(private val context: ReactApplicationContext) : ReactCo
         } catch (error: Exception) { promise.reject("EXTERNAL_APPS", error.message, error) }
     }
     @ReactMethod fun open(url: String, mime: String?, target: String, headers: ReadableMap?, title: String?, promise: Promise) {
+        openWithOptions(url, mime, target, headers, title, false, promise)
+    }
+
+    @ReactMethod fun openWithOptions(url: String, mime: String?, target: String, headers: ReadableMap?, title: String?, allowRelay: Boolean, promise: Promise) {
         UiThreadUtil.runOnUiThread {
             try {
-                val request = intent(url, mime)
-                if (target != "ask" && target != "none") request.setPackage(target)
-                if (title != null) { request.putExtra("title", title); request.putExtra(Intent.EXTRA_TITLE, title) }
+                val headerMap = LinkedHashMap<String, String>()
                 if (headers != null) {
-                    val bundle = android.os.Bundle()
-                    val flattened = ArrayList<String>()
                     val keys = headers.keySetIterator()
                     while (keys.hasNextKey()) {
-                        val key = keys.nextKey(); val value = headers.getString(key) ?: continue
+                        val key = keys.nextKey()
+                        val value = headers.getString(key) ?: continue
+                        headerMap[key] = value
+                    }
+                }
+                val isHttp = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+                val factory = DohOkHttpFactory.instance
+                val effectiveUrl = if (
+                    allowRelay &&
+                    isHttp &&
+                    factory?.isDohOrProxyActive() == true &&
+                    factory.externalPlayerProxyEnabled &&
+                    !CommonProxyServer.isLocalOrPrivateUrl(url)
+                ) {
+                    CommonProxyServer.registerRelay(url, headerMap)
+                } else {
+                    url
+                }
+
+                val request = intent(effectiveUrl, mime)
+                if (target != "ask" && target != "none") request.setPackage(target)
+                if (title != null) { request.putExtra("title", title); request.putExtra(Intent.EXTRA_TITLE, title) }
+                if (headerMap.isNotEmpty() && effectiveUrl == url) {
+                    val bundle = android.os.Bundle()
+                    val flattened = ArrayList<String>()
+                    for ((key, value) in headerMap) {
                         bundle.putString(key, value); request.putExtra(key, value)
                         flattened.add(key); flattened.add(value)
                     }
