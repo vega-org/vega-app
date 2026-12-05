@@ -79,4 +79,28 @@ describe('theme store', () => {
     expect(next.useThemeStore.getState().primary).toBe('#FF0000');
     expect(next.useThemeStore.getState().source).toBe('custom');
   });
+
+  it('defaults theme mode to dark and background style to default', () => {
+    const store = loadStores();
+
+    expect(store.useThemeStore.getState().mode).toBe('dark');
+    expect(store.useThemeStore.getState().backgroundStyle).toBe('default');
+  });
+
+  it('persists theme mode and background style changes across reloads', () => {
+    const first = loadStores();
+    first.useThemeStore.getState().setMode('system');
+    first.useThemeStore.getState().setBackgroundStyle('dusk');
+
+    const next = loadStores();
+    expect(next.useThemeStore.getState().mode).toBe('system');
+    expect(next.useThemeStore.getState().backgroundStyle).toBe('dusk');
+
+    next.useThemeStore.getState().setMode('light');
+    next.useThemeStore.getState().setBackgroundStyle('slate');
+
+    const reloaded = loadStores();
+    expect(reloaded.useThemeStore.getState().mode).toBe('light');
+    expect(reloaded.useThemeStore.getState().backgroundStyle).toBe('slate');
+  });
 });
