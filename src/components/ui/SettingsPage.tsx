@@ -3,6 +3,7 @@ import {FlatList, View} from 'react-native';
 import {isTV} from '../../lib/tv';
 import {SettingsSearchScrollView, useSettingsSearchTarget} from './SettingsSearchTarget';
 import SettingsSection from './SettingsSection';
+import {useSettingsTopBlur} from './SettingsTopBlur';
 import Surface from './Surface';
 import AppText from './Text';
 import {scheduleDeferredRender} from '../../lib/performance/idleWork';
@@ -25,6 +26,7 @@ const SettingsPage = ({children, searchFallback}: {
 }) => {
   const searchTarget = useSettingsSearchTarget();
   const floatingTabBarInset = useFloatingTabBarInset();
+  const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
   const [ready, setReady] = React.useState(isTV);
   React.useEffect(() => {
     if (isTV || searchTarget) return;
@@ -34,12 +36,17 @@ const SettingsPage = ({children, searchFallback}: {
   const items = flattenSettingsChildren(children);
   if (isTV || searchTarget) {
     return (
-      <SettingsSearchScrollView searchFallback={searchFallback} focusable={false} accessible={false}
-        className="h-full w-full bg-m3-background"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{paddingBottom: 40 + floatingTabBarInset, paddingTop: 20}}>
-        <View style={{paddingHorizontal: 20}}>{items}</View>
-      </SettingsSearchScrollView>
+      <View className="flex-1 bg-m3-background">
+        <SettingsSearchScrollView searchFallback={searchFallback} focusable={false} accessible={false}
+          className="h-full w-full bg-m3-background"
+          showsVerticalScrollIndicator={false}
+          onScroll={handleTopBlurScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={{paddingBottom: 40 + floatingTabBarInset, paddingTop: 20 + topInset}}>
+          <View style={{paddingHorizontal: 20}}>{items}</View>
+        </SettingsSearchScrollView>
+        {blurElement}
+      </View>
     );
   }
   const rows = items.flatMap<React.ReactNode>(item => {
@@ -61,21 +68,26 @@ const SettingsPage = ({children, searchFallback}: {
     ];
   });
   return (
-    <FlatList
-      className="flex-1 w-full bg-m3-background"
-      data={ready ? rows : rows.slice(0, 4)}
-      renderItem={({item}) => <>{item}</>}
-      keyExtractor={(item, index) =>
-        React.isValidElement(item) && item.key !== null ? String(item.key) : String(index)
-      }
-      initialNumToRender={4}
-      maxToRenderPerBatch={1}
-      updateCellsBatchingPeriod={50}
-      windowSize={3}
-      removeClippedSubviews={false}
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={{paddingHorizontal: 20, paddingBottom: 40 + floatingTabBarInset, paddingTop: 20}}
-    />
+    <View className="flex-1 bg-m3-background">
+      <FlatList
+        className="flex-1 w-full bg-m3-background"
+        data={ready ? rows : rows.slice(0, 4)}
+        renderItem={({item}) => <>{item}</>}
+        keyExtractor={(item, index) =>
+          React.isValidElement(item) && item.key !== null ? String(item.key) : String(index)
+        }
+        initialNumToRender={4}
+        maxToRenderPerBatch={1}
+        updateCellsBatchingPeriod={50}
+        windowSize={3}
+        removeClippedSubviews={false}
+        showsVerticalScrollIndicator={false}
+        onScroll={handleTopBlurScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{paddingHorizontal: 20, paddingBottom: 40 + floatingTabBarInset, paddingTop: 20 + topInset}}
+      />
+      {blurElement}
+    </View>
   );
 };
 export default SettingsPage;

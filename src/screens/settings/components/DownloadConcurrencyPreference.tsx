@@ -188,6 +188,7 @@ const DownloadConcurrencyPreference = ({
               </View>
             ) : (
               <Host
+                accessibilityLabel="Concurrent Downloads"
                 matchContents={{vertical: true}}
                 style={{width: '100%'}}
                 {...hostTheme}>

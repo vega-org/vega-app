@@ -256,6 +256,7 @@ const SettingsSliderRow = ({
             </View>
           ) : (
             <Host
+              accessibilityLabel={title}
               matchContents={{vertical: true}}
               style={{width: '100%'}}
               {...hostTheme}>
