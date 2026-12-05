@@ -211,7 +211,7 @@ const DownloadBottomSheet = ({
   const chooseInternal = (item: Stream) => {
     if (isIOS && !isTV) {
       setPreview(item);
-      bottomSheetRef.current?.snapToIndex(1);
+      bottomSheetRef.current?.snapToIndex?.(1);
       return;
     }
     onPressVideo(item);
@@ -1125,9 +1125,9 @@ const DownloadBottomSheet = ({
               </SheetButton>
             )}
             {preview ? <DownloadPreview stream={preview} back={() => setPreview(null)} confirm={connections => {
-              onPressVideo(preview, connections);
-              setPreview(null);
+              const selected = preview;
               closeSheet();
+              onPressVideo(selected, connections);
             }} /> : <>
             {title && (
               <Text

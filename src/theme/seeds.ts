@@ -133,12 +133,6 @@ export const createCoherentAccentRoles = (
       onSurfaceVariant: '#5E5E6A' as HexColor,
       outline: '#8A8A96' as HexColor,
       outlineVariant: '#E2E2E8' as HexColor,
-      inverseSurface: '#1C1C22' as HexColor,
-      inverseOnSurface: '#F5F5F7' as HexColor,
-      error: '#C62828' as HexColor,
-      onError: '#FFFFFF' as HexColor,
-      errorContainer: '#FDE8E8' as HexColor,
-      onErrorContainer: '#7F1D1D' as HexColor,
     } as const;
   }
 
@@ -164,15 +158,15 @@ export const createCoherentAccentRoles = (
     surfaceTint: primary,
     primaryFixed: fixed,
     primaryFixedDim: fixedDim,
-    onPrimaryFixed: '#17100F',
+    onPrimaryFixed: '#17100F' as HexColor,
     onPrimaryFixedVariant: mixHex(primary, '#000000', 0.55),
     secondaryFixed: fixed,
     secondaryFixedDim: fixedDim,
-    onSecondaryFixed: '#17100F',
+    onSecondaryFixed: '#17100F' as HexColor,
     onSecondaryFixedVariant: mixHex(primary, '#000000', 0.55),
     tertiaryFixed: fixed,
     tertiaryFixedDim: fixedDim,
-    onTertiaryFixed: '#17100F',
+    onTertiaryFixed: '#17100F' as HexColor,
     onTertiaryFixedVariant: mixHex(primary, '#000000', 0.55),
     background: mixHex(primary, '#000000', 0.94),
     surface: mixHex(primary, '#000000', 0.94),
@@ -184,11 +178,11 @@ export const createCoherentAccentRoles = (
     surfaceContainerHighest: mixHex(primary, '#000000', 0.75),
     surfaceBright: mixHex(primary, '#000000', 0.7),
     surfaceVariant: mixHex(primary, '#000000', 0.72),
-    onBackground: '#F5F0EF',
-    onSurface: '#F5F0EF',
-    onSurfaceVariant: '#D4CBC9',
-    outline: '#9E9290',
-    outlineVariant: '#514846',
+    onBackground: '#F5F0EF' as HexColor,
+    onSurface: '#F5F0EF' as HexColor,
+    onSurfaceVariant: '#D4CBC9' as HexColor,
+    outline: '#9E9290' as HexColor,
+    outlineVariant: '#514846' as HexColor,
   } as const;
 };
 
@@ -202,45 +196,45 @@ export const createMinimalSurfaceRoles = (
     const surfaceContainerHighest = mixHex(baseBackground, '#000000', 0.11);
     const outlineVariant = mixHex(baseBackground, '#000000', 0.12);
     return {
-      surface: '#FFFFFF',
+      surface: '#FFFFFF' as HexColor,
       surfaceDim: mixHex(baseBackground, '#000000', 0.05),
-      surfaceContainerLowest: '#FFFFFF',
-      surfaceContainerLow: '#FFFFFF',
+      surfaceContainerLowest: '#FFFFFF' as HexColor,
+      surfaceContainerLow: '#FFFFFF' as HexColor,
       surfaceContainer,
       surfaceContainerHigh,
       surfaceContainerHighest,
-      surfaceBright: '#FFFFFF',
+      surfaceBright: '#FFFFFF' as HexColor,
       surfaceVariant: surfaceContainerHigh,
       background: baseBackground,
-      onBackground: '#141418',
-      onSurface: '#141418',
-      onSurfaceVariant: '#5E5E6A',
-      outline: '#8A8A96',
+      onBackground: '#141418' as HexColor,
+      onSurface: '#141418' as HexColor,
+      onSurfaceVariant: '#5E5E6A' as HexColor,
+      outline: '#8A8A96' as HexColor,
       outlineVariant,
-      inverseSurface: '#1C1C22',
-      inverseOnSurface: '#F5F5F7',
-      error: '#C62828',
-      onError: '#FFFFFF',
-      errorContainer: '#FDE8E8',
-      onErrorContainer: '#7F1D1D',
+      inverseSurface: '#1C1C22' as HexColor,
+      inverseOnSurface: '#F5F5F7' as HexColor,
+      error: '#C62828' as HexColor,
+      onError: '#FFFFFF' as HexColor,
+      errorContainer: '#FDE8E8' as HexColor,
+      onErrorContainer: '#7F1D1D' as HexColor,
     } as const;
   }
 
   const isPureBlack = baseBackground.toUpperCase() === '#000000';
   const surfaceContainerLow = isPureBlack
-    ? LEGACY_TERTIARY_BACKGROUND
+    ? (LEGACY_TERTIARY_BACKGROUND as HexColor)
     : mixHex(baseBackground, '#FFFFFF', 0.065);
   const surfaceContainer = isPureBlack
-    ? LEGACY_TERTIARY_BACKGROUND
+    ? (LEGACY_TERTIARY_BACKGROUND as HexColor)
     : mixHex(baseBackground, '#FFFFFF', 0.095);
   const surfaceContainerHigh = isPureBlack
-    ? '#212124'
+    ? ('#212124' as HexColor)
     : mixHex(baseBackground, '#FFFFFF', 0.13);
   const surfaceContainerHighest = isPureBlack
-    ? '#2A2A2E'
+    ? ('#2A2A2E' as HexColor)
     : mixHex(baseBackground, '#FFFFFF', 0.17);
   const outlineVariant = isPureBlack
-    ? '#3A3A3F'
+    ? ('#3A3A3F' as HexColor)
     : mixHex(baseBackground, '#FFFFFF', 0.16);
 
   return {
@@ -254,11 +248,17 @@ export const createMinimalSurfaceRoles = (
     surfaceBright: surfaceContainerHighest,
     surfaceVariant: surfaceContainerHigh,
     background: baseBackground,
-    onBackground: '#F2F2F4',
-    onSurface: '#F2F2F4',
-    onSurfaceVariant: '#B4B4BE',
-    outline: '#84848F',
+    onBackground: '#F2F2F4' as HexColor,
+    onSurface: '#F2F2F4' as HexColor,
+    onSurfaceVariant: '#B4B4BE' as HexColor,
+    outline: '#84848F' as HexColor,
     outlineVariant,
+    inverseSurface: '#F1DEDA' as HexColor,
+    inverseOnSurface: '#382E2C' as HexColor,
+    error: '#FFB4AB' as HexColor,
+    onError: '#690005' as HexColor,
+    errorContainer: '#93000A' as HexColor,
+    onErrorContainer: '#FFDAD6' as HexColor,
   } as const;
 };
 

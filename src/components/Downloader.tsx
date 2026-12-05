@@ -261,6 +261,17 @@ const DownloadComponent = ({
   const [locationDialogVisible, setLocationDialogVisible] = useState(false);
   const [selectingLocation, setSelectingLocation] = useState(false);
 
+  // On iOS, UIKit drops presenting a second Modal while the bottom-sheet Modal is still dismissing.
+  useEffect(() => {
+    if (!pendingDownload || downloadModal || locationDialogVisible) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setLocationDialogVisible(true);
+    }, Platform.OS === 'ios' ? 120 : 0);
+    return () => clearTimeout(timer);
+  }, [downloadModal, locationDialogVisible, pendingDownload]);
+
   const isVideoActive = Boolean(
     videoDownload && CURRENT_DOWNLOAD_STATUSES.has(videoDownload.status),
   );
@@ -299,7 +310,6 @@ const DownloadComponent = ({
       return;
     }
     setPendingDownload(request);
-    setLocationDialogVisible(true);
   };
 
   const selectLocationAndContinue = async () => {
@@ -768,8 +778,20 @@ const DownloadComponent = ({
         onDeleteSub={deleteSubtitleDownload}
         subtitleSearchQuery={imdbId || showName || title}
         onPressVideo={(server: Stream, connections?: number) => {
-          if (server === quickPreview) downloadQuickStream(server, connections);
-          else downloadSingleVideoStream(server, connections);
+          const isQuick =
+            quickPreview !== null &&
+            (server === quickPreview ||
+              (server.link === quickPreview.link &&
+                server.server === quickPreview.server));
+          const action = isQuick
+            ? downloadQuickStream(server, connections)
+            : downloadSingleVideoStream(server, connections);
+          action.catch(err => {
+            Toast.show(
+              err instanceof Error ? err.message : 'Unable to start download',
+              Toast.LONG,
+            );
+          });
         }}
         onPressExternalVideo={(server: Stream) => {
           openExternalApp(server.link, server.type, server.headers);
@@ -795,6 +817,13 @@ const DownloadComponent = ({
             fileName: createSubtitleFileName(fileName, sub.title),
             fileType: sub.type === 'text/vtt' ? 'vtt' : 'srt',
             deleteDownload: () => deleteSubtitleDownload(sub.title),
+          }).catch(err => {
+            Toast.show(
+              err instanceof Error
+                ? err.message
+                : 'Unable to start subtitle download',
+              Toast.LONG,
+            );
           });
         }}
         onPressExternalSubs={(sub: { link: string; type: string; title: string }) => {

@@ -3,7 +3,7 @@ import {StyleSheet, useColorScheme, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {vars} from 'nativewind';
 import {getMaterialColors} from '../platform/materialColors';
-import {M3_COLOR_ROLES, roleToCssVar} from './colors';
+import {M3_COLOR_ROLES, roleToCssVar, type MaterialColors} from './colors';
 import {
   createCoherentAccentRoles,
   createMinimalSurfaceRoles,
@@ -35,7 +35,7 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
     [backgroundStyle, resolvedScheme],
   );
 
-  const palette = useMemo(() => {
+  const palette = useMemo<MaterialColors>(() => {
     const generatedPalette = getMaterialColors({
       scheme: resolvedScheme,
       ...(source === 'custom' ? {seedColor: primary} : {}),
@@ -53,7 +53,7 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
       ...generatedPalette,
       ...customAccentRoles,
       ...minimalSurfaces,
-    } as const;
+    };
   }, [primary, resolvedBackground.baseColor, resolvedScheme, source]);
 
   const hostTheme = useMemo(
