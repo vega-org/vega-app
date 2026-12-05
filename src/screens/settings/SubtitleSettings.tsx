@@ -14,6 +14,7 @@ import {settingsStorage} from '../../lib/storage';
 import SettingsRow from '../../components/ui/SettingsRow';
 import SettingsSliderRow from '../../components/ui/SettingsSliderRow';
 import SettingsSection from '../../components/ui/SettingsSection';
+import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
@@ -78,6 +79,7 @@ const EDGE_COLOR_OPTIONS = [
 
 const SubtitlePreference = ({navigation}: any) => {
   const colors = useM3Colors();
+  const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
 
   const [fontSize, setFontSize] = useState(
     settingsStorage.getSubtitleFontSize(),
@@ -259,7 +261,9 @@ const SubtitlePreference = ({navigation}: any) => {
         accessible={false}
         className="h-full w-full bg-m3-background"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{paddingBottom: 40, paddingTop: 20}}>
+        onScroll={handleTopBlurScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{paddingBottom: 40, paddingTop: 20 + topInset}}>
         <View className="px-5">
           <View
             style={{
@@ -916,6 +920,7 @@ const SubtitlePreference = ({navigation}: any) => {
           </Pressable>
         </Modal>
       </SettingsSearchScrollView>
+      {blurElement}
     </TVFocusGuide>
   );
 };
