@@ -2004,8 +2004,6 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       validDirectLinks[0],
     [validDirectLinks, selectedMovieStreamLink],
   );
-
-  // Show loading skeleton while episodes are loading
   if (episodeLoading) {
     return (
       <View>
@@ -2229,6 +2227,21 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
               windowSize={10}
               removeClippedSubviews={!isTV}
             />
+          </View>
+        )}
+
+        {/* Selected Movie Stream Card (Play + Download) */}
+        {useMovieStreamsButton && selectedMovieStream && (
+          <View className="w-full mt-1">
+            {renderDirectLinkItem({
+              item: selectedMovieStream,
+              index: Math.max(
+                0,
+                validDirectLinks.findIndex(
+                  item => item.link === selectedMovieStream.link,
+                ),
+              ),
+            })}
           </View>
         )}
 
