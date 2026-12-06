@@ -5,7 +5,18 @@ import {
   beginUIInteraction,
   endUIInteraction,
 } from '../../lib/performance/idleWork';
-import {Platform, RefreshControl, ScrollView, View, Modal, Pressable} from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import {FlashList} from '@shopify/flash-list';
 import Slider from '../../components/Slider';
 import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
@@ -78,8 +89,13 @@ const Home = ({}: Props) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const showMenu = useNavigationPreferencesStore(state => state.showHamburgerMenu ?? true);
   const underlap = useSharedValue(0);
+  const overscrollPull = useSharedValue(0);
   const blurStyle = useAnimatedStyle(() => ({opacity: underlap.value}));
   const controlStyle = useAnimatedStyle(() => ({transform: [{translateY: underlap.value * 4}]}));
+  const overscrollBackdropStyle = useAnimatedStyle(() => ({
+    height: overscrollPull.value > 0 ? overscrollPull.value + 44 : 0,
+    opacity: overscrollPull.value > 0 ? 1 : 0,
+  }));
   const floatingTabBarInset = useFloatingTabBarInset();
   const isFocused = useIsFocused();
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
@@ -87,6 +103,8 @@ const Home = ({}: Props) => {
   // Keep Home controls/hero paused until the closing slide completes.
   const [drawerSceneActive, setDrawerSceneActive] = useState(false);
   const [manualRefreshing, setManualRefreshing] = useState(false);
+  const [pullSpinnerVisible, setPullSpinnerVisible] = useState(false);
+  const [refreshCount, setRefreshCount] = useState(0);
   const [isAtTop, setIsAtTop] = useState(true);
   const [heroVisible, setHeroVisible] = useState(true);
   const showContinueWatching = useNavigationPreferencesStore(
@@ -147,17 +165,21 @@ const Home = ({}: Props) => {
   // Memoized scroll handler
   const handleScroll = useCallback((event: any) => {
     const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
-    if (pinned) underlap.value = Math.max(0, Math.min(offsetY / 48, 1));
+    if (pinned) {
+      underlap.value = Math.max(0, Math.min(offsetY / 48, 1));
+      overscrollPull.value = offsetY < 0 ? Math.min(-offsetY, 260) : 0;
+      setPullSpinnerVisible(offsetY < -28);
+    }
     setStatusBarScrimVisible(offsetY > 12);
     setIsAtTop(offsetY <= 0);
     setHeroVisible(offsetY < 410);
-  }, [pinned, underlap]);
+  }, [pinned, underlap, overscrollPull]);
 
   // Heroes are kept per provider, so a refetch does not pick new ones.
-  const heroPosts = useMemo(
-    () => getRandomHeroPosts(homeData, provider?.value),
-    [homeData, provider?.value],
-  );
+  const heroPosts = useMemo(() => {
+    void refreshCount;
+    return getRandomHeroPosts(homeData, provider?.value);
+  }, [homeData, provider?.value, refreshCount]);
 
   React.useEffect(() => {
     setHeroes(heroPosts);
@@ -177,6 +199,7 @@ const Home = ({}: Props) => {
     const refresh = async () => {
       // Clear hero cache to get a new random hero on refresh
       clearHeroCache(provider?.value);
+      setRefreshCount(count => count + 1);
       await Promise.race([
         Promise.allSettled([
           refetch(),
@@ -352,6 +375,35 @@ const Home = ({}: Props) => {
             }>
             <StatusBar style={lightSurface && !isAtTop ? 'dark' : 'light'} />
 
+            {pinned && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    overflow: 'hidden',
+                    backgroundColor: colors.surfaceContainerLow,
+                  },
+                  overscrollBackdropStyle,
+                ]}>
+                {heroPosts[0]?.image ? (
+                  <Image
+                    source={{uri: heroPosts[0].image}}
+                    resizeMode="cover"
+                    blurRadius={24}
+                    style={[StyleSheet.absoluteFill, {opacity: 0.65}]}
+                  />
+                ) : null}
+                <LinearGradient
+                  colors={['rgba(0,0,0,0.35)', colors.surfaceContainerLow]}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+            )}
+
             <FlashList
               contentInsetAdjustmentBehavior="never"
               scrollEnabled={!holdPreviewActive}
@@ -374,8 +426,9 @@ const Home = ({}: Props) => {
               refreshControl={
                 <RefreshControl
                   colors={[colors.primary]}
-                  tintColor={colors.primary}
+                  tintColor={pinned ? 'transparent' : colors.primary}
                   progressBackgroundColor={colors.surfaceContainer}
+                  progressViewOffset={Platform.OS === 'android' ? top : 0}
                   refreshing={manualRefreshing}
                   onRefresh={handleRefresh}
                   enabled={isAtTop || manualRefreshing}
@@ -408,6 +461,26 @@ const Home = ({}: Props) => {
                   {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor={topIconColor} label="Open provider drawer" onPress={openDrawer} />}
                   <HeroTopButton icon="magnify" iconColor={topIconColor} label={`Search in ${provider.display_name}`} onPress={() => setSearchOpen(true)} />
                 </Animated.View>
+                {(manualRefreshing || pullSpinnerVisible) && (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      alignItems: 'center',
+                      marginTop: 6,
+                    }}>
+                    <View
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        backgroundColor: colors.surfaceContainer,
+                        borderWidth: 1,
+                        borderColor: colors.outlineVariant,
+                      }}>
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    </View>
+                  </View>
+                )}
                 <HomeProviderSearch searchActive={searchOpen} setSearchActive={setSearchOpen} />
               </View>
             )}
