@@ -200,6 +200,9 @@ const PlayerSourceMenu = memo(
             : typeof stream.tag === 'string'
               ? [stream.tag]
               : [];
+          const subtitleCount = Array.isArray(stream.subtitles)
+            ? stream.subtitles.length
+            : 0;
           const tags = rawTags
             .map(tag => (typeof tag === 'string' ? tag.trim() : ''))
             .filter(
@@ -207,9 +210,24 @@ const PlayerSourceMenu = memo(
                 tag &&
                 tag.toLowerCase() !== stream.quality?.trim().toLowerCase(),
             );
+          if (subtitleCount > 0) {
+            tags.push(`CC ${subtitleCount}`);
+          }
+          if (stream.drm?.type) {
+            tags.push(stream.drm.type.toUpperCase());
+          }
+          const detailParts = [
+            labels[index]?.detail,
+            stream.type ? stream.type.toUpperCase() : undefined,
+            subtitleCount > 0
+              ? `${subtitleCount} ${subtitleCount === 1 ? 'subtitle' : 'subtitles'}`
+              : undefined,
+          ].filter(Boolean);
           return {
             key: `${index}:${stream.link}`,
             ...labels[index],
+            detail:
+              detailParts.length > 0 ? detailParts.join(' · ') : undefined,
             quality: stream.quality,
             tags: tags.length ? tags : undefined,
             icon: 'dns',

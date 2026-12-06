@@ -29,37 +29,99 @@ function DetailSection({
   title,
   rows,
   tone = 'default',
+  accentColor,
+  copiedRowLabel,
+  onCopyRow,
+  collapsible = false,
+  expanded = true,
+  onToggleExpand,
 }: {
   title: string;
   rows: PlaybackDetailItem[];
   tone?: 'default' | 'error';
+  accentColor: string;
+  copiedRowLabel: string | null;
+  onCopyRow: (row: PlaybackDetailItem) => void;
+  collapsible?: boolean;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
 }) {
   if (rows.length === 0) return null;
   const isError = tone === 'error';
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, isError && styles.sectionTitleError]}>
-        {title}
-      </Text>
-      <View
-        style={[
-          styles.sectionCard,
-          isError && styles.sectionCardError,
-        ]}>
-        {rows.map((row, index) => (
-          <View
-            key={row.label}
-            style={[
-              styles.row,
-              index < rows.length - 1 && styles.rowDivider,
-            ]}>
-            <Text style={styles.rowLabel}>{row.label}</Text>
-            <Text style={styles.rowValue} numberOfLines={2}>
-              {row.value}
+      {collapsible ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{expanded}}
+          onPress={onToggleExpand}
+          style={({pressed}) => [
+            styles.collapsibleHeader,
+            pressed && styles.pressed,
+          ]}>
+          <Text
+            style={[styles.sectionTitle, isError && styles.sectionTitleError]}>
+            {title}
+          </Text>
+          <View style={styles.collapsibleToggle}>
+            <Text style={[styles.collapsibleToggleText, {color: accentColor}]}>
+              {expanded ? 'Hide' : 'Show'}
             </Text>
+            <MaterialIcons
+              name={expanded ? 'expand-less' : 'chevron-right'}
+              size={16}
+              color={accentColor}
+            />
           </View>
-        ))}
-      </View>
+        </Pressable>
+      ) : (
+        <Text
+          style={[styles.sectionTitle, isError && styles.sectionTitleError]}>
+          {title}
+        </Text>
+      )}
+      {expanded ? (
+        <View
+          style={[
+            styles.sectionCard,
+            isError && styles.sectionCardError,
+          ]}>
+          {rows.map((row, index) => {
+            const isRowCopied = copiedRowLabel === row.label;
+            return (
+              <Pressable
+                key={row.label}
+                accessibilityRole="button"
+                accessibilityLabel={`Copy ${row.label}`}
+                onPress={() => onCopyRow(row)}
+                style={({pressed}) => [
+                  styles.row,
+                  index < rows.length - 1 && styles.rowDivider,
+                  pressed && styles.pressed,
+                ]}>
+                <Text style={styles.rowLabel}>{row.label}</Text>
+                <View style={styles.rowValueWrap}>
+                  <Text
+                    style={[
+                      styles.rowValue,
+                      isRowCopied && {color: accentColor},
+                    ]}
+                    numberOfLines={2}>
+                    {isRowCopied ? 'Copied' : row.value}
+                  </Text>
+                  <MaterialIcons
+                    name={isRowCopied ? 'check' : 'content-copy'}
+                    size={12}
+                    color={
+                      isRowCopied ? accentColor : 'rgba(255, 255, 255, 0.36)'
+                    }
+                  />
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -73,9 +135,15 @@ export default function PlaybackDetailsModal({
   onClose,
 }: PlaybackDetailsModalProps) {
   const [copied, setCopied] = useState(false);
+  const [copiedRowLabel, setCopiedRowLabel] = useState<string | null>(null);
+  const [diagnosticsExpanded, setDiagnosticsExpanded] = useState(false);
 
   useEffect(() => {
-    if (!visible) setCopied(false);
+    if (!visible) {
+      setCopied(false);
+      setCopiedRowLabel(null);
+      setDiagnosticsExpanded(false);
+    }
   }, [visible]);
 
   useEffect(() => {
@@ -84,11 +152,22 @@ export default function PlaybackDetailsModal({
     return () => clearTimeout(timer);
   }, [copied]);
 
+  useEffect(() => {
+    if (!copiedRowLabel) return;
+    const timer = setTimeout(() => setCopiedRowLabel(null), 1500);
+    return () => clearTimeout(timer);
+  }, [copiedRowLabel]);
+
   if (!visible) return null;
 
   const handleCopy = () => {
     Clipboard.setString(reportText);
     setCopied(true);
+  };
+
+  const handleCopyRow = (row: PlaybackDetailItem) => {
+    Clipboard.setString(row.value);
+    setCopiedRowLabel(row.label);
   };
 
   return (
@@ -157,9 +236,21 @@ export default function PlaybackDetailsModal({
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}>
-            <DetailSection title="Stream" rows={details.streamRows} />
+            <DetailSection
+              title="Stream"
+              rows={details.streamRows}
+              accentColor={accentColor}
+              copiedRowLabel={copiedRowLabel}
+              onCopyRow={handleCopyRow}
+            />
             {details.videoRows.length > 0 ? (
-              <DetailSection title="Video" rows={details.videoRows} />
+              <DetailSection
+                title="Video"
+                rows={details.videoRows}
+                accentColor={accentColor}
+                copiedRowLabel={copiedRowLabel}
+                onCopyRow={handleCopyRow}
+              />
             ) : (
               <View style={styles.emptyVideoBox}>
                 <Text style={styles.emptyVideoText}>
@@ -171,6 +262,14 @@ export default function PlaybackDetailsModal({
               title="Diagnostics"
               rows={details.errorRows}
               tone="error"
+              accentColor={accentColor}
+              copiedRowLabel={copiedRowLabel}
+              onCopyRow={handleCopyRow}
+              collapsible
+              expanded={diagnosticsExpanded}
+              onToggleExpand={() =>
+                setDiagnosticsExpanded(current => !current)
+              }
             />
           </ScrollView>
 
@@ -325,6 +424,22 @@ const styles = StyleSheet.create({
   section: {
     gap: 6,
   },
+  collapsibleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 2,
+  },
+  collapsibleToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 4,
+  },
+  collapsibleToggleText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
   sectionTitle: {
     color: 'rgba(255, 255, 255, 0.54)',
     fontSize: 11,
@@ -368,6 +483,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'right',
+    flexShrink: 1,
+  },
+  rowValueWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
     flexShrink: 1,
   },
   emptyVideoBox: {
