@@ -2086,10 +2086,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
                   paddingVertical: 12,
                   borderRadius: 16,
                   borderWidth: 1,
-                  borderColor: 'rgba(255,255,255,0.14)',
+                  borderColor: colors.outlineVariant,
                   backgroundColor: pressed
-                    ? 'rgba(255,255,255,0.12)'
-                    : 'rgba(255,255,255,0.06)',
+                    ? colors.surfaceContainerHigh
+                    : colors.surfaceContainer,
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -2099,7 +2099,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
                   <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
                     <Text
                       role="titleSmall"
-                      style={{color: '#FFFFFF', fontWeight: '700'}}>
+                      style={{color: colors.onSurface, fontWeight: '700'}}>
                       Streams
                     </Text>
                     <View
@@ -2107,13 +2107,13 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
                         paddingHorizontal: 8,
                         paddingVertical: 2,
                         borderRadius: 999,
-                        backgroundColor: 'rgba(255,255,255,0.1)',
+                        backgroundColor: colors.surfaceContainerHigh,
                         borderWidth: 1,
-                        borderColor: 'rgba(255,255,255,0.14)',
+                        borderColor: colors.outlineVariant,
                       }}>
                       <Text
                         role="labelSmall"
-                        style={{color: '#E5E0DF', fontWeight: '600'}}>
+                        style={{color: colors.onSurfaceVariant, fontWeight: '600'}}>
                         {validDirectLinks.length} available
                       </Text>
                     </View>
@@ -2122,7 +2122,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
                     role="bodySmall"
                     numberOfLines={1}
                     ellipsizeMode="tail"
-                    style={{color: '#D4CBC9'}}>
+                    style={{color: colors.onSurfaceVariant}}>
                     {selectedMovieStream?.title ||
                       'Tap to view full stream names & pick a source'}
                   </Text>
@@ -2154,7 +2154,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
             <Text
               role="titleSmall"
               style={{
-                color: '#FFFFFF',
+                color: colors.onSurface,
                 fontWeight: '700',
                 letterSpacing: 0.2,
               }}>
