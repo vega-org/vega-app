@@ -1,10 +1,14 @@
-import React, {useMemo} from 'react';
+import React, {useMemo, useState} from 'react';
 import {Pressable, ScrollView, View} from 'react-native';
 import type {Link} from '../../lib/providers/types';
 import {isTV} from '../../lib/tv';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable} from '../tv';
 import Text from '../ui/Text';
+import FullNamePickerModal, {
+  extractStreamBadges,
+  type FullNamePickerOption,
+} from './FullNamePickerModal';
 
 interface SeasonTabsProps {
   items: Link[];
@@ -67,7 +71,6 @@ const parseSeasonEntry = (
     tokens.unshift(quality);
   }
 
-  // Remove recognized format tokens and collapse any leftover separators.
   let cleanedTitle = rawTitle
     .replace(FORMAT_TOKEN_REGEX, '')
     .replace(/\(\s*[-•|/,.\s]*\)/g, '')
@@ -88,9 +91,10 @@ const parseSeasonEntry = (
 };
 
 /**
- * Horizontal pill tab bar for switching between seasons (series) or
- * stream groups (movies). When a season has multiple formats/qualities,
- * groups them under one season tab and shows a conditional Format row below.
+ * Series season & format selector matching the responsive iPhone/iPad layout:
+ * - Single season, single format: minimal season label only
+ * - Single season, multiple formats: minimal season label + tappable Format button
+ * - Multiple seasons: clean horizontal Seasons tabs + conditional tappable Format button
  */
 const SeasonTabs: React.FC<SeasonTabsProps> = ({
   items,
@@ -100,6 +104,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
   focusBorderColor,
 }) => {
   const colors = useM3Colors();
+  const [formatModalVisible, setFormatModalVisible] = useState(false);
 
   const groups = useMemo<SeasonGroup[]>(() => {
     if (!items || items.length === 0) return [];
@@ -144,180 +149,135 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
       group.entries.some(entry => isSameLinkItem(entry.item, activeItem)),
     ) ?? groups[0];
 
-  const showFormatRow = activeGroup.entries.length > 1;
+  const isMultiSeason = groups.length > 1;
+  const hasMultipleFormats = activeGroup.entries.length > 1;
+  const activeEntry =
+    activeGroup.entries.find(entry => isSameLinkItem(entry.item, activeItem)) ??
+    activeGroup.entries[0];
 
-  return (
-    <View style={{marginBottom: 12}}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-          marginBottom: 8,
-        }}>
-        <Text
-          role="titleSmall"
-          style={{
-            color: '#FFFFFF',
-            fontWeight: '700',
-            letterSpacing: 0.2,
-          }}>
-          {label}
-        </Text>
-        {groups.length > 1 ? (
+  const formatOptions: FullNamePickerOption[] = activeGroup.entries.map(
+    (entry, idx) => {
+      const fullTitle =
+        entry.item.title?.trim() ||
+        entry.formatLabel ||
+        `Format ${idx + 1}`;
+      const selected = isSameLinkItem(entry.item, activeItem);
+      return {
+        key: getLinkKey(entry.item, idx),
+        fullTitle,
+        badges: extractStreamBadges(fullTitle, entry.item.quality),
+        selected,
+        actionLabel: selected ? 'Selected ✓' : 'Select ›',
+      };
+    },
+  );
+
+  const formatButtonContent = (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+      }}>
+      <View style={{flex: 1, minWidth: 0, gap: 3}}>
+        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+          <Text
+            role="labelLarge"
+            style={{color: '#FFFFFF', fontWeight: '700'}}>
+            Format
+          </Text>
           <View
             style={{
               paddingHorizontal: 8,
               paddingVertical: 2,
               borderRadius: 999,
-              backgroundColor: 'rgba(255,255,255,0.12)',
+              backgroundColor: 'rgba(255,255,255,0.1)',
               borderWidth: 1,
-              borderColor: 'rgba(255,255,255,0.18)',
+              borderColor: 'rgba(255,255,255,0.14)',
             }}>
             <Text
               role="labelSmall"
-              style={{color: '#E5E0DF', fontWeight: '700'}}>
-              {groups.length}
+              style={{color: '#E5E0DF', fontWeight: '600'}}>
+              {activeGroup.entries.length} available
             </Text>
           </View>
-        ) : null}
+        </View>
+        <Text
+          role="bodySmall"
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={{color: '#D4CBC9'}}>
+          {activeEntry.item.title?.trim() ||
+            activeEntry.formatLabel ||
+            'Select format'}
+        </Text>
       </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{
-          gap: 8,
-          paddingVertical: 2,
-          paddingRight: 4,
+      <View
+        style={{
+          paddingHorizontal: 12,
+          paddingVertical: 6,
+          borderRadius: 999,
+          backgroundColor: 'rgba(255,255,255,0.08)',
+          borderWidth: 1,
+          borderColor: 'rgba(255,255,255,0.16)',
         }}>
-        {groups.map((group, index) => {
-          const selected = group.key === activeGroup.key;
-          const singleFormat =
-            group.entries.length === 1 ? group.entries[0].formatLabel : '';
-          const showSingleQuality =
-            Boolean(singleFormat) &&
-            !group.seasonTitle
-              .toLowerCase()
-              .includes(singleFormat.toLowerCase());
+        <Text
+          role="labelMedium"
+          style={{color: '#F5F0EF', fontWeight: '600'}}>
+          Change ›
+        </Text>
+      </View>
+    </View>
+  );
 
-          const pillContent = (
-            <View style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
-              <Text
-                role="labelLarge"
-                numberOfLines={1}
-                style={{
-                  color: selected ? colors.onPrimary : '#F5F0EF',
-                  fontWeight: selected ? '700' : '500',
-                }}>
-                {group.seasonTitle}
-              </Text>
-              {group.entries.length > 1 ? (
-                <View
-                  style={{
-                    paddingHorizontal: 6,
-                    paddingVertical: 1,
-                    borderRadius: 6,
-                    backgroundColor: selected
-                      ? 'rgba(0,0,0,0.18)'
-                      : 'rgba(255,255,255,0.14)',
-                  }}>
-                  <Text
-                    role="labelSmall"
-                    style={{
-                      color: selected ? colors.onPrimary : '#E5E0DF',
-                      fontWeight: '700',
-                      fontSize: 10,
-                    }}>
-                    {group.entries.length}
-                  </Text>
-                </View>
-              ) : showSingleQuality ? (
-                <View
-                  style={{
-                    paddingHorizontal: 6,
-                    paddingVertical: 1,
-                    borderRadius: 6,
-                    backgroundColor: selected
-                      ? 'rgba(0,0,0,0.18)'
-                      : 'rgba(255,255,255,0.14)',
-                  }}>
-                  <Text
-                    role="labelSmall"
-                    style={{
-                      color: selected ? colors.onPrimary : '#E5E0DF',
-                      fontWeight: '700',
-                      fontSize: 10,
-                    }}>
-                    {singleFormat}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          );
+  const formatButtonStyle = {
+    marginTop: isMultiSeason ? 10 : 0,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  };
 
-          const pillStyle = {
-            paddingHorizontal: 14,
-            paddingVertical: 8,
-            borderRadius: 999,
-            borderWidth: 1,
-            borderColor: selected ? colors.primary : 'rgba(255,255,255,0.18)',
-            backgroundColor: selected
-              ? colors.primary
-              : 'rgba(255,255,255,0.09)',
-          };
-
-          const handlePress = () => {
-            if (!selected) {
-              onSelect(group.entries[0].item);
-            }
-          };
-
-          if (isTV) {
-            return (
-              <TVFocusable
-                key={`${group.key}-${index}`}
-                accessibilityRole="tab"
-                accessibilityState={{selected}}
-                borderRadius={999}
-                focusScale={1.03}
-                focusBorderColor={focusBorderColor}
-                onPress={handlePress}
-                style={pillStyle}>
-                {pillContent}
-              </TVFocusable>
-            );
-          }
-
-          return (
-            <Pressable
-              key={`${group.key}-${index}`}
-              accessibilityRole="tab"
-              accessibilityState={{selected}}
-              onPress={handlePress}
-              style={({pressed}) => [
-                pillStyle,
-                pressed && !selected
-                  ? {backgroundColor: 'rgba(255,255,255,0.16)'}
-                  : null,
-              ]}>
-              {pillContent}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      {showFormatRow ? (
-        <View style={{marginTop: 10}}>
-          <Text
-            role="labelMedium"
+  return (
+    <View style={{marginBottom: 12}}>
+      {isMultiSeason ? (
+        <>
+          <View
             style={{
-              color: '#D4CBC9',
-              fontWeight: '600',
-              marginBottom: 6,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              marginBottom: 8,
             }}>
-            Format
-          </Text>
+            <Text
+              role="titleSmall"
+              style={{
+                color: '#FFFFFF',
+                fontWeight: '700',
+                letterSpacing: 0.2,
+              }}>
+              {label}
+            </Text>
+            <View
+              style={{
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+                borderRadius: 999,
+                backgroundColor: 'rgba(255,255,255,0.12)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.18)',
+              }}>
+              <Text
+                role="labelSmall"
+                style={{color: '#E5E0DF', fontWeight: '700'}}>
+                {groups.length}
+              </Text>
+            </View>
+          </View>
+
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -326,15 +286,23 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
               paddingVertical: 2,
               paddingRight: 4,
             }}>
-            {activeGroup.entries.map((entry, idx) => {
-              const selected = isSameLinkItem(entry.item, activeItem);
-              const chipLabel =
-                entry.formatLabel ||
-                entry.item.title?.trim() ||
-                `Format ${idx + 1}`;
-              const chipStyle = {
+            {groups.map((group, index) => {
+              const selected = group.key === activeGroup.key;
+              const pillContent = (
+                <Text
+                  role="labelLarge"
+                  numberOfLines={1}
+                  style={{
+                    color: selected ? colors.onPrimary : '#F5F0EF',
+                    fontWeight: selected ? '700' : '500',
+                  }}>
+                  {group.seasonTitle}
+                </Text>
+              );
+
+              const pillStyle = {
                 paddingHorizontal: 14,
-                paddingVertical: 7,
+                paddingVertical: 8,
                 borderRadius: 999,
                 borderWidth: 1,
                 borderColor: selected
@@ -344,53 +312,99 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                   ? colors.primary
                   : 'rgba(255,255,255,0.09)',
               };
-              const chipContent = (
-                <Text
-                  role="labelMedium"
-                  numberOfLines={1}
-                  style={{
-                    color: selected ? colors.onPrimary : '#F5F0EF',
-                    fontWeight: selected ? '700' : '500',
-                  }}>
-                  {chipLabel}
-                </Text>
-              );
+
+              const handlePress = () => {
+                if (!selected) {
+                  onSelect(group.entries[0].item);
+                }
+              };
 
               if (isTV) {
                 return (
                   <TVFocusable
-                    key={getLinkKey(entry.item, idx)}
-                    accessibilityRole="radio"
-                    accessibilityState={{checked: selected}}
+                    key={`${group.key}-${index}`}
+                    accessibilityRole="tab"
+                    accessibilityState={{selected}}
                     borderRadius={999}
                     focusScale={1.03}
                     focusBorderColor={focusBorderColor}
-                    onPress={() => onSelect(entry.item)}
-                    style={chipStyle}>
-                    {chipContent}
+                    onPress={handlePress}
+                    style={pillStyle}>
+                    {pillContent}
                   </TVFocusable>
                 );
               }
 
               return (
                 <Pressable
-                  key={getLinkKey(entry.item, idx)}
-                  accessibilityRole="radio"
-                  accessibilityState={{checked: selected}}
-                  onPress={() => onSelect(entry.item)}
+                  key={`${group.key}-${index}`}
+                  accessibilityRole="tab"
+                  accessibilityState={{selected}}
+                  onPress={handlePress}
                   style={({pressed}) => [
-                    chipStyle,
+                    pillStyle,
                     pressed && !selected
                       ? {backgroundColor: 'rgba(255,255,255,0.16)'}
                       : null,
                   ]}>
-                  {chipContent}
+                  {pillContent}
                 </Pressable>
               );
             })}
           </ScrollView>
-        </View>
+        </>
+      ) : (
+        <Text
+          role="titleSmall"
+          style={{
+            color: '#FFFFFF',
+            fontWeight: '700',
+            marginBottom: hasMultipleFormats ? 8 : 0,
+          }}>
+          {activeGroup.seasonTitle}
+        </Text>
+      )}
+
+      {hasMultipleFormats ? (
+        isTV ? (
+          <TVFocusable
+            accessibilityRole="button"
+            accessibilityLabel="Change format"
+            borderRadius={16}
+            focusScale={1.01}
+            focusBorderColor={focusBorderColor}
+            onPress={() => setFormatModalVisible(true)}
+            style={formatButtonStyle}>
+            {formatButtonContent}
+          </TVFocusable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change format"
+            onPress={() => setFormatModalVisible(true)}
+            style={({pressed}) => [
+              formatButtonStyle,
+              pressed ? {backgroundColor: 'rgba(255,255,255,0.12)'} : null,
+            ]}>
+            {formatButtonContent}
+          </Pressable>
+        )
       ) : null}
+
+      <FullNamePickerModal
+        visible={formatModalVisible}
+        title="Available Formats"
+        options={formatOptions}
+        focusBorderColor={focusBorderColor}
+        onSelect={(_, index) => {
+          const picked = activeGroup.entries[index];
+          if (picked) {
+            onSelect(picked.item);
+          }
+          setFormatModalVisible(false);
+        }}
+        onClose={() => setFormatModalVisible(false)}
+      />
     </View>
   );
 };
