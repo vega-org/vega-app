@@ -1,7 +1,6 @@
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import {BlurView} from 'expo-blur';
-import LinearGradient from 'react-native-linear-gradient';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isLightHex} from '../../theme/seeds';
 
@@ -19,73 +18,72 @@ type SoftTopBlurProps = {
   solidHeight: number;
   featherHeight?: number;
   intensity?: number;
+  separator?: boolean;
 };
 
-// Progressive blur steps (height fraction + gentle incremental intensity)
-// anchored at top: 0 to emulate iOS 26.5's smooth variable top blur without
-// dark material slabs or visible horizontal bands.
-const PROGRESSIVE_LAYERS = [
-  {fraction: 0.88, weight: 0.09},
-  {fraction: 0.74, weight: 0.11},
-  {fraction: 0.6, weight: 0.14},
-  {fraction: 0.46, weight: 0.18},
-  {fraction: 0.32, weight: 0.22},
-  {fraction: 0.18, weight: 0.26},
-] as const;
-
 /**
- * Renders an iOS 26.5-style progressive top blur with a strictly monotonic
- * background veil so scrolled content softens smoothly into the top bar.
+ * Renders an iOS 27-style native frosted top bar with a hairline bottom
+ * separator, adapting its blur tint, background veil, and divider to both
+ * light/dark modes and the active theme palette.
  */
 const SoftTopBlur = ({
   solidHeight,
-  featherHeight = 40,
-  intensity = 34,
+  featherHeight = 12,
+  intensity = 62,
+  separator = true,
 }: SoftTopBlurProps) => {
   const colors = useM3Colors();
   const isLight = isLightHex(colors.background);
   const tint = isLight ? 'light' : 'dark';
   const baseHeight = Math.max(0, solidHeight);
-  const fadeHeight = Math.max(0, featherHeight);
-  const totalHeight = baseHeight + fadeHeight;
+  const barExtension = featherHeight > 0 ? Math.min(featherHeight, 12) : 0;
+  const totalHeight = baseHeight + barExtension;
   const fallbackRgb = isLight ? '246, 246, 248' : '0, 0, 0';
 
   if (totalHeight <= 0) {
     return null;
   }
 
+  const veilColor = hexToRgba(
+    colors.background,
+    isLight ? 0.62 : 0.64,
+    fallbackRgb,
+  );
+  const separatorColor = isLight
+    ? 'rgba(60, 60, 67, 0.22)'
+    : 'rgba(255, 255, 255, 0.16)';
+
   return (
     <View
       pointerEvents="none"
       style={{height: totalHeight, width: '100%', overflow: 'hidden'}}>
-      {PROGRESSIVE_LAYERS.map((layer, index) => (
-        <BlurView
-          key={index}
-          tint={tint}
-          intensity={Math.max(2, Math.round(intensity * layer.weight))}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: Math.round(totalHeight * layer.fraction),
-          }}
-        />
-      ))}
-      <LinearGradient
-        pointerEvents="none"
-        colors={[
-          hexToRgba(colors.background, isLight ? 0.84 : 0.8, fallbackRgb),
-          hexToRgba(colors.background, isLight ? 0.56 : 0.52, fallbackRgb),
-          hexToRgba(colors.background, isLight ? 0.24 : 0.22, fallbackRgb),
-          hexToRgba(colors.background, isLight ? 0.07 : 0.06, fallbackRgb),
-          hexToRgba(colors.background, 0, fallbackRgb),
-        ]}
-        locations={[0, 0.28, 0.56, 0.82, 1]}
+      <BlurView
+        tint={tint}
+        intensity={intensity}
         style={StyleSheet.absoluteFill}
       />
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, {backgroundColor: veilColor}]}
+      />
+      {separator && (
+        <View
+          pointerEvents="none"
+          style={[styles.separator, {backgroundColor: separatorColor}]}
+        />
+      )}
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  separator: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+  },
+});
 
 export default SoftTopBlur;
