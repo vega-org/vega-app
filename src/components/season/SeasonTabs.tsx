@@ -31,7 +31,7 @@ interface SeasonGroup {
 }
 
 const FORMAT_TOKEN_REGEX =
-  /\b(2160p|4k|1080p|720p|480p|360p|hevc|x265|x264|h\.?265|h\.?264|avc|av1|hdr10\+?|hdr|sdr|dolby\s*vision|dv|web-?dl|webrip|bluray|blu-ray|bdrip|remux|10bit|aac|ac3|eac3|dts|atmos|truehd|dual\s*audio|multi\s*audio|subbed|dubbed|sub|dub)\b/gi;
+  /\b(2160p|4k|1080p|720p|480p|360p|hevc|x265|x264|h\.?265|h\.?264|avc|av1|hdr10\+?|hdr|sdr|dolby\s*vision|dovi|dv|web-?dl|webrip|bluray|blu-ray|bdrip|remux|10bit|aac|ac3|eac3|dts|atmos|truehd|dual\s*audio|multi\s*audio|subbed|dubbed|sub|dub)\b/gi;
 
 const getLinkKey = (item: Link, index: number): string =>
   item.episodesLink || item.directLinks?.[0]?.link || `${item.title}-${index}`;
@@ -184,7 +184,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
         <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
           <Text
             role="labelLarge"
-            style={{color: '#FFFFFF', fontWeight: '700'}}>
+            style={{color: colors.onSurface, fontWeight: '700'}}>
             Format
           </Text>
           <View
@@ -192,13 +192,13 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
               paddingHorizontal: 8,
               paddingVertical: 2,
               borderRadius: 999,
-              backgroundColor: 'rgba(255,255,255,0.1)',
+              backgroundColor: colors.surfaceContainerHigh,
               borderWidth: 1,
-              borderColor: 'rgba(255,255,255,0.14)',
+              borderColor: colors.outlineVariant,
             }}>
             <Text
               role="labelSmall"
-              style={{color: '#E5E0DF', fontWeight: '600'}}>
+              style={{color: colors.onSurfaceVariant, fontWeight: '600'}}>
               {activeGroup.entries.length} available
             </Text>
           </View>
@@ -207,7 +207,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
           role="bodySmall"
           numberOfLines={1}
           ellipsizeMode="tail"
-          style={{color: '#D4CBC9'}}>
+          style={{color: colors.onSurfaceVariant}}>
           {activeEntry.item.title?.trim() ||
             activeEntry.formatLabel ||
             'Select format'}
@@ -218,13 +218,13 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
           paddingHorizontal: 12,
           paddingVertical: 6,
           borderRadius: 999,
-          backgroundColor: 'rgba(255,255,255,0.08)',
+          backgroundColor: colors.surfaceContainerHigh,
           borderWidth: 1,
-          borderColor: 'rgba(255,255,255,0.16)',
+          borderColor: colors.outlineVariant,
         }}>
         <Text
           role="labelMedium"
-          style={{color: '#F5F0EF', fontWeight: '600'}}>
+          style={{color: colors.onSurface, fontWeight: '600'}}>
           Change ›
         </Text>
       </View>
@@ -237,8 +237,8 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
     paddingVertical: 12,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surfaceContainer,
   };
 
   return (
@@ -255,7 +255,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
             <Text
               role="titleSmall"
               style={{
-                color: '#FFFFFF',
+                color: colors.onSurface,
                 fontWeight: '700',
                 letterSpacing: 0.2,
               }}>
@@ -266,13 +266,13 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                 paddingHorizontal: 8,
                 paddingVertical: 2,
                 borderRadius: 999,
-                backgroundColor: 'rgba(255,255,255,0.12)',
+                backgroundColor: colors.surfaceContainerHigh,
                 borderWidth: 1,
-                borderColor: 'rgba(255,255,255,0.18)',
+                borderColor: colors.outlineVariant,
               }}>
               <Text
                 role="labelSmall"
-                style={{color: '#E5E0DF', fontWeight: '700'}}>
+                style={{color: colors.onSurfaceVariant, fontWeight: '700'}}>
                 {groups.length}
               </Text>
             </View>
@@ -293,7 +293,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                   role="labelLarge"
                   numberOfLines={1}
                   style={{
-                    color: selected ? colors.onPrimary : '#F5F0EF',
+                    color: selected ? colors.onPrimary : colors.onSurface,
                     fontWeight: selected ? '700' : '500',
                   }}>
                   {group.seasonTitle}
@@ -307,10 +307,10 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                 borderWidth: 1,
                 borderColor: selected
                   ? colors.primary
-                  : 'rgba(255,255,255,0.18)',
+                  : colors.outlineVariant,
                 backgroundColor: selected
                   ? colors.primary
-                  : 'rgba(255,255,255,0.09)',
+                  : colors.surfaceContainer,
               };
 
               const handlePress = () => {
@@ -361,7 +361,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
         <Text
           role="titleSmall"
           style={{
-            color: '#FFFFFF',
+            color: colors.onSurface,
             fontWeight: '700',
             marginBottom: hasMultipleFormats ? 8 : 0,
           }}>

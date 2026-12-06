@@ -29,7 +29,7 @@ interface FullNamePickerModalProps {
 }
 
 const TOKEN_BADGE_REGEX =
-  /\b(2160p|4k|1080p|720p|480p|360p|hevc|x265|x264|h\.?265|h\.?264|av1|hdr10\+?|hdr|sdr|dolby\s*vision|dv|web-?dl|webrip|bluray|blu-ray|bdrip|remux|10bit|dual\s*audio|multi\s*audio|subbed|dubbed)\b/gi;
+  /\b(2160p|4k|1080p|720p|480p|360p|hevc|x265|x264|h\.?265|h\.?264|avc|av1|hdr10\+?|hdr|sdr|dolby\s*vision|dovi|dv|web-?dl|webrip|bluray|blu-ray|bdrip|remux|10bit|dual\s*audio|multi\s*audio|subbed|dubbed)\b/gi;
 
 export const extractStreamBadges = (
   title: string,
@@ -90,18 +90,31 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
           trapFocusDown
           trapFocusLeft
           trapFocusRight
-          style={styles.card}>
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surfaceContainerLow,
+              borderColor: colors.outlineVariant,
+            },
+          ]}>
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <Text
                 role="titleMedium"
-                style={{color: '#FFFFFF', fontWeight: '700'}}>
+                style={{color: colors.onSurface, fontWeight: '700'}}>
                 {title}
               </Text>
-              <View style={styles.countPill}>
+              <View
+                style={[
+                  styles.countPill,
+                  {
+                    backgroundColor: colors.surfaceContainerHigh,
+                    borderColor: colors.outlineVariant,
+                  },
+                ]}>
                 <Text
                   role="labelSmall"
-                  style={{color: '#E5E0DF', fontWeight: '700'}}>
+                  style={{color: colors.onSurfaceVariant, fontWeight: '700'}}>
                   {options.length}
                 </Text>
               </View>
@@ -113,11 +126,15 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
               onPress={onClose}
               style={({pressed}) => [
                 styles.closeButton,
+                {
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderColor: colors.outlineVariant,
+                },
                 pressed && styles.pressed,
               ]}>
               <Text
                 role="labelMedium"
-                style={{color: '#F5F0EF', fontWeight: '600'}}>
+                style={{color: colors.onSurface, fontWeight: '600'}}>
                 Close ×
               </Text>
             </Pressable>
@@ -132,12 +149,10 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
               const cardStyle = [
                 styles.optionCard,
                 {
-                  borderColor: selected
-                    ? colors.primary
-                    : 'rgba(255,255,255,0.12)',
+                  borderColor: selected ? colors.primary : colors.outlineVariant,
                   backgroundColor: selected
-                    ? 'rgba(255,255,255,0.09)'
-                    : 'rgba(255,255,255,0.04)',
+                    ? colors.surfaceContainerHigh
+                    : colors.surfaceContainer,
                 },
               ];
 
@@ -146,7 +161,7 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
                   <Text
                     role="bodyMedium"
                     style={{
-                      color: '#FFFFFF',
+                      color: colors.onSurface,
                       fontWeight: '600',
                       lineHeight: 20,
                     }}>
@@ -161,16 +176,18 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
                             key={`${badge}-${bIdx}`}
                             style={[
                               styles.badge,
-                              isPrimaryBadge
-                                ? {backgroundColor: colors.primary}
-                                : null,
+                              {
+                                backgroundColor: isPrimaryBadge
+                                  ? colors.primary
+                                  : colors.surfaceContainerHighest,
+                              },
                             ]}>
                             <Text
                               role="labelSmall"
                               style={{
                                 color: isPrimaryBadge
                                   ? colors.onPrimary
-                                  : '#E5E0DF',
+                                  : colors.onSurfaceVariant,
                                 fontWeight: '700',
                                 fontSize: 10.5,
                               }}>
@@ -183,7 +200,9 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
                     <Text
                       role="labelMedium"
                       style={{
-                        color: selected ? colors.primary : '#D4CBC9',
+                        color: selected
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
                         fontWeight: selected ? '700' : '600',
                       }}>
                       {option.actionLabel ||
