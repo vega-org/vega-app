@@ -5,8 +5,6 @@ import LinearGradient from 'react-native-linear-gradient';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isLightHex} from '../../theme/seeds';
 
-const PEAK_INTENSITY = 28;
-
 const hexToRgba = (hex: string, alpha: number, fallbackRgb: string): string => {
   if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
     const r = parseInt(hex.slice(1, 3), 16);
@@ -23,20 +21,30 @@ type SoftTopBlurProps = {
   intensity?: number;
 };
 
+// Progressive blur steps (height fraction + gentle incremental intensity)
+// anchored at top: 0 to emulate iOS 26.5's smooth variable top blur without
+// dark material slabs or visible horizontal bands.
+const PROGRESSIVE_LAYERS = [
+  {fraction: 0.88, weight: 0.09},
+  {fraction: 0.74, weight: 0.11},
+  {fraction: 0.6, weight: 0.14},
+  {fraction: 0.46, weight: 0.18},
+  {fraction: 0.32, weight: 0.22},
+  {fraction: 0.18, weight: 0.26},
+] as const;
+
 /**
- * Renders an iOS top status-bar blur paired with a strictly monotonic
- * fade-out scrim so there is no dark band or hard horizontal blur edge.
+ * Renders an iOS 26.5-style progressive top blur with a strictly monotonic
+ * background veil so scrolled content softens smoothly into the top bar.
  */
 const SoftTopBlur = ({
   solidHeight,
-  featherHeight = 36,
-  intensity = PEAK_INTENSITY,
+  featherHeight = 40,
+  intensity = 34,
 }: SoftTopBlurProps) => {
   const colors = useM3Colors();
   const isLight = isLightHex(colors.background);
-  const tint = isLight
-    ? 'systemChromeMaterialLight'
-    : 'systemChromeMaterialDark';
+  const tint = isLight ? 'light' : 'dark';
   const baseHeight = Math.max(0, solidHeight);
   const fadeHeight = Math.max(0, featherHeight);
   const totalHeight = baseHeight + fadeHeight;
@@ -46,30 +54,34 @@ const SoftTopBlur = ({
     return null;
   }
 
-  // Keep BlurView strictly in the upper status-bar/header zone and fade
-  // monotonically from top to bottom with zero dark-band spike.
-  const blurHeight = baseHeight > 0 ? Math.max(0, Math.round(baseHeight * 0.55)) : 0;
-
   return (
     <View
       pointerEvents="none"
       style={{height: totalHeight, width: '100%', overflow: 'hidden'}}>
-      {blurHeight > 0 && (
+      {PROGRESSIVE_LAYERS.map((layer, index) => (
         <BlurView
+          key={index}
           tint={tint}
-          intensity={intensity}
-          style={{height: blurHeight, width: '100%'}}
+          intensity={Math.max(2, Math.round(intensity * layer.weight))}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: Math.round(totalHeight * layer.fraction),
+          }}
         />
-      )}
+      ))}
       <LinearGradient
         pointerEvents="none"
         colors={[
-          hexToRgba(colors.background, isLight ? 0.78 : 0.72, fallbackRgb),
-          hexToRgba(colors.background, isLight ? 0.54 : 0.48, fallbackRgb),
-          hexToRgba(colors.background, isLight ? 0.24 : 0.2, fallbackRgb),
+          hexToRgba(colors.background, isLight ? 0.84 : 0.8, fallbackRgb),
+          hexToRgba(colors.background, isLight ? 0.56 : 0.52, fallbackRgb),
+          hexToRgba(colors.background, isLight ? 0.24 : 0.22, fallbackRgb),
+          hexToRgba(colors.background, isLight ? 0.07 : 0.06, fallbackRgb),
           hexToRgba(colors.background, 0, fallbackRgb),
         ]}
-        locations={[0, 0.35, 0.7, 1]}
+        locations={[0, 0.28, 0.56, 0.82, 1]}
         style={StyleSheet.absoluteFill}
       />
     </View>
