@@ -31,7 +31,7 @@ interface SeasonGroup {
 }
 
 const FORMAT_TOKEN_REGEX =
-  /\b(2160p|4k|1080p|720p|480p|360p|hevc|x265|x264|h\.?265|h\.?264|av1|hdr10\+?|hdr|sdr|dolby\s*vision|dv|web-?dl|webrip|bluray|blu-ray|bdrip|remux|10bit|dual\s*audio|multi\s*audio|subbed|dubbed|sub|dub)\b/gi;
+  /\b(2160p|4k|1080p|720p|480p|360p|hevc|x265|x264|h\.?265|h\.?264|avc|av1|hdr10\+?|hdr|sdr|dolby\s*vision|dv|web-?dl|webrip|bluray|blu-ray|bdrip|remux|10bit|aac|ac3|eac3|dts|atmos|truehd|dual\s*audio|multi\s*audio|subbed|dubbed|sub|dub)\b/gi;
 
 const getLinkKey = (item: Link, index: number): string =>
   item.episodesLink || item.directLinks?.[0]?.link || `${item.title}-${index}`;
@@ -340,14 +340,18 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                   key={`${group.key}-${index}`}
                   accessibilityRole="tab"
                   accessibilityState={{selected}}
-                  onPress={handlePress}
-                  style={({pressed}) => [
-                    pillStyle,
-                    pressed && !selected
-                      ? {backgroundColor: 'rgba(255,255,255,0.16)'}
-                      : null,
-                  ]}>
-                  {pillContent}
+                  onPress={handlePress}>
+                  {({pressed}) => (
+                    <View
+                      style={{
+                        ...pillStyle,
+                        ...(pressed && !selected
+                          ? {backgroundColor: 'rgba(255,255,255,0.16)'}
+                          : {}),
+                      }}>
+                      {pillContent}
+                    </View>
+                  )}
                 </Pressable>
               );
             })}
@@ -381,12 +385,16 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Change format"
-            onPress={() => setFormatModalVisible(true)}
-            style={({pressed}) => [
-              formatButtonStyle,
-              pressed ? {backgroundColor: 'rgba(255,255,255,0.12)'} : null,
-            ]}>
-            {formatButtonContent}
+            onPress={() => setFormatModalVisible(true)}>
+            {({pressed}) => (
+              <View
+                style={{
+                  ...formatButtonStyle,
+                  ...(pressed ? {backgroundColor: 'rgba(255,255,255,0.12)'} : {}),
+                }}>
+                {formatButtonContent}
+              </View>
+            )}
           </Pressable>
         )
       ) : null}
