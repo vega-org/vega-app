@@ -151,7 +151,7 @@ jobs:
         run: rm -f -- "$RUNNER_TEMP/action-build.keystore"
 
   build-ios:
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'ios' || inputs.platform == '')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'ios' || inputs.platform == '')
     runs-on: xcode-27
     environment: nightly
     timeout-minutes: 90
