@@ -2077,67 +2077,71 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Choose stream"
-            onPress={() => setShowStreamsModal(true)}
-            style={({pressed}) => ({
-              marginBottom: 10,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: 'rgba(255,255,255,0.14)',
-              backgroundColor: pressed
-                ? 'rgba(255,255,255,0.12)'
-                : 'rgba(255,255,255,0.06)',
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-            })}>
-            <View style={{flex: 1, minWidth: 0, gap: 3}}>
-              <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
-                <Text
-                  role="titleSmall"
-                  style={{color: '#FFFFFF', fontWeight: '700'}}>
-                  Streams
-                </Text>
+            onPress={() => setShowStreamsModal(true)}>
+            {({pressed}) => (
+              <View
+                style={{
+                  marginBottom: 10,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.14)',
+                  backgroundColor: pressed
+                    ? 'rgba(255,255,255,0.12)'
+                    : 'rgba(255,255,255,0.06)',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}>
+                <View style={{flex: 1, minWidth: 0, gap: 3}}>
+                  <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+                    <Text
+                      role="titleSmall"
+                      style={{color: '#FFFFFF', fontWeight: '700'}}>
+                      Streams
+                    </Text>
+                    <View
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                        borderRadius: 999,
+                        backgroundColor: 'rgba(255,255,255,0.1)',
+                        borderWidth: 1,
+                        borderColor: 'rgba(255,255,255,0.14)',
+                      }}>
+                      <Text
+                        role="labelSmall"
+                        style={{color: '#E5E0DF', fontWeight: '600'}}>
+                        {validDirectLinks.length} available
+                      </Text>
+                    </View>
+                  </View>
+                  <Text
+                    role="bodySmall"
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    style={{color: '#D4CBC9'}}>
+                    {selectedMovieStream?.title ||
+                      'Tap to view full stream names & pick a source'}
+                  </Text>
+                </View>
                 <View
                   style={{
-                    paddingHorizontal: 8,
-                    paddingVertical: 2,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
                     borderRadius: 999,
-                    backgroundColor: 'rgba(255,255,255,0.1)',
-                    borderWidth: 1,
-                    borderColor: 'rgba(255,255,255,0.14)',
+                    backgroundColor: colors.primary,
                   }}>
                   <Text
-                    role="labelSmall"
-                    style={{color: '#E5E0DF', fontWeight: '600'}}>
-                    {validDirectLinks.length} available
+                    role="labelMedium"
+                    style={{color: colors.onPrimary, fontWeight: '700'}}>
+                    Choose ›
                   </Text>
                 </View>
               </View>
-              <Text
-                role="bodySmall"
-                numberOfLines={1}
-                ellipsizeMode="tail"
-                style={{color: '#D4CBC9'}}>
-                {selectedMovieStream?.title ||
-                  'Tap to view full stream names & pick a source'}
-              </Text>
-            </View>
-            <View
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 6,
-                borderRadius: 999,
-                backgroundColor: colors.primary,
-              }}>
-              <Text
-                role="labelMedium"
-                style={{color: colors.onPrimary, fontWeight: '700'}}>
-                Choose ›
-              </Text>
-            </View>
+            )}
           </Pressable>
         ) : (
           <View
