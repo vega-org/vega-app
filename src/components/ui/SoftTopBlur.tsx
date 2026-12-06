@@ -5,7 +5,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isLightHex} from '../../theme/seeds';
 
-const PEAK_INTENSITY = 26;
+const PEAK_INTENSITY = 18;
 
 const hexToRgba = (hex: string, alpha: number, fallbackRgb: string): string => {
   if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
@@ -24,12 +24,13 @@ type SoftTopBlurProps = {
 };
 
 /**
- * Renders a single iOS top blur beneath a continuous multi-stop scrim so
- * scrolled content softens cleanly without stepped horizontal blur bands.
+ * Renders a single iOS top blur beneath a continuous multi-stop scrim that
+ * reaches near-solid opacity right at the BlurView boundary so there is no
+ * visible horizontal blur cutoff across bright artwork.
  */
 const SoftTopBlur = ({
   solidHeight,
-  featherHeight = 32,
+  featherHeight = 36,
   intensity = PEAK_INTENSITY,
 }: SoftTopBlurProps) => {
   const colors = useM3Colors();
@@ -46,16 +47,17 @@ const SoftTopBlur = ({
     return null;
   }
 
-  // Keep the single BlurView slightly inside the upper fade zone and bridge
-  // across its bottom edge with a high-opacity matching stop before tapering
-  // smoothly to transparent.
-  const blurHeight =
-    baseHeight > 0 ? Math.max(baseHeight * 0.85, baseHeight - 2) : 0;
-  const edgeRatio = Math.min(0.82, Math.max(0.15, blurHeight / totalHeight));
-  const stop2 = Number((edgeRatio * 0.6).toFixed(3));
+  // Keep BlurView inside the upper header zone and bring the scrim to ~0.97
+  // opacity right at blurHeight so the UIVisualEffectView edge never shows.
+  const blurHeight = baseHeight > 0 ? Math.max(0, Math.round(baseHeight * 0.72)) : 0;
+  const edgeRatio =
+    blurHeight > 0
+      ? Math.min(0.7, Math.max(0.15, blurHeight / totalHeight))
+      : 0.25;
+  const stop2 = Number((edgeRatio * 0.62).toFixed(3));
   const stop3 = Number(edgeRatio.toFixed(3));
   const stop4 = Number((edgeRatio + (1 - edgeRatio) * 0.34).toFixed(3));
-  const stop5 = Number((edgeRatio + (1 - edgeRatio) * 0.68).toFixed(3));
+  const stop5 = Number((edgeRatio + (1 - edgeRatio) * 0.7).toFixed(3));
 
   return (
     <View
@@ -71,11 +73,11 @@ const SoftTopBlur = ({
       <LinearGradient
         pointerEvents="none"
         colors={[
-          hexToRgba(colors.background, isLight ? 0.86 : 0.72, fallbackRgb),
-          hexToRgba(colors.background, isLight ? 0.9 : 0.8, fallbackRgb),
-          hexToRgba(colors.background, isLight ? 0.82 : 0.74, fallbackRgb),
-          hexToRgba(colors.background, isLight ? 0.42 : 0.38, fallbackRgb),
-          hexToRgba(colors.background, isLight ? 0.14 : 0.12, fallbackRgb),
+          hexToRgba(colors.background, isLight ? 0.8 : 0.7, fallbackRgb),
+          hexToRgba(colors.background, isLight ? 0.92 : 0.88, fallbackRgb),
+          hexToRgba(colors.background, isLight ? 0.98 : 0.97, fallbackRgb),
+          hexToRgba(colors.background, isLight ? 0.72 : 0.68, fallbackRgb),
+          hexToRgba(colors.background, isLight ? 0.28 : 0.24, fallbackRgb),
           hexToRgba(colors.background, 0, fallbackRgb),
         ]}
         locations={[0, stop2, stop3, stop4, stop5, 1]}
