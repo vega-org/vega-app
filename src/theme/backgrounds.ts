@@ -1,3 +1,5 @@
+import type {HexColor} from './seeds';
+
 export type ThemeScheme = 'dark' | 'light';
 
 export type BackgroundPresetId =
@@ -15,12 +17,12 @@ export type BackgroundPreset = {
   label: string;
   kind: 'color' | 'gradient';
   dark: {
-    base: string;
-    gradient?: readonly [string, string, string];
+    base: HexColor;
+    gradient?: readonly [HexColor, HexColor, HexColor];
   };
   light: {
-    base: string;
-    gradient?: readonly [string, string, string];
+    base: HexColor;
+    gradient?: readonly [HexColor, HexColor, HexColor];
   };
 };
 
@@ -118,8 +120,8 @@ export const resolveThemeBackground = (
   scheme: ThemeScheme,
 ): {
   preset: BackgroundPreset;
-  baseColor: string;
-  gradientColors: readonly [string, string, string] | null;
+  baseColor: HexColor;
+  gradientColors: readonly [HexColor, HexColor, HexColor] | null;
 } => {
   const preset =
     THEME_BACKGROUND_PRESETS.find(item => item.id === id) ??

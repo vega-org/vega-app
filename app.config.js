@@ -173,7 +173,7 @@ module.exports = () => {
           'expo-channel-name': 'stable',
         },
       },
-      userInterfaceStyle: 'dark',
+      userInterfaceStyle: 'automatic',
       experiments: {
         reactCompiler: true,
       },

@@ -40,18 +40,22 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
       scheme: resolvedScheme,
       ...(source === 'custom' ? {seedColor: primary} : {}),
     });
-    const customAccentRoles =
-      source === 'custom' &&
-      (resolvedScheme === 'light' || primary.toUpperCase() === DEFAULT_SEED)
-        ? createCoherentAccentRoles(primary || DEFAULT_SEED, resolvedScheme)
-        : {};
     const minimalSurfaces = createMinimalSurfaceRoles(
       resolvedScheme,
       resolvedBackground.baseColor,
     );
+    if (
+      source === 'custom' &&
+      (resolvedScheme === 'light' || primary.toUpperCase() === DEFAULT_SEED)
+    ) {
+      return {
+        ...generatedPalette,
+        ...createCoherentAccentRoles(primary || DEFAULT_SEED, resolvedScheme),
+        ...minimalSurfaces,
+      };
+    }
     return {
       ...generatedPalette,
-      ...customAccentRoles,
       ...minimalSurfaces,
     };
   }, [primary, resolvedBackground.baseColor, resolvedScheme, source]);

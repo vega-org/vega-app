@@ -219,6 +219,7 @@ const Hero = memo(
     const [libraryItem, setLibraryItem] = useState<WatchList | null>(null);
     const [searchButtonColor, setSearchButtonColor] = useState('#FFFFFF');
     const [loadedImageUri, setLoadedImageUri] = useState('');
+    const [failedImageUri, setFailedImageUri] = useState('');
     const hamburgerRef = useRef<View>(null);
     const searchRef = useRef<View>(null);
     const watchNowRef = useRef<View>(null);
@@ -384,7 +385,7 @@ const Hero = memo(
     const {width: viewportWidth} = useWindowDimensions();
     // The title block waits for the same measurement, so it appears once at
     // its final size instead of shrinking when poster mode kicks in.
-    const textReady = !imageUri || artworkReady;
+    const textReady = !imageUri || failedImageUri === imageUri || artworkReady;
     // The poster fills the space between the top buttons and the title block.
     // It is left out when that space is too small to show it well.
     const [contentHeight, setContentHeight] = useState(0);
@@ -395,6 +396,7 @@ const Hero = memo(
       Math.max(0, HERO_HEIGHT - posterTop - posterBottom));
     const showPoster =
       posterLike &&
+      failedImageUri !== imageUri &&
       contentHeight > 0 &&
       HERO_HEIGHT - posterTop - posterBottom >= MIN_POSTER_HEIGHT;
 
@@ -469,7 +471,7 @@ const Hero = memo(
             overflow: 'hidden',
           }}>
           <Animated.View style={[{position: 'absolute', inset: 0}, dragStyle]}>
-            {!imageUri ? (
+            {!imageUri || failedImageUri === imageUri ? (
               <View
                 style={{
                   flex: 1,
@@ -485,7 +487,7 @@ const Hero = memo(
                   source={imageSource}
                   onLoad={updateSearchButtonColor}
                   onError={() => {
-                    useHeroStore.getState().setHero({link: '', image: '', title: ''});
+                    setFailedImageUri(imageUri);
                   }}
                   resizeMode="cover"
                   resizeMethod="resize"
