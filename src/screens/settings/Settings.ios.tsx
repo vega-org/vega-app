@@ -257,7 +257,7 @@ const Settings = ({navigation}: Props) => {
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={{
-                    gap: 10,
+                    gap: 8,
                     paddingHorizontal: 2,
                     paddingVertical: 2,
                   }}>
@@ -269,12 +269,12 @@ const Settings = ({navigation}: Props) => {
                         accessibilityRole="button"
                         onPress={() => handleProviderSelect(item)}
                         style={({pressed}) => ({
-                          minWidth: 118,
-                          height: 76,
+                          height: 40,
                           paddingHorizontal: 14,
-                          borderRadius: 16,
+                          borderRadius: 999,
+                          flexDirection: 'row',
                           alignItems: 'center',
-                          justifyContent: 'center',
+                          gap: 8,
                           backgroundColor: isSelected
                             ? colors.secondaryContainer
                             : pressed
@@ -286,31 +286,25 @@ const Settings = ({navigation}: Props) => {
                             : colors.outlineVariant,
                         })}>
                         <RenderProviderFlagIcon type={item.type} />
-                        {item.adult === true ? (
-                          <View style={{position: 'absolute', left: 6, top: 6}}>
-                            <ProviderAdultBadge />
-                          </View>
-                        ) : null}
-                        {isSelected ? (
-                          <View style={{position: 'absolute', right: 7, top: 7}}>
-                            <MaterialIcons
-                              name="check-circle"
-                              size={16}
-                              color={colors.primary}
-                            />
-                          </View>
-                        ) : null}
                         <AppText
                           numberOfLines={1}
-                          role="labelMediumEmphasized"
+                          role="labelLarge"
                           style={{
                             color: isSelected
                               ? colors.onSecondaryContainer
                               : colors.onSurface,
-                            marginTop: 6,
+                            fontWeight: isSelected ? '700' : '500',
                           }}>
                           {item.display_name}
                         </AppText>
+                        {item.adult === true ? <ProviderAdultBadge /> : null}
+                        {isSelected ? (
+                          <MaterialIcons
+                            name="check"
+                            size={16}
+                            color={colors.primary}
+                          />
+                        ) : null}
                       </Pressable>
                     );
                   })}
@@ -319,7 +313,7 @@ const Settings = ({navigation}: Props) => {
                       role="bodyMedium"
                       style={{
                         paddingHorizontal: 14,
-                        paddingVertical: 12,
+                        paddingVertical: 10,
                         color: colors.onSurfaceVariant,
                       }}>
                       No providers installed

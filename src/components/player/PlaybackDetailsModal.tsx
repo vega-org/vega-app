@@ -279,12 +279,13 @@ export default function PlaybackDetailsModal({
               accessibilityLabel={copied ? 'Copied report' : 'Copy report'}
               onPress={handleCopy}
               style={({pressed}) => [
+                styles.footerAction,
                 styles.secondaryAction,
                 pressed && styles.pressed,
               ]}>
               <MaterialIcons
                 name={copied ? 'check' : 'content-copy'}
-                size={16}
+                size={15}
                 color={copied ? accentColor : '#FFFFFF'}
               />
               <Text
@@ -301,14 +302,13 @@ export default function PlaybackDetailsModal({
               accessibilityLabel="Share report"
               onPress={onShare}
               style={({pressed}) => [
+                styles.footerAction,
                 styles.secondaryAction,
                 pressed && styles.pressed,
               ]}>
-              <MaterialIcons name="share" size={16} color="#FFFFFF" />
+              <MaterialIcons name="share" size={15} color="#FFFFFF" />
               <Text style={styles.secondaryActionText}>Share</Text>
             </Pressable>
-
-            <View style={styles.footerSpacer} />
 
             {isTV ? (
               <TVFocusable
@@ -319,7 +319,7 @@ export default function PlaybackDetailsModal({
                 onPress={onClose}
                 focusBorderColor={accentColor}
                 borderRadius={14}
-                style={styles.primaryAction}>
+                style={[styles.footerAction, styles.primaryAction]}>
                 <Text style={styles.primaryActionText}>Close</Text>
               </TVFocusable>
             ) : (
@@ -328,6 +328,7 @@ export default function PlaybackDetailsModal({
                 accessibilityLabel="Close"
                 onPress={onClose}
                 style={({pressed}) => [
+                  styles.footerAction,
                   styles.primaryAction,
                   pressed && styles.pressed,
                 ]}>
@@ -466,7 +467,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 16,
+    gap: 12,
     paddingVertical: 11,
   },
   rowDivider: {
@@ -477,6 +478,8 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.62)',
     fontSize: 13,
     fontWeight: '500',
+    minWidth: 92,
+    flexShrink: 0,
   },
   rowValue: {
     color: '#FFFFFF',
@@ -486,11 +489,11 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   rowValueWrap: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 6,
-    flexShrink: 1,
   },
   emptyVideoBox: {
     backgroundColor: 'rgba(255, 255, 255, 0.04)',
@@ -513,16 +516,16 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(255, 255, 255, 0.1)',
   },
-  footerSpacer: {
+  footerAction: {
     flex: 1,
-  },
-  secondaryAction: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    height: 38,
-    paddingHorizontal: 12,
+    height: 40,
     borderRadius: 12,
+  },
+  secondaryAction: {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',
@@ -533,12 +536,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   primaryAction: {
-    height: 38,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
   primaryActionText: {
     color: '#FFFFFF',

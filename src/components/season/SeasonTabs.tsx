@@ -27,7 +27,7 @@ interface SeasonGroup {
 }
 
 const FORMAT_TOKEN_REGEX =
-  /\b(2160p|4k|1080p|720p|480p|360p|hevc|x265|x264|h\.?265|h\.?264|av1|hdr10\+?|hdr|dolby\s*vision|dv|web-?dl|webrip|bluray|blu-ray|bdrip|remux|10bit|dual\s*audio|multi\s*audio|subbed|dubbed|sub|dub)\b/gi;
+  /\b(2160p|4k|1080p|720p|480p|360p|hevc|x265|x264|h\.?265|h\.?264|av1|hdr10\+?|hdr|sdr|dolby\s*vision|dv|web-?dl|webrip|bluray|blu-ray|bdrip|remux|10bit|dual\s*audio|multi\s*audio|subbed|dubbed|sub|dub)\b/gi;
 
 const getLinkKey = (item: Link, index: number): string =>
   item.episodesLink || item.directLinks?.[0]?.link || `${item.title}-${index}`;
@@ -67,12 +67,12 @@ const parseSeasonEntry = (
     tokens.unshift(quality);
   }
 
-  // Strip recognized format tokens and empty separators/brackets from title.
+  // Remove recognized format tokens and collapse any leftover separators.
   let cleanedTitle = rawTitle
     .replace(FORMAT_TOKEN_REGEX, '')
     .replace(/\(\s*[-•|/,.\s]*\)/g, '')
     .replace(/\[\s*[-•|/,.\s]*\]/g, '')
-    .replace(/^[\s\-•|/,.:]+|[\s\-•|/,.:]+$/g, '')
+    .replace(/(?:\s*[-•|/,.:]\s*)+/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
 
@@ -105,7 +105,6 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
     if (!items || items.length === 0) return [];
     const fallbackPrefix = label.endsWith('s') ? label.slice(0, -1) : label;
 
-    // Only group by season + format for Seasons; keep movie stream sources flat.
     if (label !== 'Seasons') {
       return items.map((item, index) => ({
         key: getLinkKey(item, index),
@@ -148,42 +147,40 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
   const showFormatRow = activeGroup.entries.length > 1;
 
   return (
-    <View style={{marginBottom: 10}}>
+    <View style={{marginBottom: 12}}>
       <View
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          justifyContent: 'space-between',
+          gap: 8,
           marginBottom: 8,
         }}>
-        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
-          <Text
-            role="titleSmall"
+        <Text
+          role="titleSmall"
+          style={{
+            color: '#FFFFFF',
+            fontWeight: '700',
+            letterSpacing: 0.2,
+          }}>
+          {label}
+        </Text>
+        {groups.length > 1 ? (
+          <View
             style={{
-              color: colors.onSurface,
-              fontWeight: '700',
-              letterSpacing: 0.2,
+              paddingHorizontal: 8,
+              paddingVertical: 2,
+              borderRadius: 999,
+              backgroundColor: 'rgba(255,255,255,0.12)',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.18)',
             }}>
-            {label}
-          </Text>
-          {groups.length > 1 ? (
-            <View
-              style={{
-                paddingHorizontal: 8,
-                paddingVertical: 2,
-                borderRadius: 999,
-                backgroundColor: colors.surfaceContainerHighest,
-                borderWidth: 1,
-                borderColor: colors.outlineVariant,
-              }}>
-              <Text
-                role="labelSmall"
-                style={{color: colors.onSurfaceVariant, fontWeight: '600'}}>
-                {groups.length}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+            <Text
+              role="labelSmall"
+              style={{color: '#E5E0DF', fontWeight: '700'}}>
+              {groups.length}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <ScrollView
@@ -210,9 +207,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                 role="labelLarge"
                 numberOfLines={1}
                 style={{
-                  color: selected
-                    ? colors.onSecondaryContainer
-                    : colors.onSurfaceVariant,
+                  color: selected ? colors.onPrimary : '#F5F0EF',
                   fontWeight: selected ? '700' : '500',
                 }}>
                 {group.seasonTitle}
@@ -224,15 +219,13 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                     paddingVertical: 1,
                     borderRadius: 6,
                     backgroundColor: selected
-                      ? 'rgba(255,255,255,0.16)'
-                      : colors.surfaceContainerHighest,
+                      ? 'rgba(0,0,0,0.18)'
+                      : 'rgba(255,255,255,0.14)',
                   }}>
                   <Text
                     role="labelSmall"
                     style={{
-                      color: selected
-                        ? colors.onSecondaryContainer
-                        : colors.onSurfaceVariant,
+                      color: selected ? colors.onPrimary : '#E5E0DF',
                       fontWeight: '700',
                       fontSize: 10,
                     }}>
@@ -246,15 +239,13 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                     paddingVertical: 1,
                     borderRadius: 6,
                     backgroundColor: selected
-                      ? 'rgba(255,255,255,0.16)'
-                      : colors.surfaceContainerHighest,
+                      ? 'rgba(0,0,0,0.18)'
+                      : 'rgba(255,255,255,0.14)',
                   }}>
                   <Text
                     role="labelSmall"
                     style={{
-                      color: selected
-                        ? colors.onSecondaryContainer
-                        : colors.onSurfaceVariant,
+                      color: selected ? colors.onPrimary : '#E5E0DF',
                       fontWeight: '700',
                       fontSize: 10,
                     }}>
@@ -266,14 +257,14 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
           );
 
           const pillStyle = {
-            paddingHorizontal: 16,
-            paddingVertical: 9,
+            paddingHorizontal: 14,
+            paddingVertical: 8,
             borderRadius: 999,
             borderWidth: 1,
-            borderColor: selected ? colors.primary : colors.outlineVariant,
+            borderColor: selected ? colors.primary : 'rgba(255,255,255,0.18)',
             backgroundColor: selected
-              ? colors.secondaryContainer
-              : colors.surfaceContainer,
+              ? colors.primary
+              : 'rgba(255,255,255,0.09)',
           };
 
           const handlePress = () => {
@@ -307,7 +298,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
               style={({pressed}) => [
                 pillStyle,
                 pressed && !selected
-                  ? {backgroundColor: colors.surfaceContainerHighest}
+                  ? {backgroundColor: 'rgba(255,255,255,0.16)'}
                   : null,
               ]}>
               {pillContent}
@@ -321,7 +312,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
           <Text
             role="labelMedium"
             style={{
-              color: colors.onSurfaceVariant,
+              color: '#D4CBC9',
               fontWeight: '600',
               marginBottom: 6,
             }}>
@@ -346,19 +337,19 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                 paddingVertical: 7,
                 borderRadius: 999,
                 borderWidth: 1,
-                borderColor: selected ? colors.primary : colors.outlineVariant,
+                borderColor: selected
+                  ? colors.primary
+                  : 'rgba(255,255,255,0.18)',
                 backgroundColor: selected
                   ? colors.primary
-                  : colors.surfaceContainer,
+                  : 'rgba(255,255,255,0.09)',
               };
               const chipContent = (
                 <Text
                   role="labelMedium"
                   numberOfLines={1}
                   style={{
-                    color: selected
-                      ? colors.onPrimary
-                      : colors.onSurfaceVariant,
+                    color: selected ? colors.onPrimary : '#F5F0EF',
                     fontWeight: selected ? '700' : '500',
                   }}>
                   {chipLabel}
@@ -390,7 +381,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                   style={({pressed}) => [
                     chipStyle,
                     pressed && !selected
-                      ? {backgroundColor: colors.surfaceContainerHighest}
+                      ? {backgroundColor: 'rgba(255,255,255,0.16)'}
                       : null,
                   ]}>
                   {chipContent}
