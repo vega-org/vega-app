@@ -2132,11 +2132,14 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
                     paddingHorizontal: 12,
                     paddingVertical: 6,
                     borderRadius: 999,
-                    backgroundColor: colors.primary,
+                    backgroundColor: colors.surfaceContainerHigh,
+                    borderWidth: 1,
+                    borderColor: colors.outlineVariant,
+                    flexShrink: 0,
                   }}>
                   <Text
                     role="labelMedium"
-                    style={{color: colors.onPrimary, fontWeight: '700'}}>
+                    style={{color: colors.onSurface, fontWeight: '600'}}>
                     Choose ›
                   </Text>
                 </View>
