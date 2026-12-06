@@ -257,9 +257,9 @@ const Settings = ({navigation}: Props) => {
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={{
-                    gap: 8,
+                    gap: 10,
                     paddingHorizontal: 2,
-                    paddingVertical: 2,
+                    paddingVertical: 4,
                   }}>
                   {installedProviders.map(item => {
                     const isSelected = provider.value === item.value;
@@ -267,44 +267,50 @@ const Settings = ({navigation}: Props) => {
                       <Pressable
                         key={item.value}
                         accessibilityRole="button"
-                        onPress={() => handleProviderSelect(item)}
-                        style={({pressed}) => ({
-                          height: 40,
-                          paddingHorizontal: 14,
-                          borderRadius: 999,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 8,
-                          backgroundColor: isSelected
-                            ? colors.secondaryContainer
-                            : pressed
-                              ? colors.surfaceContainerHighest
-                              : colors.surfaceContainerLow,
-                          borderWidth: isSelected ? 1.5 : StyleSheet.hairlineWidth,
-                          borderColor: isSelected
-                            ? colors.primary
-                            : colors.outlineVariant,
-                        })}>
-                        <RenderProviderFlagIcon type={item.type} />
-                        <AppText
-                          numberOfLines={1}
-                          role="labelLarge"
-                          style={{
-                            color: isSelected
-                              ? colors.onSecondaryContainer
-                              : colors.onSurface,
-                            fontWeight: isSelected ? '700' : '500',
-                          }}>
-                          {item.display_name}
-                        </AppText>
-                        {item.adult === true ? <ProviderAdultBadge /> : null}
-                        {isSelected ? (
-                          <MaterialIcons
-                            name="check"
-                            size={16}
-                            color={colors.primary}
-                          />
-                        ) : null}
+                        onPress={() => handleProviderSelect(item)}>
+                        {({pressed}) => (
+                          <View
+                            style={{
+                              minWidth: 106,
+                              height: 46,
+                              paddingHorizontal: 14,
+                              borderRadius: 14,
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 8,
+                              backgroundColor: isSelected
+                                ? colors.secondaryContainer
+                                : pressed
+                                  ? colors.surfaceContainerHigh
+                                  : colors.surfaceContainerLow,
+                              borderWidth: isSelected ? 1.5 : 1,
+                              borderColor: isSelected
+                                ? colors.primary
+                                : colors.outlineVariant,
+                            }}>
+                            <RenderProviderFlagIcon type={item.type} />
+                            <AppText
+                              numberOfLines={1}
+                              role="labelLarge"
+                              style={{
+                                color: isSelected
+                                  ? colors.onSecondaryContainer
+                                  : colors.onSurface,
+                                fontWeight: isSelected ? '700' : '500',
+                              }}>
+                              {item.display_name}
+                            </AppText>
+                            {item.adult === true ? <ProviderAdultBadge /> : null}
+                            {isSelected ? (
+                              <MaterialIcons
+                                name="check-circle"
+                                size={16}
+                                color={colors.primary}
+                              />
+                            ) : null}
+                          </View>
+                        )}
                       </Pressable>
                     );
                   })}
