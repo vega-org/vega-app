@@ -8,7 +8,7 @@ import React, {
   useEffect,
   useRef,
 } from 'react';
-import {View, TouchableOpacity, FlatList, ScrollView, BackHandler, findNodeHandle, UIManager, AppState} from 'react-native';
+import {View, TouchableOpacity, Pressable, FlatList, ScrollView, BackHandler, findNodeHandle, UIManager, AppState} from 'react-native';
 import {Toast} from '../platform/feedback';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
@@ -32,6 +32,7 @@ import {isTV} from '../lib/tv';
 import {useEpisodes, useStreamData} from '../lib/hooks/useEpisodes';
 import EpisodeListSkeleton from './EpisodeListSkeleton';
 import SeasonTabs from './season/SeasonTabs';
+import FullNamePickerModal, {extractStreamBadges} from './season/FullNamePickerModal';
 import {
   createDesktopCompatibleFileName,
   createEpisodeDownloadId,
@@ -595,6 +596,8 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
 
   // UI state
   const [vlcLoading, setVlcLoading] = useState<boolean>(false);
+  const [showStreamsModal, setShowStreamsModal] = useState<boolean>(false);
+  const [selectedMovieStreamLink, setSelectedMovieStreamLink] = useState<string | null>(null);
   const [stickyMenu, setStickyMenu] = useState<StickyMenuState>({
     active: false,
   });
@@ -1978,6 +1981,30 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     playLink,
   ]);
 
+  const useMovieStreamsButton = isMovie && validDirectLinks.length > 1;
+  const movieStreamOptions = useMemo(
+    () =>
+      validDirectLinks.map((item, idx) => {
+        const fullTitle = item.title?.trim() || `Stream ${idx + 1}`;
+        return {
+          key: `${item.link}-${idx}`,
+          fullTitle,
+          badges: extractStreamBadges(fullTitle),
+          selected: selectedMovieStreamLink
+            ? item.link === selectedMovieStreamLink
+            : idx === 0,
+          actionLabel: 'Play ›',
+        };
+      }),
+    [validDirectLinks, selectedMovieStreamLink],
+  );
+  const selectedMovieStream = useMemo(
+    () =>
+      validDirectLinks.find(item => item.link === selectedMovieStreamLink) ||
+      validDirectLinks[0],
+    [validDirectLinks, selectedMovieStreamLink],
+  );
+
   // Show loading skeleton while episodes are loading
   if (episodeLoading) {
     return (
@@ -2029,7 +2056,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           />
         )}
 
-        {/* Seasons Tab (Series) or Streams Header / Source Tabs (Movies) */}
+        {/* Seasons Tab (Series) or Tappable Streams Button / Source Tabs (Movies) */}
         {!isMovie ? (
           <SeasonTabs
             items={LinkList}
@@ -2046,6 +2073,72 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
             label="Streams"
             focusBorderColor={focusBorderColor}
           />
+        ) : useMovieStreamsButton ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Choose stream"
+            onPress={() => setShowStreamsModal(true)}
+            style={({pressed}) => ({
+              marginBottom: 10,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.14)',
+              backgroundColor: pressed
+                ? 'rgba(255,255,255,0.12)'
+                : 'rgba(255,255,255,0.06)',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            })}>
+            <View style={{flex: 1, minWidth: 0, gap: 3}}>
+              <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+                <Text
+                  role="titleSmall"
+                  style={{color: '#FFFFFF', fontWeight: '700'}}>
+                  Streams
+                </Text>
+                <View
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 2,
+                    borderRadius: 999,
+                    backgroundColor: 'rgba(255,255,255,0.1)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.14)',
+                  }}>
+                  <Text
+                    role="labelSmall"
+                    style={{color: '#E5E0DF', fontWeight: '600'}}>
+                    {validDirectLinks.length} available
+                  </Text>
+                </View>
+              </View>
+              <Text
+                role="bodySmall"
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={{color: '#D4CBC9'}}>
+                {selectedMovieStream?.title ||
+                  'Tap to view full stream names & pick a source'}
+              </Text>
+            </View>
+            <View
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 999,
+                backgroundColor: colors.primary,
+              }}>
+              <Text
+                role="labelMedium"
+                style={{color: colors.onPrimary, fontWeight: '700'}}>
+                Choose ›
+              </Text>
+            </View>
+          </Pressable>
         ) : (
           <View
             style={{
@@ -2057,36 +2150,20 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
             <Text
               role="titleSmall"
               style={{
-                color: colors.onSurface,
+                color: '#FFFFFF',
                 fontWeight: '700',
                 letterSpacing: 0.2,
               }}>
               Streams
             </Text>
-            {validDirectLinks.length + validEpisodes.length > 1 ? (
-              <View
-                style={{
-                  paddingHorizontal: 8,
-                  paddingVertical: 2,
-                  borderRadius: 999,
-                  backgroundColor: colors.surfaceContainerHighest,
-                  borderWidth: 1,
-                  borderColor: colors.outlineVariant,
-                }}>
-                <Text
-                  role="labelSmall"
-                  style={{color: colors.onSurfaceVariant, fontWeight: '600'}}>
-                  {validDirectLinks.length + validEpisodes.length}
-                </Text>
-              </View>
-            ) : null}
           </View>
         )}
 
         {/* Search and Sort Controls */}
-        {(episodeList.length > 2 ||
-          validDirectLinks.length > 2 ||
-          searchText) && (
+        {!useMovieStreamsButton &&
+          (episodeList.length > 2 ||
+            validDirectLinks.length > 2 ||
+            searchText) && (
           <SeasonSearchSortBar
             searchText={searchText}
             setSearchText={setSearchText}
@@ -2134,7 +2211,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         )}
 
         {/* Direct Links List */}
-        {filteredAndSortedDirectLinks.length > 0 && (
+        {!useMovieStreamsButton && filteredAndSortedDirectLinks.length > 0 && (
           <View className="w-full mt-2">
             <FlatList
               data={filteredAndSortedDirectLinks}
@@ -2173,6 +2250,33 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           </Text>
         </View>
       )}
+
+      <FullNamePickerModal
+        visible={showStreamsModal}
+        title="Available Streams"
+        options={movieStreamOptions}
+        focusBorderColor={focusBorderColor}
+        onSelect={(_, index) => {
+          const picked = validDirectLinks[index];
+          setShowStreamsModal(false);
+          if (!picked) return;
+          setSelectedMovieStreamLink(picked.link);
+          playHandler({
+            linkIndex: Math.max(
+              0,
+              playableDirectLinks.findIndex(item => item.link === picked.link),
+            ),
+            type,
+            primaryTitle: metaTitle,
+            seasonTitle:
+              (picked as {parentSeasonTitle?: string}).parentSeasonTitle ||
+              activeSeason?.title ||
+              '',
+            episodeData: playableDirectLinks,
+          });
+        }}
+        onClose={() => setShowStreamsModal(false)}
+      />
 
       <EpisodeDetailsDialog
         visible={episodeDetails !== null}
