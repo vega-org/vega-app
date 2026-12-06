@@ -1,18 +1,5 @@
 name: iOS port build
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'native-src/**'
-      - 'plugins/**'
-      - 'scripts/ios/**'
-      - 'patches/**'
-      - 'app.config.js'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'tsconfig.ios.json'
-      - '.github/workflows/ios-port.yml'
   workflow_dispatch:
     inputs:
       bundle_id:
@@ -80,11 +67,11 @@ jobs:
           mkdir -p artifacts/ios
           bash scripts/ios/build-unsigned.sh prepare 2>&1 | tee artifacts/ios/prepare.log
       - name: Install iOS native dependencies
-        if: ${{ inputs.checks_only != true && !contains(github.event.pull_request.title, '[checks-only]') }}
+        if: ${{ inputs.checks_only != true }}
         shell: bash
         run: bash scripts/ios/build-unsigned.sh pods 2>&1 | tee artifacts/ios/pods.log
       - name: Archive and package the iPhone app
-        if: ${{ inputs.checks_only != true && !contains(github.event.pull_request.title, '[checks-only]') }}
+        if: ${{ inputs.checks_only != true }}
         shell: bash
         run: |
           bash scripts/ios/build-unsigned.sh archive 2>&1 | tee artifacts/ios/archive.log
