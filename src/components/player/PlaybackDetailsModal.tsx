@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import type {
@@ -54,25 +55,29 @@ function DetailSection({
         <Pressable
           accessibilityRole="button"
           accessibilityState={{expanded}}
-          onPress={onToggleExpand}
-          style={({pressed}) => [
-            styles.collapsibleHeader,
-            pressed && styles.pressed,
-          ]}>
-          <Text
-            style={[styles.sectionTitle, isError && styles.sectionTitleError]}>
-            {title}
-          </Text>
-          <View style={styles.collapsibleToggle}>
-            <Text style={[styles.collapsibleToggleText, {color: accentColor}]}>
-              {expanded ? 'Hide' : 'Show'}
-            </Text>
-            <MaterialIcons
-              name={expanded ? 'expand-less' : 'chevron-right'}
-              size={16}
-              color={accentColor}
-            />
-          </View>
+          onPress={onToggleExpand}>
+          {({pressed}) => (
+            <View
+              style={[
+                styles.collapsibleHeader,
+                pressed && styles.pressed,
+              ]}>
+              <Text
+                style={[styles.sectionTitle, isError && styles.sectionTitleError]}>
+                {title}
+              </Text>
+              <View style={styles.collapsibleToggle}>
+                <Text style={[styles.collapsibleToggleText, {color: accentColor}]}>
+                  {expanded ? 'Hide' : 'Show'}
+                </Text>
+                <MaterialIcons
+                  name={expanded ? 'expand-less' : 'chevron-right'}
+                  size={16}
+                  color={accentColor}
+                />
+              </View>
+            </View>
+          )}
         </Pressable>
       ) : (
         <Text
@@ -93,30 +98,34 @@ function DetailSection({
                 key={row.label}
                 accessibilityRole="button"
                 accessibilityLabel={`Copy ${row.label}`}
-                onPress={() => onCopyRow(row)}
-                style={({pressed}) => [
-                  styles.row,
-                  index < rows.length - 1 && styles.rowDivider,
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={styles.rowLabel}>{row.label}</Text>
-                <View style={styles.rowValueWrap}>
-                  <Text
+                onPress={() => onCopyRow(row)}>
+                {({pressed}) => (
+                  <View
                     style={[
-                      styles.rowValue,
-                      isRowCopied && {color: accentColor},
-                    ]}
-                    numberOfLines={2}>
-                    {isRowCopied ? 'Copied' : row.value}
-                  </Text>
-                  <MaterialIcons
-                    name={isRowCopied ? 'check' : 'content-copy'}
-                    size={12}
-                    color={
-                      isRowCopied ? accentColor : 'rgba(255, 255, 255, 0.36)'
-                    }
-                  />
-                </View>
+                      styles.row,
+                      index < rows.length - 1 && styles.rowDivider,
+                      pressed && styles.pressed,
+                    ]}>
+                    <Text style={styles.rowLabel}>{row.label}</Text>
+                    <View style={styles.rowValueWrap}>
+                      <Text
+                        style={[
+                          styles.rowValue,
+                          isRowCopied && {color: accentColor},
+                        ]}
+                        numberOfLines={2}>
+                        {isRowCopied ? 'Copied' : row.value}
+                      </Text>
+                      <MaterialIcons
+                        name={isRowCopied ? 'check' : 'content-copy'}
+                        size={12}
+                        color={
+                          isRowCopied ? accentColor : 'rgba(255, 255, 255, 0.36)'
+                        }
+                      />
+                    </View>
+                  </View>
+                )}
               </Pressable>
             );
           })}
@@ -134,6 +143,8 @@ export default function PlaybackDetailsModal({
   onShare,
   onClose,
 }: PlaybackDetailsModalProps) {
+  const {width, height} = useWindowDimensions();
+  const isLandscape = width > height;
   const [copied, setCopied] = useState(false);
   const [copiedRowLabel, setCopiedRowLabel] = useState<string | null>(null);
   const [diagnosticsExpanded, setDiagnosticsExpanded] = useState(false);
@@ -190,7 +201,10 @@ export default function PlaybackDetailsModal({
           trapFocusDown
           trapFocusLeft
           trapFocusRight
-          style={styles.card}>
+          style={[
+            styles.card,
+            isLandscape && styles.cardLandscape,
+          ]}>
           <View style={styles.header}>
             <View style={styles.headerText}>
               <Text style={styles.title}>Playback details</Text>
@@ -212,12 +226,16 @@ export default function PlaybackDetailsModal({
                 accessibilityRole="button"
                 accessibilityLabel="Close playback details"
                 hitSlop={10}
-                onPress={onClose}
-                style={({pressed}) => [
-                  styles.closeIconButton,
-                  pressed && styles.pressed,
-                ]}>
-                <MaterialIcons name="close" size={18} color="#FFFFFF" />
+                onPress={onClose}>
+                {({pressed}) => (
+                  <View
+                    style={[
+                      styles.closeIconButton,
+                      pressed && styles.pressed,
+                    ]}>
+                    <MaterialIcons name="close" size={18} color="#FFFFFF" />
+                  </View>
+                )}
               </Pressable>
             )}
           </View>
@@ -274,41 +292,53 @@ export default function PlaybackDetailsModal({
           </ScrollView>
 
           <View style={styles.footer}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={copied ? 'Copied report' : 'Copy report'}
-              onPress={handleCopy}
-              style={({pressed}) => [
-                styles.footerAction,
-                styles.secondaryAction,
-                pressed && styles.pressed,
-              ]}>
-              <MaterialIcons
-                name={copied ? 'check' : 'content-copy'}
-                size={15}
-                color={copied ? accentColor : '#FFFFFF'}
-              />
-              <Text
-                style={[
-                  styles.secondaryActionText,
-                  copied && {color: accentColor},
-                ]}>
-                {copied ? 'Copied' : 'Copy'}
-              </Text>
-            </Pressable>
+            <View style={styles.footerSlot}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={copied ? 'Copied report' : 'Copy report'}
+                onPress={handleCopy}>
+                {({pressed}) => (
+                  <View
+                    style={[
+                      styles.footerAction,
+                      styles.secondaryAction,
+                      pressed && styles.pressed,
+                    ]}>
+                    <MaterialIcons
+                      name={copied ? 'check' : 'content-copy'}
+                      size={15}
+                      color={copied ? accentColor : '#FFFFFF'}
+                    />
+                    <Text
+                      style={[
+                        styles.secondaryActionText,
+                        copied && {color: accentColor},
+                      ]}>
+                      {copied ? 'Copied' : 'Copy'}
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+            </View>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Share report"
-              onPress={onShare}
-              style={({pressed}) => [
-                styles.footerAction,
-                styles.secondaryAction,
-                pressed && styles.pressed,
-              ]}>
-              <MaterialIcons name="share" size={15} color="#FFFFFF" />
-              <Text style={styles.secondaryActionText}>Share</Text>
-            </Pressable>
+            <View style={styles.footerSlot}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Share report"
+                onPress={onShare}>
+                {({pressed}) => (
+                  <View
+                    style={[
+                      styles.footerAction,
+                      styles.secondaryAction,
+                      pressed && styles.pressed,
+                    ]}>
+                    <MaterialIcons name="share" size={15} color="#FFFFFF" />
+                    <Text style={styles.secondaryActionText}>Share</Text>
+                  </View>
+                )}
+              </Pressable>
+            </View>
 
             {isTV ? (
               <TVFocusable
@@ -319,21 +349,27 @@ export default function PlaybackDetailsModal({
                 onPress={onClose}
                 focusBorderColor={accentColor}
                 borderRadius={14}
-                style={[styles.footerAction, styles.primaryAction]}>
+                style={[styles.footerSlot, styles.footerAction, styles.primaryAction]}>
                 <Text style={styles.primaryActionText}>Close</Text>
               </TVFocusable>
             ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                onPress={onClose}
-                style={({pressed}) => [
-                  styles.footerAction,
-                  styles.primaryAction,
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={styles.primaryActionText}>Close</Text>
-              </Pressable>
+              <View style={styles.footerSlot}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                  onPress={onClose}>
+                  {({pressed}) => (
+                    <View
+                      style={[
+                        styles.footerAction,
+                        styles.primaryAction,
+                        pressed && styles.pressed,
+                      ]}>
+                      <Text style={styles.primaryActionText}>Close</Text>
+                    </View>
+                  )}
+                </Pressable>
+              </View>
             )}
           </View>
         </TVFocusGuide>
@@ -352,7 +388,7 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 400,
+    maxWidth: 420,
     maxHeight: '84%',
     backgroundColor: 'rgba(18, 18, 22, 0.97)',
     borderRadius: 24,
@@ -363,6 +399,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.45,
     shadowRadius: 24,
     elevation: 24,
+  },
+  cardLandscape: {
+    maxWidth: 520,
+    maxHeight: '88%',
   },
   header: {
     flexDirection: 'row',
@@ -516,8 +556,10 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(255, 255, 255, 0.1)',
   },
-  footerAction: {
+  footerSlot: {
     flex: 1,
+  },
+  footerAction: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
