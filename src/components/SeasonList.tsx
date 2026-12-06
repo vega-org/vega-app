@@ -385,9 +385,23 @@ const ServerRowItem = ({
   onPress: () => void;
 }) => {
   const [tvFocused, setTvFocused] = useState(false);
+  const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const {quality, tags} = splitStreamTags(item);
-  const chips = [...(quality ? [quality] : []), ...(tags || [])];
+  const subtitleCount = Array.isArray(item.subtitles)
+    ? item.subtitles.length
+    : 0;
+  const metaParts = [
+    item.type ? item.type.toUpperCase() : undefined,
+    subtitleCount > 0
+      ? `${subtitleCount} ${subtitleCount === 1 ? 'subtitle' : 'subtitles'}`
+      : undefined,
+    item.drm?.type ? item.drm.type.toUpperCase() : undefined,
+  ].filter(Boolean);
+  const extraTags = [
+    ...(tags || []),
+    ...(subtitleCount > 0 ? [`CC ${subtitleCount}`] : []),
+  ];
   return (
     <TVFocusable
       key={`server-${index}-${item.server}`}
@@ -412,17 +426,33 @@ const ServerRowItem = ({
       }}
       onPress={onPress}>
       <View style={{flex: 1, minWidth: 0}}>
-        <Text
-          className="text-lg capitalize font-bold"
-          style={{color: CONTROL_TEXT}}>
-          {item.server || `Server ${index + 1}`}
-        </Text>
-        <Text className="text-xs" style={{color: CONTROL_TEXT_MUTED}}>
-          {item.type ? `Format: ${item.type.toUpperCase()}` : ''}
-        </Text>
-        {chips.length > 0 && (
-          <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
-            {chips.map((tag, tagIndex) => (
+        <View className="flex-row items-center justify-between gap-2">
+          <Text
+            className="text-base capitalize font-bold flex-1"
+            numberOfLines={1}
+            style={{color: CONTROL_TEXT}}>
+            {item.server || `Server ${index + 1}`}
+          </Text>
+          {quality ? (
+            <View
+              className="rounded-md px-2 py-0.5"
+              style={{backgroundColor: colors.primary}}>
+              <Text
+                className="text-[10px] font-bold uppercase tracking-wider"
+                style={{color: colors.onPrimary}}>
+                {quality}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {metaParts.length > 0 ? (
+          <Text className="text-xs mt-0.5" style={{color: CONTROL_TEXT_MUTED}}>
+            {metaParts.join(' • ')}
+          </Text>
+        ) : null}
+        {extraTags.length > 0 && (
+          <View className="mt-1.5 flex-row flex-wrap items-center gap-1.5">
+            {extraTags.map((tag, tagIndex) => (
               <View
                 key={`tag-${tagIndex}`}
                 className="rounded-md px-2 py-0.5"
