@@ -13,7 +13,7 @@ import {MaterialIcons} from '@expo/vector-icons';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import ScreenSafeArea from '../../components/ui/ScreenSafeArea';
 import ProviderAdultBadge from '../../components/ProviderAdultBadge';
-import RenderProviderFlagIcon from '../../components/RenderProviderFLagIcon';
+import ProviderIcon from '../../components/ProviderIcon';
 import Button from '../../components/ui/Button';
 import SearchField, {type SearchFieldRef} from '../../components/ui/SearchField';
 import SettingsRow from '../../components/ui/SettingsRow';
@@ -289,7 +289,21 @@ const Settings = ({navigation}: Props) => {
                                 ? colors.primary
                                 : colors.outlineVariant,
                             }}>
-                            <RenderProviderFlagIcon type={item.type} />
+                            <ProviderIcon
+                              uri={item.icon}
+                              name={item.display_name}
+                              size={22}
+                              background={
+                                isSelected
+                                  ? colors.primary
+                                  : colors.surfaceContainerHigh
+                              }
+                              color={
+                                isSelected
+                                  ? colors.onPrimary
+                                  : colors.onSurface
+                              }
+                            />
                             <AppText
                               numberOfLines={1}
                               role="labelLarge"
