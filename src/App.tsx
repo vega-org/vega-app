@@ -399,9 +399,9 @@ const stackScreenOptions = {
   freezeOnBlur: Platform.OS !== 'ios',
 } as const;
 
-// UIKit draws the soft edge on scrolling menu content, leaving empty screens clear.
+// Keep the top edge clear at y=0 so SoftTopBlur only appears when scrolling up.
 const menuStackScreenOptions = Platform.OS === 'ios' && !isTV
-  ? {...stackScreenOptions, scrollEdgeEffects: {top: 'soft' as const}}
+  ? {...stackScreenOptions, scrollEdgeEffects: {top: 'hidden' as const}}
   : stackScreenOptions;
 
 const rootStackScreenOptions = {
