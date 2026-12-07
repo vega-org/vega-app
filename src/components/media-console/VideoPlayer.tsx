@@ -147,6 +147,7 @@ const AnimatedVideoPlayer = (
   const tapActionTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [_resizeMode, setResizeMode] = useState<ResizeMode>(ResizeMode.CONTAIN);
   const [_paused, setPaused] = useState<boolean>(paused);
+  const lastManualToggleRef = useRef(0);
   const endedRef = useRef(false);
   const [_muted, setMuted] = useState<boolean>(muted);
   const [_volume, setVolume] = useState<number>(volume);
@@ -304,6 +305,7 @@ const AnimatedVideoPlayer = (
     });
   }, []);
   const togglePlayPause = useCallback(() => {
+    lastManualToggleRef.current = Date.now();
     setPaused((prevState) => !prevState);
   }, []);
 
@@ -473,6 +475,11 @@ const AnimatedVideoPlayer = (
       // is controlled by its explicit paused prop; treating that transition
       // as a user pause leaves playback stopped after confirming a seek.
       if (Platform.isTV) return;
+      // Ignore transient rate events while seeking or right after a manual
+      // play/pause tap so iOS AVPlayer cannot bounce the paused state back.
+      if (seekingRef.current || Date.now() - lastManualToggleRef.current < 600) {
+        return;
+      }
       if (playBack.playbackRate === 0 && !buffering) {
         setPaused(prev => (prev ? prev : true));
       } else if (playBack.playbackRate > 0) {
@@ -859,10 +866,7 @@ const AnimatedVideoPlayer = (
   // Memoize onBuffer callback
   const onBuffer = useCallback((e: {isBuffering: boolean}) => {
     setBuffering(e.isBuffering);
-    if (!e.isBuffering && !seekingRef.current && (!Platform.isTV || !paused)) {
-      setPaused(false);
-    }
-  }, [paused]);
+  }, []);
 
   // Memoize source URI for dependency comparison - use deep comparison for stability
   const sourceUri = useMemo(() => {

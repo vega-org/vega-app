@@ -10,7 +10,7 @@ import SkeletonLoader from '../../../components/Skeleton';
 import AppText from '../../../components/ui/Text';
 import SynopsisText from './SynopsisText';
 import {isTV} from '../../../lib/tv';
-import {TVFocusGuide} from '../../../components/tv';
+import {TVFocusGuide, TVFocusable} from '../../../components/tv';
 import useTVNavigationStore from '../../../lib/zustand/tvNavigationStore';
 
 export const shouldShowSearchInOverview = ({
@@ -63,8 +63,6 @@ interface ContentOverviewProps {
   trailerUrl?: string;
   year?: string;
 }
-
-import {TVFocusable} from '../../../components/tv';
 
 const HeaderIconButton = ({
   icon,
@@ -169,12 +167,12 @@ const CompactChip = ({label}: {label: string}) => {
       style={{
         backgroundColor: colors.surfaceContainerHigh,
         borderColor: colors.outlineVariant,
-        borderRadius: 8,
         borderWidth: 1,
+        borderRadius: 8,
         paddingHorizontal: 9,
         paddingVertical: 5,
       }}>
-      <AppText role="labelMediumEmphasized" style={{color: colors.primary}}>
+      <AppText role="labelMediumEmphasized" style={{color: colors.onSurface}}>
         {label}
       </AppText>
     </View>

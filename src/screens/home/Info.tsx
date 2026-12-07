@@ -557,11 +557,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           </ScreenOverlayHost>
           </TVFocusGuide>
           {iosPhone ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[{position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1000}, statusBlurStyle]}>
-              <SoftTopBlur solidHeight={Math.max(0, statusInset - 4)} featherHeight={24} />
-            </Animated.View>
+            statusBarScrimVisible && (
+              <Animated.View
+                pointerEvents="none"
+                style={[{position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1000}, statusBlurStyle]}>
+                <SoftTopBlur solidHeight={Math.max(0, statusInset - 4)} featherHeight={24} />
+              </Animated.View>
+            )
           ) : <StatusBarScrim visible={statusBarScrimVisible} />}
           <InfoStoryModal
             fallbackBackdrop={backgroundImage}

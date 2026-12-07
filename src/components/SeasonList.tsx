@@ -239,10 +239,10 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
     return (
       <View
         key={item.link + index}
-        className="w-full my-1.5"
+        className="w-full my-1"
         style={{opacity: isCompleted || isSticky ? 0.6 : 1}}>
         <View
-          className="min-h-[76px] flex-row w-full items-center px-3 py-2"
+          className="min-h-[60px] flex-row w-full items-center px-3 py-1.5"
           style={{
             backgroundColor: colors.surfaceContainer,
             borderRadius: 14,
@@ -265,7 +265,7 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
               title={displayTitle}
               description={item.description}
               image={item.image}
-            thumbnail={thumbnail}
+              thumbnail={thumbnail}
               accentColor={primary}
               textColor={colors.onSurface}
               mutedTextColor={colors.onSurfaceVariant}

@@ -15,8 +15,8 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {socialLinks} from '../../../lib/constants';
 import {settingsStorage} from '../../../lib/storage';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
-import {isTV} from '../../../lib/tv';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
+import {isTV} from '../../../lib/tv';
 import AppText from '../../../components/ui/Text';
 
 const sparklePositions = [
