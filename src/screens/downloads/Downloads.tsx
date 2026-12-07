@@ -6,6 +6,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   BackHandler,
+  Platform,
   Dimensions,
   FlatList,
   findNodeHandle,
@@ -37,6 +38,8 @@ import useDownloadsStore, {
 import useLocalContentStore from '../../lib/zustand/localContentStore';
 import {useShallow} from 'zustand/react/shallow';
 import {useM3Colors} from '../../theme/M3PaletteContext';
+import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
+import {isLightHex} from '../../theme/seeds';
 import CurrentDownloadsSection from '../settings/components/CurrentDownloadsSection';
 import MissingDownloadsSection from '../settings/components/MissingDownloadsSection';
 import DownloadsEmptyState from './components/DownloadsEmptyState';
@@ -48,6 +51,8 @@ import {deleteDownloadedMediaGroups} from './utils/deleteDownloadGroups';
 const Downloads = () => {
   const insets = useSafeAreaInsets();
   const colors = useM3Colors();
+  const ThemeBackdrop = useThemeBackdrop();
+  const statusBarStyle = isLightHex(colors?.background) ? 'dark' : 'light';
   const floatingTabBarInset = useFloatingTabBarInset();
   const focusBorderColor = useTVFocusBorderColor();
   const navigation =
@@ -323,8 +328,9 @@ const Downloads = () => {
       destinations={currentDownloads.length > 0
         ? [currentDownloadActionRef]
         : hasCards ? [firstCardRef] : [exploreButtonRef]}
-      style={{flex: 1, backgroundColor: colors.background, paddingTop: isTV ? 0 : insets.top}}>
-      <StatusBar />
+      style={{flex: 1, backgroundColor: colors.background, paddingTop: isTV || (Platform.OS === 'ios' && !isSelectionMode) ? 0 : insets.top}}>
+      <ThemeBackdrop />
+      {screenFocused && <StatusBar style={statusBarStyle} />}
 
       {isSelectionMode ? (
         <DownloadsSelectionHeader
@@ -344,7 +350,7 @@ const Downloads = () => {
         columnWrapperStyle={{gap: itemSpacing, justifyContent: 'flex-start'}}
         contentContainerStyle={{
           paddingHorizontal: containerPadding,
-          paddingTop: isSelectionMode ? 14 : 0,
+          paddingTop: isSelectionMode ? 14 : Platform.OS === 'ios' && !isTV ? insets.top : 0,
           paddingBottom: (isSelectionMode ? 120 : 80) + floatingTabBarInset,
         }}
         ListHeaderComponent={
@@ -506,7 +512,7 @@ const Downloads = () => {
           ) : null
         }
         ListEmptyComponent={
-          localItems.length === 0 ? (
+          localItems.length === 0 && currentDownloads.length === 0 ? (
             <DownloadsEmptyState
               exploreButtonRef={exploreButtonRef}
               onExploreLayout={updateExploreButtonNode}

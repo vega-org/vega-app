@@ -38,6 +38,7 @@ const SubtitleTextField = ({
   onSubmitEditing,
   containerStyle,
   focusBorderColor,
+  textColor,
 }: {
   value: string;
   onChangeText: (text: string) => void;
@@ -49,6 +50,7 @@ const SubtitleTextField = ({
   onSubmitEditing?: () => void;
   containerStyle: ViewStyle;
   focusBorderColor: string;
+  textColor?: string;
 }) => {
   const [editing, setEditing] = useState(false);
   const inputRef = useRef<TextInput>(null);
@@ -84,7 +86,7 @@ const SubtitleTextField = ({
         value={value}
         style={[
           containerStyle as TextStyle,
-          {color: '#FFFFFF', fontSize: 16, paddingHorizontal: 16},
+          {color: textColor || '#FFFFFF', fontSize: 16, paddingHorizontal: 16},
         ]}
       />
     );
@@ -118,7 +120,7 @@ const SubtitleTextField = ({
           }}
           onBlur={() => setEditing(false)}
           value={value}
-          style={{color: '#FFFFFF', fontSize: 16, paddingVertical: 0}}
+          style={{color: textColor || '#FFFFFF', fontSize: 16, paddingVertical: 0}}
         />
       </View>
     );
@@ -139,7 +141,7 @@ const SubtitleTextField = ({
       <AppText
         numberOfLines={1}
         style={{
-          color: value ? '#FFFFFF' : placeholderTextColor,
+          color: value ? (textColor || '#FFFFFF') : placeholderTextColor,
           fontSize: 16,
         }}>
         {value || placeholder}
@@ -276,7 +278,7 @@ const SearchSubtitles = ({
         }}>
         <SafeAreaView
           edges={['top', 'bottom', 'left', 'right']}
-          style={{flex: 1, backgroundColor: '#0B0B0B'}}>
+          style={{flex: 1, backgroundColor: colors.background}}>
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={{flex: 1}}>
@@ -298,20 +300,20 @@ const SearchSubtitles = ({
                   justifyContent: 'center',
                   borderRadius: 22,
                   backgroundColor: focusedControl === 'close'
-                    ? 'rgba(255,255,255,0.22)'
-                    : 'rgba(255,255,255,0.08)',
+                    ? colors.surfaceContainerHighest
+                    : colors.surfaceContainerHigh,
                   borderWidth: focusedControl === 'close' ? 2 : 0,
                   borderColor: focusBorderColor,
 
                 }}
                 onPress={() => setSearchModalVisible(false)}>
-                <MaterialIcons name="arrow-back" size={25} color="white" />
+                <MaterialIcons name="arrow-back" size={25} color={colors.onSurface} />
               </Pressable>
               <View className="ml-3" style={{flex: 1, minWidth: 0}}>
-                <AppText className="text-white text-xl font-bold">
+                <AppText className="text-xl font-bold" style={{color: colors.onSurface}}>
                   Search subtitles
                 </AppText>
-                <AppText className="text-white/50 text-xs">
+                <AppText className="text-xs" style={{color: colors.onSurfaceVariant}}>
                   Search by title or IMDb ID
                 </AppText>
               </View>
@@ -325,21 +327,22 @@ const SearchSubtitles = ({
             <View
               className="rounded-3xl p-3"
               style={{
-                backgroundColor: 'rgba(20,20,20,0.92)',
-                borderColor: 'rgba(255,255,255,0.1)',
+                backgroundColor: colors.surfaceContainerLow,
+                borderColor: colors.outlineVariant,
                 borderWidth: 1,
               }}>
               <SubtitleTextField
                 accessibilityLabel="Title or IMDb ID"
                 placeholder="Title or IMDb ID"
-                placeholderTextColor="rgba(255,255,255,0.42)"
+                placeholderTextColor={colors.onSurfaceVariant}
+                textColor={colors.onSurface}
                 returnKeyType="search"
                 focusBorderColor={focusBorderColor}
                 containerStyle={{
                   height: 56,
                   borderRadius: 16,
-                  backgroundColor: 'rgba(255,255,255,0.065)',
-                  borderColor: 'rgba(255,255,255,0.1)',
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderColor: colors.outlineVariant,
                   borderWidth: 1,
                 }}
                 onChangeText={text => setSearchQuery(text)}
@@ -359,7 +362,8 @@ const SearchSubtitles = ({
                   <SubtitleTextField
                     accessibilityLabel="Season number (optional)"
                     placeholder="Season"
-                    placeholderTextColor="#A9A9A9"
+                    placeholderTextColor={colors.onSurfaceVariant}
+                    textColor={colors.onSurface}
                     keyboardType="numeric"
                     focusBorderColor={focusBorderColor}
                     containerStyle={{
@@ -367,8 +371,8 @@ const SearchSubtitles = ({
                       minWidth: 0,
                       minHeight: 56,
                       borderRadius: 16,
-                      backgroundColor: '#222222',
-                      borderColor: '#3B3B3B',
+                      backgroundColor: colors.surfaceContainerHigh,
+                      borderColor: colors.outlineVariant,
                       borderWidth: 1,
                     }}
                     onChangeText={setSeason}
@@ -377,7 +381,8 @@ const SearchSubtitles = ({
                   <SubtitleTextField
                     accessibilityLabel="Episode number (optional)"
                     placeholder="Episode"
-                    placeholderTextColor="#A9A9A9"
+                    placeholderTextColor={colors.onSurfaceVariant}
+                    textColor={colors.onSurface}
                     keyboardType="numeric"
                     focusBorderColor={focusBorderColor}
                     containerStyle={{
@@ -385,8 +390,8 @@ const SearchSubtitles = ({
                       minWidth: 0,
                       minHeight: 56,
                       borderRadius: 16,
-                      backgroundColor: '#222222',
-                      borderColor: '#3B3B3B',
+                      backgroundColor: colors.surfaceContainerHigh,
+                      borderColor: colors.outlineVariant,
                       borderWidth: 1,
                     }}
                     onChangeText={setEpisode}
@@ -406,18 +411,18 @@ const SearchSubtitles = ({
                     minHeight: 56, width: '100%', flexDirection: 'row', gap: 8,
                     alignItems: 'center', justifyContent: 'center', borderRadius: 16,
                     paddingHorizontal: 20, paddingVertical: 12,
-                    backgroundColor: loading || !searchQuery.trim() ? '#454545' : '#F0EBE5',
+                    backgroundColor: loading || !searchQuery.trim() ? colors.surfaceContainerHighest : colors.primary,
                     borderWidth: 3, borderColor: focusedControl === 'search' ? focusBorderColor : 'transparent',
                   }}
                   onPress={searchSubtitles}>
                   {loading ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator size="small" color={colors.onSurfaceVariant} />
                   ) : (
                     <MaterialIcons name="search" size={24}
-                      color={!searchQuery.trim() ? '#D0D0D0' : '#211F1E'} />
+                      color={!searchQuery.trim() ? colors.onSurfaceVariant : colors.onPrimary} />
                   )}
                   <AppText role="labelLarge" style={{fontWeight: '700',
-                    color: loading || !searchQuery.trim() ? '#D0D0D0' : '#211F1E'}}>
+                    color: loading || !searchQuery.trim() ? colors.onSurfaceVariant : colors.onPrimary}}>
                     {loading ? 'Searching…' : 'Search'}
                   </AppText>
                 </Pressable>
@@ -427,7 +432,7 @@ const SearchSubtitles = ({
             <View style={{flex: 1, marginTop: 12, minHeight: 160}}>
               {loading ? (
                 <View style={{flex: 1, minHeight: 160, alignItems: 'center', justifyContent: 'center'}}>
-                  <ActivityIndicator size="large" color="#FFFFFF" />
+                  <ActivityIndicator size="large" color={colors.primary} />
                 </View>
               ) : (
                 searchResults.map((result: any) => (
@@ -441,11 +446,11 @@ const SearchSubtitles = ({
                       marginVertical: 6, flexDirection: 'row', alignItems: 'center',
                       borderRadius: 16, padding: 12,
                       backgroundColor: focusedControl === String(result?.IDSubtitleFile)
-                        ? 'rgba(255, 255, 255, 0.16)'
-                        : 'rgba(255,255,255,0.055)',
+                        ? colors.surfaceContainerHighest
+                        : colors.surfaceContainer,
                       borderColor: focusedControl === String(result?.IDSubtitleFile)
                         ? focusBorderColor
-                        : 'rgba(255,255,255,0.09)',
+                        : colors.outlineVariant,
                       borderWidth: focusedControl === String(result?.IDSubtitleFile) ? 2.5 : 1,
                     }}
                     onPress={() => {
@@ -471,12 +476,14 @@ const SearchSubtitles = ({
                     </View>
                     <View className="min-w-0 flex-1">
                       <AppText
-                        className="text-white text-base font-semibold"
+                        className="text-base font-semibold"
+                        style={{color: colors.onSurface}}
                         numberOfLines={1}>
                         {result?.MovieName?.trim() || 'Untitled subtitle'}
                       </AppText>
                       <AppText
-                        className="mt-1 text-white/50 text-xs"
+                        className="mt-1 text-xs"
+                        style={{color: colors.onSurfaceVariant}}
                         numberOfLines={1}>
                         {[result?.InfoReleaseGroup, result?.UserNickName]
                           .filter(Boolean)
@@ -487,12 +494,22 @@ const SearchSubtitles = ({
                       Number(result?.SeriesEpisode) > 0) && (
                       <View className="mx-3 flex-row" style={{gap: 6}}>
                         {Number(result?.SeriesSeason) > 0 && (
-                          <AppText className="rounded-lg bg-white/10 px-2 py-1 text-xs text-white/75">
+                          <AppText
+                            className="rounded-lg px-2 py-1 text-xs"
+                            style={{
+                              backgroundColor: colors.surfaceContainerHigh,
+                              color: colors.onSurfaceVariant,
+                            }}>
                             S{result?.SeriesSeason}
                           </AppText>
                         )}
                         {Number(result?.SeriesEpisode) > 0 && (
-                          <AppText className="rounded-lg bg-white/10 px-2 py-1 text-xs text-white/75">
+                          <AppText
+                            className="rounded-lg px-2 py-1 text-xs"
+                            style={{
+                              backgroundColor: colors.surfaceContainerHigh,
+                              color: colors.onSurfaceVariant,
+                            }}>
                             E{result?.SeriesEpisode}
                           </AppText>
                         )}

@@ -1,5 +1,17 @@
 const {withPodfile, withAppDelegate, withInfoPlist} = require('expo/config-plugins');
 
+const SCENE_MANIFEST = {
+  UIApplicationSupportsMultipleScenes: false,
+  UISceneConfigurations: {
+    UIWindowSceneSessionRoleApplication: [
+      {
+        UISceneConfigurationName: 'Default Configuration',
+        UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+      },
+    ],
+  },
+};
+
 module.exports = config => {
   config = withPodfile(config, cfg => {
     const marker = "pod 'VegaIOS', :path => '../native-src/ios'";
@@ -17,6 +29,8 @@ module.exports = config => {
       const declaration = /class AppDelegate[^\{]*\{/;
       if (!declaration.test(source)) throw new Error('Could not find AppDelegate class');
       source = source.replace(declaration, match => `${match}
+  var launchOptionsStorage: [UIApplication.LaunchOptionsKey: Any]?
+
   // Vega iOS orientation: honour react-native-orientation-locker.
   public override func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
     return VegaOrientation.mask()
@@ -29,8 +43,90 @@ module.exports = config => {
       super.application(application, handleEventsForBackgroundURLSession: identifier, completionHandler: completionHandler)
     }
   }
+
+  public func application(
+    _ application: UIApplication,
+    configurationForConnecting connectingSceneSession: UISceneSession,
+    options: UIScene.ConnectionOptions
+  ) -> UISceneConfiguration {
+    let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+    config.delegateClass = SceneDelegate.self
+    return config
+  }
 `);
     }
+
+    // Move window creation & React Native startup from AppDelegate to SceneDelegate
+    // so binaries linked against the iOS 27 SDK satisfy UIKit's mandatory UIScene lifecycle.
+    if (!source.includes('class SceneDelegate: UIResponder, UIWindowSceneDelegate')) {
+      source = source
+        .replace(/^[ \t]*window = UIWindow\(frame: UIScreen\.main\.bounds\)\r?\n/m, '')
+        .replace(
+          /^[ \t]*factory\.startReactNative\([^)]*\)\r?\n/m,
+          '    self.launchOptionsStorage = launchOptions\n',
+        )
+        .replace(/^[ \t]*#if os\(iOS\) \|\| os\(tvOS\)\r?\n[ \t]*#endif\r?\n/m, '');
+
+      source += `
+#if os(iOS) || os(tvOS)
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  var window: UIWindow?
+
+  func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    guard let windowScene = scene as? UIWindowScene else { return }
+    guard let appDelegate = UIApplication.shared.delegate as? AppDelegate,
+      let factory = appDelegate.reactNativeFactory else {
+      return
+    }
+
+    let window = UIWindow(windowScene: windowScene)
+    self.window = window
+    appDelegate.window = window
+
+    var launchOptions = appDelegate.launchOptionsStorage ?? [:]
+    if let url = connectionOptions.urlContexts.first?.url {
+      launchOptions[UIApplication.LaunchOptionsKey(rawValue: "UIApplicationLaunchOptionsURLKey")] = url
+    }
+    if let userActivity = connectionOptions.userActivities.first(where: { $0.activityType == NSUserActivityTypeBrowsingWeb }) {
+      launchOptions[UIApplication.LaunchOptionsKey(rawValue: "UIApplicationLaunchOptionsUserActivityDictionaryKey")] = [
+        "UIApplicationLaunchOptionsUserActivityTypeKey": userActivity.activityType,
+        "UIApplicationLaunchOptionsUserActivityKey": userActivity,
+      ]
+    }
+
+    factory.startReactNative(
+      withModuleName: "main",
+      in: window,
+      launchOptions: launchOptions.isEmpty ? nil : launchOptions
+    )
+  }
+
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+    for context in URLContexts {
+      _ = RCTLinkingManager.application(
+        UIApplication.shared,
+        open: context.url,
+        options: [:]
+      )
+    }
+  }
+
+  func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+    _ = RCTLinkingManager.application(
+      UIApplication.shared,
+      continue: userActivity,
+      restorationHandler: { _ in }
+    )
+  }
+}
+#endif
+`;
+    }
+
     cfg.modResults.contents = source; return cfg;
   });
   config = withInfoPlist(config, cfg => {
@@ -47,6 +143,7 @@ module.exports = config => {
     // for provider metadata fetches as well as media loads; TLS cert checks stay active.
     p.NSAppTransportSecurity = {...p.NSAppTransportSecurity, NSAllowsArbitraryLoads: true};
     p.CFBundleDocumentTypes = [{CFBundleTypeName: 'Video', CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Alternate', LSItemContentTypes: ['public.movie', 'public.mpeg-4', 'com.apple.quicktime-movie']}];
+    p.UIApplicationSceneManifest = SCENE_MANIFEST;
     return cfg;
   });
   return config;

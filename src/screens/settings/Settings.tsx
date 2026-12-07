@@ -1,3 +1,4 @@
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ScreenSafeArea from '../../components/ui/ScreenSafeArea';
 import ProviderAdultBadge from '../../components/ProviderAdultBadge';
 import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
@@ -107,8 +108,8 @@ const TVProviderItem = ({
         focusScale={1.08}
         style={{
           flex: 1,
-          backgroundColor: isSelected ? colors.secondaryContainer : '#2A2A2A',
-          borderColor: isSelected ? colors.primary : '#5A5A5A',
+          backgroundColor: isSelected ? colors.secondaryContainer : colors.surfaceContainerHigh,
+          borderColor: isSelected ? colors.primary : colors.outlineVariant,
           borderRadius: 20,
           borderWidth: isSelected ? 2 : 1,
         }}>
@@ -139,8 +140,8 @@ const MobileProviderItem = ({
       borderRadius={20}
       style={{
         flex: 1,
-        backgroundColor: isSelected ? colors.secondaryContainer : '#2A2A2A',
-        borderColor: isSelected ? colors.primary : '#5A5A5A',
+        backgroundColor: isSelected ? colors.secondaryContainer : colors.surfaceContainerHigh,
+        borderColor: isSelected ? colors.primary : colors.outlineVariant,
         borderRadius: 20,
         borderWidth: isSelected ? 2 : 1,
       }}>
@@ -182,20 +183,19 @@ import Button from '../../components/ui/Button';
 import SearchField, {type SearchFieldRef} from '../../components/ui/SearchField';
 import SettingsRow from '../../components/ui/SettingsRow';
 import SettingsSection from '../../components/ui/SettingsSection';
+import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import {isPlayStoreBuild} from '../../lib/appBuildConfig';
 import {searchSettings} from './settingsSearch';
-import {scheduleDeferredRender} from '../../lib/performance/idleWork';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
 type Props = NativeStackScreenProps<SettingsStackParamList, 'Settings'>;
 
 const Settings = ({navigation}: Props) => {
   const [searchQuery, setSearchQuery] = React.useState('');
   const [searchFocused, setSearchFocused] = React.useState(false);
-  const [belowFoldReady, setBelowFoldReady] = React.useState(isTV);
   const followedShowsCount = useFollowedShowsStore(state => state.shows.length);
   const followedUpdateInterval = useFollowedShowsStore(
     state => state.updateInterval,
@@ -207,12 +207,7 @@ const Settings = ({navigation}: Props) => {
   const [searchHistory, setSearchHistory] = React.useState(
     () => settingsStorage.getSettingsSearchHistory(),
   );
-  React.useEffect(() => {
-    if (isTV) return;
-    return scheduleDeferredRender(() => setBelowFoldReady(true));
-  }, []);
-  const searchInputRef = React.useRef<TextInput>(null);
-  const tvSearchFieldRef = React.useRef<SearchFieldRef>(null);
+  const searchFieldRef = React.useRef<SearchFieldRef>(null);
   const saveSearch = () => {
     const query = searchQuery.trim();
     if (!query) return;
@@ -235,6 +230,8 @@ const Settings = ({navigation}: Props) => {
   const tabNavigation =
     useNavigation<NativeStackNavigationProp<TabStackParamList>>();
   const colors = useM3Colors();
+  const {top} = useSafeAreaInsets();
+  const {onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
   const floatingTabBarInset = useFloatingTabBarInset();
   const provider = useBrowsingProvider();
   const setProvider = useContentStore(state => state.setProvider);
@@ -325,7 +322,7 @@ const Settings = ({navigation}: Props) => {
   );
 
   return (
-    <ScreenSafeArea className="bg-m3-background">
+    <ScreenSafeArea className="bg-m3-background" {...(Platform.OS === 'ios' && !isTV ? {edges: ['left', 'right'] as const} : {})}>
       <TVFocusGuide
         autoFocus={true}
         trapFocusRight={true}
@@ -334,14 +331,16 @@ const Settings = ({navigation}: Props) => {
         <ScrollView
           focusable={false}
           accessible={false}
-          className="h-full w-full bg-m3-background"
+          className="h-full w-full"
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           bounces={true}
           overScrollMode="always"
+          onScroll={handleTopBlurScroll}
+          scrollEventThrottle={16}
           contentContainerStyle={{
-            paddingTop: 15,
+            paddingTop: 15 + (Platform.OS === 'ios' && !isTV ? top : 0),
             paddingBottom: 24 + floatingTabBarInset,
             flexGrow: 1,
           }}>
@@ -356,7 +355,7 @@ const Settings = ({navigation}: Props) => {
               <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20}}>
                 <View style={{flex: 1}}>
                   <SearchField
-                    ref={tvSearchFieldRef}
+                    ref={searchFieldRef}
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                     onSubmit={saveSearch}
@@ -372,7 +371,7 @@ const Settings = ({navigation}: Props) => {
                     borderRadius={22}
                     onPress={() => {
                       setSearchQuery('');
-                      tvSearchFieldRef.current?.focus();
+                      searchFieldRef.current?.focus();
                     }}
                     style={{
                       alignItems: 'center',
@@ -387,47 +386,21 @@ const Settings = ({navigation}: Props) => {
                 )}
               </View>
             ) : (
-              <View
-                style={{
-                  alignItems: 'center',
-                  backgroundColor: colors.surfaceContainerHighest,
-                  borderColor: colors.outlineVariant,
-                  borderRadius: 24,
-                  borderWidth: 1,
-                  flexDirection: 'row',
-                  marginBottom: 20,
-                  minHeight: 52,
-                  paddingHorizontal: 14,
-                }}>
-                <MaterialIcons name="search" size={22} color={colors.onSurfaceVariant} />
-                <TextInput
-                  ref={searchInputRef}
-                  accessibilityLabel="Search settings"
-                  onFocus={() => setSearchFocused(true)}
-                  onBlur={() => {
-                    if (!isTV) setSearchFocused(false);
-                  }}
-                  onSubmitEditing={saveSearch}
-                  autoCorrect={false}
-                  onChangeText={setSearchQuery}
-                  placeholder="Search settings"
-                  placeholderTextColor={colors.onSurfaceVariant}
-                  returnKeyType="search"
-                  style={{color: colors.onSurface, flex: 1, fontSize: 16, paddingHorizontal: 10}}
+              <View style={{marginBottom: 20}}>
+                <SearchField
+                  ref={searchFieldRef}
                   value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  onSubmit={saveSearch}
+                  onClear={() => {
+                    setSearchQuery('');
+                    searchFieldRef.current?.blur();
+                    setSearchFocused(false);
+                    Keyboard.dismiss();
+                  }}
+                  onFocusChange={setSearchFocused}
+                  placeholder="Search settings"
                 />
-                {searchQuery.length > 0 && (
-                  <TVFocusable
-                    accessibilityLabel="Clear settings search"
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setSearchQuery('');
-                      searchInputRef.current?.focus();
-                    }}
-                    style={{alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44}}>
-                    <MaterialIcons name="close" size={22} color={colors.onSurfaceVariant} />
-                  </TVFocusable>
-                )}
               </View>
             )}
             {searching ? (
@@ -485,7 +458,7 @@ const Settings = ({navigation}: Props) => {
                     onPress={() => {
                       settingsStorage.setSettingsSearchHistory([]);
                       setSearchHistory([]);
-                      if (isTV) tvSearchFieldRef.current?.focus();
+                      if (isTV) searchFieldRef.current?.focus();
                     }}>
                     Clear search history
                   </Button>
@@ -502,10 +475,8 @@ const Settings = ({navigation}: Props) => {
                   </AppText>
                   <View
                     style={{
-                      backgroundColor: colors.background,
-                      borderColor: colors.outlineVariant,
+                      backgroundColor: colors.surfaceContainerLow,
                       borderRadius: 24,
-                      borderWidth: 1,
                       height: 116,
                       justifyContent: 'center',
                     }}>
@@ -549,69 +520,70 @@ const Settings = ({navigation}: Props) => {
                   <DnsPreference />
                 </SettingsSection>
 
-                {belowFoldReady ? (
-                  <>
-                    <SettingsSection title="Updates">
-                      <SettingsRow
-                        title="Followed shows"
-                        description={followedShowsDescription}
-                        icon="bell-outline"
-                        divider={false}
-                        onPress={() => navigation.navigate('FollowedShows')}
-                      />
-                    </SettingsSection>
+                <SettingsSection title="Updates">
+                  <SettingsRow
+                    title="Followed shows"
+                    description={followedShowsDescription}
+                    icon="bell-outline"
+                    divider={false}
+                    onPress={() => navigation.navigate('FollowedShows')}
+                  />
+                </SettingsSection>
 
-                    <SettingsSection title="Options">
-                      <SettingsRow
-                        title="Appearance"
-                        // description="Accent colors and launcher icon"
-                        icon="palette-outline"
-                        onPress={() => navigation.navigate('Appearance')}
-                      />
-                      <SettingsRow
-                        title="Player settings"
-                        icon="play-circle-outline"
-                        onPress={() => navigation.navigate('PlayerSettings')}
-                      />
-                      {hideDownloadsTab && (
-                        <SettingsRow
-                          title="Downloads"
-                          icon="download-circle-outline"
-                          onPress={() => navigation.navigate('DownloadsStack')}
-                        />
-                      )}
-                      <SettingsRow
-                        title="Preferences"
-                        icon="tune-variant"
-                        divider={false}
-                        onPress={() => navigation.navigate('Preferences')}
-                      />
-                    </SettingsSection>
+                <SettingsSection title="Options">
+                  <SettingsRow
+                    title="Appearance"
+                    description="Theme mode, background, colors, and layout"
+                    icon="palette-outline"
+                    onPress={() => navigation.navigate('Appearance')}
+                  />
+                  <SettingsRow
+                    title="Player settings"
+                    description="Playback controls, subtitles, and gestures"
+                    icon="play-circle-outline"
+                    onPress={() => navigation.navigate('PlayerSettings')}
+                  />
+                  {hideDownloadsTab && (
+                    <SettingsRow
+                      title="Downloads"
+                      description="Manage saved videos and active downloads"
+                      icon="download-circle-outline"
+                      onPress={() => navigation.navigate('DownloadsStack')}
+                    />
+                  )}
+                  <SettingsRow
+                    title="Preferences"
+                    description="Downloads, search, and app behavior"
+                    icon="tune-variant"
+                    divider={false}
+                    onPress={() => navigation.navigate('Preferences')}
+                  />
+                </SettingsSection>
 
-                    <SettingsSection title="Data Management">
-                      <SettingsRow
-                        title="Data management"
-                        description="Backups, cache, watch progress, and sync"
-                        icon="database-outline"
-                        divider={false}
-                        onPress={() => navigation.navigate('DataManagement')}
-                      />
-                    </SettingsSection>
+                <SettingsSection title="Data Management">
+                  <SettingsRow
+                    title="Data management"
+                    description="Backups, cache, watch progress, and sync"
+                    icon="database-outline"
+                    divider={false}
+                    onPress={() => navigation.navigate('DataManagement')}
+                  />
+                </SettingsSection>
 
-                    <SettingsSection title="Vega">
-                      <SettingsRow
-                        title={isPlayStore ? 'About Vega' : 'About & updates'}
-                        icon="information-outline"
-                        onPress={() => navigation.navigate('About')}
-                      />
-                      <GitHubStarButton primary={colors.primary} />
-                    </SettingsSection>
-                  </>
-                ) : null}
+                <SettingsSection title="Vega">
+                  <SettingsRow
+                    title={isPlayStore ? 'About Vega' : 'About & updates'}
+                    description={isPlayStore ? 'Version and app details' : 'Version, updates, and diagnostics'}
+                    icon="information-outline"
+                    onPress={() => navigation.navigate('About')}
+                  />
+                  <GitHubStarButton primary={colors.primary} />
+                </SettingsSection>
               </>
             )}
           </View>
         </ScrollView>
+        {blurElement}
       </TVFocusGuide>
     </ScreenSafeArea>
   );

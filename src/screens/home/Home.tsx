@@ -5,14 +5,29 @@ import {
   beginUIInteraction,
   endUIInteraction,
 } from '../../lib/performance/idleWork';
-import {RefreshControl, ScrollView, View, Modal, Pressable} from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import {FlashList} from '@shopify/flash-list';
 import Slider from '../../components/Slider';
 import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
 import useTitlePreviewStore from '../../lib/zustand/titlePreviewStore';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
-import HeroOptimized from '../../components/Hero';
+import SoftTopBlur from '../../components/ui/SoftTopBlur';
+import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import HomeProviderSearch from '../../components/HomeProviderSearch';
+import HeroOptimized, {HeroTopButton} from '../../components/Hero';
 import useContentStore from '../../lib/zustand/contentStore';
 import useHeroStore from '../../lib/zustand/herostore';
 import {syncFromSharedFolder} from '../../lib/sync/syncService';
@@ -21,17 +36,19 @@ import {
   getRandomHeroPosts,
   clearHeroCache,
 } from '../../lib/hooks/useHomePageData';
+import type {HomePageData} from '../../lib/getHomepagedata';
 import ProviderDrawer from '../../components/ProviderDrawer';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {HomeStackParamList} from '../../App';
 import {Drawer} from 'react-native-drawer-layout';
-import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {Post} from '../../lib/providers/types';
 import Tutorial from '../../components/Touturial';
 import {QueryErrorBoundary} from '../../components/ErrorBoundary';
 import {StatusBar} from 'expo-status-bar';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
+import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
+import {isLightHex} from '../../theme/seeds';
 import ContinueWatching from '../../components/ContinueWatching';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {isTV} from '../../lib/tv/constants';
@@ -51,6 +68,7 @@ type HomeRow = {
 };
 
 const EMPTY_POSTS: Post[] = [];
+const EMPTY_HOME_DATA: HomePageData[] = [];
 
 const homeRowKey = (row: HomeRow) => row.key;
 
@@ -65,6 +83,20 @@ const HOME_DRAW_DISTANCE = isTV ? 800 : 250;
 const Home = ({}: Props) => {
   const holdPreviewActive = useTitlePreviewStore(state => state.activePreview?.dismissOnRelease === true);
   const colors = useM3Colors();
+  const ThemeBackdrop = useThemeBackdrop();
+  const lightSurface = isLightHex(colors?.background);
+  const pinned = Platform.OS === 'ios' && !isTV;
+  const {top} = useSafeAreaInsets();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const showMenu = useNavigationPreferencesStore(state => state.showHamburgerMenu ?? true);
+  const underlap = useSharedValue(0);
+  const overscrollPull = useSharedValue(0);
+  const blurStyle = useAnimatedStyle(() => ({opacity: underlap.value}));
+  const controlStyle = useAnimatedStyle(() => ({transform: [{translateY: underlap.value * 4}]}));
+  const overscrollBackdropStyle = useAnimatedStyle(() => ({
+    height: overscrollPull.value > 0 ? overscrollPull.value + 44 : 0,
+    opacity: overscrollPull.value > 0 ? 1 : 0,
+  }));
   const floatingTabBarInset = useFloatingTabBarInset();
   const isFocused = useIsFocused();
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
@@ -72,6 +104,8 @@ const Home = ({}: Props) => {
   // Keep Home controls/hero paused until the closing slide completes.
   const [drawerSceneActive, setDrawerSceneActive] = useState(false);
   const [manualRefreshing, setManualRefreshing] = useState(false);
+  const [pullSpinnerVisible, setPullSpinnerVisible] = useState(false);
+  const [refreshCount, setRefreshCount] = useState(0);
   const [isAtTop, setIsAtTop] = useState(true);
   const [heroVisible, setHeroVisible] = useState(true);
   const showContinueWatching = useNavigationPreferencesStore(
@@ -84,29 +118,52 @@ const Home = ({}: Props) => {
 
   const provider = useBrowsingProvider();
   const pendingProvider = React.useRef<ProviderExtension | null>(null);
-  const selectProvider = useCallback((item: ProviderExtension) => {
-    pendingProvider.current = item;
-    setIsDrawerOpen(false);
-  }, []);
-  const finishDrawerTransition = useCallback((closing: boolean) => {
-    endUIInteraction('home-drawer');
-    if (closing) {
-      setIsDrawerOpen(false);
-      setDrawerSceneActive(false);
+  const pendingSwitchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commitPendingProvider = useCallback(() => {
+    if (pendingSwitchTimerRef.current) {
+      clearTimeout(pendingSwitchTimerRef.current);
+      pendingSwitchTimerRef.current = null;
     }
-    if (closing && pendingProvider.current) {
+    if (pendingProvider.current) {
       const selected = pendingProvider.current;
       pendingProvider.current = null;
       useContentStore.getState().setProvider(selected);
     }
   }, []);
+  const selectProvider = useCallback(
+    (item: ProviderExtension) => {
+      pendingProvider.current = item;
+      setIsDrawerOpen(false);
+      if (pendingSwitchTimerRef.current) {
+        clearTimeout(pendingSwitchTimerRef.current);
+      }
+      // Fallback in case onTransitionEnd does not fire after closing on iOS.
+      pendingSwitchTimerRef.current = setTimeout(() => {
+        endUIInteraction('home-drawer');
+        setDrawerSceneActive(false);
+        commitPendingProvider();
+      }, 380);
+    },
+    [commitPendingProvider],
+  );
+  const finishDrawerTransition = useCallback(
+    (closing: boolean) => {
+      endUIInteraction('home-drawer');
+      if (closing) {
+        setIsDrawerOpen(false);
+        setDrawerSceneActive(false);
+        commitPendingProvider();
+      }
+    },
+    [commitPendingProvider],
+  );
   const installedProviders = useVisibleInstalledProviders();
   const hasInstalledProviders = useContentStore(state => state.installedProviders.length > 0);
   const setHeroes = useHeroStore(state => state.setHeroes);
 
   // React Query for home page data with better error handling
   const {
-    data: homeData = [],
+    data: homeData = EMPTY_HOME_DATA,
     isLoading,
     catalog: skeletonCatalog,
     error,
@@ -119,6 +176,10 @@ const Home = ({}: Props) => {
 
   useEffect(
     () => () => {
+      if (pendingSwitchTimerRef.current) {
+        clearTimeout(pendingSwitchTimerRef.current);
+        pendingSwitchTimerRef.current = null;
+      }
       [
         'home-scroll',
         'home-momentum',
@@ -132,16 +193,21 @@ const Home = ({}: Props) => {
   // Memoized scroll handler
   const handleScroll = useCallback((event: any) => {
     const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
+    if (pinned) {
+      underlap.value = Math.max(0, Math.min(offsetY / 48, 1));
+      overscrollPull.value = offsetY < 0 ? Math.min(-offsetY, 260) : 0;
+      setPullSpinnerVisible(offsetY < -28);
+    }
     setStatusBarScrimVisible(offsetY > 12);
     setIsAtTop(offsetY <= 0);
     setHeroVisible(offsetY < 410);
-  }, []);
+  }, [pinned, underlap, overscrollPull]);
 
   // Heroes are kept per provider, so a refetch does not pick new ones.
-  const heroPosts = useMemo(
-    () => getRandomHeroPosts(homeData, provider?.value),
-    [homeData, provider?.value],
-  );
+  const heroPosts = useMemo(() => {
+    void refreshCount;
+    return getRandomHeroPosts(homeData, provider?.value);
+  }, [homeData, provider?.value, refreshCount]);
 
   React.useEffect(() => {
     setHeroes(heroPosts);
@@ -161,6 +227,7 @@ const Home = ({}: Props) => {
     const refresh = async () => {
       // Clear hero cache to get a new random hero on refresh
       clearHeroCache(provider?.value);
+      setRefreshCount(count => count + 1);
       await Promise.race([
         Promise.allSettled([
           refetch(),
@@ -251,8 +318,7 @@ const Home = ({}: Props) => {
   }, [disableDrawer]);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
   const acknowledgeNativeClose = useCallback(() => {
-    // The library already animates overlay/gesture closes on the UI thread.
-    // Commit controlled state in finishDrawerTransition, after that slide.
+    setIsDrawerOpen(false);
   }, []);
   const startDrawerTransition = useCallback(() => beginUIInteraction('home-drawer'), []);
   const startDrawerGesture = useCallback(() => beginUIInteraction('home-drawer-gesture'), []);
@@ -280,29 +346,37 @@ const Home = ({}: Props) => {
     );
   }, [error, isLoading, homeData.length]);
 
+  const topIconColor = lightSurface && !isAtTop ? colors.onBackground : '#fff';
+
   // Early return for no providers
   if (
     !installedProviders ||
     installedProviders.length === 0 ||
     !provider?.value
   ) {
-    return <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
-      {showContinueWatching && <ContinueWatching localOnly />}
-      <View style={{flex: 1, minHeight: 400}}>
-        {hasInstalledProviders && installedProviders.length === 0 ? (
-          <AppText role="bodyLarge" style={{padding: 20, color: colors.onSurfaceVariant}}>
-            Your installed providers are hidden. Change the NSFW provider setting in Preferences.
-          </AppText>
-        ) : <Tutorial />}
+    return (
+      <View className="flex-1 bg-m3-background">
+        <ThemeBackdrop />
+        {isFocused && <StatusBar style={lightSurface ? 'dark' : 'light'} />}
+        <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
+          {showContinueWatching && <ContinueWatching localOnly />}
+          <View style={{flex: 1, minHeight: 400}}>
+            {hasInstalledProviders && installedProviders.length === 0 ? (
+              <AppText role="bodyLarge" style={{padding: 20, color: colors.onSurfaceVariant}}>
+                Your installed providers are hidden. Change the NSFW provider setting in Preferences.
+              </AppText>
+            ) : <Tutorial />}
+          </View>
+        </ScrollView>
       </View>
-    </ScrollView>;
+    );
   }
 
   return (
     <QueryErrorBoundary>
-      <GestureHandlerRootView style={{flex: 1}}>
-        <StatusBarScrim visible={statusBarScrimVisible} />
+      <View style={{flex: 1}}>
         <View className="flex-1 bg-m3-background">
+          <ThemeBackdrop />
           <Drawer
             open={!isTV && isDrawerOpen}
             onOpen={openDrawer}
@@ -314,7 +388,7 @@ const Home = ({}: Props) => {
             onGestureCancel={endDrawerGesture}
             drawerPosition="left"
             drawerType="front"
-            drawerStyle={{width: 200, backgroundColor: 'transparent'}}
+            drawerStyle={{width: 200, backgroundColor: 'transparent', ...(pinned ? {borderTopRightRadius: 14, borderBottomRightRadius: 14, overflow: 'hidden' as const} : {})}}
             swipeEdgeWidth={disableDrawer ? 0 : 70}
             swipeEnabled={!disableDrawer && !isTV}
             renderDrawerContent={() =>
@@ -326,9 +400,39 @@ const Home = ({}: Props) => {
                 />
               ) : null
             }>
-            <StatusBar style="light" />
+            {isFocused && <StatusBar style={lightSurface && statusBarScrimVisible ? 'dark' : 'light'} />}
+
+            {pinned && (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    overflow: 'hidden',
+                    backgroundColor: colors.surfaceContainerLow,
+                  },
+                  overscrollBackdropStyle,
+                ]}>
+                {heroPosts[0]?.image ? (
+                  <Image
+                    source={{uri: heroPosts[0].image}}
+                    resizeMode="cover"
+                    blurRadius={24}
+                    style={[StyleSheet.absoluteFill, {opacity: 0.65}]}
+                  />
+                ) : null}
+                <LinearGradient
+                  colors={['rgba(0,0,0,0.35)', colors.surfaceContainerLow]}
+                  style={StyleSheet.absoluteFill}
+                />
+              </Animated.View>
+            )}
 
             <FlashList
+              contentInsetAdjustmentBehavior="never"
               scrollEnabled={!holdPreviewActive}
               data={staged.rows}
               onViewableItemsChanged={staged.onViewableItemsChanged}
@@ -344,13 +448,14 @@ const Home = ({}: Props) => {
               onScroll={handleScroll}
               scrollEventThrottle={16}
               showsVerticalScrollIndicator={false}
-              style={{backgroundColor: colors.background}}
+              style={{backgroundColor: 'transparent'}}
               contentContainerStyle={{paddingBottom: isTV ? 120 : 32 + floatingTabBarInset}}
               refreshControl={
                 <RefreshControl
                   colors={[colors.primary]}
-                  tintColor={colors.primary}
+                  tintColor={pinned ? 'transparent' : colors.primary}
                   progressBackgroundColor={colors.surfaceContainer}
+                  progressViewOffset={Platform.OS === 'android' ? top : 0}
                   refreshing={manualRefreshing}
                   onRefresh={handleRefresh}
                   enabled={isAtTop || manualRefreshing}
@@ -359,8 +464,9 @@ const Home = ({}: Props) => {
               ListHeaderComponent={
                 <>
                   <HeroOptimized
+                    externalControls={pinned}
                     isDrawerOpen={isTV ? isDrawerOpen : drawerSceneActive}
-                    isVisible={heroVisible}
+                    isVisible={heroVisible && !searchOpen}
                     onOpenDrawer={openDrawer}
                   />
                   {showContinueWatching && <ContinueWatching />}
@@ -373,6 +479,40 @@ const Home = ({}: Props) => {
                 </View>
               }
             />
+            {pinned && (
+              <View pointerEvents="box-none" style={{position: 'absolute', top: 0, left: 0, right: 0, paddingTop: top + 6, paddingBottom: 10}}>
+                {statusBarScrimVisible && (
+                  <Animated.View pointerEvents="none" style={[{position: 'absolute', top: 0, left: 0, right: 0}, blurStyle]}>
+                    <SoftTopBlur solidHeight={top + 36} featherHeight={34} />
+                  </Animated.View>
+                )}
+                <Animated.View pointerEvents="box-none" style={[{marginHorizontal: 16, flexDirection: 'row', justifyContent: showMenu && !disableDrawer ? 'space-between' : 'flex-end'}, controlStyle]}>
+                  {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor={topIconColor} label="Open provider drawer" onPress={openDrawer} />}
+                  <HeroTopButton icon="magnify" iconColor={topIconColor} label={`Search in ${provider.display_name}`} onPress={() => setSearchOpen(true)} />
+                </Animated.View>
+                {(manualRefreshing || pullSpinnerVisible) && (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      alignItems: 'center',
+                      marginTop: 6,
+                    }}>
+                    <View
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        backgroundColor: colors.surfaceContainer,
+                        borderWidth: 1,
+                        borderColor: colors.outlineVariant,
+                      }}>
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    </View>
+                  </View>
+                )}
+                <HomeProviderSearch searchActive={searchOpen} setSearchActive={setSearchOpen} />
+              </View>
+            )}
           </Drawer>
 
           {isTV && isDrawerOpen ? (
@@ -392,7 +532,7 @@ const Home = ({}: Props) => {
                   style={{
                     width: 340,
                     height: '100%',
-                    backgroundColor: '#121214',
+                    backgroundColor: colors.surfaceContainerLow,
                   }}>
                   <ProviderDrawer onClose={() => setIsDrawerOpen(false)} />
                 </View>
@@ -405,7 +545,8 @@ const Home = ({}: Props) => {
             </Modal>
           ) : null}
         </View>
-      </GestureHandlerRootView>
+        {Platform.OS !== 'ios' && <StatusBarScrim visible={statusBarScrimVisible} />}
+      </View>
     </QueryErrorBoundary>
   );
 };

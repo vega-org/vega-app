@@ -247,8 +247,10 @@ const StreamingTabBar = ({
   const hideGlassTabBarInSubpages = useNavigationPreferencesStore(
     state => state.hideGlassTabBarInSubpages,
   );
+  const showLabels = useNavigationPreferencesStore(
+    state => state.showTabBarLabels,
+  );
   const glass = glassEnabled && !isNavigationRail;
-  const showLabels = settingsStorage.showTabBarLabels();
   const bottomBarPadding = Math.max(insets.bottom, 8);
   const activeTabKey = state.routes[state.index]?.key ?? null;
   const activeSubpage = useTabVisibilityStore(s => activeTabKey ? s.subpages[activeTabKey] : undefined);

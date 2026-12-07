@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import React, {useEffect, useState} from 'react';
 import {Image, View} from 'react-native';
+import {useM3Colors} from '../theme/M3PaletteContext';
 
 export default function EpisodeThumbnail({
   uri,
@@ -11,6 +12,7 @@ export default function EpisodeThumbnail({
   accentColor: string;
   onError?: () => void;
 }) {
+  const colors = useM3Colors();
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [uri]);
 
@@ -29,7 +31,7 @@ export default function EpisodeThumbnail({
     <View
       className="items-center justify-center"
       style={{
-        backgroundColor: '#171717',
+        backgroundColor: colors.surfaceContainerHigh,
         borderRadius: 4,
         height: 56,
         width: 88,

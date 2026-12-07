@@ -246,7 +246,7 @@ const Preferences = ({navigation}: any) => {
               title="Skip in-app webview"
               description="Open web links directly in your default browser"
               value={skipInAppWebview}
-              divider={!isTV}
+              divider={false}
               onValueChange={next => {
                 settingsStorage.setSkipInAppWebview(next);
                 setSkipInAppWebview(next);

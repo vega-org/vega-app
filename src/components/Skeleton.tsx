@@ -1,6 +1,7 @@
 import React, {useEffect, useMemo} from 'react';
 import {Animated, Easing, StyleSheet, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
+import {useM3HostTheme} from '../theme/M3PaletteContext';
 
 type SkeletonLoaderProps = {
   width: number | string;
@@ -55,13 +56,15 @@ const SkeletonLoader = ({
   width,
   height,
   style,
-  darkMode = true,
+  darkMode,
   marginVertical = 8,
   children,
   show = true,
   baseColor,
   highlightColor,
 }: SkeletonLoaderProps) => {
+  const hostTheme = useM3HostTheme();
+  const isDark = darkMode ?? hostTheme.colorScheme === 'dark';
   const visible = !(children && !show);
 
   useEffect(() => {
@@ -72,7 +75,7 @@ const SkeletonLoader = ({
     return releaseShimmer;
   }, [visible]);
 
-  const fallbackColors = darkMode ? DARK_COLORS : LIGHT_COLORS;
+  const fallbackColors = isDark ? DARK_COLORS : LIGHT_COLORS;
   const colors = useMemo(
     () =>
       baseColor && highlightColor
@@ -119,8 +122,6 @@ const styles = StyleSheet.create({
   skeleton: {
     overflow: 'hidden',
     borderRadius: 5,
-    // based on dark mode
-    backgroundColor: '#333',
   },
   shimmer: {
     flex: 1,

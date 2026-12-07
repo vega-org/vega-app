@@ -16,10 +16,16 @@ export const iosFiles = (): IOSFiles => {
 };
 export const iosDownloadFolder = () => ({type: 'path' as const, path: `${RNFS.DocumentDirectoryPath}/Downloads`, label: 'On My iPhone / Vega / Downloads'});
 
+const normalizeIosPath = (value: string): string =>
+  value.replace(/^\/private(?=\/var\/)/, '').replace(/\/+$/, '');
+
 /** Only recreate our own default directory; a missing user-picked folder needs reselection. */
 export const ensureIOSDownloadPath = async (path: string): Promise<string> => {
   const restored = await iosFiles().restoreAccess(path);
-  if (restored === iosDownloadFolder().path && !(await RNFS.exists(restored))) {
+  if (
+    normalizeIosPath(restored) === normalizeIosPath(iosDownloadFolder().path) &&
+    !(await RNFS.exists(restored))
+  ) {
     await RNFS.mkdir(restored);
   }
   return restored;

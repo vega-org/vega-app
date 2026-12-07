@@ -14,6 +14,7 @@ import SettingsChoiceDialog from '../../components/ui/SettingsChoiceDialog';
 import SettingsRow from '../../components/ui/SettingsRow';
 import SettingsSection from '../../components/ui/SettingsSection';
 import SettingsSwitchRow from '../../components/ui/SettingsSwitchRow';
+import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import AppText from '../../components/ui/Text';
 import LoadingIndicator from '../../components/ui/LoadingIndicator';
 import useAppDialogStore, {
@@ -327,6 +328,7 @@ const getChannelLabel = (channel: string): string => {
 const About = ({navigation}: any) => {
   const isPlayStore = Platform.OS === 'ios' || isPlayStoreBuild();
   const colors = useM3Colors();
+  const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
   const backRef = useRef<View>(null);
   const autoDownloadRef = useRef<View>(null);
   const [backHandle, setBackHandle] = useState<number | null>(null);
@@ -441,7 +443,9 @@ const About = ({navigation}: any) => {
         focusable={false}
         accessible={false}
         style={{flex: 1, backgroundColor: colors.background}}
-        contentContainerStyle={{padding: 20, paddingBottom: 40}}
+        onScroll={handleTopBlurScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{paddingHorizontal: 20, paddingTop: 20 + topInset, paddingBottom: 40}}
         showsVerticalScrollIndicator={false}>
         <View className="mb-7">
           <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 12}}>
@@ -612,6 +616,7 @@ const About = ({navigation}: any) => {
           </SettingsSection>
         )}
       </SettingsSearchScrollView>
+      {blurElement}
       {(!isPlayStore || internalUnlocked) && channelChooserOpen && (
         <SettingsChoiceDialog
           title="Update channel"

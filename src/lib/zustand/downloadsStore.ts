@@ -39,6 +39,7 @@ export interface DownloadSubtitle {
 }
 
 export interface DownloadItem {
+  downloadConnections?: number;
   schemaVersion: number;
   id: string;
   title: string;

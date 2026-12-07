@@ -1,4 +1,5 @@
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {Control} from '../Control';
 
@@ -11,13 +12,26 @@ interface BackProps {
 
 export const Back = ({onBack, showControls, scale = 1}: BackProps) => {
   return (
-    <Control callback={onBack} disabled={!showControls}
-      style={{width: 40 * scale, height: 40 * scale, padding: 8 * scale,
-        alignItems: 'center', justifyContent: 'center'}}>
+    <Control
+      callback={onBack}
+      disabled={!showControls}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      style={{
+        width: 40 * scale,
+        height: 40 * scale,
+        padding: 0,
+        borderRadius: 20 * scale,
+        backgroundColor: 'rgba(255, 255, 255, 0.12)',
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: 'rgba(255, 255, 255, 0.22)',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
       <MaterialIcons
         name="arrow-back-ios-new"
-        size={20 * scale}
-        color="rgba(255,255,255,0.68)"
+        size={18 * scale}
+        color="#FFFFFF"
       />
     </Control>
   );

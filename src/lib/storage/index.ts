@@ -21,7 +21,7 @@ export {
   PLAYBACK_SPEED_STEP,
   PLAYER_RESIZE_MODES,
 } from './SettingsStorage';
-export type {SettingsKeys, PlayerResizeMode} from './SettingsStorage';
+export type {SettingsKeys, PlayerResizeMode, ThemeMode} from './SettingsStorage';
 
 // Export WatchListStorage
 export {
@@ -78,4 +78,3 @@ export type {
   FollowedShow,
   EpisodeUpdateInterval,
 } from './FollowedShowsStorage';
-

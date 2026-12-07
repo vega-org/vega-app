@@ -36,7 +36,7 @@ export default function ImportedFileDetails({
       <TVFocusGuide
         autoFocus
         trapFocusRight
-        style={{flex: 1, backgroundColor: '#000000'}}>
+        style={{flex: 1, backgroundColor: colors.background}}>
 
         <ScreenOverlayHost>
           <ScrollView
@@ -81,7 +81,7 @@ export default function ImportedFileDetails({
     <TVFocusGuide
       autoFocus
       trapFocusRight
-      style={{flex: 1, backgroundColor: '#000000'}}>
+      style={{flex: 1, backgroundColor: colors.background}}>
 
       <ScreenOverlayHost>
         <ScrollView
@@ -105,7 +105,7 @@ export default function ImportedFileDetails({
             }
             onBack={onBack}
           />
-          <View className={`bg-black px-5 pb-6 ${synopsis ? '' : 'pt-3'}`}>
+          <View className={`px-5 pb-6 ${synopsis ? '' : 'pt-3'}`} style={{backgroundColor: colors.background}}>
             <LocalSeasonList
               title={title}
               onEditMetadata={() => setEditingMetadata(true)}

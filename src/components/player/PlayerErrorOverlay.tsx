@@ -4,9 +4,12 @@ import {Clipboard, Platform, Pressable, StyleSheet, Text, View} from 'react-nati
 import {Toast} from '../../platform/feedback';
 import {TVFocusable} from '../tv';
 import type {PlaybackErrorDetails} from '../../lib/player/playbackErrorRetry';
+import {readableOnColor} from '../../theme/seeds';
 
 interface PlayerErrorOverlayProps {
   error: PlaybackErrorDetails | null;
+  getReport?: () => string;
+  onShareReport?: () => void;
   primaryColor: string;
   hasNextServer: boolean;
   nextServerTitle?: string;
@@ -66,16 +69,20 @@ function ActionButton({
   }
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={({pressed}) => [buttonStyle, pressed && {opacity: 0.78}]}>
-      {inner}
+    <Pressable onPress={onPress}>
+      {({pressed}) => (
+        <View style={[buttonStyle, pressed && {opacity: 0.78}]}>
+          {inner}
+        </View>
+      )}
     </Pressable>
   );
 }
 
 export default function PlayerErrorOverlay({
   error,
+  getReport,
+  onShareReport,
   primaryColor,
   hasNextServer,
   nextServerTitle,
@@ -100,7 +107,7 @@ export default function PlayerErrorOverlay({
   if (!error) return null;
 
   const handleCopyError = () => {
-    Clipboard.setString(error.rawMessage);
+    Clipboard.setString(getReport ? getReport() : error.rawMessage);
     setCopied(true);
     if (Platform.OS === 'android') {
       Toast.show('Error details copied', Toast.SHORT);
@@ -134,7 +141,7 @@ export default function PlayerErrorOverlay({
               isTV={isTV}
               hasTVPreferredFocus={true}
               backgroundColor={primaryColor}
-              textColor="#FFFFFF"
+              textColor={readableOnColor(primaryColor)}
               onPress={onTryNextServer}
             />
           ) : null}
@@ -144,7 +151,7 @@ export default function PlayerErrorOverlay({
               onPress={onChooseServer} />
           )}
           <ActionButton
-            label={copied ? 'Copied' : 'Copy error'}
+            label={copied ? 'Copied' : getReport ? 'Copy report' : 'Copy error'}
             icon={copied ? 'check' : 'content-copy'}
             isTV={isTV}
             hasTVPreferredFocus={!hasNextServer}
@@ -153,6 +160,8 @@ export default function PlayerErrorOverlay({
             textColor="#F4F4F5"
             onPress={handleCopyError}
           />
+          {onShareReport && <ActionButton label="Share report" icon="share" isTV={isTV}
+            backgroundColor="rgba(255, 255, 255, 0.12)" textColor="#fff" onPress={onShareReport} />}
           <ActionButton
             label="Retry"
             icon="refresh"

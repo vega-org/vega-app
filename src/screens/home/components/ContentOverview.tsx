@@ -10,7 +10,7 @@ import SkeletonLoader from '../../../components/Skeleton';
 import AppText from '../../../components/ui/Text';
 import SynopsisText from './SynopsisText';
 import {isTV} from '../../../lib/tv';
-import {TVFocusGuide} from '../../../components/tv';
+import {TVFocusGuide, TVFocusable} from '../../../components/tv';
 import useTVNavigationStore from '../../../lib/zustand/tvNavigationStore';
 
 export const shouldShowSearchInOverview = ({
@@ -64,8 +64,6 @@ interface ContentOverviewProps {
   year?: string;
 }
 
-import {TVFocusable} from '../../../components/tv';
-
 const HeaderIconButton = ({
   icon,
   label,
@@ -99,11 +97,15 @@ const HeaderIconButton = ({
       onPress={onPress}
       style={{
         alignItems: 'center',
+        backgroundColor: 'rgba(0, 0, 0, 0.45)',
+        borderColor: 'rgba(255, 255, 255, 0.16)',
+        borderRadius: 22,
+        borderWidth: 1,
         height: 44,
         justifyContent: 'center',
         width: 44,
       }}>
-      <MaterialCommunityIcons name={icon} size={28} color={colors.primary} />
+      <MaterialCommunityIcons name={icon} size={26} color="#FFFFFF" />
     </TVFocusable>
   );
 };
@@ -163,12 +165,14 @@ const CompactChip = ({label}: {label: string}) => {
   return (
     <View
       style={{
-        backgroundColor: '#171717',
+        backgroundColor: colors.surfaceContainerHigh,
+        borderColor: colors.outlineVariant,
+        borderWidth: 1,
         borderRadius: 8,
         paddingHorizontal: 9,
         paddingVertical: 5,
       }}>
-      <AppText role="labelMediumEmphasized" style={{color: colors.primary}}>
+      <AppText role="labelMediumEmphasized" style={{color: colors.onSurface}}>
         {label}
       </AppText>
     </View>

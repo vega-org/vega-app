@@ -24,6 +24,7 @@ const getSourceType = (url: string, fileType: string): DownloadSourceType => {
 };
 
 export const downloadManager = async ({
+  downloadConnections,
   downloadId,
   title,
   showName,
@@ -48,6 +49,7 @@ export const downloadManager = async ({
   subtitles,
   skip,
 }: {
+  downloadConnections?: number;
   downloadId: string;
   title: string;
   showName?: string;
@@ -132,6 +134,7 @@ export const downloadManager = async ({
     sourceType: getSourceType(url, fileType),
     downloadLocation,
     filePath: '',
+    downloadConnections,
     status: 'queued',
   });
 

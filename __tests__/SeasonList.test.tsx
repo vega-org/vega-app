@@ -37,7 +37,7 @@ jest.mock('../src/lib/tv/useTVFocusBorderColor', () => ({
 }));
 jest.mock('../src/components/tv', () => {
   const {View} = require('react-native');
-  return {TVFocusable: View, TVFocusGuide: View};
+  return {TVFocusable: View, TVFocusGuide: View, TVTouchable: View};
 });
 jest.mock('../src/components/season/SeasonSearchSortBar', () => () => null);
 jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');

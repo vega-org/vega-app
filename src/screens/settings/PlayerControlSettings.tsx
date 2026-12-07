@@ -5,6 +5,7 @@ import {BackHandler, View, findNodeHandle} from 'react-native';
 import type {SettingsStackParamList} from '../../App';
 import PlayerControlArrangement from '../../components/PlayerControlArrangement';
 import AppText from '../../components/ui/Text';
+import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
@@ -42,6 +43,7 @@ const controls: PlayerControl[] = PLAYER_CONTROL_IDS.map(id => ({
 type Props = NativeStackScreenProps<SettingsStackParamList, 'PlayerControlSettings'>;
 export default function PlayerControlSettings({navigation}: Props) {
   const colors = useM3Colors();
+  const {topInset} = useSettingsTopBlur();
   const backRef = useRef<View>(null);
   const [backHandle, setBackHandle] = useState<number>();
   const [entryHandle, setEntryHandle] = useState<number>();
@@ -54,7 +56,7 @@ export default function PlayerControlSettings({navigation}: Props) {
   }, [navigation]));
   return (
     <GestureHandlerRootView style={{flex: 1}}>
-      <TVFocusGuide autoFocus style={{flex: 1, backgroundColor: colors.background, padding: 20}}>
+      <TVFocusGuide autoFocus style={{flex: 1, backgroundColor: colors.background, padding: 20, paddingTop: 20 + topInset}}>
         <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 12}}>
           <TVFocusable ref={backRef} onLayout={() => { const handle = findNodeHandle(backRef.current); if (handle) setBackHandle(handle); }}
             nextFocusDown={entryHandle} hasTVPreferredFocus={isTV} accessibilityLabel="Go back"

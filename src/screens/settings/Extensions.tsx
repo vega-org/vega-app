@@ -44,6 +44,7 @@ import ProviderTestProgressDialog, {
 } from '../../components/ProviderTestProgressDialog';
 import ProviderSettingsModal from './components/ProviderSettingsModal';
 import type {ProviderDiagnosticProgress} from '../../lib/services/providerDiagnostics';
+import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
@@ -107,6 +108,7 @@ const Extensions = ({navigation, route}: Props) => {
   }, [registerBackFocus]);
   const colors = useM3Colors();
   const floatingTabBarInset = useFloatingTabBarInset();
+  const {topInset} = useSettingsTopBlur();
   const primary = colors.primary;
   const activeExtensionProvider = useContentStore(state => state.provider);
   const setActiveExtensionProvider = useContentStore(
@@ -664,7 +666,7 @@ const Extensions = ({navigation, route}: Props) => {
 
   return (
     <TVFocusGuide autoFocus={true} trapFocusRight={true} trapFocusDown={true} style={{flex: 1}}>
-      <View style={{flex: 1, height: '100%', width: '100%', backgroundColor: colors.background, paddingTop: isTV ? 40 : 20}}>
+      <View style={{flex: 1, height: '100%', width: '100%', backgroundColor: colors.background, paddingTop: isTV ? 40 : 20 + topInset}}>
 
         <View className="flex-row items-center justify-between px-4 pb-4 pt-2">
           <TVFocusable

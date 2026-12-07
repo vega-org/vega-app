@@ -61,7 +61,7 @@ export default function DetailsHero({
       </View>
       <View className="relative h-[340px] w-full">
         <LinearGradient
-          colors={['rgba(0,0,0,0.08)', 'rgba(0,0,0,0.18)', '#000000']}
+          colors={['rgba(0,0,0,0.08)', 'rgba(0,0,0,0.18)', colors.background]}
           locations={[0, 0.55, 1]}
           className="absolute h-full w-full"
         />
@@ -103,8 +103,10 @@ export default function DetailsHero({
           onPress={onBack}
           style={{
             alignItems: 'center',
-            backgroundColor: 'rgba(23,23,23,0.88)',
+            backgroundColor: 'rgba(0, 0, 0, 0.45)',
+            borderColor: 'rgba(255, 255, 255, 0.16)',
             borderRadius: 18,
+            borderWidth: 1,
             height: 48,
             justifyContent: 'center',
             marginLeft: isTV ? 24 : 20,
@@ -114,7 +116,7 @@ export default function DetailsHero({
           <MaterialCommunityIcons
             name="arrow-left"
             size={26}
-            color={colors.onSurface}
+            color="#FFFFFF"
           />
         </TVFocusable>
         <View
@@ -134,7 +136,7 @@ export default function DetailsHero({
       </View>
 
       {synopsis ? (
-        <View className="bg-black px-5 pt-3">
+        <View className="px-5 pt-3" style={{backgroundColor: colors.background}}>
           <View className="mb-7">
             <Text
               className="mb-2 text-xl font-bold"

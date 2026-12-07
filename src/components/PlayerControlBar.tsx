@@ -12,6 +12,7 @@ import {
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {isTV} from '../lib/tv/constants';
+import {readableOnColor} from '../theme/seeds';
 import TVFocusPressable from './tv/TVFocusPressable';
 import {PlayerControlId} from '../lib/player/controlLayout';
 import {
@@ -30,7 +31,7 @@ export type PlayerControl = {
   visible: boolean;
   onPress: () => void;
 };
-export const PLAYER_CONTROL_COLOR = 'rgba(255,255,255,0.6)';
+export const PLAYER_CONTROL_COLOR = 'rgba(255,255,255,0.92)';
 const Button = isTV ? TVFocusPressable : TouchableOpacity;
 const BOTTOM_EDGE_PADDING = 12;
 
@@ -53,16 +54,20 @@ const MATERIAL_ICON_SCALE: Record<string, number> = {
 export function PlayerControlIcon({
   control,
   size = 24,
+  color = PLAYER_CONTROL_COLOR,
 }: {
   control: PlayerControl;
   size?: number;
+  color?: string;
 }) {
   if (control.iconText)
     return (
       <View style={{width: size, height: size, alignItems: 'center', justifyContent: 'center'}}>
         <View style={{width: size * (20 / 24), height: size * (20 / 24), borderRadius: size / 12,
-          backgroundColor: PLAYER_CONTROL_COLOR, alignItems: 'center', justifyContent: 'center'}}>
-          <Text allowFontScaling={false} style={{color: '#000', fontSize: size * 0.32,
+          backgroundColor: color, alignItems: 'center', justifyContent: 'center'}}>
+          <Text allowFontScaling={false} style={{
+            color: color.startsWith('#') ? readableOnColor(color) : '#000',
+            fontSize: size * 0.32,
             fontWeight: '800', includeFontPadding: false, textAlign: 'center'}}>
             {control.iconText}
           </Text>
@@ -77,14 +82,14 @@ export function PlayerControlIcon({
           name={control.icon as any}
           size={size}
           style={{transform: [{scale: glyphScale}]}}
-          color={PLAYER_CONTROL_COLOR}
+          color={color}
         />
       ) : (
         <MaterialCommunityIcons
           name={control.icon as any}
           size={size}
           style={{transform: [{scale: glyphScale}]}}
-          color={PLAYER_CONTROL_COLOR}
+          color={color}
         />
       )}
     </View>
@@ -151,7 +156,7 @@ export default function PlayerControlBar({
         className={
           top
             ? 'p-2 items-center justify-center rounded-full'
-            : 'flex-row items-center justify-center gap-1 px-1 py-1'
+            : 'flex-row items-center justify-center gap-1.5 px-1.5 py-1'
         }>
         <PlayerControlIcon control={control} size={24 * appearance.scale} />
         {!top && appearance.labels !== 'hidden' && (
@@ -160,7 +165,7 @@ export default function PlayerControlBar({
             style={{
               color: PLAYER_CONTROL_COLOR,
               fontSize: 12 * appearance.scale,
-              fontWeight: '300',
+              fontWeight: '500',
               flexShrink: 0,
             }}>
             {appearance.labels === 'short'

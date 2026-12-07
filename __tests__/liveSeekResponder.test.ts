@@ -3,6 +3,7 @@ import renderer, {act} from 'react-test-renderer';
 import {usePanResponders} from '../src/components/media-console/hooks/usePanResponders';
 
 jest.mock('react-native', () => ({
+  Platform: {OS: 'ios', isTV: false},
   PanResponder: {create: (handlers: unknown) => ({panHandlers: handlers})},
 }), {virtual: true});
 
@@ -40,6 +41,31 @@ describe('live seekbar gestures', () => {
     act(() => handlers.onPanResponderRelease());
     expect(seek).toHaveBeenCalledWith(120);
     expect(onEnd).toHaveBeenCalledTimes(isLive ? 0 : 1);
+    act(() => tree.unmount());
+  });
+
+  it('applies quarter speed above the track and seeks once on release', () => {
+    let tree: renderer.ReactTestRenderer;
+    act(() => { tree = renderer.create(React.createElement(Harness, {isLive: false, duration: 100})); });
+    act(() => handlers.onPanResponderGrant({nativeEvent: {locationX: 10, pageX: 10}}));
+    act(() => handlers.onPanResponderMove(null, {moveX: 30, dx: 20, dy: 0}));
+    act(() => handlers.onPanResponderMove(null, {moveX: 50, dx: 40, dy: -60}));
+    expect(seek).not.toHaveBeenCalled();
+    act(() => handlers.onPanResponderRelease());
+    expect(seek).toHaveBeenCalledTimes(1);
+    expect(seek).toHaveBeenCalledWith(35);
+    act(() => tree.unmount());
+  });
+
+  it('enters fine scrubbing from the snapped anchor without jumping', () => {
+    let tree: renderer.ReactTestRenderer;
+    act(() => { tree = renderer.create(React.createElement(Harness, {isLive: false, duration: 100})); });
+    act(() => handlers.onPanResponderGrant({nativeEvent: {locationX: 50, pageX: 50}}));
+    act(() => handlers.onPanResponderMove(null, {moveX: 80, dx: 30, dy: 0}));
+    act(() => handlers.onPanResponderMove(null, {moveX: 58, dx: 8, dy: 0}));
+    act(() => handlers.onPanResponderMove(null, {moveX: 66, dx: 16, dy: -60}));
+    act(() => handlers.onPanResponderRelease());
+    expect(seek).toHaveBeenCalledWith(52);
     act(() => tree.unmount());
   });
 

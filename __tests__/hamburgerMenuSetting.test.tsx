@@ -222,6 +222,11 @@ jest.mock('../src/lib/zustand/herostore', () => ({
   default: (select: (state: {heroes: unknown[]}) => unknown) =>
     select({heroes: []}),
 }));
+jest.mock('../src/lib/zustand/themeStore', () => ({
+  __esModule: true,
+  default: (select: (state: {backgroundStyle: string}) => unknown) =>
+    select({backgroundStyle: 'default'}),
+}));
 jest.mock('../src/lib/zustand/watchListStore', () => {
   const store = (select: (state: {watchList: unknown[]}) => unknown) =>
     select({watchList: []});

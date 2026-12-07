@@ -1,7 +1,7 @@
 import {scheduleWhenIdle} from '../lib/performance/idleWork';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {StatusBar} from 'expo-status-bar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -37,6 +37,8 @@ import useWatchListStore from '../lib/zustand/watchListStore';
 import useLocalContentStore from '../lib/zustand/localContentStore';
 import {localLibraryItem} from '../lib/localContent/library';
 import {useM3Colors} from '../theme/M3PaletteContext';
+import {useThemeBackdrop} from '../theme/ThemeBackdropContext';
+import {isLightHex} from '../theme/seeds';
 import {isTV} from '../lib/tv';
 import {TVFocusable, TVFocusGuide} from '../components/tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
@@ -66,6 +68,9 @@ type EditorState =
 const Library = () => {
   const insets = useSafeAreaInsets();
   const colors = useM3Colors();
+  const ThemeBackdrop = useThemeBackdrop();
+  const isFocused = useIsFocused();
+  const statusBarStyle = isLightHex(colors?.background) ? 'dark' : 'light';
   const floatingTabBarInset = useFloatingTabBarInset();
   const focusBorderColor = useTVFocusBorderColor();
   const {width: screenWidth} = useWindowDimensions();
@@ -538,7 +543,8 @@ const Library = () => {
         backgroundColor: colors.background,
         paddingTop: isTV ? 0 : insets.top,
       }}>
-      <StatusBar />
+      <ThemeBackdrop />
+      {isFocused && <StatusBar style={statusBarStyle} />}
 
       {/* Top Selection Header Toolbar */}
       {isSelectionMode ? (
@@ -612,7 +618,7 @@ const Library = () => {
         </View>
       ) : (
         <View
-          className="w-full bg-m3-background"
+          className="w-full"
           style={{
             paddingTop: Platform.OS === 'android' ? (isTV ? 4 : 15) : 0,
           }}

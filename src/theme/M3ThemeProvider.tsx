@@ -1,14 +1,17 @@
-import React, {useMemo} from 'react';
-import {View} from 'react-native';
+import React, {useCallback, useMemo} from 'react';
+import {StyleSheet, useColorScheme, View} from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import {vars} from 'nativewind';
 import {getMaterialColors} from '../platform/materialColors';
-import {M3_COLOR_ROLES, roleToCssVar} from './colors';
+import {M3_COLOR_ROLES, roleToCssVar, type MaterialColors} from './colors';
 import {
   createCoherentAccentRoles,
+  createMinimalSurfaceRoles,
   DEFAULT_SEED,
-  LEGACY_NEUTRAL_SURFACE_ROLES,
 } from './seeds';
+import {resolveThemeBackground} from './backgrounds';
 import {M3HostThemeContext, M3PaletteContext} from './M3PaletteContext';
+import {ThemeBackdropContext} from './ThemeBackdropContext';
 import useThemeStore from '../lib/zustand/themeStore';
 
 export const FIXED_THEME_PRIMARY = '#E4E4E4';
@@ -16,34 +19,69 @@ export const FIXED_THEME_PRIMARY = '#E4E4E4';
 export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   const primary = useThemeStore(state => state.primary);
   const source = useThemeStore(state => state.source);
-  const palette = useMemo(() => {
+  const mode = useThemeStore(state => state.mode);
+  const backgroundStyle = useThemeStore(state => state.backgroundStyle);
+  const systemColorScheme = useColorScheme();
+
+  const resolvedScheme: 'dark' | 'light' =
+    mode === 'system'
+      ? systemColorScheme === 'light'
+        ? 'light'
+        : 'dark'
+      : mode;
+
+  const resolvedBackground = useMemo(
+    () => resolveThemeBackground(backgroundStyle, resolvedScheme),
+    [backgroundStyle, resolvedScheme],
+  );
+
+  const palette = useMemo<MaterialColors>(() => {
     const generatedPalette = getMaterialColors({
-      scheme: 'dark',
+      scheme: resolvedScheme,
       ...(source === 'custom' ? {seedColor: primary} : {}),
     });
-    const customAccentRoles =
-      source === 'custom' && primary.toUpperCase() === DEFAULT_SEED
-        ? createCoherentAccentRoles(DEFAULT_SEED)
-        : {};
+    const minimalSurfaces = createMinimalSurfaceRoles(
+      resolvedScheme,
+      resolvedBackground.baseColor,
+    );
+    if (
+      source === 'custom' &&
+      (resolvedScheme === 'light' || primary.toUpperCase() === DEFAULT_SEED)
+    ) {
+      return {
+        ...generatedPalette,
+        ...createCoherentAccentRoles(primary || DEFAULT_SEED, resolvedScheme),
+        ...minimalSurfaces,
+      };
+    }
     return {
       ...generatedPalette,
-      ...customAccentRoles,
-      ...LEGACY_NEUTRAL_SURFACE_ROLES,
-      background: '#000000',
-      onBackground: '#F2F2F2',
-      onSurface: '#F2F2F2',
-      onSurfaceVariant: '#C4C4C4',
-      outline: '#909090',
-      outlineVariant: '#454545',
-    } as const;
-  }, [primary, source]);
+      ...minimalSurfaces,
+    };
+  }, [primary, resolvedBackground.baseColor, resolvedScheme, source]);
+
   const hostTheme = useMemo(
     () => ({
-      colorScheme: 'dark' as const,
+      colorScheme: resolvedScheme,
       ...(source === 'custom' ? {seedColor: primary} : {}),
     }),
-    [primary, source],
+    [primary, resolvedScheme, source],
   );
+
+  const gradientColors = resolvedBackground.gradientColors;
+  const renderBackdrop = useCallback(() => {
+    if (!gradientColors) {
+      return null;
+    }
+    return (
+      <LinearGradient
+        pointerEvents="none"
+        colors={[...gradientColors]}
+        locations={[0, 0.45, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+    );
+  }, [gradientColors]);
 
   const style = useMemo(() => {
     const entries = M3_COLOR_ROLES.map(role => [
@@ -56,10 +94,12 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   return (
     <M3HostThemeContext.Provider value={hostTheme}>
       <M3PaletteContext.Provider value={palette}>
-        <View style={[{flex: 1}, style]}>{children}</View>
+        <ThemeBackdropContext.Provider value={renderBackdrop}>
+          <View style={[{flex: 1}, style]}>{children}</View>
+        </ThemeBackdropContext.Provider>
       </M3PaletteContext.Provider>
     </M3HostThemeContext.Provider>
   );
 };
 
-export {useM3Colors} from './M3PaletteContext';
+export {useM3Colors, useM3HostTheme} from './M3PaletteContext';

@@ -1,7 +1,20 @@
 import {topControlPillStyle} from '../../../lib/player/topControlPillStyle';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, {useEffect, useState} from 'react';
 import HdrFormatIcon, {hdrIconWidth} from './HdrFormatIcon';
-import {AppState, DeviceEventEmitter, findNodeHandle, Modal, NativeModules, Platform, Text, View} from 'react-native';
+import {
+  AppState,
+  DeviceEventEmitter,
+  findNodeHandle,
+  Modal,
+  NativeModules,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {TVFocusable, TVFocusGuide} from '../../tv';
 
 type HdrStatus = {
@@ -10,10 +23,11 @@ type HdrStatus = {
   maxCllNits?: number; sourceProfile?: number; conversion?: string;
 };
 
-export default function HdrBadge({videoView, source, suspended, scale, backgroundOpacity = 0, onInteract, onWidthChange}: {
+export default function HdrBadge({videoView, source, suspended, scale, backgroundOpacity = 0, onInteract, onWidthChange, onOpenDetails}: {
   videoView: React.RefObject<View | null>; source: string; suspended: boolean;
   scale: number; onInteract: () => void; onWidthChange?: (width: number) => void;
   backgroundOpacity?: number;
+  onOpenDetails?: () => void;
 }) {
   const [status, setStatus] = useState<HdrStatus | null>(null);
   const [details, setDetails] = useState<HdrStatus | null>(null);
@@ -76,38 +90,127 @@ export default function HdrBadge({videoView, source, suspended, scale, backgroun
     onWidthChange?.(width);
     return () => onWidthChange?.(0);
   }, [width, onWidthChange]);
+  const closeDetails = () => {
+    setDetails(null);
+    onInteract();
+  };
+  const hdrRows = details
+    ? [
+        ['Format', details.type],
+        ...(details.sourceProfile ? [['Source DV profile', String(details.sourceProfile)]] : []),
+        ...(details.conversion && details.conversion !== 'none' ? [['Profile conversion', details.conversion]] : []),
+        ['Resolution', details.resolution],
+        ['Codec', details.codec],
+        ['Transfer', details.transfer],
+        ['Color space', details.colorSpace],
+        ...(typeof details.headroom === 'number'
+          ? [['HDR/SDR ratio', `${details.headroom.toFixed(2)}×`]]
+          : []),
+        ['Display support', details.displayTypes],
+        ...(typeof details.maxCllNits === 'number' &&
+        Number.isFinite(details.maxCllNits) &&
+        details.maxCllNits > 0 &&
+        details.maxCllNits <= 10000
+          ? [['Peak brightness', `${details.maxCllNits} nits`]]
+          : []),
+      ]
+    : [];
+
   return <>
     {status && <View style={{justifyContent: 'center', marginRight: 20 * scale,
       backgroundColor: `rgba(0,0,0,${backgroundOpacity})`, borderRadius: 20 * scale}}>
       <TVFocusable registerScreenFocus={false} accessibilityRole="button" accessibilityLabel="HDR playback details"
-        onPress={() => {onInteract(); setDetails(status);}}
+        onPress={() => {onInteract(); if (onOpenDetails) onOpenDetails(); else setDetails(status);}}
         borderRadius={20 * scale} style={{...topControlPillStyle(scale), width: buttonWidth,
           alignItems: 'center', justifyContent: 'center', borderRadius: 20 * scale}}>
         <HdrFormatIcon type={status.type} height={status.type === 'Dolby Vision' ? 14 * scale : iconHeight} />
       </TVFocusable>
     </View>}
     {details && <Modal transparent visible animationType="fade" statusBarTranslucent navigationBarTranslucent
-      onRequestClose={() => {setDetails(null); onInteract();}}>
-      <View style={{flex: 1, backgroundColor: '#000a', justifyContent: 'center', alignItems: 'center', padding: 20}}>
+      onRequestClose={closeDetails}>
+      <View style={{flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.64)', justifyContent: 'center', alignItems: 'center', padding: 20}}>
+        <Pressable
+          accessible={false}
+          focusable={false}
+          style={StyleSheet.absoluteFill}
+          onPress={closeDetails}
+        />
         <TVFocusGuide trapFocusUp trapFocusDown trapFocusLeft trapFocusRight
-          style={{width: '100%', maxWidth: 440, padding: 20, borderRadius: 20, backgroundColor: '#171717'}}>
-          <Text style={{color: '#eee', fontSize: 19, fontWeight: '700', marginBottom: 12}}>HDR playback</Text>
-          {[
-            ['Format', details.type],
-            ...(details.sourceProfile ? [['Source Dolby Vision profile', String(details.sourceProfile)]] : []),
-            ...(details.conversion && details.conversion !== 'none' ? [['Profile conversion', details.conversion]] : []), ['Resolution', details.resolution], ['Codec', details.codec],
-            ['Transfer', details.transfer], ['Color space', details.colorSpace],
-            ['HDR/SDR brightness ratio', typeof details.headroom === 'number' ? `${details.headroom.toFixed(2)}×` : 'Not reported'], ['Display supports', details.displayTypes],
-          ].map(([label, value]) => <Text key={label} style={{color: '#ccc', fontSize: 13, marginBottom: 8}}>{label}: {value}</Text>)}
-          {typeof details.maxCllNits === 'number' && Number.isFinite(details.maxCllNits) && details.maxCllNits > 0 && details.maxCllNits <= 10000 && (
-            <Text style={{color: '#ccc', fontSize: 13, marginBottom: 8}}>
-              Video peak: {details.maxCllNits} nits (metadata, MaxCLL)
-            </Text>
-          )}
-          <TVFocusable registerScreenFocus={false} hasTVPreferredFocus accessibilityLabel="Close HDR details"
-            onPress={() => {setDetails(null); onInteract();}} style={{alignSelf: 'flex-end', padding: 12}}>
-            <Text style={{color: '#eee'}}>Close</Text>
-          </TVFocusable>
+          style={{
+            width: '100%',
+            maxWidth: 400,
+            maxHeight: '84%',
+            padding: 18,
+            borderRadius: 24,
+            backgroundColor: 'rgba(18, 18, 22, 0.97)',
+            borderWidth: 1,
+            borderColor: 'rgba(255, 255, 255, 0.12)',
+          }}>
+          <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14}}>
+            <Text style={{color: '#FFFFFF', fontSize: 17, fontWeight: '700'}}>HDR playback</Text>
+            <TVFocusable
+              registerScreenFocus={false}
+              accessibilityRole="button"
+              accessibilityLabel="Close HDR details"
+              onPress={closeDetails}
+              borderRadius={18}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                borderWidth: 1,
+                borderColor: 'rgba(255, 255, 255, 0.12)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <MaterialIcons name="close" size={18} color="#FFFFFF" />
+            </TVFocusable>
+          </View>
+          <ScrollView style={{flexShrink: 1}} showsVerticalScrollIndicator={false}>
+            <View style={{
+              backgroundColor: 'rgba(255, 255, 255, 0.05)',
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: 'rgba(255, 255, 255, 0.08)',
+              paddingHorizontal: 14,
+            }}>
+              {hdrRows.map(([label, value], index) => (
+                <View
+                  key={label}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 16,
+                    paddingVertical: 11,
+                    borderBottomWidth: index < hdrRows.length - 1 ? StyleSheet.hairlineWidth : 0,
+                    borderBottomColor: 'rgba(255, 255, 255, 0.09)',
+                  }}>
+                  <Text style={{color: 'rgba(255, 255, 255, 0.62)', fontSize: 13, fontWeight: '500'}}>{label}</Text>
+                  <Text style={{color: '#FFFFFF', fontSize: 13, fontWeight: '600', textAlign: 'right', flexShrink: 1}}>{value}</Text>
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+          <View style={{flexDirection: 'row', justifyContent: 'flex-end', marginTop: 14}}>
+            <TVFocusable
+              registerScreenFocus={false}
+              hasTVPreferredFocus
+              accessibilityLabel="Close HDR details"
+              onPress={closeDetails}
+              borderRadius={12}
+              style={{
+                height: 38,
+                paddingHorizontal: 16,
+                borderRadius: 12,
+                backgroundColor: 'rgba(255, 255, 255, 0.16)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <Text style={{color: '#FFFFFF', fontSize: 13, fontWeight: '700'}}>Close</Text>
+            </TVFocusable>
+          </View>
         </TVFocusGuide>
       </View>
     </Modal>}

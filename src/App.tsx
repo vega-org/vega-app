@@ -38,6 +38,7 @@ import SearchResults from './screens/SearchResults';
 import About, {checkForUpdate} from './screens/settings/About';
 import {hideBootSplash, SPLASH_FALLBACK_HIDE_MS} from './lib/utils/bootSplash';
 import {SystemBars} from 'react-native-edge-to-edge';
+import {StatusBar} from 'expo-status-bar';
 import {enableFreeze, enableScreens} from 'react-native-screens';
 import Preferences from './screens/settings/Preference';
 import PlayerSettings from './screens/settings/PlayerSettings';
@@ -45,7 +46,7 @@ import PlayerControlSettings from './screens/settings/PlayerControlSettings';
 import Appearance from './screens/settings/Appearance';
 import DataManagement from './screens/settings/DataManagement';
 import FollowedShows from './screens/settings/FollowedShows';
-import {M3ThemeProvider} from './theme/M3ThemeProvider';
+import {M3ThemeProvider, useM3Colors, useM3HostTheme} from './theme/M3ThemeProvider';
 import {AppState, Linking, LogBox, Platform, useWindowDimensions, View} from 'react-native';
 import {vegaCastService} from './lib/remote/vegaCastService';
 import {EpisodeLink, Stream} from './lib/providers/types';
@@ -129,11 +130,14 @@ import {
 } from './lib/utils/firebaseSafe';
 
 enableScreens(true);
-enableFreeze(true);
+// Freezing blurred React trees races with rapid iOS tab switching and can leave
+// nested stacks (such as Settings) blank until re-navigated.
+enableFreeze(Platform.OS !== 'ios');
 
 const NAVIGATION_PREF_KEYS = new Set<string>([
   SettingsKeys.GLASS_TAB_BAR,
   SettingsKeys.HIDE_GLASS_TAB_BAR_IN_SUBPAGES,
+  SettingsKeys.SHOW_TAB_BAR_LABELS,
   SettingsKeys.HIDE_DOWNLOADS_TAB,
   SettingsKeys.SHOW_CONTINUE_WATCHING,
   SettingsKeys.SHOW_HERO_LIBRARY_BUTTON,
@@ -149,6 +153,8 @@ const THEME_PREF_KEYS = new Set<string>([
   SettingsKeys.PRIMARY_COLOR,
   SettingsKeys.IS_CUSTOM_THEME,
   SettingsKeys.ACCENT_SOURCE,
+  SettingsKeys.THEME_MODE,
+  SettingsKeys.THEME_BACKGROUND,
 ]);
 
 const applyRemoteDefaultChanges = (changedKeys: string[]) => {
@@ -164,6 +170,8 @@ const applyRemoteDefaultChanges = (changedKeys: string[]) => {
       primary: settingsStorage.getPrimaryColor(),
       isCustom: settingsStorage.isCustomTheme(),
       source: settingsStorage.getAccentSource(),
+      mode: settingsStorage.getThemeMode(),
+      backgroundStyle: settingsStorage.getBackgroundStyle(),
     });
   }
   if (
@@ -388,43 +396,37 @@ const stackScreenOptions = {
   headerShown: false,
   animation: 'ios_from_right',
   animationDuration: 200,
-  freezeOnBlur: true,
+  freezeOnBlur: Platform.OS !== 'ios',
 } as const;
+
+// Keep the top edge clear at y=0 so SoftTopBlur only appears when scrolling up.
+const menuStackScreenOptions = Platform.OS === 'ios' && !isTV
+  ? {...stackScreenOptions, scrollEdgeEffects: {top: 'hidden' as const}}
+  : stackScreenOptions;
 
 const rootStackScreenOptions = {
   ...stackScreenOptions,
   contentStyle: {backgroundColor: 'transparent'},
 } as const;
 
-const navigationTheme = {
-  fonts: {
-    regular: {
-      fontFamily: 'Inter_400Regular',
-      fontWeight: '400',
-    },
-    medium: {
-      fontFamily: 'Inter_500Medium',
-      fontWeight: '500',
-    },
-    bold: {
-      fontFamily: 'Inter_700Bold',
-      fontWeight: '700',
-    },
-    heavy: {
-      fontFamily: 'Inter_800ExtraBold',
-      fontWeight: '800',
-    },
+const NAVIGATION_FONTS = {
+  regular: {
+    fontFamily: 'Inter_400Regular',
+    fontWeight: '400' as const,
   },
-  dark: true,
-  colors: {
-    background: 'transparent',
-    card: 'black',
-    primary: '#E4E4E4',
-    text: 'white',
-    border: 'black',
-    notification: '#E4E4E4',
+  medium: {
+    fontFamily: 'Inter_500Medium',
+    fontWeight: '500' as const,
   },
-} as const;
+  bold: {
+    fontFamily: 'Inter_700Bold',
+    fontWeight: '700' as const,
+  },
+  heavy: {
+    fontFamily: 'Inter_800ExtraBold',
+    fontWeight: '800' as const,
+  },
+};
 
 const playerScreenOptions = ({route}: {route: {params?: object}}) => {
   const isRemotePortrait =
@@ -528,7 +530,7 @@ function HomeStackScreen() {
   return (
     <HomeStack.Navigator
       screenListeners={navigationWorkListeners}
-      screenOptions={stackScreenOptions}>
+      screenOptions={menuStackScreenOptions}>
       <HomeStack.Screen name="Home" component={Home} />
       <HomeStack.Screen name="Info" component={Info} />
       <HomeStack.Screen name="ScrollList" component={ScrollList} />
@@ -541,7 +543,7 @@ function SearchStackScreen() {
   return (
     <SearchStack.Navigator
       screenListeners={navigationWorkListeners}
-      screenOptions={stackScreenOptions}>
+      screenOptions={menuStackScreenOptions}>
       <SearchStack.Screen name="Search" component={Search} />
       <SearchStack.Screen name="ScrollList" component={ScrollList} />
       <SearchStack.Screen name="Info" component={Info} />
@@ -555,7 +557,7 @@ function WatchListStackScreen() {
   return (
     <WatchListStack.Navigator
       screenListeners={navigationWorkListeners}
-      screenOptions={stackScreenOptions}>
+      screenOptions={menuStackScreenOptions}>
       <WatchListStack.Screen name="WatchList" component={Library} />
       <WatchListStack.Screen name="LocalContent" component={LocalContent} />
       <WatchListStack.Screen name="Info" component={Info} />
@@ -567,7 +569,7 @@ function DownloadsStackScreen() {
   return (
     <DownloadsStack.Navigator
       screenListeners={navigationWorkListeners}
-      screenOptions={stackScreenOptions}>
+      screenOptions={menuStackScreenOptions}>
       <DownloadsStack.Screen name="Downloads" component={Downloads} />
       <DownloadsStack.Screen
         name="DownloadedDetails"
@@ -581,7 +583,10 @@ function DownloadsStackScreen() {
 function SettingsStackScreen() {
   const insets = useSafeAreaInsets();
   const subpageOptions = useMemo(
-    () => ({contentStyle: {flex: 1, paddingTop: isTV ? 0 : insets.top}}),
+    () =>
+      Platform.OS === 'ios' || isTV
+        ? undefined
+        : {contentStyle: {flex: 1, paddingTop: insets.top}},
     [insets.top],
   );
 
@@ -589,7 +594,7 @@ function SettingsStackScreen() {
     <SettingsStack.Navigator
       initialRouteName="Settings"
       screenListeners={navigationWorkListeners}
-      screenOptions={stackScreenOptions}>
+      screenOptions={menuStackScreenOptions}>
       <SettingsStack.Screen name="Settings" component={Settings} />
       <SettingsStack.Screen
         name="Appearance"
@@ -616,7 +621,7 @@ function SettingsStackScreen() {
       <SettingsStack.Screen
         name="Info"
         component={Info}
-        options={subpageOptions}
+        options={Platform.OS === 'ios' ? undefined : subpageOptions}
       />
       <SettingsStack.Screen
         name="Preferences"
@@ -647,7 +652,7 @@ type TabScreenLayoutProps = Parameters<
 
 function TabStack() {
   // Native tab retention can leave inactive Screen roots above Home on Android.
-  // Use the navigator's native detach policy until retention is touch-safe.
+  // On iOS, detaching or fading tabs during fast tab switches can blank nested stacks.
   const insets = useSafeAreaInsets();
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
   const isLargeScreen = isTV || Math.min(windowWidth, windowHeight) >= 600;
@@ -658,18 +663,24 @@ function TabStack() {
   const hideGlassTabBarInSubpages = useNavigationPreferencesStore(
     state => state.hideGlassTabBarInSubpages,
   );
-  const showTabBarLabels = settingsStorage.showTabBarLabels();
+  const showTabBarLabels = useNavigationPreferencesStore(
+    state => state.showTabBarLabels,
+  );
   const floatingTabBarInset =
     !isLargeScreen && glassTabBar
       ? getGlassTabBarClearance(insets.bottom, showTabBarLabels)
       : 0;
   const screenOptions = useMemo(
     () => ({
-      animation: isTV ? ('shift' as const) : ('fade' as const),
+      animation: isTV
+        ? ('shift' as const)
+        : Platform.OS === 'ios'
+          ? ('none' as const)
+          : ('fade' as const),
       popToTopOnBlur: isTV ? true : false,
       tabBarPosition: isLargeScreen ? ('left' as const) : ('bottom' as const),
       headerShown: false,
-      freezeOnBlur: true,
+      freezeOnBlur: Platform.OS !== 'ios',
       tabBarHideOnKeyboard: true,
     }),
     [isLargeScreen],
@@ -712,7 +723,7 @@ function TabStack() {
   const tabs = (
     <Tab.Navigator
       screenListeners={navigationWorkListeners}
-      detachInactiveScreens
+      detachInactiveScreens={Platform.OS === 'android'}
       screenLayout={renderScreenLayout}
       tabBar={renderTabBar}
       screenOptions={screenOptions}>
@@ -759,6 +770,75 @@ function TabStack() {
         <TabBarOverlayOutlet store={overlayStore} blurTarget={blurTarget} />
       ) : null}
     </View>
+  );
+}
+
+function ThemedAppShell({
+  onReady,
+  onStateChange,
+}: {
+  onReady: () => void;
+  onStateChange: () => void;
+}) {
+  const colors = useM3Colors();
+  const hostTheme = useM3HostTheme();
+  const isDark = hostTheme.colorScheme === 'dark';
+
+  const navigationTheme = useMemo(
+    () => ({
+      fonts: NAVIGATION_FONTS,
+      dark: isDark,
+      colors: {
+        background: 'transparent',
+        card: colors.background,
+        primary: colors.primary,
+        text: colors.onBackground,
+        border: colors.outlineVariant,
+        notification: colors.primary,
+      },
+    }),
+    [colors.background, colors.onBackground, colors.outlineVariant, colors.primary, isDark],
+  );
+
+  return (
+    <>
+      <SystemBars style={isDark ? 'light' : 'dark'} />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <AppDialogHost />
+      <GlobalErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <GestureHandlerRootView
+            style={{flex: 1, backgroundColor: colors.background}}>
+            <NavigationContainer
+              ref={navigationRef}
+              onReady={onReady}
+              onStateChange={onStateChange}
+              theme={navigationTheme}>
+              <Stack.Navigator
+                screenListeners={navigationWorkListeners}
+                screenOptions={rootStackScreenOptions}>
+                <Stack.Screen name="TabStack" component={TabStack} />
+                <Stack.Screen
+                  name="Player"
+                  component={Player}
+                  options={playerScreenOptions}
+                />
+              </Stack.Navigator>
+            </NavigationContainer>
+            {/* Global WAF / captcha solving dialog, triggered by providers via
+              providerContext.openWebView */}
+            <VerificationConsentDialog />
+            <WafWebViewDialog />
+            <RemoteVolumeToast />
+            <TitlePreviewHost />
+            {/* Isolated realm that runs untrusted provider code. Must stay
+              mounted for the app lifetime: every provider call is dispatched
+              into it. */}
+            <ProviderSandboxHost />
+          </GestureHandlerRootView>
+        </QueryClientProvider>
+      </GlobalErrorBoundary>
+    </>
   );
 }
 
@@ -1065,41 +1145,11 @@ const App = () => {
 
   return (
     <SafeAreaProvider>
-      <SystemBars style="light" />
       <M3ThemeProvider>
-        <AppDialogHost />
-        <GlobalErrorBoundary>
-          <QueryClientProvider client={queryClient}>
-            <GestureHandlerRootView style={{flex: 1, backgroundColor: 'black'}}>
-              <NavigationContainer
-                ref={navigationRef}
-                onReady={handleNavigationReady}
-                onStateChange={handleNavigationStateChange}
-                theme={navigationTheme}>
-                <Stack.Navigator
-                  screenListeners={navigationWorkListeners}
-                  screenOptions={rootStackScreenOptions}>
-                  <Stack.Screen name="TabStack" component={TabStack} />
-                  <Stack.Screen
-                    name="Player"
-                    component={Player}
-                    options={playerScreenOptions}
-                  />
-                </Stack.Navigator>
-              </NavigationContainer>
-              {/* Global WAF / captcha solving dialog, triggered by providers via
-                providerContext.openWebView */}
-              <VerificationConsentDialog />
-              <WafWebViewDialog />
-              <RemoteVolumeToast />
-              <TitlePreviewHost />
-              {/* Isolated realm that runs untrusted provider code. Must stay
-                mounted for the app lifetime: every provider call is dispatched
-                into it. */}
-              <ProviderSandboxHost />
-            </GestureHandlerRootView>
-          </QueryClientProvider>
-        </GlobalErrorBoundary>
+        <ThemedAppShell
+          onReady={handleNavigationReady}
+          onStateChange={handleNavigationStateChange}
+        />
       </M3ThemeProvider>
     </SafeAreaProvider>
   );

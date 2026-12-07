@@ -20,6 +20,8 @@ import {
 } from '../lib/providerOrder';
 import ProviderIcon from './ProviderIcon';
 import ProviderAdultBadge from './ProviderAdultBadge';
+import {useM3Colors} from '../theme/M3PaletteContext';
+import {isLightHex} from '../theme/seeds';
 
 const LONG_PRESS_MS = 300;
 const SETTLE_MS = 120;
@@ -157,6 +159,8 @@ const ProviderRow = memo(
     onDragChange,
     onLayout,
   }: ProviderRowProps) => {
+    const colors = useM3Colors();
+    const isLight = isLightHex(colors.background);
     const pressed = useSharedValue(0);
 
     const targetIndex = () => {
@@ -249,7 +253,8 @@ const ProviderRow = memo(
       let opacity = isSelected ? 0.1 : 0;
       if (pressed.get()) opacity = Math.max(opacity, 0.06);
       if (lifted) opacity = 0.16;
-      return {backgroundColor: `rgba(255, 255, 255, ${opacity})`};
+      const rgb = isLight ? '0, 0, 0' : '255, 255, 255';
+      return {backgroundColor: `rgba(${rgb}, ${opacity})`};
     });
 
     return (
@@ -278,15 +283,17 @@ const ProviderRow = memo(
                 uri={item.icon}
                 name={item.display_name}
                 size={20}
-                background="rgba(255, 255, 255, 0.08)"
-                color={isSelected ? primary : '#888'}
+                background={colors.surfaceContainerHigh}
+                color={isSelected ? primary : colors.onSurfaceVariant}
               />
               <Text
                 numberOfLines={1}
-                className={`ml-2.5 text-[15.5px] ${
-                  isSelected ? 'text-white font-medium' : 'text-gray-400'
-                }`}
-                style={{flexShrink: 1}}>
+                className="ml-2.5 text-[15.5px]"
+                style={{
+                  flexShrink: 1,
+                  color: isSelected ? colors.onSurface : colors.onSurfaceVariant,
+                  fontWeight: isSelected ? '600' : '400',
+                }}>
                 {item.display_name}
               </Text>
               {item.adult === true && <ProviderAdultBadge />}

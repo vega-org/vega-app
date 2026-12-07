@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Linking, Pressable, Text, View, findNodeHandle} from 'react-native';
+import {Linking, Pressable, View, findNodeHandle} from 'react-native';
 import {AntDesign, Feather, MaterialCommunityIcons} from '@expo/vector-icons';
 import Animated, {
   FadeIn,
@@ -15,13 +15,15 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {socialLinks} from '../../../lib/constants';
 import {settingsStorage} from '../../../lib/storage';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
+import {useM3Colors} from '../../../theme/M3PaletteContext';
 import {isTV} from '../../../lib/tv';
+import AppText from '../../../components/ui/Text';
 
 const sparklePositions = [
-  {top: 3, left: 18},
-  {top: 11, left: 47},
-  {top: 39, left: 30},
-  {top: 34, left: 62},
+  {top: 2, left: 4},
+  {top: 4, right: 2},
+  {bottom: 2, left: 6},
+  {bottom: 4, right: 4},
 ];
 
 interface GitHubStarButtonProps {
@@ -29,6 +31,7 @@ interface GitHubStarButtonProps {
 }
 
 const GitHubStarButton = ({primary}: GitHubStarButtonProps) => {
+  const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor(primary);
   const [celebrating, setCelebrating] = useState(false);
   const scale = useSharedValue(1);
@@ -83,11 +86,13 @@ const GitHubStarButton = ({primary}: GitHubStarButtonProps) => {
         transform: [{scale: isTV && isFocused ? 1.03 : pressed ? 0.96 : 1}],
       })}>
       <Animated.View
-        className="flex-row items-center justify-between p-4"
+        className="min-h-16 flex-row items-center justify-between px-4 py-3"
         style={animatedStyle}>
-        <View className="flex-row items-center">
-          <View className="relative items-center justify-center w-7 h-7">
-            <AntDesign name="github" size={22} color={primary} />
+        <View className="flex-row items-center flex-1 mr-3">
+          <View
+            className="relative mr-4 h-10 w-10 items-center justify-center rounded-full"
+            style={{backgroundColor: colors.secondaryContainer}}>
+            <AntDesign name="github" size={21} color={colors.onSecondaryContainer} />
             {celebrating &&
               sparklePositions.map((position, index) => (
                 <Animated.View
@@ -107,16 +112,16 @@ const GitHubStarButton = ({primary}: GitHubStarButtonProps) => {
             <Animated.Text
               key="thanks"
               entering={FadeIn.duration(180)}
-              className="text-white ml-3 text-base font-medium">
+              style={{color: colors.onSurface, fontSize: 16, fontWeight: '500'}}>
               You are a star!
             </Animated.Text>
           ) : (
-            <Text className="text-white ml-3 text-base font-medium">
+            <AppText role="bodyLarge" style={{color: colors.onSurface}}>
               Star Vega on GitHub
-            </Text>
+            </AppText>
           )}
         </View>
-        <Feather name="external-link" size={20} color="gray" />
+        <Feather name="external-link" size={20} color={colors.onSurfaceVariant} />
       </Animated.View>
     </Pressable>
   );

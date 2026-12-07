@@ -5,7 +5,6 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {TVFocusable} from './tv';
 import EpisodeRowContent from './EpisodeRowContent';
 import {useM3Colors} from '../theme/M3PaletteContext';
-import {LEGACY_TERTIARY_BACKGROUND} from '../theme/seeds';
 import {isTV} from '../lib/tv';
 import {useTVRemote} from '../lib/tv/useTVRemote';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
@@ -70,10 +69,10 @@ export default function ManagedEpisodeRow({
         gap: 4,
         minHeight: 76,
         borderRadius: 14,
-        backgroundColor: LEGACY_TERTIARY_BACKGROUND,
+        backgroundColor: colors.surfaceContainer,
         borderWidth: 1,
         borderColor:
-          selected && selecting ? colors.primary : 'rgba(255,255,255,0.08)',
+          selected && selecting ? colors.primary : colors.outlineVariant,
       }}>
       <TVFocusable
         ref={controlRef}
@@ -94,7 +93,7 @@ export default function ManagedEpisodeRow({
         borderRadius={14}
         focusScale={1}
         focusBorderColor={focusBorderColor}
-        focusedStyle={{backgroundColor: '#262626'}}
+        focusedStyle={{backgroundColor: colors.surfaceContainerHighest}}
         style={{
           flex: 1,
           minHeight: 76,
@@ -116,8 +115,8 @@ export default function ManagedEpisodeRow({
           description={description}
           thumbnail={thumbnail}
           accentColor={colors.primary}
-          textColor="#F5F0EF"
-          mutedTextColor="#D4CBC9"
+          textColor={colors.onSurface}
+          mutedTextColor={colors.onSurfaceVariant}
           onShowDetails={selecting ? undefined : onShowDetails}
         />
       </TVFocusable>

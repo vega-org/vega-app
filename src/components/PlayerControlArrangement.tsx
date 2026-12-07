@@ -4,6 +4,8 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {runOnJS, useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import {isTV} from '../lib/tv/constants';
+import {useM3Colors} from '../theme/M3PaletteContext';
+import {isLightHex, readableOnColor} from '../theme/seeds';
 import {TVFocusable} from './tv';
 import {PlayerControl, PlayerControlIcon} from './PlayerControlBar';
 import {MAX_TOP_CONTROLS, movePlayerControl, normalizePlayerControlLayout,
@@ -70,6 +72,8 @@ function ControlToken({
   onDragStart,
   onDrop,
 }: TokenProps) {
+  const colors = useM3Colors();
+  const isLightSurface = isLightHex(colors.background);
   const id = control.id;
   const tokenRef = useRef<View>(null);
   const dx = useSharedValue(0);
@@ -128,11 +132,11 @@ function ControlToken({
   }));
   const content = (
     <>
-      <PlayerControlIcon control={control} size={20} />
+      <PlayerControlIcon control={control} size={20} color={colors.onSurface} />
       {!top && (
         <Text
           numberOfLines={1}
-          style={{color: 'white', fontSize: 11, marginTop: 2}}>
+          style={{color: colors.onSurface, fontSize: 11, marginTop: 2}}>
           {EDITOR_LABELS[control.id]}
         </Text>
       )}
@@ -143,9 +147,15 @@ function ControlToken({
     height: top ? 42 : 44,
     paddingVertical: 4,
     borderRadius: top ? 21 : 10,
-    borderWidth: 1,
-    borderColor: selected ? color : 'transparent',
-    backgroundColor: selected ? '#353535' : '#242424',
+    borderWidth: selected ? 1.5 : 1,
+    borderColor: selected
+      ? color
+      : isLightSurface
+        ? colors.outlineVariant
+        : 'transparent',
+    backgroundColor: selected
+      ? colors.surfaceContainerHighest
+      : colors.surfaceContainerHigh,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   };
@@ -200,6 +210,9 @@ export type PlayerControlArrangementProps = {
 };
 export default function PlayerControlArrangement({layout, hiddenControls, controls, color,
   limit = MAX_TOP_CONTROLS, page = false, exitUpHandle, onEntryHandle, onChange, onHaptic = noop}: PlayerControlArrangementProps) {
+  const colors = useM3Colors();
+  const isLightSurface = isLightHex(colors.background);
+  const outlineDashColor = isLightSurface ? colors.outline : colors.outlineVariant;
   const {width} = useWindowDimensions();
   const firstActionRef = useRef<View>(null);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -311,40 +324,43 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
     onPress: () => void,
     icon?: React.ComponentProps<typeof MaterialCommunityIcons>['name'],
     filled = false,
-  ) => (
-    <TVFocusable
-      ref={title === (activeId === 'settings' ? 'Move left' : hidden.includes(activeId) ? 'Show control' : 'Hide control') ? firstActionRef : undefined}
-      nextFocusUp={isTV ? tokenHandles[activeId] : undefined}
-      registerScreenFocus={page}
-      hasTVPreferredFocus={filled}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      onPress={onPress}
-      borderRadius={14}
-      focusBorderColor={color}
-      style={{
-        minWidth: icon ? 44 : 56,
-        height: 44,
-        paddingHorizontal: icon ? 6 : 14,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: filled ? color : '#242424',
-        borderRadius: 16,
-      }}>
-      {icon ? (
-        <MaterialCommunityIcons name={icon} size={19} color="#bbbbbb" />
-      ) : (
-        <Text
-          style={{
-            color: filled ? '#111111' : '#bbbbbb',
-            fontSize: 13,
-            fontWeight: '600',
-          }}>
-          {title}
-        </Text>
-      )}
-    </TVFocusable>
-  );
+  ) => {
+    const actionContentColor = filled ? readableOnColor(color) : colors.onSurface;
+    return (
+      <TVFocusable
+        ref={title === (activeId === 'settings' ? 'Move left' : hidden.includes(activeId) ? 'Show control' : 'Hide control') ? firstActionRef : undefined}
+        nextFocusUp={isTV ? tokenHandles[activeId] : undefined}
+        registerScreenFocus={page}
+        hasTVPreferredFocus={filled}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        onPress={onPress}
+        borderRadius={14}
+        focusBorderColor={color}
+        style={{
+          minWidth: icon ? 44 : 56,
+          height: 44,
+          paddingHorizontal: icon ? 6 : 14,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: filled ? color : colors.surfaceContainerHigh,
+          borderRadius: 16,
+        }}>
+        {icon ? (
+          <MaterialCommunityIcons name={icon} size={19} color={actionContentColor} />
+        ) : (
+          <Text
+            style={{
+              color: actionContentColor,
+              fontSize: 13,
+              fontWeight: '600',
+            }}>
+            {title}
+          </Text>
+        )}
+      </TVFocusable>
+    );
+  };
   return (
     <View style={page ? {flex: 1} : {flexShrink: 1}}>
       <ScrollView style={{flexShrink: 1}} contentContainerStyle={{paddingBottom: 8}}
@@ -352,7 +368,7 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
               <>
                 <Text
                   numberOfLines={2}
-                  style={{color: '#999', fontSize: 11, marginBottom: 10}}>
+                  style={{color: colors.onSurfaceVariant, fontSize: 11, marginBottom: 10}}>
                   {message}
                 </Text>
                 <View
@@ -360,7 +376,7 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
                     setCanvasWidth(event.nativeEvent.layout.width)
                   }
                   style={{height: canvasHeight}}>
-                  <Text style={{color: '#aaa', fontSize: 11}}>
+                  <Text style={{color: colors.onSurfaceVariant, fontSize: 11}}>
                     Top row · {draft.top.length}/{limit}
                   </Text>
                   <View
@@ -372,7 +388,7 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
                       right: 0,
                       height: 50,
                       borderRadius: 12,
-                      backgroundColor: '#1c1c1c',
+                      backgroundColor: colors.surfaceContainer,
                     }}
                   />
                   {Array.from({length: limit}, (_, slot) => (
@@ -388,7 +404,7 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
                         borderRadius: 21,
                         borderWidth: 1,
                         borderStyle: 'dashed',
-                        borderColor: '#3b3b3b',
+                        borderColor: outlineDashColor,
                       }}
                     />
                   ))}
@@ -398,7 +414,7 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
                       <React.Fragment key={id}>
                         <Text style={{
                           position: 'absolute', top: BOTTOM_Y - 18, left,
-                          color: '#aaa', fontSize: 11,
+                          color: colors.onSurfaceVariant, fontSize: 11,
                         }}>
                           {label}
                         </Text>
@@ -408,7 +424,7 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
                             position: 'absolute', top: BOTTOM_Y - 2, left,
                             width: bottomWidth, height: bottomRows * CELL_HEIGHT,
                             borderRadius: 12, borderWidth: 1, borderStyle: 'dashed',
-                            borderColor: '#3b3b3b',
+                            borderColor: outlineDashColor,
                           }}
                         />
                       </React.Fragment>
@@ -418,7 +434,7 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
                     style={{
                       position: 'absolute',
                       top: moreY - 20,
-                      color: '#aaa',
+                      color: colors.onSurfaceVariant,
                       fontSize: 11,
                     }}>
                     Settings menu ·{' '}
@@ -439,7 +455,7 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
                       borderRadius: 12,
                       borderWidth: 1,
                       borderStyle: 'dashed',
-                      borderColor: '#3b3b3b',
+                      borderColor: outlineDashColor,
                     }}
                   />
                   {CONTROL_BARS.flatMap(lane =>
@@ -484,12 +500,20 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
                 </View>
               </>
       </ScrollView>
-          <View style={{marginTop: 8, padding: 12, borderRadius: 16, backgroundColor: '#171717'}}>
+          <View
+            style={{
+              marginTop: 8,
+              padding: 12,
+              borderRadius: 16,
+              backgroundColor: colors.surfaceContainerLow,
+              borderWidth: isLightSurface ? 1 : 0,
+              borderColor: colors.outlineVariant,
+            }}>
             {selected ? (
               <>
                 <Text
                   numberOfLines={1}
-                  style={{color: '#bbbbbb', fontSize: 12, marginBottom: 10}}>
+                  style={{color: colors.onSurfaceVariant, fontSize: 12, marginBottom: 10}}>
                   {selectedTitle}
                 </Text>
                 <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
@@ -533,7 +557,7 @@ export default function PlayerControlArrangement({layout, hiddenControls, contro
                 </View>
               </>
             ) : (
-              <Text style={{color: '#777777', fontSize: 11}}>
+              <Text style={{color: colors.onSurfaceVariant, fontSize: 11}}>
                 Fill both bottom sides to split the bar.
               </Text>
             )}

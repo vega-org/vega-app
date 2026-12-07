@@ -30,6 +30,7 @@ import {
 import { useM3Colors } from '../../../theme/M3PaletteContext';
 import AppText from '../../../components/ui/Text';
 import DropdownField from '../../../components/ui/DropdownField';
+import {getSwitchColors} from '../../../components/ui/switchColors';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {TVFocusable} from '../../../components/tv';
 import {findNodeHandle} from 'react-native';
@@ -359,19 +360,16 @@ const DnsPreference = () => {
             </AppText>
           </View>
         </View>
-        <Switch
-          accessibilityLabel="Cloudflare WARP Mode"
-          value={warpEnabled}
-          disabled={true}
-          focusable={false}
-          pointerEvents="none"
-          importantForAccessibility="no"
-          thumbColor={warpEnabled ? colors.onPrimary : colors.outline}
-          trackColor={{
-            false: colors.surfaceContainerHighest,
-            true: colors.primary,
-          }}
-        />
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+          <Switch
+            accessibilityLabel="Cloudflare WARP Mode"
+            value={warpEnabled}
+            disabled={isTV}
+            focusable={false}
+            importantForAccessibility="no"
+            {...getSwitchColors(colors, warpEnabled)}
+          />
+        </View>
       </TVFocusable>
 
       {/* Divider */}
@@ -453,19 +451,16 @@ const DnsPreference = () => {
               </AppText>
             </View>
           </View>
-          <Switch
-            accessibilityLabel="ByeDPI Anti-DPI Mode"
-            value={byeDpiEnabled}
-            disabled={true}
-            focusable={false}
-            pointerEvents="none"
-            importantForAccessibility="no"
-            thumbColor={byeDpiEnabled ? colors.onPrimary : colors.outline}
-            trackColor={{
-              false: colors.surfaceContainerHighest,
-              true: colors.primary,
-            }}
-          />
+          <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+            <Switch
+              accessibilityLabel="ByeDPI Anti-DPI Mode"
+              value={byeDpiEnabled}
+              disabled={isTV}
+              focusable={false}
+              importantForAccessibility="no"
+              {...getSwitchColors(colors, byeDpiEnabled)}
+            />
+          </View>
         </TVFocusable>
 
         {/* Optional Args Editor Toggle & Config */}
@@ -724,7 +719,7 @@ const DnsPreference = () => {
         style={{
           borderBottomColor: colors.outlineVariant,
           borderBottomWidth: 1,
-          marginBottom: 16,
+          marginVertical: 16,
         }}
       />
 
@@ -740,7 +735,6 @@ const DnsPreference = () => {
           icon: 'web' as const,
           label: 'WebView Proxy',
           description: 'Route in-app WebView traffic through DoH, WARP, or ByeDPI',
-          marginBottom: 8,
         },
         {
           key: 'external-player-proxy',
@@ -752,79 +746,86 @@ const DnsPreference = () => {
           icon: 'play-network-outline' as const,
           label: 'External Player Proxy',
           description: 'Relay external player streams through DoH, WARP, or ByeDPI',
-          marginBottom: 0,
         },
-      ].map(item => (
-        <TVFocusable
-          key={item.key}
-          ref={isTV ? item.ref : undefined}
-          onLayout={
-            isTV
-              ? () => {
-                  if (item.ref.current) {
-                    item.setHandle(findNodeHandle(item.ref.current));
-                  }
-                }
-              : undefined
-          }
-          onFocus={
-            isTV
-              ? () => {
-                  if (item.ref.current) {
-                    const h = findNodeHandle(item.ref.current);
-                    if (h) useTVNavigationStore.getState().setActiveScreenFocusHandle(h);
-                  }
-                }
-              : undefined
-          }
-          nextFocusRight={isTV ? item.handle : undefined}
-          accessibilityRole="switch"
-          accessibilityState={{checked: item.value}}
-          accessibilityLabel={item.label}
-          onPress={() => item.onToggle(!item.value)}
-          focusScale={1.02}
-          borderRadius={16}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            paddingHorizontal: 10,
-            paddingVertical: 10,
-            marginBottom: item.marginBottom,
-            borderRadius: 16,
-            backgroundColor: 'transparent',
-          }}>
-          <View className="flex-row items-center gap-3 flex-1 pr-2">
-            <MaterialCommunityIcons
-              name={item.icon}
-              size={20}
-              color={item.value ? colors.primary : colors.onSurfaceVariant}
+      ].map((item, index) => (
+        <React.Fragment key={item.key}>
+          {index > 0 ? (
+            <View
+              style={{
+                borderBottomColor: colors.outlineVariant,
+                borderBottomWidth: 1,
+                marginVertical: 16,
+              }}
             />
-            <View className="flex-1">
-              <AppText role="bodyLarge" className="text-m3-on-surface">
-                {item.label}
-              </AppText>
-              <AppText
-                role="bodySmall"
-                className="mt-0.5 text-m3-on-surface-variant">
-                {item.description}
-              </AppText>
-            </View>
-          </View>
-          <Switch
+          ) : null}
+          <TVFocusable
+            ref={isTV ? item.ref : undefined}
+            onLayout={
+              isTV
+                ? () => {
+                    if (item.ref.current) {
+                      item.setHandle(findNodeHandle(item.ref.current));
+                    }
+                  }
+                : undefined
+            }
+            onFocus={
+              isTV
+                ? () => {
+                    if (item.ref.current) {
+                      const h = findNodeHandle(item.ref.current);
+                      if (h) useTVNavigationStore.getState().setActiveScreenFocusHandle(h);
+                    }
+                  }
+                : undefined
+            }
+            nextFocusRight={isTV ? item.handle : undefined}
+            accessibilityRole="switch"
+            accessibilityState={{checked: item.value}}
             accessibilityLabel={item.label}
-            value={item.value}
-            disabled={true}
-            focusable={false}
-            pointerEvents="none"
-            importantForAccessibility="no"
-            thumbColor={item.value ? colors.onPrimary : colors.outline}
-            trackColor={{
-              false: colors.surfaceContainerHighest,
-              true: colors.primary,
-            }}
-          />
-        </TVFocusable>
+            onPress={() => item.onToggle(!item.value)}
+            focusScale={1.02}
+            borderRadius={16}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: 8,
+              borderRadius: 16,
+            }}>
+            <View className="mr-3 flex-1 flex-row items-center">
+              <View
+                className="mr-4 h-10 w-10 items-center justify-center rounded-full"
+                style={{backgroundColor: colors.secondaryContainer}}>
+                <MaterialCommunityIcons
+                  name={item.icon}
+                  size={21}
+                  color={colors.onSecondaryContainer}
+                />
+              </View>
+              <View className="flex-1">
+                <AppText role="bodyLarge" className="text-m3-on-surface">
+                  {item.label}
+                </AppText>
+                <AppText
+                  role="bodySmall"
+                  className="mt-0.5 text-m3-on-surface-variant">
+                  {item.description}
+                </AppText>
+              </View>
+            </View>
+            <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+              <Switch
+                accessibilityLabel={item.label}
+                value={item.value}
+                disabled={isTV}
+                focusable={false}
+                importantForAccessibility="no"
+                {...getSwitchColors(colors, item.value)}
+              />
+            </View>
+          </TVFocusable>
+        </React.Fragment>
       ))}
     </View>
   );

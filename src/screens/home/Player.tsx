@@ -9,11 +9,12 @@ import {localContentId} from '../../lib/localContent/library';
 import useLocalContentStore from '../../lib/zustand/localContentStore';
 import PlayerMoreMenu from '../../components/PlayerMoreMenu';
 import {PlayerControlStyle} from '../../lib/player/controlStyle';
+import {preferredSubtitleIndex, subtitleLanguagePreference, subtitlePreferenceKey} from '../../lib/player/subtitlePreference';
 import {languageLabel, shortLanguageLabel} from '../../lib/player/languageLabel';
 import {usePlayerControlAnimations} from '../../components/media-console/hooks/usePlayerControlAnimations';
 import {isRemotePlaybackCanceled} from '../../lib/remote/remotePlaybackErrors';
 import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
-import {Animated as NativeAnimated, AppState, NativeModules, DeviceEventEmitter, AppStateStatus, BackHandler, FlatList, findNodeHandle, Image, Pressable, ScrollView, Text, TouchableOpacity, View, Platform, TouchableNativeFeedback, Modal, UIManager, useWindowDimensions, type LayoutChangeEvent} from 'react-native';
+import {Share, Animated as NativeAnimated, AppState, NativeModules, DeviceEventEmitter, AppStateStatus, BackHandler, FlatList, findNodeHandle, Image, Pressable, ScrollView, Text, TouchableOpacity, View, Platform, TouchableNativeFeedback, Modal, UIManager, useWindowDimensions, type LayoutChangeEvent} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import Animated, {
   FadeIn,
@@ -81,7 +82,13 @@ import {
   resolveTorrentStream,
 } from '../../lib/torrentStream';
 import {syncFromSharedFolder} from '../../lib/sync/syncService';
-import {useM3Colors} from '../../theme/M3PaletteContext';
+import {
+  M3HostThemeContext,
+  M3PaletteContext,
+  useM3Colors,
+  useM3HostTheme,
+} from '../../theme/M3PaletteContext';
+import {usePlayerDarkTheme} from '../../theme/playerTheme';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import TVFocusPressable from '../../components/tv/TVFocusPressable';
 import useContinueWatchingStore from '../../lib/zustand/continueWatchingStore';
@@ -113,6 +120,7 @@ import PlayerSleepControl from '../../components/PlayerSleepControl';
 import {serverLabels} from '../../lib/player/serverLabels';
 import PlayerSourceMenu from '../../components/PlayerSourceMenu';
 import PlayerControlBar, {PlayerBottomControlBar, PlayerControl} from '../../components/PlayerControlBar';
+import {playbackReport, playbackReportDetails, type IOSVideoInfo} from '../../lib/player/playbackReport';
 import HdrBadge from '../../components/media-console/components/HdrBadge';
 import PlayerControlEditor from '../../components/PlayerControlEditor';
 import {SubtitleQuickStyle} from '../../components/PlayerSubtitleStyleEditor';
@@ -123,7 +131,7 @@ import {
   PlayerControlId,
 } from '../../lib/player/controlLayout';
 import {extractImageAccent} from '../../lib/imageAccent';
-import {mixHex} from '../../theme/seeds';
+import {mixHex, readableOnColor} from '../../theme/seeds';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {syncParallelStreaming} from '../../lib/parallelStreaming';
 import {EpisodeLink, SkipInterval, Stream} from '../../lib/providers/types';
@@ -151,6 +159,7 @@ import {
   type PlaybackErrorDetails,
 } from '../../lib/player/playbackErrorRetry';
 import PlayerErrorOverlay from '../../components/player/PlayerErrorOverlay';
+import PlaybackDetailsModal from '../../components/player/PlaybackDetailsModal';
 import {openExternalApp} from '../../lib/externalApps';
 import {isAdultProvider} from '../../lib/providers/adultProvider';
 
@@ -254,7 +263,7 @@ const formatTVTimelineTime = (time: number): string => {
     : `${minuteText}:${secondText}`;
 };
 
-const BOTTOM_CONTROL_ICON_COLOR = 'rgba(255,255,255,0.6)';
+const BOTTOM_CONTROL_ICON_COLOR = 'rgba(255,255,255,0.92)';
 const EditControlsButton = isTV ? TVFocusPressable : TouchableOpacity;
 /** "#RGB" / "#RRGGBB" / "#AARRGGBB" to Android "#AARRGGBB" with the given alpha. */
 const withAlpha = (hex: string, opacity: number) => {
@@ -562,10 +571,10 @@ const SidebarEpisodeRow = React.memo<SidebarEpisodeRowProps>(
             alignItems: 'center',
             padding: 8,
             marginVertical: 4,
-            borderRadius: 8,
+            borderRadius: 12,
             backgroundColor: isActive
               ? 'rgba(255, 255, 255, 0.12)'
-              : 'rgba(255, 255, 255, 0.03)',
+              : 'rgba(255, 255, 255, 0.04)',
             borderWidth: 1,
             borderColor: isActive ? primaryColor : 'rgba(255, 255, 255, 0.08)',
           }}>
@@ -588,12 +597,12 @@ const SidebarEpisodeRow = React.memo<SidebarEpisodeRowProps>(
           alignItems: 'center',
           padding: 8,
           marginVertical: 4,
-          borderRadius: 8,
+          borderRadius: 12,
           backgroundColor: tvFocused
             ? 'rgba(255, 255, 255, 0.16)'
             : isActive
               ? 'rgba(255, 255, 255, 0.12)'
-              : 'rgba(255, 255, 255, 0.03)',
+              : 'rgba(255, 255, 255, 0.04)',
           // Fixed width so focus does not shift the row content.
           borderWidth: 2.5,
           borderColor: tvFocused
@@ -629,8 +638,22 @@ const Player = ({route}: Props): React.JSX.Element => {
     };
   }, [route.params.localContent]);
 
-  const colors = useM3Colors();
+  const appColors = useM3Colors();
+  const appHostTheme = useM3HostTheme();
+  const playerTheme = usePlayerDarkTheme();
+  const colors = playerTheme.palette;
   const primary = colors.primary;
+  const wrapPlayerTheme = (content: React.ReactNode, useDark = true) => (
+    <M3HostThemeContext.Provider
+      value={useDark ? playerTheme.hostTheme : appHostTheme}>
+      <M3PaletteContext.Provider
+        value={useDark ? playerTheme.palette : appColors}>
+        <View style={[{flex: 1}, useDark ? playerTheme.varsStyle : undefined]}>
+          {content}
+        </View>
+      </M3PaletteContext.Provider>
+    </M3HostThemeContext.Provider>
+  );
   const dynamicInfoAccentEnabled = settingsStorage.isDynamicInfoAccentEnabled();
   const hourglassArtwork =
     route.params?.poster?.poster || route.params?.poster?.background;
@@ -1046,6 +1069,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const preferredMenuRowRef = useRef<View>(null);
   const [editingControls, setEditingControls] = useState(false);
   const [showMoreControls, setShowMoreControls] = useState(false);
+  const [showPlaybackDetailsModal, setShowPlaybackDetailsModal] = useState(false);
   const nativeVideoViewRef = useRef<View>(null);
   const [hdrWidth, setHdrWidth] = useState(0);
   const [liveBadgeWidth, setLiveBadgeWidth] = useState(0);
@@ -1634,6 +1658,15 @@ const Player = ({route}: Props): React.JSX.Element => {
     return () => subscription.remove();
   }, []);
   const playbackUri = isTorrentStream(selectedStream) ? processedStreamUrl : selectedStream.link;
+  const videoInfoRef = useRef<IOSVideoInfo | undefined>(undefined);
+  useEffect(() => {
+    videoInfoRef.current = undefined;
+    if (Platform.OS !== 'ios') return;
+    const sub = DeviceEventEmitter.addListener('VegaIOSPlaybackInfo', (info: IOSVideoInfo) => {
+      if (info.uri === playbackUri) videoInfoRef.current = info.cleared ? undefined : info;
+    });
+    return () => sub.remove();
+  }, [playbackUri]);
   const supportsPlaybackDelays = Platform.OS !== 'ios' ||
     (iosPlaybackRoute.uri === playbackUri && iosPlaybackRoute.compatibility === true);
 
@@ -2871,6 +2904,10 @@ const Player = ({route}: Props): React.JSX.Element => {
           cancelScrub();
           return true;
         }
+        if (showPlaybackDetailsModal) {
+          setShowPlaybackDetailsModal(false);
+          return true;
+        }
         if (showEpisodeSidebar) {
           setShowEpisodeSidebar(false);
           return true;
@@ -2899,6 +2936,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     scrubPosition,
     showControls,
     showEpisodeSidebar,
+    showPlaybackDetailsModal,
     showSettings,
   ]);
 
@@ -2923,6 +2961,20 @@ const Player = ({route}: Props): React.JSX.Element => {
     setSearchQuery(route.params?.primaryTitle || '');
   }, [route.params?.primaryTitle]);
 
+  const subtitleKey = Platform.OS === 'ios' && !isAdultContent && route.params.infoUrl && !route.params.externalVideo
+    ? subtitlePreferenceKey(route.params.localContent ? 'local' : route.params.providerValue || provider.value, route.params.infoUrl, route.params.type === 'movie')
+    : '';
+  const [, refreshSubtitlePreference] = useState(0);
+  const subtitlePreference = subtitleKey ? cacheStorage.getString(subtitleKey) || '' : '';
+  const saveSubtitlePreference = (value: string) => {
+    cacheStorage.setString(subtitleKey, value);
+    refreshSubtitlePreference(previous => previous + 1);
+  };
+
+  useEffect(() => {
+    hasSetInitialTextRef.current = false;
+  }, [subtitleKey]);
+
   // Set last selected audio and subtitle tracks
   useEffect(() => {
     const lastAudioTrack = cacheStorage.getString('lastAudioTrack') || 'auto';
@@ -2942,8 +2994,21 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
     }
 
-    if (!hasSetInitialTextRef.current && textTracks.length > 0) {
+    if (!hasSetInitialTextRef.current && subtitlePreference === 'off') {
       hasSetInitialTextRef.current = true;
+      setSelectedTextTrack({type: SelectedTrackType.DISABLED});
+      setSelectedTextTrackIndex(1000);
+      return;
+    }
+    if (!hasSetInitialTextRef.current && textTracks.length > 0) {
+      const preferredIndex = preferredSubtitleIndex(subtitlePreference, textTracks);
+      if (preferredIndex !== undefined) {
+        hasSetInitialTextRef.current = true;
+        setSelectedTextTrack({type: SelectedTrackType.INDEX, value: preferredIndex});
+        setSelectedTextTrackIndex(preferredIndex);
+        return;
+      }
+      hasSetInitialTextRef.current = !subtitlePreference.startsWith('language:');
       let textTrackIndex = textTracks.findIndex(
         track =>
           track.language === lastTextTrack ||
@@ -2972,6 +3037,8 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
     }
   }, [
+    subtitlePreference,
+    subtitleKey,
     textTracks,
     audioTracks,
     setSelectedAudioTrackIndex,
@@ -3105,8 +3172,10 @@ const Player = ({route}: Props): React.JSX.Element => {
     (e: any) => {
       const tracks = e?.textTracks || [];
       setTextTracks(tracks);
+      if (subtitleKey && cacheStorage.getString(subtitleKey) === 'off') return;
       const selectedSaved = tracks.find((track: any) => track.selected && track.title?.startsWith('vega-saved-subtitle:'));
       if (selectedSaved) {setSelectedTextTrackIndex(selectedSaved.index); return;}
+      if (subtitleKey && cacheStorage.getString(subtitleKey)) return;
       if (selectedTextTrackIndexRef.current === 1000 && tracks.length > 0) {
         const downloadedTrack = tracks.find(
           (t: any) =>
@@ -3122,7 +3191,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         }
       }
     },
-    [setTextTracks, setSelectedTextTrackIndex],
+    [subtitleKey, setTextTracks, setSelectedTextTrackIndex],
   );
   const handleVideoTracks = useCallback(
     (e: any) => {
@@ -3302,7 +3371,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       useAnimations: useSharedControlAnimations,
       controlTimeoutDelay: 10000,
       hideAllControlls:
-        isTV || isPlayerLocked || showSettings || showEpisodeSidebar,
+        isTV || isPlayerLocked || showSettings || showEpisodeSidebar || showPlaybackDetailsModal,
       onSeekSnap: handleSeekSnap,
       onEnd: handleVideoEnd,
       onSeek: handleVideoSeek,
@@ -3316,6 +3385,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       isPlayerLocked,
       showSettings,
       showEpisodeSidebar,
+      showPlaybackDetailsModal,
       externalSubs,
       selectedStream.link,
       selectedStream.type,
@@ -3646,7 +3716,7 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   // Ask for a local file before touching the network.
   if (localDecision === 'pending') {
-    return (
+    return wrapPlayerTheme(
       <SafeAreaView
         edges={{right: 'off', top: 'off', left: 'off', bottom: 'off'}}
         className="bg-black flex-1 justify-center items-center">
@@ -3683,7 +3753,9 @@ const Player = ({route}: Props): React.JSX.Element => {
               width: '100%',
               alignItems: 'center',
             }}>
-            <Text className="text-black font-bold text-base">
+            <Text
+              className="font-bold text-base"
+              style={{color: readableOnColor(primary)}}>
               Choose local file
             </Text>
           </Pressable>
@@ -3705,7 +3777,7 @@ const Player = ({route}: Props): React.JSX.Element => {
             </Text>
           </Pressable>
         </View>
-      </SafeAreaView>
+      </SafeAreaView>,
     );
   }
 
@@ -3716,7 +3788,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     !isCasting &&
     !isLocalOrDownloadedStream
   ) {
-    return (
+    return wrapPlayerTheme(
       <SafeAreaView
         edges={{right: 'off', top: 'off', left: 'off', bottom: 'off'}}
         className="bg-black flex-1 justify-center items-center">
@@ -3738,7 +3810,7 @@ const Player = ({route}: Props): React.JSX.Element => {
             </Animated.View>
           </View>
         </TouchableNativeFeedback>
-      </SafeAreaView>
+      </SafeAreaView>,
     );
   }
 
@@ -3749,7 +3821,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     !isCasting &&
     !isLocalOrDownloadedStream
   ) {
-    return (
+    return wrapPlayerTheme(
       <SafeAreaView className="bg-black flex-1 justify-center items-center">
         <SystemBars hidden={true} />
         <Text className="text-red-500 text-lg text-center mb-4">
@@ -3774,7 +3846,7 @@ const Player = ({route}: Props): React.JSX.Element => {
             Go Back
           </Text>
         </TVFocusable>
-      </SafeAreaView>
+      </SafeAreaView>,
     );
   }
 
@@ -3796,12 +3868,27 @@ const Player = ({route}: Props): React.JSX.Element => {
         ? currentStreamIndex < streamData.length - 1
         : streamData.length > 1);
   const showPlayerSettings = !isCasting && !streamLoading && !isPlayerLocked && showSettings;
+  const playbackReportInput = {
+    version: require('../../../package.json').version,
+    info: videoInfoRef.current?.uri === playbackUri ? videoInfoRef.current : undefined,
+    server: selectedStream.server,
+    audio: languageLabel(audioTracks.find(track => track.index === selectedAudioTrackIndex)?.language),
+    error: playbackError,
+  };
+  const report = () => playbackReport(playbackReportInput);
+  const shareReport = (message: string) => {
+    void Share.share({message}).catch(() => Toast.show('Could not share playback report', Toast.SHORT));
+  };
+  const showPlaybackDetails = () => {
+    setShowSettings(false);
+    setShowPlaybackDetailsModal(true);
+  };
   const recoveryLabels = playbackError ? serverLabels(streamData ?? []) : [];
   const actionBottom = portraitPlayback
     ? Math.max(95, Math.ceil(10 + bottomControlHeight + 40 * controlStyle.scale))
     : 95;
   const compactSettingsTab = activeTab === 'speed' || activeTab === 'sleep';
-  return (
+  return wrapPlayerTheme(
     <PlayerViewport portrait={portraitPlayback}>
       <SystemBars hidden={{statusBar: !isRemoteActive, navigationBar: !isRemoteActive && isFullScreen}} />
 
@@ -4169,7 +4256,7 @@ const Player = ({route}: Props): React.JSX.Element => {
               )}
               <HdrBadge videoView={nativeVideoViewRef} source={String(videoPlayerProps.source?.uri || '')}
                 suspended={streamLoading || editingControls || isPlayerLocked} scale={controlStyle.scale} backgroundOpacity={controlStyle.backgroundOpacity}
-                onWidthChange={setHdrWidth} onInteract={() => setShowControls(true)} />
+                onOpenDetails={Platform.OS === 'ios' ? showPlaybackDetails : undefined} onWidthChange={setHdrWidth} onInteract={() => setShowControls(true)} />
             {toolbarControls.some(control => control.visible) ? (
                 <PlayerControlBar ids={fittedControlLayout.top} controls={toolbarControls} top
                   nextFocusDown={playPauseTVHandle ?? undefined}
@@ -4251,10 +4338,20 @@ const Player = ({route}: Props): React.JSX.Element => {
       <Animated.View
         style={[toastStyle]}
         pointerEvents="none"
-        className="absolute w-full top-12 justify-center items-center px-2">
-        <Text className="text-white bg-black/50 p-2 rounded-full text-base">
-          {toastMessage}
-        </Text>
+        className="absolute w-full top-12 justify-center items-center px-4">
+        <View
+          style={{
+            backgroundColor: 'rgba(18, 18, 22, 0.88)',
+            borderColor: 'rgba(255, 255, 255, 0.14)',
+            borderWidth: 1,
+            borderRadius: 999,
+            paddingHorizontal: 16,
+            paddingVertical: 8,
+          }}>
+          <Text className="text-white text-sm font-semibold">
+            {toastMessage}
+          </Text>
+        </View>
       </Animated.View>
 
       {/* Settings Modal */}
@@ -4271,7 +4368,7 @@ const Player = ({route}: Props): React.JSX.Element => {
               isTVSelectable={false}
               style={{
                 flex: 1,
-                backgroundColor: 'rgba(0,0,0,0.55)',
+                backgroundColor: 'rgba(0,0,0,0.62)',
                 justifyContent: 'flex-end',
                 alignItems: 'center',
               }}
@@ -4282,18 +4379,20 @@ const Player = ({route}: Props): React.JSX.Element => {
                 focusable={false}
                 isTVSelectable={false}
                 style={{
-                  padding: 12,
+                  paddingHorizontal: 14,
+                  paddingTop: 10,
+                  paddingBottom: 14,
                   width: compactSettingsTab ? 520 : 640,
                   maxWidth: portraitPlayback ? '96%' : '92%',
                   maxHeight: '90%',
-                  height: compactSettingsTab ? 240 : portraitPlayback ? Math.min(520, playerHeight * 0.65) : 330,
-                  borderTopLeftRadius: 24,
-                  borderTopRightRadius: 24,
-                  flexDirection: 'row',
+                  height: compactSettingsTab ? 250 : portraitPlayback ? Math.min(540, playerHeight * 0.68) : 340,
+                  borderTopLeftRadius: 26,
+                  borderTopRightRadius: 26,
+                  flexDirection: 'column',
                   justifyContent: 'flex-start',
-                  alignItems: 'center',
-                  backgroundColor: 'rgba(13,13,13,0.96)',
-                  borderColor: 'rgba(255,255,255,0.14)',
+                  alignItems: 'stretch',
+                  backgroundColor: 'rgba(18,18,22,0.96)',
+                  borderColor: 'rgba(255,255,255,0.12)',
                   borderWidth: 1,
                   borderBottomWidth: 0,
                   shadowColor: '#000',
@@ -4302,6 +4401,18 @@ const Player = ({route}: Props): React.JSX.Element => {
                   elevation: 24,
                 }}
                 onPress={e => e.stopPropagation()}>
+                {!isTV && (
+                  <View
+                    style={{
+                      width: 36,
+                      height: 4,
+                      borderRadius: 2,
+                      backgroundColor: 'rgba(255,255,255,0.22)',
+                      alignSelf: 'center',
+                      marginBottom: 8,
+                    }}
+                  />
+                )}
                 {isTV && (
                   <Pressable
                     accessibilityRole="button"
@@ -4330,8 +4441,8 @@ const Player = ({route}: Props): React.JSX.Element => {
                 )}
                 {/* Audio Tab */}
                 {activeTab === 'audio' && (
-                  <ScrollView className="w-full h-full p-1 px-4">
-                    <Text className="mb-2 text-lg font-bold text-center text-white">
+                  <ScrollView style={{flex: 1, width: '100%'}} className="p-1 px-3">
+                    <Text className="mb-2 text-xs font-bold uppercase tracking-wider text-center text-white/70">
                       Audio
                     </Text>
                     {supportsPlaybackDelays && <PlayerDelayControl
@@ -4345,8 +4456,8 @@ const Player = ({route}: Props): React.JSX.Element => {
                       onTVFocus={() => setSettingsCloseFocused(false)}
                     />}
                     {audioTracks.length === 0 && (
-                      <View className="flex justify-center items-center">
-                        <Text className="text-white text-xs">
+                      <View className="flex justify-center items-center py-4">
+                        <Text className="text-white/70 text-xs">
                           Loading audio tracks...
                         </Text>
                       </View>
@@ -4393,13 +4504,28 @@ const Player = ({route}: Props): React.JSX.Element => {
 
                 {/* Subtitle Tab */}
                 {activeTab === 'subtitle' && (
+                  <View style={{flex: 1, minHeight: 0, width: '100%'}}>
                   <FlashList
                     data={textTracks}
                     ListHeaderComponent={
                       <View>
-                        <Text className="mb-2 text-lg font-bold text-center text-white">
-                          Subtitle
+                        <Text className="mb-2 text-xs font-bold uppercase tracking-wider text-center text-white/70">
+                          Subtitles
                         </Text>
+                        {subtitleKey ? (
+                          <PlayerMenuRow
+                            title={route.params.type === 'movie' ? 'Remember subtitles for this movie' : 'Remember subtitles for this series'}
+                            detail={subtitlePreference === 'off' ? 'Subtitles off' : subtitlePreference.startsWith('language:') ? subtitlePreference.slice(9) : subtitlePreference ? 'Choose a subtitle language' : 'Use app default'}
+                            selected={Boolean(subtitlePreference)}
+                            icon="bookmark"
+                            accentColor={primary}
+                            onTVFocus={() => setSettingsCloseFocused(false)}
+                            onPress={() => {
+                              const track = textTracks.find(item => item.index === selectedTextTrackIndex);
+                              saveSubtitlePreference(subtitlePreference ? '' : selectedTextTrackIndex === 1000 ? 'off' : subtitleLanguagePreference(track?.language));
+                            }}
+                          />
+                        ) : null}
                         {supportsPlaybackDelays && selectedTextTrackIndex !== 1000 ? (
                           <PlayerDelayControl
                             title="Subtitle delay"
@@ -4429,7 +4555,9 @@ const Player = ({route}: Props): React.JSX.Element => {
                               type: SelectedTrackType.DISABLED,
                             });
                             setSelectedTextTrackIndex(1000);
-                            cacheStorage.setString('lastTextTrack', '');
+                            hasSetInitialTextRef.current = true;
+                            if (subtitlePreference) saveSubtitlePreference('off');
+                            else cacheStorage.setString('lastTextTrack', '');
                             setShowSettings(false);
                           }}
                         />
@@ -4444,6 +4572,8 @@ const Player = ({route}: Props): React.JSX.Element => {
                             <PlayerMenuRow title={languageLabel(saved.language, 'Unknown')} detail={`${saved.title} · Saved`}
                               icon="subtitles" accentColor={primary} onTVFocus={() => setSettingsCloseFocused(false)}
                               onPress={() => {
+                                hasSetInitialTextRef.current = true;
+                                if (subtitlePreference) saveSubtitlePreference(subtitleLanguagePreference(saved.language));
                                 setSelectedTextTrack({type: SelectedTrackType.TITLE, value: savedSubtitleLabel(saved.id)});
                                 setShowSettings(false);
                               }} />
@@ -4553,61 +4683,80 @@ const Player = ({route}: Props): React.JSX.Element => {
                             value: String(track.index),
                           });
                           setSelectedTextTrackIndex(track.index);
-                          cacheStorage.setString(
-                            'lastTextTrack',
-                            track.language || '',
-                          );
+                          hasSetInitialTextRef.current = true;
+                          if (subtitlePreference) saveSubtitlePreference(subtitleLanguagePreference(saved?.language || track.language));
+                          else cacheStorage.setString('lastTextTrack', track.language || '');
                           setShowSettings(false);
                         }}
                       />
                       </RemovableSubtitleRow>;
                     }}
                   />
+                  </View>
                 )}
 
                 {/* Server Tab */}
                 {activeTab === 'server' && (
-                  <PlayerSourceMenu
-                    streams={streamData}
-                    selectedUrl={selectedStream.link}
-                    isLocal={selectedStream.type === 'local'}
-                    videoTracks={videoTracks}
-                    selectedQualityIndex={selectedQualityIndex}
-                    activeResolution={selectedPlayerQuality.height ? selectedPlayerQuality.label : undefined}
-                    videoLoaded={Boolean(loadedVideoSize)}
-                    loading={streamLoading}
-                    accentColor={primary}
-                    preferredRef={preferredMenuRowRef}
-                    getQualityIcon={getQualityIconName}
-                    onSelectStream={handleSelectMenuStream}
-                    onSelectQuality={handleSelectMenuQuality}
-                    onSelectLocal={handleSelectLocalVideo}
-                    onTVFocus={handleSettingsMenuFocus}
-                  />
+                  <View style={{flex: 1, minHeight: 0, width: '100%'}}>
+                    {Platform.OS === 'ios' && (
+                      <View style={{paddingHorizontal: 10, marginBottom: 4}}>
+                        <PlayerMenuRow
+                          title="Playback details"
+                          icon="info"
+                          accentColor={primary}
+                          onPress={showPlaybackDetails}
+                        />
+                      </View>
+                    )}
+                    <View style={{flex: 1, minHeight: 0, width: '100%'}}>
+                      <PlayerSourceMenu
+                        streams={streamData}
+                        selectedUrl={selectedStream.link}
+                        isLocal={selectedStream.type === 'local'}
+                        videoTracks={videoTracks}
+                        selectedQualityIndex={selectedQualityIndex}
+                        activeResolution={selectedPlayerQuality.height ? selectedPlayerQuality.label : undefined}
+                        videoLoaded={Boolean(loadedVideoSize)}
+                        loading={streamLoading}
+                        accentColor={primary}
+                        preferredRef={preferredMenuRowRef}
+                        getQualityIcon={getQualityIconName}
+                        onSelectStream={handleSelectMenuStream}
+                        onSelectQuality={handleSelectMenuQuality}
+                        onSelectLocal={handleSelectLocalVideo}
+                        onTVFocus={handleSettingsMenuFocus}
+                        portrait={portraitPlayback}
+                      />
+                    </View>
+                  </View>
                 )}
 
                 {/* Speed Tab */}
                 {activeTab === 'speed' && (
-                  <PlayerSpeedControl
-                    ref={preferredMenuRowRef}
-                    value={playbackRate}
-                    accentColor={primary}
-                    onChange={selectPlaybackRate}
-                    onTVFocus={() => setSettingsCloseFocused(false)}
-                  />
+                  <View style={{flex: 1, minHeight: 0, width: '100%'}}>
+                    <PlayerSpeedControl
+                      ref={preferredMenuRowRef}
+                      value={playbackRate}
+                      accentColor={primary}
+                      onChange={selectPlaybackRate}
+                      onTVFocus={() => setSettingsCloseFocused(false)}
+                    />
+                  </View>
                 )}
 
                 {/* Sleep Tab */}
                 {activeTab === 'sleep' && (
-                  <PlayerSleepControl
-                    ref={preferredMenuRowRef}
-                    timer={sleepTimer}
-                    minutesLeft={sleepMinutesLeft}
-                    accentColor={primary}
-                    onSelect={selectSleepOption}
-                    onAdjust={adjustSleepMinutes}
-                    onTVFocus={() => setSettingsCloseFocused(false)}
-                  />
+                  <View style={{flex: 1, minHeight: 0, width: '100%'}}>
+                    <PlayerSleepControl
+                      ref={preferredMenuRowRef}
+                      timer={sleepTimer}
+                      minutesLeft={sleepMinutesLeft}
+                      accentColor={primary}
+                      onSelect={selectSleepOption}
+                      onAdjust={adjustSleepMinutes}
+                      onTVFocus={() => setSettingsCloseFocused(false)}
+                    />
+                  </View>
                 )}
               </AnimatedPressable>
             </Pressable>
@@ -4650,7 +4799,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                   bottom: 0,
                   width: 360,
                   maxWidth: portraitPlayback ? '94%' : '80%',
-                  backgroundColor: 'rgba(14, 14, 14, 0.96)',
+                  backgroundColor: 'rgba(18, 18, 22, 0.96)',
                   borderLeftWidth: 1,
                   borderColor: 'rgba(255, 255, 255, 0.12)',
                   zIndex: 100,
@@ -4813,6 +4962,8 @@ const Player = ({route}: Props): React.JSX.Element => {
       {!isRemoteActive && playbackError && !showPlayerSettings ? (
         <PlayerErrorOverlay
           error={playbackError}
+          getReport={Platform.OS === 'ios' ? report : undefined}
+          onShareReport={Platform.OS === 'ios' ? () => shareReport(report()) : undefined}
           primaryColor={primary}
           hasNextServer={hasNextServer}
           nextServerTitle={currentStreamIndex >= 0 && selectedStream.type !== 'local' ? recoveryLabels[currentStreamIndex + 1]?.title : undefined}
@@ -4845,7 +4996,21 @@ const Player = ({route}: Props): React.JSX.Element => {
           }}
         />
       ) : null}
-    </PlayerViewport>
+      {Platform.OS === 'ios' && showPlaybackDetailsModal ? (
+        <PlaybackDetailsModal
+          visible={showPlaybackDetailsModal}
+          details={playbackReportDetails(playbackReportInput)}
+          reportText={report()}
+          accentColor={primary}
+          onShare={() => shareReport(report())}
+          onClose={() => {
+            setShowPlaybackDetailsModal(false);
+            setShowControls(true);
+          }}
+        />
+      ) : null}
+    </PlayerViewport>,
+    !isRemoteActive,
   );
 };
 
@@ -4864,6 +5029,8 @@ const SkipButton = ({
 }) => {
   const [focused, setFocused] = useState(false);
   const [pressed, setPressed] = useState(false);
+  const contentColor =
+    !isTV && focused ? readableOnColor(focusColor) : 'rgba(255, 255, 255, 0.95)';
   return (
     <Pressable
       accessibilityRole="button"
@@ -4881,8 +5048,8 @@ const SkipButton = ({
           alignItems: 'center',
           alignSelf: 'flex-start',
           backgroundColor:
-            !isTV && focused ? focusColor : 'rgba(20, 20, 20, 0.55)',
-          borderColor: focused ? '#FFFFFF' : 'rgba(255, 255, 255, 0.28)',
+            !isTV && focused ? focusColor : 'rgba(18, 18, 22, 0.78)',
+          borderColor: focused ? '#FFFFFF' : 'rgba(255, 255, 255, 0.22)',
           borderWidth: focused ? 2 : 1,
           borderRadius: 24,
           paddingVertical: 8,
@@ -4893,7 +5060,7 @@ const SkipButton = ({
         <Text
           numberOfLines={1}
           style={{
-            color: 'rgba(255, 255, 255, 0.95)',
+            color: contentColor,
             fontWeight: '700',
             fontSize: 13,
             letterSpacing: 0.2,
@@ -4903,7 +5070,7 @@ const SkipButton = ({
         <Feather
           name="chevrons-right"
           size={18}
-          color="rgba(255, 255, 255, 0.95)"
+          color={contentColor}
         />
       </View>
     </Pressable>

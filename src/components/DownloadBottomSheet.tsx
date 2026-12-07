@@ -1,3 +1,4 @@
+import DownloadPreview from './DownloadPreview';
 import {usesExternalApp} from '../lib/externalApps';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {Platform, Text, TouchableOpacity, View, Modal, ScrollView, StyleSheet, UIManager, findNodeHandle, type StyleProp, type ViewStyle} from 'react-native';
@@ -143,11 +144,12 @@ const formatQualityLabel = (quality?: string): string => {
 
 type Props = {
   data: Stream[];
+  initialPreview?: Stream | null;
   loading: boolean;
   title?: string;
   showModal: boolean;
   setModal: (value: boolean) => void;
-  onPressVideo: (item: any) => void;
+  onPressVideo: (item: any, connections?: number) => void;
   onPressExternalVideo?: (item: any) => void;
   onPressSubs: (item: any) => void;
   onPressExternalSubs?: (item: any) => void;
@@ -163,6 +165,7 @@ type Props = {
 };
 const DownloadBottomSheet = ({
   data,
+  initialPreview,
   loading,
   showModal,
   setModal,
@@ -192,6 +195,10 @@ const DownloadBottomSheet = ({
     else bottomSheetRef.current?.close?.();
   };
   const colors = useM3Colors();
+  const [preview, setPreview] = React.useState<Stream | null>(null);
+  useEffect(() => {
+    setPreview(showModal ? initialPreview ?? null : null);
+  }, [initialPreview, showModal]);
   const [activeTab, setActiveTab] = React.useState<1 | 2>(1);
   const [searchQuery, setSearchQuery] = React.useState(subtitleSearchQuery ?? '');
   useEffect(() => {
@@ -201,6 +208,15 @@ const DownloadBottomSheet = ({
     usesExternalApp('downloader');
   const rawStreams = useMemo(() => (Array.isArray(data) ? data : []), [data]);
   const isIOS = Platform?.OS === 'ios';
+  const chooseInternal = (item: Stream) => {
+    if (isIOS && !isTV) {
+      setPreview(item);
+      bottomSheetRef.current?.snapToIndex?.(1);
+      return;
+    }
+    onPressVideo(item);
+    closeSheet();
+  };
   const streams = useMemo(
     () => (isIOS ? rawStreams.filter(item => !isTorrentStream(item)) : rawStreams),
     [isIOS, rawStreams],
@@ -406,7 +422,7 @@ const DownloadBottomSheet = ({
           if (isAlwaysExternal) {
             onPressExternalVideo?.(item);
           } else {
-            onPressVideo(item);
+            return chooseInternal(item);
           }
           closeSheet();
         }}>
@@ -418,7 +434,7 @@ const DownloadBottomSheet = ({
             if (isAlwaysExternal) {
               onPressExternalVideo?.(item);
             } else {
-              onPressVideo(item);
+              return chooseInternal(item);
             }
             closeSheet();
           }}
@@ -543,7 +559,7 @@ const DownloadBottomSheet = ({
             activeOpacity={0.7}
             onPress={() => {
               if (isAlwaysExternal) {
-                onPressVideo(item);
+                return chooseInternal(item);
               } else {
                 onPressExternalVideo?.(item);
               }
@@ -1057,7 +1073,7 @@ const DownloadBottomSheet = ({
         onLayout={event => setSheetContainerHeight(event.nativeEvent.layout.height)}>
         <BottomSheet
           ref={bottomSheetRef}
-          index={0}
+          index={initialPreview ? 1 : 0}
           enablePanDownToClose
           enableDynamicSizing={false}
           snapPoints={['50%', '85%']}
@@ -1108,6 +1124,11 @@ const DownloadBottomSheet = ({
                 <Text style={{color: colors.onSurface, fontSize: 16}}>Close</Text>
               </SheetButton>
             )}
+            {preview ? <DownloadPreview stream={preview} back={() => setPreview(null)} confirm={connections => {
+              const selected = preview;
+              closeSheet();
+              onPressVideo(selected, connections);
+            }} /> : <>
             {title && (
               <Text
                 style={{
@@ -1174,6 +1195,7 @@ const DownloadBottomSheet = ({
                 {renderVideoTab()}
               </BottomSheetScrollView>
             ) : renderSubtitleTab()}
+            </>}
           </TVFocusGuide>
         </BottomSheet>
       </GestureHandlerRootView>

@@ -147,6 +147,19 @@ const AnimatedVideoPlayer = (
   const tapActionTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [_resizeMode, setResizeMode] = useState<ResizeMode>(ResizeMode.CONTAIN);
   const [_paused, setPaused] = useState<boolean>(paused);
+  const lastManualToggleRef = useRef(0);
+  const bufferingRef = useRef(false);
+  const loadingRef = useRef(true);
+  const playbackSuspendedRef = useRef(playbackSuspended);
+  playbackSuspendedRef.current = playbackSuspended;
+  const lastSeekTimeRef = useRef(0);
+  const pendingRatePauseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearPendingRatePause = useCallback(() => {
+    if (pendingRatePauseRef.current) {
+      clearTimeout(pendingRatePauseRef.current);
+      pendingRatePauseRef.current = null;
+    }
+  }, []);
   const endedRef = useRef(false);
   const [_muted, setMuted] = useState<boolean>(muted);
   const [_volume, setVolume] = useState<number>(volume);
@@ -304,8 +317,10 @@ const AnimatedVideoPlayer = (
     });
   }, []);
   const togglePlayPause = useCallback(() => {
+    clearPendingRatePause();
+    lastManualToggleRef.current = Date.now();
     setPaused((prevState) => !prevState);
-  }, []);
+  }, [clearPendingRatePause]);
 
   const styles = useMemo(
     () => ({
@@ -323,6 +338,8 @@ const AnimatedVideoPlayer = (
   const _onSeek = useCallback(
     (obj: OnSeekData) => {
       try {
+        clearPendingRatePause();
+        lastSeekTimeRef.current = Date.now();
         if (!seekingRef.current) {
           setControlTimeout();
         }
@@ -340,7 +357,7 @@ const AnimatedVideoPlayer = (
         console.error('Error in _onSeek:', error);
       }
     },
-    [setControlTimeout, onSeek],
+    [setControlTimeout, onSeek, clearPendingRatePause],
   );
 
   const _onEnd = useCallback(() => {
@@ -361,6 +378,7 @@ const AnimatedVideoPlayer = (
 
   const _onError = useCallback(() => {
     setError(true);
+    loadingRef.current = false;
     setLoading(false);
   }, []);
 
@@ -371,13 +389,16 @@ const AnimatedVideoPlayer = (
       setTimeline(next);
       setDuration(0);
       setSeeking(false);
+      clearPendingRatePause();
+      loadingRef.current = true;
+      bufferingRef.current = false;
       setLoading(true);
 
       if (typeof onLoadStart === 'function') {
         onLoadStart(e);
       }
     },
-    [onLoadStart],
+    [onLoadStart, clearPendingRatePause],
   );
 
   const showControlsRef = useRef(showControls);
@@ -389,6 +410,7 @@ const AnimatedVideoPlayer = (
       const next = playbackTimeline(data as LiveTimelineEvent, data.duration);
       timelineRef.current = next;
       setTimeline(next);
+      loadingRef.current = false;
       setLoading(false);
 
       if (showControlsRef.current) {
@@ -408,6 +430,7 @@ const AnimatedVideoPlayer = (
       timelineRef.current = next;
       setTimeline(previous => previous.isLive === next.isLive && previous.canSeek === next.canSeek && previous.duration === next.duration && previous.liveEdge === next.liveEdge ? previous : next);
       if (next.isLive) setDuration(next.duration);
+      loadingRef.current = false;
       setLoading(false);
       if (!seekingRef.current && !buffering) {
         const newCurrentTime = data.currentTime;
@@ -469,17 +492,50 @@ const AnimatedVideoPlayer = (
 
   const _onPlaybackRateChange = useCallback(
     (playBack: {playbackRate: number}) => {
-      // Android briefly reports rate 0 while a TV seek buffers. The TV player
-      // is controlled by its explicit paused prop; treating that transition
-      // as a user pause leaves playback stopped after confirming a seek.
       if (Platform.isTV) return;
-      if (playBack.playbackRate === 0 && !buffering) {
-        setPaused(prev => (prev ? prev : true));
-      } else if (playBack.playbackRate > 0) {
+      if (
+        seekingRef.current ||
+        playbackSuspendedRef.current ||
+        Date.now() - lastManualToggleRef.current < 600
+      ) {
+        clearPendingRatePause();
+        return;
+      }
+      if (playBack.playbackRate > 0) {
+        clearPendingRatePause();
         setPaused(prev => (!prev ? prev : false));
+        return;
+      }
+      if (playBack.playbackRate === 0) {
+        if (
+          bufferingRef.current ||
+          loadingRef.current ||
+          Date.now() - lastSeekTimeRef.current < 800
+        ) {
+          clearPendingRatePause();
+          return;
+        }
+        // Android ExoPlayer emits playbackRate=0 right before onBuffer(true)
+        // in the same onEvents() pass on buffer/seek. Defer external-pause sync
+        // briefly so buffering/seek cancels it before writing paused=true back.
+        clearPendingRatePause();
+        pendingRatePauseRef.current = setTimeout(() => {
+          pendingRatePauseRef.current = null;
+          if (
+            seekingRef.current ||
+            bufferingRef.current ||
+            loadingRef.current ||
+            playbackSuspendedRef.current ||
+            Date.now() - lastManualToggleRef.current < 600 ||
+            Date.now() - lastSeekTimeRef.current < 800
+          ) {
+            return;
+          }
+          setPaused(prev => (prev ? prev : true));
+        }, 180);
       }
     },
-    [buffering],
+    [clearPendingRatePause],
   );
 
   const events = useMemo(
@@ -573,6 +629,8 @@ const AnimatedVideoPlayer = (
     const target = clampTimelineSeek(time, timelineRef.current);
     if (target === undefined) return;
     time = target;
+    clearPendingRatePause();
+    lastSeekTimeRef.current = Date.now();
     try {
       console.log('seekVideo called with time:', time);
       console.log('videoRef.current:', !!videoRef?.current);
@@ -598,7 +656,7 @@ const AnimatedVideoPlayer = (
     } catch (error) {
       console.error('Error seeking video:', error);
     }
-  }, []);
+  }, [clearPendingRatePause]);
 
   const {volumePanResponder, seekPanResponder} = usePanResponders({
     duration: timeline.canSeek ? duration : 0,
@@ -664,10 +722,21 @@ const AnimatedVideoPlayer = (
     if (seekWasActive.current) {
       seekWasActive.current = false;
       if (!wasPausedBeforeSeek.current) {
+        clearPendingRatePause();
+        lastSeekTimeRef.current = Date.now();
         setPaused(false);
       }
     }
-  }, [_paused, seeking]);
+  }, [_paused, seeking, clearPendingRatePause]);
+
+  const wasSuspendedRef = useRef(playbackSuspended);
+  useEffect(() => {
+    if (wasSuspendedRef.current && !playbackSuspended) {
+      clearPendingRatePause();
+      lastManualToggleRef.current = Date.now();
+    }
+    wasSuspendedRef.current = playbackSuspended;
+  }, [playbackSuspended, clearPendingRatePause]);
 
   useEffect(() => {
     if (_paused) {
@@ -789,6 +858,7 @@ const AnimatedVideoPlayer = (
     return () => {
       mounted.current = false;
       clearControlTimeout();
+      clearPendingRatePause();
       // Clean up any pending animation frames
       if (updateSeekerPositionRef.current) {
         cancelAnimationFrame(updateSeekerPositionRef.current);
@@ -857,12 +927,16 @@ const AnimatedVideoPlayer = (
   );
 
   // Memoize onBuffer callback
-  const onBuffer = useCallback((e: {isBuffering: boolean}) => {
-    setBuffering(e.isBuffering);
-    if (!e.isBuffering && !seekingRef.current && (!Platform.isTV || !paused)) {
-      setPaused(false);
-    }
-  }, [paused]);
+  const onBuffer = useCallback(
+    (e: {isBuffering: boolean}) => {
+      bufferingRef.current = e.isBuffering;
+      if (e.isBuffering) {
+        clearPendingRatePause();
+      }
+      setBuffering(e.isBuffering);
+    },
+    [clearPendingRatePause],
+  );
 
   // Memoize source URI for dependency comparison - use deep comparison for stability
   const sourceUri = useMemo(() => {
@@ -955,6 +1029,10 @@ const AnimatedVideoPlayer = (
       sourceUri !== null
     ) {
       prevSourceUri.current = sourceUri;
+      clearPendingRatePause();
+      loadingRef.current = true;
+      bufferingRef.current = false;
+      setBuffering(false);
       setLoading(true);
       setSeekerFillWidth(0);
       setSeekerPosition(0);
@@ -964,7 +1042,7 @@ const AnimatedVideoPlayer = (
       prevSourceUri.current = sourceUri;
       hasInitialized.current = true;
     }
-  }, [sourceUri, setSeekerPosition]);
+  }, [sourceUri, setSeekerPosition, clearPendingRatePause]);
 
   return (
     <PlatformSupport

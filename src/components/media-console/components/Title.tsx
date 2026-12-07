@@ -1,5 +1,5 @@
 import React from 'react';
-import {Text, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {styles} from './styles';
 
 interface TitleProps {
@@ -11,24 +11,59 @@ interface TitleProps {
 
 export const Title = (title: TitleProps) => {
   if (title) {
+    const scale = title.scale ?? 1;
     return (
-      <View style={[styles.control, _styles.title, {
-        paddingTop: 0, paddingBottom: 0,
-      }]}>
-        <View style={{height: 40 * (title.scale ?? 1), justifyContent: 'center'}}>
-        <Text style={[styles.text, _styles.titleText, {fontSize: 18 * (title.scale ?? 1), lineHeight: 24 * (title.scale ?? 1), includeFontPadding: false}]} numberOfLines={1}>
+      <View
+        style={[
+          styles.control,
+          _styles.title,
+          {
+            paddingTop: 0,
+            paddingBottom: 0,
+          },
+        ]}>
+        <Text
+          style={[
+            styles.text,
+            _styles.titleText,
+            {
+              fontSize: 17 * scale,
+              lineHeight: 22 * scale,
+              fontWeight: '700',
+              letterSpacing: -0.2,
+              includeFontPadding: false,
+            },
+          ]}
+          numberOfLines={1}>
           {title.primary}
         </Text>
-        </View>
         {title.secondary && (
           <Text
-            style={[_styles.secondaryText, {color: 'hsl(0, 0%, 70%)', fontSize: 12 * (title.scale ?? 1), lineHeight: 16 * (title.scale ?? 1), includeFontPadding: false}]}
+            style={[
+              _styles.secondaryText,
+              {
+                color: 'rgba(255, 255, 255, 0.78)',
+                fontSize: 12.5 * scale,
+                lineHeight: 16 * scale,
+                fontWeight: '500',
+                includeFontPadding: false,
+              },
+            ]}
             numberOfLines={1}>
             {title.secondary}
           </Text>
         )}
         {title.status ? (
-          <Text style={[_styles.statusText, {fontSize: 10 * (title.scale ?? 1)}]} numberOfLines={1}>
+          <Text
+            style={[
+              _styles.statusText,
+              {
+                fontSize: 10.5 * scale,
+                fontWeight: '600',
+                includeFontPadding: false,
+              },
+            ]}
+            numberOfLines={1}>
             {title.status}
           </Text>
         ) : null}
@@ -39,27 +74,25 @@ export const Title = (title: TitleProps) => {
   return null;
 };
 
-import {StyleSheet} from 'react-native';
-
 const _styles = StyleSheet.create({
   title: {
     alignItems: 'flex-start',
+    justifyContent: 'center',
     flexShrink: 1,
     flexDirection: 'column',
     padding: 0,
     marginRight: 0,
     marginTop: 0,
-    minHeight: 37,
+    minHeight: 38,
   },
   titleText: {
     textAlign: 'left',
   },
   statusText: {
-    fontSize: 10,
-    color: 'rgba(255, 255, 255, 0.7)',
+    color: 'rgba(255, 255, 255, 0.78)',
     marginTop: 2,
   },
   secondaryText: {
-    fontSize: 12,
+    marginTop: 1,
   },
 });
