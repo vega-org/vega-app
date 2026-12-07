@@ -481,9 +481,11 @@ const Home = ({}: Props) => {
             />
             {pinned && (
               <View pointerEvents="box-none" style={{position: 'absolute', top: 0, left: 0, right: 0, paddingTop: top + 6, paddingBottom: 10}}>
-                <Animated.View pointerEvents="none" style={[{position: 'absolute', top: 0, left: 0, right: 0}, blurStyle]}>
-                  <SoftTopBlur solidHeight={top + 36} featherHeight={34} />
-                </Animated.View>
+                {statusBarScrimVisible && (
+                  <Animated.View pointerEvents="none" style={[{position: 'absolute', top: 0, left: 0, right: 0}, blurStyle]}>
+                    <SoftTopBlur solidHeight={top + 36} featherHeight={34} />
+                  </Animated.View>
+                )}
                 <Animated.View pointerEvents="box-none" style={[{marginHorizontal: 16, flexDirection: 'row', justifyContent: showMenu && !disableDrawer ? 'space-between' : 'flex-end'}, controlStyle]}>
                   {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor={topIconColor} label="Open provider drawer" onPress={openDrawer} />}
                   <HeroTopButton icon="magnify" iconColor={topIconColor} label={`Search in ${provider.display_name}`} onPress={() => setSearchOpen(true)} />
