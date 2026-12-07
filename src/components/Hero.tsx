@@ -17,6 +17,7 @@ import {
   useWindowDimensions,
   AppState,
   Image,
+  Platform,
   Pressable,
   View,
   findNodeHandle,
@@ -681,16 +682,52 @@ const Hero = memo(
                 marginTop: posterLike ? 10 : 14,
                 width: '100%',
               }}>
-              <Button
-                ref={watchNowRef}
-                onLayout={updateWatchNowNode}
-                variant="filled"
-                containerColor={searchButtonColor}
-                contentColor={getReadableContentColor(searchButtonColor)}
-                nextFocusUp={topFocusNode}
-                onPress={openDetails}>
-                Watch now
-              </Button>
+              {Platform.OS === 'ios' && !isTV ? (
+                <Pressable
+                  ref={watchNowRef as any}
+                  onLayout={updateWatchNowNode}
+                  accessibilityRole="button"
+                  accessibilityLabel="Watch now"
+                  onPress={openDetails}>
+                  {({pressed}) => (
+                    <View
+                      style={{
+                        height: 48,
+                        borderRadius: 24,
+                        paddingHorizontal: 22,
+                        backgroundColor: pressed ? '#3A3A3A' : '#282828',
+                        borderColor: '#404040',
+                        borderWidth: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                      }}>
+                      <MaterialCommunityIcons
+                        name="play"
+                        size={18}
+                        color="#FFFFFF"
+                      />
+                      <AppText
+                        role="labelLarge"
+                        style={{color: '#FFFFFF', fontWeight: '700'}}>
+                        Watch now
+                      </AppText>
+                    </View>
+                  )}
+                </Pressable>
+              ) : (
+                <Button
+                  ref={watchNowRef}
+                  onLayout={updateWatchNowNode}
+                  variant="filled"
+                  containerColor={searchButtonColor}
+                  contentColor={getReadableContentColor(searchButtonColor)}
+                  nextFocusUp={topFocusNode}
+                  onPress={openDetails}>
+                  Watch now
+                </Button>
+              )}
               {showHeroLibraryButton && (
                 <HeroTopButton
                   filled
