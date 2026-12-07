@@ -36,11 +36,11 @@ import {
   getRandomHeroPosts,
   clearHeroCache,
 } from '../../lib/hooks/useHomePageData';
+import type {HomePageData} from '../../lib/getHomepagedata';
 import ProviderDrawer from '../../components/ProviderDrawer';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {HomeStackParamList} from '../../App';
 import {Drawer} from 'react-native-drawer-layout';
-import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {Post} from '../../lib/providers/types';
 import Tutorial from '../../components/Touturial';
 import {QueryErrorBoundary} from '../../components/ErrorBoundary';
@@ -68,6 +68,7 @@ type HomeRow = {
 };
 
 const EMPTY_POSTS: Post[] = [];
+const EMPTY_HOME_DATA: HomePageData[] = [];
 
 const homeRowKey = (row: HomeRow) => row.key;
 
@@ -117,29 +118,52 @@ const Home = ({}: Props) => {
 
   const provider = useBrowsingProvider();
   const pendingProvider = React.useRef<ProviderExtension | null>(null);
-  const selectProvider = useCallback((item: ProviderExtension) => {
-    pendingProvider.current = item;
-    setIsDrawerOpen(false);
-  }, []);
-  const finishDrawerTransition = useCallback((closing: boolean) => {
-    endUIInteraction('home-drawer');
-    if (closing) {
-      setIsDrawerOpen(false);
-      setDrawerSceneActive(false);
+  const pendingSwitchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commitPendingProvider = useCallback(() => {
+    if (pendingSwitchTimerRef.current) {
+      clearTimeout(pendingSwitchTimerRef.current);
+      pendingSwitchTimerRef.current = null;
     }
-    if (closing && pendingProvider.current) {
+    if (pendingProvider.current) {
       const selected = pendingProvider.current;
       pendingProvider.current = null;
       useContentStore.getState().setProvider(selected);
     }
   }, []);
+  const selectProvider = useCallback(
+    (item: ProviderExtension) => {
+      pendingProvider.current = item;
+      setIsDrawerOpen(false);
+      if (pendingSwitchTimerRef.current) {
+        clearTimeout(pendingSwitchTimerRef.current);
+      }
+      // Fallback in case onTransitionEnd does not fire after closing on iOS.
+      pendingSwitchTimerRef.current = setTimeout(() => {
+        endUIInteraction('home-drawer');
+        setDrawerSceneActive(false);
+        commitPendingProvider();
+      }, 380);
+    },
+    [commitPendingProvider],
+  );
+  const finishDrawerTransition = useCallback(
+    (closing: boolean) => {
+      endUIInteraction('home-drawer');
+      if (closing) {
+        setIsDrawerOpen(false);
+        setDrawerSceneActive(false);
+        commitPendingProvider();
+      }
+    },
+    [commitPendingProvider],
+  );
   const installedProviders = useVisibleInstalledProviders();
   const hasInstalledProviders = useContentStore(state => state.installedProviders.length > 0);
   const setHeroes = useHeroStore(state => state.setHeroes);
 
   // React Query for home page data with better error handling
   const {
-    data: homeData = [],
+    data: homeData = EMPTY_HOME_DATA,
     isLoading,
     catalog: skeletonCatalog,
     error,
@@ -152,6 +176,10 @@ const Home = ({}: Props) => {
 
   useEffect(
     () => () => {
+      if (pendingSwitchTimerRef.current) {
+        clearTimeout(pendingSwitchTimerRef.current);
+        pendingSwitchTimerRef.current = null;
+      }
       [
         'home-scroll',
         'home-momentum',
@@ -290,8 +318,7 @@ const Home = ({}: Props) => {
   }, [disableDrawer]);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
   const acknowledgeNativeClose = useCallback(() => {
-    // The library already animates overlay/gesture closes on the UI thread.
-    // Commit controlled state in finishDrawerTransition, after that slide.
+    setIsDrawerOpen(false);
   }, []);
   const startDrawerTransition = useCallback(() => beginUIInteraction('home-drawer'), []);
   const startDrawerGesture = useCallback(() => beginUIInteraction('home-drawer-gesture'), []);
@@ -347,7 +374,7 @@ const Home = ({}: Props) => {
 
   return (
     <QueryErrorBoundary>
-      <GestureHandlerRootView style={{flex: 1}}>
+      <View style={{flex: 1}}>
         <View className="flex-1 bg-m3-background">
           <ThemeBackdrop />
           <Drawer
@@ -517,7 +544,7 @@ const Home = ({}: Props) => {
           ) : null}
         </View>
         {Platform.OS !== 'ios' && <StatusBarScrim visible={statusBarScrimVisible} />}
-      </GestureHandlerRootView>
+      </View>
     </QueryErrorBoundary>
   );
 };
