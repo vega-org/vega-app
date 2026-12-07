@@ -12,6 +12,7 @@ import {
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {isTV} from '../lib/tv/constants';
+import {readableOnColor} from '../theme/seeds';
 import TVFocusPressable from './tv/TVFocusPressable';
 import {PlayerControlId} from '../lib/player/controlLayout';
 import {
@@ -53,16 +54,20 @@ const MATERIAL_ICON_SCALE: Record<string, number> = {
 export function PlayerControlIcon({
   control,
   size = 24,
+  color = PLAYER_CONTROL_COLOR,
 }: {
   control: PlayerControl;
   size?: number;
+  color?: string;
 }) {
   if (control.iconText)
     return (
       <View style={{width: size, height: size, alignItems: 'center', justifyContent: 'center'}}>
         <View style={{width: size * (20 / 24), height: size * (20 / 24), borderRadius: size / 12,
-          backgroundColor: PLAYER_CONTROL_COLOR, alignItems: 'center', justifyContent: 'center'}}>
-          <Text allowFontScaling={false} style={{color: '#000', fontSize: size * 0.32,
+          backgroundColor: color, alignItems: 'center', justifyContent: 'center'}}>
+          <Text allowFontScaling={false} style={{
+            color: color.startsWith('#') ? readableOnColor(color) : '#000',
+            fontSize: size * 0.32,
             fontWeight: '800', includeFontPadding: false, textAlign: 'center'}}>
             {control.iconText}
           </Text>
@@ -77,14 +82,14 @@ export function PlayerControlIcon({
           name={control.icon as any}
           size={size}
           style={{transform: [{scale: glyphScale}]}}
-          color={PLAYER_CONTROL_COLOR}
+          color={color}
         />
       ) : (
         <MaterialCommunityIcons
           name={control.icon as any}
           size={size}
           style={{transform: [{scale: glyphScale}]}}
-          color={PLAYER_CONTROL_COLOR}
+          color={color}
         />
       )}
     </View>

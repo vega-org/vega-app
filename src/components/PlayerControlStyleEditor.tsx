@@ -4,6 +4,8 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {Host, Slider} from '../platform/controls';
 import {fillMaxWidth} from '../platform/controlModifiers';
 import {useM3Colors, useM3HostTheme} from '../theme/M3PaletteContext';
+import {normalizeHex, readableOnColor} from '../theme/seeds';
+import {getSwitchColors} from './ui/switchColors';
 import {isTV} from '../lib/tv/constants';
 import {TVFocusable} from './tv';
 import {PlayerControlStyle} from '../lib/player/controlStyle';
@@ -47,13 +49,14 @@ export function StyleSlider({
     change(draft.current + delta);
     onChange(draft.current);
   };
+  const activeTickColor = readableOnColor(color);
   const stepButton = (delta: number) => (
     <TVFocusable registerScreenFocus={false} accessibilityRole="button"
       accessibilityLabel={`${delta < 0 ? 'Decrease' : 'Increase'} ${label}`}
       onPress={() => adjust(delta)} borderRadius={18} focusBorderColor={color}
-      style={{width: 36, height: 36, borderRadius: 18, backgroundColor: '#262626', alignItems: 'center', justifyContent: 'center'}}>
+      style={{width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceContainerHigh, alignItems: 'center', justifyContent: 'center'}}>
       <MaterialCommunityIcons name={delta < 0 ? 'minus' : 'plus'} size={22}
-        color={(delta < 0 ? preview <= min : preview >= max) ? '#777777' : 'white'} />
+        color={(delta < 0 ? preview <= min : preview >= max) ? colors.onSurfaceVariant : colors.onSurface} />
     </TVFocusable>
   );
   return (
@@ -66,7 +69,7 @@ export function StyleSlider({
           {stepButton(-step)}
           <View accessibilityRole="progressbar" accessibilityLabel={label}
             accessibilityValue={{min, max, now: preview, text: format(preview)}}
-            style={{flex: 1, height: 6, borderRadius: 3, backgroundColor: '#555555', overflow: 'hidden'}}>
+            style={{flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.surfaceContainerHighest, overflow: 'hidden'}}>
             <View style={{height: '100%', width: `${((preview - min) / (max - min)) * 100}%`, backgroundColor: color}} />
           </View>
           {stepButton(step)}
@@ -87,6 +90,8 @@ export function StyleSlider({
               thumbColor: color,
               activeTrackColor: color,
               inactiveTrackColor: colors.surfaceContainerHighest,
+              activeTickColor,
+              inactiveTickColor: colors.outlineVariant,
             }}
             modifiers={[fillMaxWidth()]}
           />
@@ -140,6 +145,8 @@ export function getPlayerControlStyleRows({
   onChange: (style: PlayerControlStyle) => void;
 }) {
   const colors = useM3Colors();
+  const resolvedPrimary = normalizeHex(color) ?? colors.primary;
+  const selectedTextColor = readableOnColor(resolvedPrimary);
   const choices = <K extends 'labels' | 'rightLabels' | 'alignment'>(
     key: K,
     title: string,
@@ -173,7 +180,7 @@ export function getPlayerControlStyleRows({
                 style={{
                   fontSize: 12,
                   fontWeight: isSelected ? '700' : '500',
-                  color: isSelected ? colors.onPrimary : colors.onSurface,
+                  color: isSelected ? selectedTextColor : colors.onSurface,
                 }}>
                 {label}
               </Text>
@@ -234,8 +241,10 @@ export function getPlayerControlStyleRows({
               accessibilityElementsHidden={isTV}
               accessibilityLabel="Ambient lighting"
               onValueChange={isTV ? undefined : enabled => onAmbientChange({...ambient, enabled})}
-              thumbColor={ambient.enabled ? colors.onPrimary : colors.onSurfaceVariant}
-              trackColor={{false: colors.surfaceContainerHighest, true: color}}
+              {...getSwitchColors(
+                {...colors, primary: resolvedPrimary, onPrimary: selectedTextColor},
+                ambient.enabled,
+              )}
             />
           </TVFocusable>
           {ambient.enabled && <>
@@ -313,8 +322,10 @@ export function getPlayerControlStyleRows({
           importantForAccessibility={isTV ? 'no' : 'auto'} accessibilityElementsHidden={isTV}
           accessibilityLabel="Title background"
           onValueChange={isTV ? undefined : titleBackground => onChange({...value, titleBackground})}
-          thumbColor={value.titleBackground ? colors.onPrimary : colors.onSurfaceVariant}
-          trackColor={{false: colors.surfaceContainerHighest, true: color}} />
+          {...getSwitchColors(
+            {...colors, primary: resolvedPrimary, onPrimary: selectedTextColor},
+            value.titleBackground,
+          )} />
       </TVFocusable>
       <StyleSlider
         label="Seekbar height · track, knob and markers"

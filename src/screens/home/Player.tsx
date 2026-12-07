@@ -82,7 +82,13 @@ import {
   resolveTorrentStream,
 } from '../../lib/torrentStream';
 import {syncFromSharedFolder} from '../../lib/sync/syncService';
-import {useM3Colors} from '../../theme/M3PaletteContext';
+import {
+  M3HostThemeContext,
+  M3PaletteContext,
+  useM3Colors,
+  useM3HostTheme,
+} from '../../theme/M3PaletteContext';
+import {usePlayerDarkTheme} from '../../theme/playerTheme';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import TVFocusPressable from '../../components/tv/TVFocusPressable';
 import useContinueWatchingStore from '../../lib/zustand/continueWatchingStore';
@@ -125,7 +131,7 @@ import {
   PlayerControlId,
 } from '../../lib/player/controlLayout';
 import {extractImageAccent} from '../../lib/imageAccent';
-import {mixHex} from '../../theme/seeds';
+import {mixHex, readableOnColor} from '../../theme/seeds';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {syncParallelStreaming} from '../../lib/parallelStreaming';
 import {EpisodeLink, SkipInterval, Stream} from '../../lib/providers/types';
@@ -632,8 +638,22 @@ const Player = ({route}: Props): React.JSX.Element => {
     };
   }, [route.params.localContent]);
 
-  const colors = useM3Colors();
+  const appColors = useM3Colors();
+  const appHostTheme = useM3HostTheme();
+  const playerTheme = usePlayerDarkTheme();
+  const colors = playerTheme.palette;
   const primary = colors.primary;
+  const wrapPlayerTheme = (content: React.ReactNode, useDark = true) => (
+    <M3HostThemeContext.Provider
+      value={useDark ? playerTheme.hostTheme : appHostTheme}>
+      <M3PaletteContext.Provider
+        value={useDark ? playerTheme.palette : appColors}>
+        <View style={[{flex: 1}, useDark ? playerTheme.varsStyle : undefined]}>
+          {content}
+        </View>
+      </M3PaletteContext.Provider>
+    </M3HostThemeContext.Provider>
+  );
   const dynamicInfoAccentEnabled = settingsStorage.isDynamicInfoAccentEnabled();
   const hourglassArtwork =
     route.params?.poster?.poster || route.params?.poster?.background;
@@ -3696,7 +3716,7 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   // Ask for a local file before touching the network.
   if (localDecision === 'pending') {
-    return (
+    return wrapPlayerTheme(
       <SafeAreaView
         edges={{right: 'off', top: 'off', left: 'off', bottom: 'off'}}
         className="bg-black flex-1 justify-center items-center">
@@ -3733,7 +3753,9 @@ const Player = ({route}: Props): React.JSX.Element => {
               width: '100%',
               alignItems: 'center',
             }}>
-            <Text className="text-black font-bold text-base">
+            <Text
+              className="font-bold text-base"
+              style={{color: readableOnColor(primary)}}>
               Choose local file
             </Text>
           </Pressable>
@@ -3755,7 +3777,7 @@ const Player = ({route}: Props): React.JSX.Element => {
             </Text>
           </Pressable>
         </View>
-      </SafeAreaView>
+      </SafeAreaView>,
     );
   }
 
@@ -3766,7 +3788,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     !isCasting &&
     !isLocalOrDownloadedStream
   ) {
-    return (
+    return wrapPlayerTheme(
       <SafeAreaView
         edges={{right: 'off', top: 'off', left: 'off', bottom: 'off'}}
         className="bg-black flex-1 justify-center items-center">
@@ -3788,7 +3810,7 @@ const Player = ({route}: Props): React.JSX.Element => {
             </Animated.View>
           </View>
         </TouchableNativeFeedback>
-      </SafeAreaView>
+      </SafeAreaView>,
     );
   }
 
@@ -3799,7 +3821,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     !isCasting &&
     !isLocalOrDownloadedStream
   ) {
-    return (
+    return wrapPlayerTheme(
       <SafeAreaView className="bg-black flex-1 justify-center items-center">
         <SystemBars hidden={true} />
         <Text className="text-red-500 text-lg text-center mb-4">
@@ -3824,7 +3846,7 @@ const Player = ({route}: Props): React.JSX.Element => {
             Go Back
           </Text>
         </TVFocusable>
-      </SafeAreaView>
+      </SafeAreaView>,
     );
   }
 
@@ -3866,7 +3888,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     ? Math.max(95, Math.ceil(10 + bottomControlHeight + 40 * controlStyle.scale))
     : 95;
   const compactSettingsTab = activeTab === 'speed' || activeTab === 'sleep';
-  return (
+  return wrapPlayerTheme(
     <PlayerViewport portrait={portraitPlayback}>
       <SystemBars hidden={{statusBar: !isRemoteActive, navigationBar: !isRemoteActive && isFullScreen}} />
 
@@ -4987,7 +5009,8 @@ const Player = ({route}: Props): React.JSX.Element => {
           }}
         />
       ) : null}
-    </PlayerViewport>
+    </PlayerViewport>,
+    !isRemoteActive,
   );
 };
 
@@ -5006,6 +5029,8 @@ const SkipButton = ({
 }) => {
   const [focused, setFocused] = useState(false);
   const [pressed, setPressed] = useState(false);
+  const contentColor =
+    !isTV && focused ? readableOnColor(focusColor) : 'rgba(255, 255, 255, 0.95)';
   return (
     <Pressable
       accessibilityRole="button"
@@ -5035,7 +5060,7 @@ const SkipButton = ({
         <Text
           numberOfLines={1}
           style={{
-            color: 'rgba(255, 255, 255, 0.95)',
+            color: contentColor,
             fontWeight: '700',
             fontSize: 13,
             letterSpacing: 0.2,
@@ -5045,7 +5070,7 @@ const SkipButton = ({
         <Feather
           name="chevrons-right"
           size={18}
-          color="rgba(255, 255, 255, 0.95)"
+          color={contentColor}
         />
       </View>
     </Pressable>

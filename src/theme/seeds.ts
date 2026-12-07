@@ -93,25 +93,55 @@ export const mixHex = (
   return `#${mixed.map(channel => channel.toString(16).padStart(2, '0')).join('')}`.toUpperCase() as HexColor;
 };
 
-export const readableOnColor = (color: string): HexColor => {
+export const normalizeHex = (color?: string): HexColor | null => {
+  if (!color || typeof color !== 'string') {
+    return null;
+  }
+  const trimmed = color.trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(trimmed)) {
+    return trimmed.toUpperCase() as HexColor;
+  }
+  if (/^#[0-9A-Fa-f]{3}$/.test(trimmed)) {
+    const [, r, g, b] = trimmed.toUpperCase();
+    return `#${r}${r}${g}${g}${b}${b}` as HexColor;
+  }
+  return null;
+};
+
+export const getHexLuminance = (hex: HexColor): number => {
   const [red, green, blue] = [1, 3, 5].map(index =>
-    parseInt(color.slice(index, index + 2), 16),
+    parseInt(hex.slice(index, index + 2), 16),
   );
-  const luminance = (red * 299 + green * 587 + blue * 114) / 1000;
-  return luminance > 150 ? '#17100F' : '#FFFFFF';
+  return (red * 299 + green * 587 + blue * 114) / 1000;
+};
+
+export const readableOnColor = (color: string): HexColor => {
+  const normalized = normalizeHex(color);
+  if (!normalized) {
+    return '#FFFFFF';
+  }
+  return getHexLuminance(normalized) > 150 ? '#17100F' : '#FFFFFF';
 };
 
 export const isLightHex = (color?: string): boolean => {
-  if (!color || !color.startsWith('#') || color.length < 7) {
+  const normalized = normalizeHex(color);
+  if (!normalized) {
     return false;
   }
-  const [red, green, blue] = [1, 3, 5].map(index =>
-    parseInt(color.slice(index, index + 2), 16),
-  );
-  if (![red, green, blue].every(Number.isFinite)) {
-    return false;
+  return getHexLuminance(normalized) > 150;
+};
+
+/** Ensures an accent hex has readable contrast against dark cinema surfaces. */
+export const ensureDarkSurfaceAccent = (color?: string): HexColor => {
+  const normalized = normalizeHex(color);
+  if (!normalized) {
+    return '#FFFFFF';
   }
-  return (red * 299 + green * 587 + blue * 114) / 1000 > 150;
+  const luminance = getHexLuminance(normalized);
+  if (luminance < 110) {
+    return mixHex(normalized, '#FFFFFF', luminance < 50 ? 0.85 : 0.55);
+  }
+  return normalized;
 };
 
 export const createCoherentAccentRoles = (

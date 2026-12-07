@@ -6,6 +6,7 @@ import {fillMaxWidth} from '../platform/controlModifiers';
 import {isTV} from '../lib/tv';
 import {TVFocusable} from './tv';
 import {useM3HostTheme} from '../theme/M3PaletteContext';
+import {readableOnColor} from '../theme/seeds';
 import {
   MAX_SLEEP_MINUTES,
   SLEEP_TIMER_OPTIONS,
@@ -144,7 +145,7 @@ const PlayerSleepControl = forwardRef<View, Props>(
                     thumbColor: accentColor,
                     activeTrackColor: accentColor,
                     inactiveTrackColor: '#555555',
-                    activeTickColor: '#171717',
+                    activeTickColor: readableOnColor(accentColor),
                     inactiveTickColor: '#999999',
                   }}
                   modifiers={[fillMaxWidth()]}

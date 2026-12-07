@@ -1,6 +1,7 @@
 import React from 'react';
 import {Text, View} from 'react-native';
 import {settingsStorage} from '../lib/storage';
+import {useM3Colors} from '../theme/M3PaletteContext';
 import {StyleSlider} from './PlayerControlStyleEditor';
 
 export type SubtitleQuickStyle = {
@@ -22,10 +23,11 @@ export default function PlayerSubtitleStyleEditor({value, color, onChange}: {
   color: string;
   onChange: (value: SubtitleQuickStyle) => void;
 }) {
+  const colors = useM3Colors();
   const percent = (n: number) => `${Math.round(n * 100)}%`;
   return (
     <View>
-      <Text style={{color: '#999', fontSize: 11}}>
+      <Text style={{color: colors.onSurfaceVariant, fontSize: 11}}>
         Changes apply automatically to this video and future playback.
       </Text>
       <View style={{height: 110, marginTop: 12, backgroundColor: '#202020', borderRadius: 16, justifyContent: 'flex-end', alignItems: 'center', overflow: 'hidden', paddingBottom: Math.min(value.paddingBottom + 8, 60)}}>

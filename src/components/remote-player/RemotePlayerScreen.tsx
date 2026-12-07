@@ -23,6 +23,7 @@ import {
 import {EpisodeLink} from '../../lib/providers/types';
 import {useDetailPalette} from '../../lib/hooks/useDetailPalette';
 import {M3PaletteContext} from '../../theme/M3PaletteContext';
+import {isLightHex} from '../../theme/seeds';
 import {isTV} from '../../lib/tv';
 
 interface RemotePlayerScreenProps {
@@ -88,7 +89,7 @@ export const RemotePlayerScreen: React.FC<RemotePlayerScreenProps> = ({
   return (
     <M3PaletteContext.Provider value={colors}>
       <View style={{backgroundColor: colors.background, flex: 1}}>
-        <StatusBar style="light" />
+        <StatusBar style={isLightHex(colors.background) ? 'dark' : 'light'} />
         <OrientationLocker orientation={PORTRAIT} />
 
         {!!(backdrop || poster) && (

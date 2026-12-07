@@ -39,7 +39,14 @@ jest.mock('@expo/vector-icons/MaterialIcons', () => 'Icon');
 jest.mock('../src/lib/tv/useTVFocusBorderColor', () => ({
   useTVFocusBorderColor: () => '#fff',
 }));
-jest.mock('../src/theme/M3PaletteContext', () => ({useM3HostTheme: () => ({})}));
+jest.mock('../src/theme/M3PaletteContext', () => {
+  const actual = jest.requireActual('../src/theme/M3PaletteContext');
+  return {
+    ...actual,
+    useM3Colors: () => actual.fallbackPalette,
+    useM3HostTheme: () => ({colorScheme: 'dark'}),
+  };
+});
 jest.mock('@expo/ui/jetpack-compose', () => ({Host: 'Host', Slider: 'Slider'}));
 jest.mock('@expo/ui/jetpack-compose/modifiers', () => ({fillMaxWidth: () => ({})}));
 jest.mock('../src/components/tv', () => {

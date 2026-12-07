@@ -4,6 +4,7 @@ import {Clipboard, Platform, Pressable, StyleSheet, Text, View} from 'react-nati
 import {Toast} from '../../platform/feedback';
 import {TVFocusable} from '../tv';
 import type {PlaybackErrorDetails} from '../../lib/player/playbackErrorRetry';
+import {readableOnColor} from '../../theme/seeds';
 
 interface PlayerErrorOverlayProps {
   error: PlaybackErrorDetails | null;
@@ -68,10 +69,12 @@ function ActionButton({
   }
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={({pressed}) => [buttonStyle, pressed && {opacity: 0.78}]}>
-      {inner}
+    <Pressable onPress={onPress}>
+      {({pressed}) => (
+        <View style={[buttonStyle, pressed && {opacity: 0.78}]}>
+          {inner}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -138,7 +141,7 @@ export default function PlayerErrorOverlay({
               isTV={isTV}
               hasTVPreferredFocus={true}
               backgroundColor={primaryColor}
-              textColor="#FFFFFF"
+              textColor={readableOnColor(primaryColor)}
               onPress={onTryNextServer}
             />
           ) : null}

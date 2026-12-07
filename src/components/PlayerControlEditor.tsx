@@ -2,6 +2,7 @@ import React, {memo, useEffect, useRef, useState} from 'react';
 import {Platform, Modal, ScrollView, Text, View, findNodeHandle, useWindowDimensions} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {settingsStorage} from '../lib/storage';
+import {ensureDarkSurfaceAccent} from '../theme/seeds';
 import {TVFocusable, TVFocusGuide} from './tv';
 import PlayerControlArrangement from './PlayerControlArrangement';
 import PlayerControlStyleEditor from './PlayerControlStyleEditor';
@@ -24,6 +25,7 @@ type Props = {
 };
 function PlayerControlEditor({layout, controls, color, hiddenControls, appearance,
   onClose, onSave, onHaptic}: Props) {
+  const accentColor = ensureDarkSurfaceAccent(color);
   const {width, height} = useWindowDimensions();
   const arrangeTabRef = useRef<View>(null);
   const [arrangeTabHandle, setArrangeTabHandle] = useState<number>();
@@ -64,7 +66,7 @@ function PlayerControlEditor({layout, controls, color, hiddenControls, appearanc
               } else setSubtitle({fontSize: 16, textOpacity: 1, opacity: 1, paddingBottom: 10});
             }} style={{padding: 8}}><Text style={{color: '#bbb'}}>Reset</Text></TVFocusable>
             <TVFocusable hasTVPreferredFocus accessibilityLabel="Close" onPress={onClose}
-              style={{padding: 8}}><Text style={{color}}>Close</Text></TVFocusable>
+              style={{padding: 8}}><Text style={{color: accentColor, fontWeight: '600'}}>Close</Text></TVFocusable>
           </View>
           <View style={{flexDirection: 'row', gap: 8, marginBottom: 10}}>
             {(Platform.OS === 'ios' ? ['arrange', 'style'] as const : ['arrange', 'style', 'subtitles'] as const).map(item => (
@@ -84,13 +86,13 @@ function PlayerControlEditor({layout, controls, color, hiddenControls, appearanc
           </View>
           {tab === 'arrange' ? (
             <PlayerControlArrangement exitUpHandle={arrangeTabHandle} onEntryHandle={setEntryHandle} layout={draft} hiddenControls={hidden} controls={controls}
-              color={color} limit={getTopControlLimit(width / style.scale)} onHaptic={onHaptic}
+              color={accentColor} limit={getTopControlLimit(width / style.scale)} onHaptic={onHaptic}
               onChange={(next, nextHidden) => {setDraft(next); setHidden(nextHidden);}} />
           ) : (
             <ScrollView style={{flexShrink: 1}} showsVerticalScrollIndicator={false}>
-              {tab === 'style' ? <PlayerControlStyleEditor value={style} color={color}
+              {tab === 'style' ? <PlayerControlStyleEditor value={style} color={accentColor}
                 ambient={ambient} onAmbientChange={setAmbient} onChange={setStyle} />
-                : <PlayerSubtitleStyleEditor value={subtitle} color={color} onChange={setSubtitle} />}
+                : <PlayerSubtitleStyleEditor value={subtitle} color={accentColor} onChange={setSubtitle} />}
             </ScrollView>
           )}
         </TVFocusGuide>

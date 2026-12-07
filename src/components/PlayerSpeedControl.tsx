@@ -12,6 +12,7 @@ import {
 import {isTV} from '../lib/tv';
 import {TVFocusable} from './tv';
 import {useM3HostTheme} from '../theme/M3PaletteContext';
+import {readableOnColor} from '../theme/seeds';
 
 type Props = {
   value: number;
@@ -140,7 +141,7 @@ const PlayerSpeedControl = forwardRef<View, Props>(
                     thumbColor: accentColor,
                     activeTrackColor: accentColor,
                     inactiveTrackColor: '#555555',
-                    activeTickColor: '#171717',
+                    activeTickColor: readableOnColor(accentColor),
                     inactiveTickColor: '#999999',
                   }}
                   modifiers={[fillMaxWidth()]}
