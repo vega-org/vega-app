@@ -222,6 +222,7 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
   selectionMark,
   selected,
 }) => {
+  const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const selectionA11y =
     selected === undefined
@@ -242,15 +243,15 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
     return (
       <View
         key={item.link + index}
-        className="w-full my-1.5"
+        className="w-full my-1"
         style={{opacity: isCompleted || isSticky ? 0.6 : 1}}>
         <View
-          className="min-h-[76px] flex-row w-full items-center px-3 py-2"
+          className="min-h-[60px] flex-row w-full items-center px-3 py-1.5"
           style={{
-            backgroundColor: LEGACY_TERTIARY_BACKGROUND,
+            backgroundColor: colors.surfaceContainer,
             borderRadius: 14,
             borderWidth: 1,
-            borderColor: 'rgba(255,255,255,0.08)',
+            borderColor: colors.outlineVariant,
           }}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -268,10 +269,10 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
               title={displayTitle}
               description={item.description}
               image={item.image}
-            thumbnail={thumbnail}
+              thumbnail={thumbnail}
               accentColor={primary}
-              textColor={CONTROL_TEXT}
-              mutedTextColor={CONTROL_TEXT_MUTED}
+              textColor={colors.onSurface}
+              mutedTextColor={colors.onSurfaceVariant}
               onShowDetailsPressIn={onShowDetailsPressIn}
               onShowDetails={onShowDetails}
             />
