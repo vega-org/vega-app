@@ -94,7 +94,7 @@ const parseSeasonEntry = (
  * Series season & format selector matching the responsive iPhone/iPad layout:
  * - Single season, single format: minimal season label only
  * - Single season, multiple formats: minimal season label + tappable Format button
- * - Multiple seasons: clean horizontal Seasons tabs + conditional tappable Format button
+ * - Multiple seasons: clean horizontal Seasons tabs + Choose button + conditional Format button
  */
 const SeasonTabs: React.FC<SeasonTabsProps> = ({
   items,
@@ -105,6 +105,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
 }) => {
   const colors = useM3Colors();
   const [formatModalVisible, setFormatModalVisible] = useState(false);
+  const [seasonModalVisible, setSeasonModalVisible] = useState(false);
 
   const groups = useMemo<SeasonGroup[]>(() => {
     if (!items || items.length === 0) return [];
@@ -154,6 +155,19 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
   const activeEntry =
     activeGroup.entries.find(entry => isSameLinkItem(entry.item, activeItem)) ??
     activeGroup.entries[0];
+
+  const allSeasonOptions: FullNamePickerOption[] = items.map((item, idx) => {
+    const fullTitle =
+      item.title?.trim() || `${label.endsWith('s') ? label.slice(0, -1) : label} ${idx + 1}`;
+    const selected = isSameLinkItem(item, activeItem);
+    return {
+      key: getLinkKey(item, idx),
+      fullTitle,
+      badges: extractStreamBadges(fullTitle, item.quality),
+      selected,
+      actionLabel: selected ? 'Selected ✓' : 'Select ›',
+    };
+  });
 
   const formatOptions: FullNamePickerOption[] = activeGroup.entries.map(
     (entry, idx) => {
@@ -249,33 +263,69 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              gap: 8,
+              justifyContent: 'space-between',
+              gap: 10,
               marginBottom: 8,
             }}>
-            <Text
-              role="titleSmall"
-              style={{
-                color: colors.onSurface,
-                fontWeight: '700',
-                letterSpacing: 0.2,
-              }}>
-              {label}
-            </Text>
             <View
               style={{
-                paddingHorizontal: 8,
-                paddingVertical: 2,
-                borderRadius: 999,
-                backgroundColor: colors.surfaceContainerHigh,
-                borderWidth: 1,
-                borderColor: colors.outlineVariant,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
               }}>
               <Text
-                role="labelSmall"
-                style={{color: colors.onSurfaceVariant, fontWeight: '700'}}>
-                {groups.length}
+                role="titleSmall"
+                style={{
+                  color: colors.onSurface,
+                  fontWeight: '700',
+                  letterSpacing: 0.2,
+                }}>
+                {label}
               </Text>
+              <View
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 2,
+                  borderRadius: 999,
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderWidth: 1,
+                  borderColor: colors.outlineVariant,
+                }}>
+                <Text
+                  role="labelSmall"
+                  style={{color: colors.onSurfaceVariant, fontWeight: '700'}}>
+                  {items.length}
+                </Text>
+              </View>
             </View>
+
+            {!isTV && items.length > 1 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Choose ${label.toLowerCase()}`}
+                onPress={() => setSeasonModalVisible(true)}>
+                {({pressed}) => (
+                  <View
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 5,
+                      borderRadius: 999,
+                      backgroundColor: pressed
+                        ? colors.surfaceContainerHighest
+                        : colors.surfaceContainerHigh,
+                      borderWidth: 1,
+                      borderColor: colors.outlineVariant,
+                      flexShrink: 0,
+                    }}>
+                    <Text
+                      role="labelMedium"
+                      style={{color: colors.onSurface, fontWeight: '600'}}>
+                      Choose ›
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+            )}
           </View>
 
           <ScrollView
@@ -292,6 +342,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                 <Text
                   role="labelLarge"
                   numberOfLines={1}
+                  ellipsizeMode="tail"
                   style={{
                     color: selected ? colors.onPrimary : colors.onSurface,
                     fontWeight: selected ? '700' : '500',
@@ -301,6 +352,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
               );
 
               const pillStyle = {
+                maxWidth: 180,
                 paddingHorizontal: 14,
                 paddingVertical: 8,
                 borderRadius: 999,
@@ -398,6 +450,21 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
           </Pressable>
         )
       ) : null}
+
+      <FullNamePickerModal
+        visible={seasonModalVisible}
+        title={label === 'Seasons' ? 'All Seasons' : `All ${label}`}
+        options={allSeasonOptions}
+        focusBorderColor={focusBorderColor}
+        onSelect={(_, index) => {
+          const picked = items[index];
+          if (picked) {
+            onSelect(picked);
+          }
+          setSeasonModalVisible(false);
+        }}
+        onClose={() => setSeasonModalVisible(false)}
+      />
 
       <FullNamePickerModal
         visible={formatModalVisible}
