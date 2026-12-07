@@ -15,6 +15,7 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {socialLinks} from '../../../lib/constants';
 import {settingsStorage} from '../../../lib/storage';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
+import {useM3Colors} from '../../../theme/M3PaletteContext';
 import {isTV} from '../../../lib/tv';
 
 const sparklePositions = [
@@ -29,6 +30,7 @@ interface GitHubStarButtonProps {
 }
 
 const GitHubStarButton = ({primary}: GitHubStarButtonProps) => {
+  const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor(primary);
   const [celebrating, setCelebrating] = useState(false);
   const scale = useSharedValue(1);
@@ -107,16 +109,19 @@ const GitHubStarButton = ({primary}: GitHubStarButtonProps) => {
             <Animated.Text
               key="thanks"
               entering={FadeIn.duration(180)}
-              className="text-white ml-3 text-base font-medium">
+              className="ml-3 text-base font-medium"
+              style={{color: colors.onSurface}}>
               You are a star!
             </Animated.Text>
           ) : (
-            <Text className="text-white ml-3 text-base font-medium">
+            <Text
+              className="ml-3 text-base font-medium"
+              style={{color: colors.onSurface}}>
               Star Vega on GitHub
             </Text>
           )}
         </View>
-        <Feather name="external-link" size={20} color="gray" />
+        <Feather name="external-link" size={20} color={colors.onSurfaceVariant} />
       </Animated.View>
     </Pressable>
   );
