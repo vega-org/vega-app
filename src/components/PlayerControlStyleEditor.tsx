@@ -210,10 +210,19 @@ export function getPlayerControlStyleRows({
             accessibilityState={{checked: ambient.enabled}}
             onPress={() => onAmbientChange({...ambient, enabled: !ambient.enabled})}
             borderRadius={18}
-            style={{padding: 12, borderRadius: 18, backgroundColor: '#292929', flexDirection: 'row', alignItems: 'center', gap: 12}}>
+            style={{
+              padding: 12,
+              borderRadius: 18,
+              borderWidth: 1,
+              borderColor: colors.outlineVariant,
+              backgroundColor: colors.surfaceContainerHigh,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12,
+            }}>
             <View style={{flex: 1}}>
-              <Text style={{color: '#bbb', fontSize: 12}}>Ambient lighting</Text>
-              <Text style={{color: '#999', fontSize: 11, marginTop: 4}}>
+              <Text style={{color: colors.onSurface, fontSize: 12, fontWeight: '600'}}>Ambient lighting</Text>
+              <Text style={{color: colors.onSurfaceVariant, fontSize: 11, marginTop: 4}}>
                 Soft video colors in the black bars around the picture
               </Text>
             </View>
@@ -225,8 +234,8 @@ export function getPlayerControlStyleRows({
               accessibilityElementsHidden={isTV}
               accessibilityLabel="Ambient lighting"
               onValueChange={isTV ? undefined : enabled => onAmbientChange({...ambient, enabled})}
-              thumbColor={ambient.enabled ? '#fff' : '#bbb'}
-              trackColor={{false: '#555', true: color}}
+              thumbColor={ambient.enabled ? colors.onPrimary : colors.onSurfaceVariant}
+              trackColor={{false: colors.surfaceContainerHighest, true: color}}
             />
           </TVFocusable>
           {ambient.enabled && <>
@@ -245,7 +254,7 @@ export function getPlayerControlStyleRows({
               min={16} max={1000} step={2} format={value => `${Math.round(value)} ms`} color={color}
               onChange={responseMs => onAmbientChange({...ambient, responseMs})}
             />
-            <Text style={{color: '#999', fontSize: 11, marginTop: 4}}>
+            <Text style={{color: colors.onSurfaceVariant, fontSize: 11, marginTop: 4}}>
               Lower values sample more often and blend faster, using more power. Higher values are smoother and lighter.
             </Text>
           </>}
@@ -282,11 +291,20 @@ export function getPlayerControlStyleRows({
         accessibilityState={{checked: value.titleBackground}}
         onPress={() => onChange({...value, titleBackground: !value.titleBackground})}
         borderRadius={18}
-        style={{marginTop: 12, padding: 12, borderRadius: 18, backgroundColor: '#292929',
-          flexDirection: 'row', alignItems: 'center', gap: 12}}>
+        style={{
+          marginTop: 12,
+          padding: 12,
+          borderRadius: 18,
+          borderWidth: 1,
+          borderColor: colors.outlineVariant,
+          backgroundColor: colors.surfaceContainerHigh,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+        }}>
         <View style={{flex: 1}}>
-          <Text style={{color: '#bbb', fontSize: 12}}>Title background</Text>
-          <Text style={{color: '#999', fontSize: 11, marginTop: 4}}>
+          <Text style={{color: colors.onSurface, fontSize: 12, fontWeight: '600'}}>Title background</Text>
+          <Text style={{color: colors.onSurfaceVariant, fontSize: 11, marginTop: 4}}>
             Use the same rounded background as the control rows
           </Text>
         </View>
@@ -295,8 +313,8 @@ export function getPlayerControlStyleRows({
           importantForAccessibility={isTV ? 'no' : 'auto'} accessibilityElementsHidden={isTV}
           accessibilityLabel="Title background"
           onValueChange={isTV ? undefined : titleBackground => onChange({...value, titleBackground})}
-          thumbColor={value.titleBackground ? '#fff' : '#bbb'}
-          trackColor={{false: '#555', true: color}} />
+          thumbColor={value.titleBackground ? colors.onPrimary : colors.onSurfaceVariant}
+          trackColor={{false: colors.surfaceContainerHighest, true: color}} />
       </TVFocusable>
       <StyleSlider
         label="Seekbar height · track, knob and markers"
