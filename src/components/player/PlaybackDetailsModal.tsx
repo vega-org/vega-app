@@ -188,6 +188,13 @@ export default function PlaybackDetailsModal({
       animationType="fade"
       statusBarTranslucent
       navigationBarTranslucent
+      supportedOrientations={[
+        'portrait',
+        'portrait-upside-down',
+        'landscape',
+        'landscape-left',
+        'landscape-right',
+      ]}
       onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable
