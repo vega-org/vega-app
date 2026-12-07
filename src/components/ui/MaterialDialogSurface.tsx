@@ -79,14 +79,14 @@ const MaterialDialogSurface = ({
             trapFocusRight
             style={[
               {
-                backgroundColor: '#1E1E1E',
+                backgroundColor: colors.surfaceContainerHigh,
                 borderRadius: 24,
                 maxWidth: 480,
                 width: '90%',
                 overflow: 'hidden',
                 padding: 24,
                 borderWidth: 1,
-                borderColor: 'rgba(255, 255, 255, 0.12)',
+                borderColor: colors.outlineVariant,
                 zIndex: 10,
               },
               style,

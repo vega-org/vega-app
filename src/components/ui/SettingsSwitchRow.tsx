@@ -8,6 +8,7 @@ import {settingsStorage} from '../../lib/storage/SettingsStorage';
 import {TVFocusable} from '../tv';
 import AppText from './Text';
 import {rippleColor} from './rippleColor';
+import {getSwitchColors} from './switchColors';
 
 interface SettingsSwitchRowProps {
   title: string;
@@ -65,11 +66,7 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
       pointerEvents={isTV ? 'none' : 'auto'}
       importantForAccessibility={isTV ? 'no' : 'auto'}
       onValueChange={isTV || Platform.OS === 'ios' ? undefined : handleToggle}
-      thumbColor={value ? colors.onPrimary : colors.outline}
-      trackColor={{
-        false: colors.surfaceContainerHighest,
-        true: colors.primary,
-      }}
+      {...getSwitchColors(colors, value)}
     />
   );
 
@@ -146,14 +143,18 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
       onAccessibilityTap={Platform.OS === 'ios' ? () => handleToggle(!value) : undefined}
       // Ripple keeps playing after a quick tap, unlike a pressed-state
       // opacity change that flips back before it can be seen.
-      android_ripple={{color: rippleColor(colors.onSurface)}}
-      style={({pressed}) => ({
-        backgroundColor:
-          pressed && Platform.OS !== 'android'
-            ? colors.surfaceContainerHighest
-            : 'transparent',
-      })}>
-      {renderContent(false)}
+      android_ripple={{color: rippleColor(colors.onSurface)}}>
+      {({pressed}) => (
+        <View
+          style={{
+            backgroundColor:
+              pressed && Platform.OS !== 'android'
+                ? colors.surfaceContainerHighest
+                : 'transparent',
+          }}>
+          {renderContent(false)}
+        </View>
+      )}
     </Pressable>
   );
 });

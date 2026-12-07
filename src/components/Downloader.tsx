@@ -47,7 +47,6 @@ import {
 } from '../lib/downloadLocation';
 import DownloadLocationDialog from './DownloadLocationDialog';
 import { useM3Colors } from '../theme/M3PaletteContext';
-import { LEGACY_TERTIARY_BACKGROUND } from '../theme/seeds';
 import { showAppDialog } from '../lib/zustand/appDialogStore';
 
 const DOWNLOAD_PROGRESS_SIZE = 42;
@@ -78,10 +77,12 @@ const DownloadProgress = ({
   downloadedBytes,
   totalBytes,
   color,
+  trackColor = 'rgba(255,255,255,0.16)',
 }: {
   downloadedBytes: number;
   totalBytes: number;
   color: string;
+  trackColor?: string;
 }) => {
   const hasKnownTotal = totalBytes > 0;
   const progress = hasKnownTotal
@@ -105,7 +106,7 @@ const DownloadProgress = ({
           cx={DOWNLOAD_PROGRESS_CENTER}
           cy={DOWNLOAD_PROGRESS_CENTER}
           r={DOWNLOAD_PROGRESS_RADIUS}
-          fill="rgba(255,255,255,0.16)"
+          fill={trackColor}
         />
         {progress >= 1 ? (
           <Circle
@@ -636,7 +637,7 @@ const DownloadComponent = ({
       <View
         collapsable={false}
         className="h-12 w-12 flex-row items-center justify-center rounded-full"
-        style={{ backgroundColor: LEGACY_TERTIARY_BACKGROUND }}>
+        style={{ backgroundColor: colors.surfaceContainerHigh }}>
         {isTV ? (
           <TVFocusable
             ref={downloadButtonRef}
@@ -675,6 +676,7 @@ const DownloadComponent = ({
                 downloadedBytes={currentActiveDownload?.downloadedBytes ?? 0}
                 totalBytes={currentActiveDownload?.totalBytes ?? 0}
                 color={primary}
+                trackColor={colors.surfaceContainerHighest}
               />
             ) : serverLoading ? (
               <LoadingIndicator size={28} color={primary} />
@@ -702,6 +704,7 @@ const DownloadComponent = ({
               downloadedBytes={currentActiveDownload?.downloadedBytes ?? 0}
               totalBytes={currentActiveDownload?.totalBytes ?? 0}
               color={primary}
+              trackColor={colors.surfaceContainerHighest}
             />
           </TouchableOpacity>
         ) : isVideoDownloaded || hasDownloadedSubs ? (
@@ -745,7 +748,7 @@ const DownloadComponent = ({
               borderWidth: focused ? 2 : 0,
               borderColor: focused ? focusBorderColor : 'transparent',
               backgroundColor: focused
-                ? 'rgba(255, 255, 255, 0.12)'
+                ? colors.surfaceContainerHighest
                 : 'transparent',
               transform: [{ scale: focused ? 1.15 : pressed ? 0.92 : 1 }],
             })}>

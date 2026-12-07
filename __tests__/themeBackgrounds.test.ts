@@ -63,13 +63,20 @@ describe('theme backgrounds and minimal surface tokens', () => {
     expect(tintedDarkSurface.surface).not.toBe('#0D0F13');
   });
 
-  it('keeps Info detail cards dark with light text even when the app theme is light', () => {
+  it('derives light Info detail surfaces in light mode and dark surfaces in dark mode', () => {
     const lightRoles = createCoherentAccentRoles('#2196F3', 'light');
-    const detail = buildDetailPalette(lightRoles as any, '#2196F3');
+    const lightDetail = buildDetailPalette(lightRoles as any, '#2196F3');
 
-    expect(isLightHex(detail.background)).toBe(false);
-    expect(detail.onBackground).toBe('#F5F0EF');
-    expect(detail.onSurface).toBe('#F5F0EF');
+    expect(isLightHex(lightDetail.background)).toBe(true);
+    expect(lightDetail.onBackground).toBe('#171717');
+    expect(lightDetail.onSurface).toBe('#171717');
+
+    const darkRoles = createCoherentAccentRoles('#2196F3', 'dark');
+    const darkDetail = buildDetailPalette(darkRoles as any, '#2196F3');
+
+    expect(isLightHex(darkDetail.background)).toBe(false);
+    expect(darkDetail.onBackground).toBe('#F5F0EF');
+    expect(darkDetail.onSurface).toBe('#F5F0EF');
   });
 
   it('exposes Theme mode and Background style in settings search across platforms', () => {

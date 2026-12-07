@@ -346,7 +346,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
                       style={{
                         ...pillStyle,
                         ...(pressed && !selected
-                          ? {backgroundColor: 'rgba(255,255,255,0.16)'}
+                          ? {backgroundColor: colors.surfaceContainerHighest}
                           : {}),
                       }}>
                       {pillContent}
@@ -390,7 +390,7 @@ const SeasonTabs: React.FC<SeasonTabsProps> = ({
               <View
                 style={{
                   ...formatButtonStyle,
-                  ...(pressed ? {backgroundColor: 'rgba(255,255,255,0.12)'} : {}),
+                  ...(pressed ? {backgroundColor: colors.surfaceContainerHighest} : {}),
                 }}>
                 {formatButtonContent}
               </View>

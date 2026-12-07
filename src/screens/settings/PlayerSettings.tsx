@@ -156,7 +156,7 @@ export default function PlayerSettings({navigation}: Props) {
             )}
           </SettingsSection>
           <SettingsSection title="Control appearance">
-            {getPlayerControlStyleRows({value: controlStyle, color: colors.primary,
+            {getPlayerControlStyleRows({value: controlStyle, color: colors.primary, colors,
               onChange: next => {settingsStorage.setPlayerControlStyle(next); setControlStyle(next);},
             }).map((row, index) => <View key={'appearance:' + index} style={{paddingHorizontal: 16, paddingTop: index === 0 ? 16 : 0, paddingBottom: 12}}>{row}</View>)}
           </SettingsSection>

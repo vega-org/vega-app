@@ -6,9 +6,14 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
+import {settingsStorage} from '../../lib/storage';
 import {isTV} from '../../lib/tv';
+import type {MaterialColors} from '../../theme/colors';
 import {useM3Colors} from '../../theme/M3PaletteContext';
+import {isLightHex, mixHex, readableOnColor} from '../../theme/seeds';
 import {TVFocusable, TVFocusGuide} from '../tv';
+import {rippleColor} from '../ui/rippleColor';
 import Text from '../ui/Text';
 
 export interface FullNamePickerOption {
@@ -21,12 +26,101 @@ export interface FullNamePickerOption {
 
 interface FullNamePickerModalProps {
   visible: boolean;
-  title: string;
+  title?: string;
   options: FullNamePickerOption[];
   focusBorderColor: string;
   onSelect: (option: FullNamePickerOption, index: number) => void;
   onClose: () => void;
 }
+
+export interface PickerPalette {
+  isLight: boolean;
+  backdropBg: string;
+  cardBg: string;
+  cardBorder: string;
+  separatorColor: string;
+  selectedBg: string;
+  selectedBorder: string;
+  selectedText: string;
+  pressedBg: string;
+  selectedPressedBg: string;
+  rippleDefault: string;
+  rippleSelected: string;
+}
+
+const HEX6_REGEX = /^#[0-9a-f]{6}$/i;
+
+const safeMix = (color: string, target: string, amount: number): string =>
+  HEX6_REGEX.test(color) && HEX6_REGEX.test(target)
+    ? mixHex(color, target, amount)
+    : color;
+
+const safeReadableOnColor = (color: string): string =>
+  HEX6_REGEX.test(color) ? readableOnColor(color) : '#FFFFFF';
+
+export const resolvePickerPalette = (colors: MaterialColors): PickerPalette => {
+  const isLight = isLightHex(colors.background);
+  const cardBg = isLight
+    ? colors.surfaceContainerLowest
+    : colors.surfaceContainerLow;
+
+  let selectedBg: string;
+  let selectedText: string;
+  let selectedBorder: string;
+  let pressedBg: string;
+  let selectedPressedBg: string;
+  let separatorColor: string;
+
+  if (isLight) {
+    const hasDistinctContainer =
+      HEX6_REGEX.test(colors.primaryContainer) &&
+      colors.primaryContainer.toLowerCase() !== cardBg.toLowerCase();
+    selectedBg = hasDistinctContainer
+      ? colors.primaryContainer
+      : safeMix(cardBg, colors.primary, 0.14);
+    selectedText = !isLightHex(colors.primary)
+      ? safeMix(colors.primary, '#111111', 0.25)
+      : !isLightHex(colors.onPrimaryContainer)
+      ? colors.onPrimaryContainer
+      : safeReadableOnColor(selectedBg);
+    selectedBorder = safeMix(selectedBg, colors.primary, 0.32);
+    pressedBg = colors.surfaceContainerHigh;
+    selectedPressedBg = safeMix(selectedBg, colors.primary, 0.16);
+    separatorColor = safeMix(cardBg, colors.outlineVariant, 0.7);
+  } else {
+    if (isLightHex(colors.primary) || isLightHex(colors.primaryContainer)) {
+      selectedBg = safeMix(cardBg, colors.primary, 0.22);
+      selectedText = isLightHex(colors.primary) ? colors.primary : '#FFFFFF';
+    } else {
+      selectedBg =
+        colors.primaryContainer.toLowerCase() !== cardBg.toLowerCase()
+          ? colors.primaryContainer
+          : safeMix(cardBg, '#FFFFFF', 0.14);
+      selectedText = isLightHex(colors.onPrimaryContainer)
+        ? colors.onPrimaryContainer
+        : '#FFFFFF';
+    }
+    selectedBorder = safeMix(selectedBg, colors.primary, 0.38);
+    pressedBg = safeMix(cardBg, '#FFFFFF', 0.12);
+    selectedPressedBg = safeMix(selectedBg, '#FFFFFF', 0.12);
+    separatorColor = safeMix(cardBg, '#FFFFFF', 0.11);
+  }
+
+  return {
+    isLight,
+    backdropBg: isLight ? 'rgba(0, 0, 0, 0.56)' : 'rgba(0, 0, 0, 0.72)',
+    cardBg,
+    cardBorder: colors.outlineVariant,
+    separatorColor,
+    selectedBg,
+    selectedBorder,
+    selectedText,
+    pressedBg,
+    selectedPressedBg,
+    rippleDefault: rippleColor(colors.onSurface),
+    rippleSelected: rippleColor(selectedText),
+  };
+};
 
 const TOKEN_BADGE_REGEX =
   /\b(2160p|4k|1080p|720p|480p|360p|hevc|x265|x264|h\.?265|h\.?264|avc|av1|hdr10\+?|hdr|sdr|dolby\s*vision|dovi|dv|web-?dl|webrip|bluray|blu-ray|bdrip|remux|10bit|dual\s*audio|multi\s*audio|subbed|dubbed)\b/gi;
@@ -56,12 +150,11 @@ export const extractStreamBadges = (
 };
 
 /**
- * Responsive iPhone/iPad modal for selecting a stream or season format
- * with full unwrapped names and parsed quality/codec badges.
+ * Responsive modal for selecting a stream or season format with full unwrapped
+ * names, parsed quality/codec badges, and mode-aware selection styling.
  */
 const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
   visible,
-  title,
   options,
   focusBorderColor,
   onSelect,
@@ -69,6 +162,76 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
 }) => {
   const colors = useM3Colors();
   if (!visible) return null;
+
+  const palette = resolvePickerPalette(colors);
+
+  const handleOptionPress = (option: FullNamePickerOption, index: number) => {
+    if (!isTV && settingsStorage.isHapticFeedbackEnabled()) {
+      ReactNativeHapticFeedback.trigger('effectTick', {
+        enableVibrateFallback: true,
+        ignoreAndroidSystemSettings: false,
+      });
+    }
+    onSelect(option, index);
+  };
+
+  const renderInner = (option: FullNamePickerOption, selected: boolean) => {
+    const badges = option.badges || [];
+    return (
+      <View style={styles.optionInner}>
+        <Text
+          role="bodyMedium"
+          style={{
+            color: selected ? palette.selectedText : colors.onSurface,
+            fontWeight: selected ? '700' : '500',
+            lineHeight: 20,
+          }}>
+          {option.fullTitle}
+        </Text>
+        {badges.length > 0 && (
+          <View style={styles.optionFooter}>
+            <View style={styles.badgesWrap}>
+              {badges.map((badge, bIdx) => {
+                const isPrimaryBadge = selected && bIdx === 0;
+                return (
+                  <View
+                    key={`${badge}-${bIdx}`}
+                    style={[
+                      styles.badge,
+                      {
+                        backgroundColor: isPrimaryBadge
+                          ? palette.selectedText
+                          : selected
+                          ? palette.isLight
+                            ? 'rgba(0, 0, 0, 0.08)'
+                            : 'rgba(255, 255, 255, 0.12)'
+                          : palette.isLight
+                          ? colors.surfaceContainerHigh
+                          : colors.surfaceContainerHighest,
+                      },
+                    ]}>
+                    <Text
+                      role="labelSmall"
+                      style={{
+                        color: isPrimaryBadge
+                          ? safeReadableOnColor(palette.selectedText)
+                          : selected
+                          ? palette.selectedText
+                          : colors.onSurfaceVariant,
+                        fontWeight: '700',
+                        fontSize: 10.5,
+                      }}>
+                      {badge}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        )}
+      </View>
+    );
+  };
 
   return (
     <Modal
@@ -78,7 +241,7 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, {backgroundColor: palette.backdropBg}]}>
         <Pressable
           accessible={false}
           focusable={false}
@@ -93,155 +256,101 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
           style={[
             styles.card,
             {
-              backgroundColor: colors.surfaceContainerLow,
-              borderColor: colors.outlineVariant,
+              backgroundColor: palette.cardBg,
+              borderColor: palette.cardBorder,
             },
           ]}>
-          <View style={styles.header}>
-            <View style={styles.headerLeft}>
-              <Text
-                role="titleMedium"
-                style={{color: colors.onSurface, fontWeight: '700'}}>
-                {title}
-              </Text>
-              <View
-                style={[
-                  styles.countPill,
-                  {
-                    backgroundColor: colors.surfaceContainerHigh,
-                    borderColor: colors.outlineVariant,
-                  },
-                ]}>
-                <Text
-                  role="labelSmall"
-                  style={{color: colors.onSurfaceVariant, fontWeight: '700'}}>
-                  {options.length}
-                </Text>
-              </View>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Close ${title}`}
-              hitSlop={8}
-              onPress={onClose}
-              style={({pressed}) => [
-                styles.closeButton,
-                {
-                  backgroundColor: colors.surfaceContainerHigh,
-                  borderColor: colors.outlineVariant,
-                },
-                pressed && styles.pressed,
-              ]}>
-              <Text
-                role="labelMedium"
-                style={{color: colors.onSurface, fontWeight: '600'}}>
-                Close ×
-              </Text>
-            </Pressable>
-          </View>
-
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}>
             {options.map((option, index) => {
               const selected = Boolean(option.selected);
-              const cardStyle = [
-                styles.optionCard,
-                {
-                  borderColor: selected ? colors.primary : colors.outlineVariant,
-                  backgroundColor: selected
-                    ? colors.surfaceContainerHigh
-                    : colors.surfaceContainer,
-                },
-              ];
-
-              const inner = (
-                <View style={styles.optionInner}>
-                  <Text
-                    role="bodyMedium"
-                    style={{
-                      color: colors.onSurface,
-                      fontWeight: '600',
-                      lineHeight: 20,
-                    }}>
-                    {option.fullTitle}
-                  </Text>
-                  <View style={styles.optionFooter}>
-                    <View style={styles.badgesWrap}>
-                      {(option.badges || []).map((badge, bIdx) => {
-                        const isPrimaryBadge = selected && bIdx === 0;
-                        return (
-                          <View
-                            key={`${badge}-${bIdx}`}
-                            style={[
-                              styles.badge,
-                              {
-                                backgroundColor: isPrimaryBadge
-                                  ? colors.primary
-                                  : colors.surfaceContainerHighest,
-                              },
-                            ]}>
-                            <Text
-                              role="labelSmall"
-                              style={{
-                                color: isPrimaryBadge
-                                  ? colors.onPrimary
-                                  : colors.onSurfaceVariant,
-                                fontWeight: '700',
-                                fontSize: 10.5,
-                              }}>
-                              {badge}
-                            </Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-                    <Text
-                      role="labelMedium"
-                      style={{
-                        color: selected
-                          ? colors.primary
-                          : colors.onSurfaceVariant,
-                        fontWeight: selected ? '700' : '600',
-                      }}>
-                      {option.actionLabel ||
-                        (selected ? 'Selected ✓' : 'Select ›')}
-                    </Text>
-                  </View>
-                </View>
-              );
+              const separator =
+                index > 0 ? (
+                  <View
+                    style={[
+                      styles.separator,
+                      {backgroundColor: palette.separatorColor},
+                    ]}
+                  />
+                ) : null;
 
               if (isTV) {
                 return (
-                  <TVFocusable
-                    key={option.key}
-                    hasTVPreferredFocus={selected || index === 0}
-                    registerScreenFocus={false}
-                    accessibilityRole="button"
-                    accessibilityLabel={option.fullTitle}
-                    borderRadius={14}
-                    focusScale={1.01}
-                    focusBorderColor={focusBorderColor}
-                    onPress={() => onSelect(option, index)}
-                    style={cardStyle}>
-                    {inner}
-                  </TVFocusable>
+                  <React.Fragment key={option.key}>
+                    {separator}
+                    <TVFocusable
+                      hasTVPreferredFocus={selected || index === 0}
+                      registerScreenFocus={false}
+                      accessibilityRole="button"
+                      accessibilityState={{selected}}
+                      accessibilityLabel={option.fullTitle}
+                      borderRadius={12}
+                      focusScale={1.01}
+                      focusBorderColor={focusBorderColor}
+                      focusedStyle={{
+                        backgroundColor: selected
+                          ? palette.selectedPressedBg
+                          : palette.pressedBg,
+                      }}
+                      onPress={() => handleOptionPress(option, index)}
+                      style={[
+                        styles.optionRow,
+                        {
+                          backgroundColor: selected
+                            ? palette.selectedBg
+                            : 'transparent',
+                          borderColor: selected
+                            ? palette.selectedBorder
+                            : 'transparent',
+                        },
+                      ]}>
+                      {renderInner(option, selected)}
+                    </TVFocusable>
+                  </React.Fragment>
                 );
               }
 
               return (
-                <Pressable
-                  key={option.key}
-                  accessibilityRole="button"
-                  accessibilityLabel={option.fullTitle}
-                  onPress={() => onSelect(option, index)}
-                  style={({pressed}) => [
-                    ...cardStyle,
-                    pressed && styles.pressed,
-                  ]}>
-                  {inner}
-                </Pressable>
+                <React.Fragment key={option.key}>
+                  {separator}
+                  <View style={styles.rowClip}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{selected}}
+                      accessibilityLabel={option.fullTitle}
+                      android_ripple={{
+                        color: selected
+                          ? palette.rippleSelected
+                          : palette.rippleDefault,
+                        borderless: false,
+                        foreground: true,
+                      }}
+                      onPress={() => handleOptionPress(option, index)}>
+                      {({pressed}) => (
+                        <View
+                          style={[
+                            styles.optionRow,
+                            {
+                              backgroundColor: pressed
+                                ? selected
+                                  ? palette.selectedPressedBg
+                                  : palette.pressedBg
+                                : selected
+                                ? palette.selectedBg
+                                : 'transparent',
+                              borderColor: selected
+                                ? palette.selectedBorder
+                                : 'transparent',
+                            },
+                          ]}>
+                          {renderInner(option, selected)}
+                        </View>
+                      )}
+                    </Pressable>
+                  </View>
+                </React.Fragment>
               );
             })}
           </ScrollView>
@@ -254,65 +363,40 @@ const FullNamePickerModal: React.FC<FullNamePickerModalProps> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.68)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   card: {
     width: '100%',
-    maxWidth: 520,
-    maxHeight: '80%',
-    backgroundColor: 'rgba(20, 20, 26, 0.98)',
-    borderRadius: 22,
+    maxWidth: 480,
+    maxHeight: '78%',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-    padding: 16,
-    shadowColor: '#000',
-    shadowOpacity: 0.45,
-    shadowRadius: 24,
-    elevation: 24,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    marginBottom: 12,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-  },
-  countPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  closeButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
+    padding: 8,
+    overflow: 'hidden',
   },
   scroll: {
     flexShrink: 1,
   },
   scrollContent: {
-    gap: 10,
-    paddingBottom: 2,
+    paddingVertical: 2,
   },
-  optionCard: {
-    borderRadius: 14,
+  rowClip: {
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  separator: {
+    height: 1,
+    marginHorizontal: 12,
+    marginVertical: 3,
+  },
+  optionRow: {
+    minHeight: 48,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
     borderWidth: 1,
-    padding: 12,
   },
   optionInner: {
     gap: 8,
@@ -333,10 +417,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-  },
-  pressed: {
-    opacity: 0.72,
   },
 });
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import {View, Text} from 'react-native';
 import TVTouchable from './tv/TVTouchable';
-import useThemeStore from '../lib/zustand/themeStore';
+import {useM3Colors} from '../theme/M3PaletteContext';
 
 interface ErrorFallbackProps {
   error: Error;
@@ -12,21 +12,29 @@ export const ErrorFallback: React.FC<ErrorFallbackProps> = ({
   error,
   resetError,
 }) => {
-  const {primary} = useThemeStore();
+  const colors = useM3Colors();
   return (
-    <View className="flex-1 justify-center items-center p-4 bg-black">
-      <Text className="text-red-400 text-lg font-bold mb-4 text-center">
+    <View
+      className="flex-1 justify-center items-center p-4"
+      style={{backgroundColor: colors.background}}>
+      <Text
+        className="text-lg font-bold mb-4 text-center"
+        style={{color: colors.error}}>
         Something went wrong
       </Text>
-      <Text className="text-gray-400 text-sm mb-6 text-center">
+      <Text
+        className="text-sm mb-6 text-center"
+        style={{color: colors.onSurfaceVariant}}>
         {error.message || 'An unexpected error occurred'}
       </Text>
       <TVTouchable
         hasTVPreferredFocus
         onPress={resetError}
         className="px-6 py-3 rounded-lg"
-        style={{backgroundColor: primary}}>
-        <Text className="text-white font-semibold">Try Again</Text>
+        style={{backgroundColor: colors.primary}}>
+        <Text className="font-semibold" style={{color: colors.onPrimary}}>
+          Try Again
+        </Text>
       </TVTouchable>
     </View>
   );

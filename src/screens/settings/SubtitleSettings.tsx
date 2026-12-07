@@ -483,7 +483,7 @@ const SubtitlePreference = ({navigation}: any) => {
                       borderRadius: 12,
                       backgroundColor: textColor,
                       borderWidth: 1.5,
-                      borderColor: 'rgba(255,255,255,0.3)',
+                      borderColor: colors.outlineVariant,
                     }}
                   />
                   <MaterialCommunityIcons
@@ -516,7 +516,7 @@ const SubtitlePreference = ({navigation}: any) => {
                           borderRadius: 12,
                           backgroundColor: edgeColor,
                           borderWidth: 1.5,
-                          borderColor: 'rgba(255,255,255,0.3)',
+                          borderColor: colors.outlineVariant,
                         }}
                       />
                       <MaterialCommunityIcons
@@ -735,7 +735,7 @@ const SubtitlePreference = ({navigation}: any) => {
                             borderRadius: 11,
                             backgroundColor: opt.color,
                             borderWidth: 1.5,
-                            borderColor: 'rgba(255,255,255,0.4)',
+                            borderColor: colors.outlineVariant,
                           }}
                         />
                         <AppText
@@ -817,7 +817,7 @@ const SubtitlePreference = ({navigation}: any) => {
                           {opt.name}
                         </AppText>
                         <AppText
-                          className="mt-0.5 text-xs text-white/50"
+                          className="mt-0.5 text-xs"
                           style={{
                             color: selected
                               ? colors.onSecondaryContainer
@@ -892,7 +892,7 @@ const SubtitlePreference = ({navigation}: any) => {
                             borderRadius: 11,
                             backgroundColor: opt.color,
                             borderWidth: 1.5,
-                            borderColor: 'rgba(255,255,255,0.4)',
+                            borderColor: colors.outlineVariant,
                           }}
                         />
                         <AppText

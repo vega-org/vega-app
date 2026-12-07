@@ -234,7 +234,7 @@ const ProviderSourceManager = ({
             <View
               className="h-10 w-10 items-center justify-center"
               style={{
-                backgroundColor: '#171717',
+                backgroundColor: colors.secondaryContainer,
                 borderColor: colors.outlineVariant,
                 borderRadius: 15,
                 borderWidth: 1,
@@ -242,7 +242,7 @@ const ProviderSourceManager = ({
               <MaterialCommunityIcons
                 name="source-repository"
                 size={20}
-                color={colors.primary}
+                color={colors.onSecondaryContainer}
               />
             </View>
             <View className="ml-3 flex-1">
@@ -282,11 +282,10 @@ const ProviderSourceManager = ({
             width: 64,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: '#171717',
-            // TV keeps a faint resting outline; focus adds its own border.
+            backgroundColor: colors.surfaceContainerHigh,
             borderColor: colors.outlineVariant,
             borderRadius: 20,
-            borderWidth: isTV ? 1 : 0,
+            borderWidth: 1,
           }}>
           <MaterialCommunityIcons name="plus" size={28} color={primary} />
         </TVFocusable>

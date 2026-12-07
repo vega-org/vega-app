@@ -142,7 +142,7 @@ const ScrollListCard = memo(({
           backgroundColor: colors.surfaceContainerHigh,
           // Fixed width so focus does not shrink the poster.
           borderWidth: isTV ? 3 : 1,
-          borderColor: isFocused ? focusBorderColor : 'rgba(255, 255, 255, 0.08)',
+          borderColor: isFocused ? focusBorderColor : colors.outlineVariant,
         }}>
         <Image
           source={{
@@ -208,8 +208,8 @@ const ScrollListCard = memo(({
         }
         className={
           viewType === 1
-            ? `text-center ${isFocused ? 'text-white font-bold' : 'text-m3-on-surface'}`
-            : `ml-3.5 flex-1 ${isFocused ? 'text-white font-bold' : 'text-m3-on-surface'}`
+            ? `text-center text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
+            : `ml-3.5 flex-1 text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
         }>
         {item.title}
       </AppText>

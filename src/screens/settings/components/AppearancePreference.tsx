@@ -1,21 +1,30 @@
 import {SettingsSearchAnchor} from '../../../components/ui/SettingsSearchTarget';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useState} from 'react';
-import {Platform, StyleSheet, View} from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
+import {Platform, Pressable, StyleSheet, View} from 'react-native';
+import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
+import {TVFocusable} from '../../../components/tv';
+import SettingsSection from '../../../components/ui/SettingsSection';
+import SettingsSwitchRow from '../../../components/ui/SettingsSwitchRow';
+import SettingsSliderRow from '../../../components/ui/SettingsSliderRow';
+import AppText from '../../../components/ui/Text';
+import {rippleColor} from '../../../components/ui/rippleColor';
+import {setLauncherIcon, type LauncherIcon} from '../../../lib/launcherIcon';
+import {settingsStorage} from '../../../lib/storage';
+import {isTV} from '../../../lib/tv';
+import useThemeStore from '../../../lib/zustand/themeStore';
+import useNavigationPreferencesStore from '../../../lib/zustand/navigationPreferencesStore';
 import {Toast} from '../../../platform/feedback';
 import {isDynamicColorAvailable} from '../../../platform/materialColors';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import useThemeStore from '../../../lib/zustand/themeStore';
-import {M3_SEEDS} from '../../../theme/seeds';
-import {THEME_BACKGROUND_PRESETS} from '../../../theme/backgrounds';
-import {useM3Colors, useM3HostTheme} from '../../../theme/M3PaletteContext';
-import AppText from '../../../components/ui/Text';
-import Surface from '../../../components/ui/Surface';
-import SettingsSwitchRow from '../../../components/ui/SettingsSwitchRow';
-import {setLauncherIcon, type LauncherIcon} from '../../../lib/launcherIcon';
-import {settingsStorage, type ThemeMode} from '../../../lib/storage';
-import {TVFocusable} from '../../../components/tv/TVFocusable';
-import {isTV} from '../../../lib/tv';
+import {useM3Colors} from '../../../theme/M3PaletteContext';
+import {isLightHex, M3_SEEDS, readableOnColor} from '../../../theme/seeds';
+import BackgroundStylePicker from './BackgroundStylePicker';
+import ThemeModeSelector from './ThemeModeSelector';
+
+const HEX6_REGEX = /^#[0-9a-f]{6}$/i;
+
+const safeReadableOnColor = (color: string): string =>
+  HEX6_REGEX.test(color) ? readableOnColor(color) : '#FFFFFF';
 
 const LAUNCHER_ICONS: Array<{id: LauncherIcon; label: string; color: string}> =
   [
@@ -26,22 +35,14 @@ const LAUNCHER_ICONS: Array<{id: LauncherIcon; label: string; color: string}> =
     {id: 'lavender', label: 'Lavender', color: '#B2A4D4'},
   ];
 
-const THEME_MODES: Array<{
-  value: ThemeMode;
-  label: string;
-  icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
-}> = [
-  {value: 'system', label: 'Auto', icon: 'theme-light-dark'},
-  {value: 'dark', label: 'Dark', icon: 'weather-night'},
-  {value: 'light', label: 'Light', icon: 'white-balance-sunny'},
-];
-
-const SOLID_BACKGROUNDS = THEME_BACKGROUND_PRESETS.filter(
-  preset => preset.kind === 'color',
-);
-const GRADIENT_BACKGROUNDS = THEME_BACKGROUND_PRESETS.filter(
-  preset => preset.kind === 'gradient',
-);
+const triggerSelectionTick = () => {
+  if (!isTV && settingsStorage.isHapticFeedbackEnabled()) {
+    ReactNativeHapticFeedback.trigger('effectTick', {
+      enableVibrateFallback: true,
+      ignoreAndroidSystemSettings: false,
+    });
+  }
+};
 
 const AppearancePreference = () => {
   const source = useThemeStore(state => state.source);
@@ -53,8 +54,7 @@ const AppearancePreference = () => {
   const backgroundStyle = useThemeStore(state => state.backgroundStyle);
   const setBackgroundStyle = useThemeStore(state => state.setBackgroundStyle);
   const colors = useM3Colors();
-  const hostTheme = useM3HostTheme();
-  const isLight = hostTheme.colorScheme === 'light';
+  const isLight = isLightHex(colors.background);
 
   const [launcherIcon, setSelectedLauncherIcon] = useState<LauncherIcon>(() =>
     settingsStorage.getLauncherIcon(),
@@ -64,354 +64,510 @@ const AppearancePreference = () => {
   );
 
   const wallpaperActive = source === 'wallpaper';
+  const dividerStyle = {
+    height: 1,
+    backgroundColor: colors.outlineVariant,
+    opacity: isLight ? 0.8 : 0.6,
+  } as const;
+  const rowPressedBg = colors.surfaceContainerHighest;
 
-  const renderBackgroundOption = (
-    preset: (typeof THEME_BACKGROUND_PRESETS)[number],
-  ) => {
-    const selected = backgroundStyle === preset.id;
-    const variant = isLight ? preset.light : preset.dark;
-    return (
-      <TVFocusable
-        key={preset.id}
-        testID={`background-style-${preset.id}`}
-        accessibilityRole="button"
-        accessibilityLabel={`${preset.label} background`}
-        accessibilityState={{selected}}
-        borderRadius={16}
-        onPress={() => setBackgroundStyle(preset.id)}
-        style={{
-          minWidth: 74,
-          flexGrow: 1,
-          alignItems: 'center',
-          paddingVertical: 8,
-          paddingHorizontal: 6,
-          borderRadius: 16,
-          backgroundColor: selected
-            ? colors.surfaceContainerHighest
-            : colors.surfaceContainer,
-          borderWidth: selected ? 1.5 : 1,
-          borderColor: selected ? colors.primary : colors.outlineVariant,
-        }}>
+  const renderWallpaperRow = () => {
+    const rowContent = (
+      <View
+        style={[
+          styles.wallpaperInner,
+          !isDynamicColorAvailable ? styles.disabledOpacity : undefined,
+        ]}>
         <View
-          style={{
-            width: 36,
-            height: 24,
-            borderRadius: 10,
-            overflow: 'hidden',
-            backgroundColor: variant.base,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: colors.outlineVariant,
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginBottom: 6,
-          }}>
-          {variant.gradient ? (
-            <LinearGradient
-              colors={[...variant.gradient]}
-              locations={[0, 0.5, 1]}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : null}
-          {selected ? (
-            <MaterialCommunityIcons
-              name="check"
-              size={14}
-              color={isLight ? '#141418' : '#FFFFFF'}
-            />
-          ) : null}
+          style={[
+            styles.rowIconBadge,
+            {backgroundColor: colors.secondaryContainer},
+          ]}>
+          <MaterialCommunityIcons
+            name="wallpaper"
+            size={21}
+            color={colors.onSecondaryContainer}
+          />
         </View>
-        <AppText
-          role="labelSmall"
-          numberOfLines={1}
-          style={{
-            color: selected ? colors.onSurface : colors.onSurfaceVariant,
-            fontWeight: selected ? '600' : '500',
-          }}>
-          {preset.label}
-        </AppText>
-      </TVFocusable>
+        <View style={styles.rowTextBlock}>
+          <AppText
+            role="bodyLargeEmphasized"
+            numberOfLines={1}
+            style={{color: colors.onSurface}}>
+            Wallpaper colors
+          </AppText>
+          <AppText
+            role="bodySmall"
+            numberOfLines={2}
+            style={{color: colors.onSurfaceVariant, marginTop: 2}}>
+            {isDynamicColorAvailable
+              ? 'Match the system Material You palette'
+              : 'Requires Android 12 or newer'}
+          </AppText>
+        </View>
+        {isDynamicColorAvailable ? (
+          <MaterialCommunityIcons
+            name={wallpaperActive ? 'check-circle' : 'radiobox-blank'}
+            size={22}
+            color={wallpaperActive ? colors.primary : colors.outline}
+          />
+        ) : null}
+      </View>
+    );
+
+    const handlePress = () => {
+      triggerSelectionTick();
+      setSource('wallpaper');
+    };
+
+    if (isTV) {
+      return (
+        <TVFocusable
+          testID="accent-source-wallpaper"
+          accessibilityRole="button"
+          accessibilityLabel="Wallpaper colors"
+          accessibilityState={{
+            selected: wallpaperActive && isDynamicColorAvailable,
+            disabled: !isDynamicColorAvailable,
+          }}
+          disabled={!isDynamicColorAvailable}
+          onPress={handlePress}
+          borderRadius={12}>
+          {rowContent}
+        </TVFocusable>
+      );
+    }
+
+    return (
+      <Pressable
+        testID="accent-source-wallpaper"
+        accessibilityRole="button"
+        accessibilityLabel="Wallpaper colors"
+        accessibilityState={{
+          selected: wallpaperActive && isDynamicColorAvailable,
+          disabled: !isDynamicColorAvailable,
+        }}
+        disabled={!isDynamicColorAvailable}
+        android_ripple={{
+          color: rippleColor(colors.onSurface),
+          borderless: false,
+          foreground: true,
+        }}
+        onPress={handlePress}>
+        {({pressed}) => (
+          <View
+            style={
+              pressed ? {backgroundColor: rowPressedBg} : undefined
+            }>
+            {rowContent}
+          </View>
+        )}
+      </Pressable>
     );
   };
 
   return (
-    <View className="mb-6">
-      <AppText role="labelLarge" className="mb-3 text-m3-on-surface-variant">
-        Appearance
-      </AppText>
-      <Surface level="low" className="overflow-hidden">
-        <View className="p-4">
-          <SettingsSearchAnchor label="Theme mode">
-            <AppText role="bodyLargeEmphasized" className="text-m3-on-surface">
-              Theme mode
-            </AppText>
-          </SettingsSearchAnchor>
-          <AppText role="bodySmall" className="mt-1 text-m3-on-surface-variant">
-            Use dark, light, or match your device setting
+    <SettingsSection title="Theme">
+      <View style={styles.sectionBlock}>
+        <SettingsSearchAnchor label="Theme mode">
+          <AppText role="bodyLargeEmphasized" style={{color: colors.onSurface}}>
+            Theme mode
           </AppText>
-          <View className="mt-4 flex-row gap-2">
-            {THEME_MODES.map(option => {
-              const selected = mode === option.value;
-              return (
-                <TVFocusable
-                  key={option.value}
-                  testID={`theme-mode-${option.value}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${option.label} theme mode`}
-                  accessibilityState={{selected}}
-                  borderRadius={16}
-                  onPress={() => setMode(option.value)}
-                  style={{
-                    flex: 1,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                    minHeight: 42,
-                    paddingHorizontal: 10,
-                    borderRadius: 16,
-                    backgroundColor: selected
-                      ? colors.secondaryContainer
-                      : colors.surfaceContainer,
-                    borderWidth: selected ? 1.5 : 1,
-                    borderColor: selected ? colors.primary : colors.outlineVariant,
-                  }}>
-                  <MaterialCommunityIcons
-                    name={option.icon}
-                    size={16}
-                    color={
-                      selected
-                        ? colors.onSecondaryContainer
-                        : colors.onSurfaceVariant
-                    }
-                  />
-                  <AppText
-                    role="labelMediumEmphasized"
-                    numberOfLines={1}
-                    style={{
-                      color: selected
-                        ? colors.onSecondaryContainer
-                        : colors.onSurface,
-                    }}>
-                    {option.label}
-                  </AppText>
-                </TVFocusable>
-              );
-            })}
-          </View>
-        </View>
+        </SettingsSearchAnchor>
+        <AppText
+          role="bodySmall"
+          style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
+          Use dark, light, or match your device setting
+        </AppText>
+        <ThemeModeSelector mode={mode} onSelect={setMode} />
+      </View>
 
-        <View className="h-px bg-m3-outline-variant" />
+      <View style={dividerStyle} />
 
-        <View className="p-4">
-          <SettingsSearchAnchor label="Background style">
-            <AppText role="bodyLargeEmphasized" className="text-m3-on-surface">
-              Background style
-            </AppText>
-          </SettingsSearchAnchor>
-          <AppText role="bodySmall" className="mt-1 text-m3-on-surface-variant">
-            Minimal neutral tones or subtle ambient gradients
+      <View style={styles.sectionBlock}>
+        <SettingsSearchAnchor label="Background style">
+          <AppText role="bodyLargeEmphasized" style={{color: colors.onSurface}}>
+            Background style
           </AppText>
+        </SettingsSearchAnchor>
+        <AppText
+          role="bodySmall"
+          style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
+          Minimal neutral tones or subtle ambient gradients
+        </AppText>
+        <BackgroundStylePicker
+          backgroundStyle={backgroundStyle}
+          onSelect={setBackgroundStyle}
+        />
+      </View>
 
-          <AppText
-            role="labelMedium"
-            style={{color: colors.onSurfaceVariant, marginTop: 14, marginBottom: 8}}>
-            Colors
+      <View style={dividerStyle} />
+
+      {Platform.OS === 'android' ? (
+        <>
+          {renderWallpaperRow()}
+          <View style={dividerStyle} />
+        </>
+      ) : null}
+
+      <View style={styles.sectionBlock}>
+        <SettingsSearchAnchor label="Accent color">
+          <AppText role="bodyLargeEmphasized" style={{color: colors.onSurface}}>
+            Accent color
           </AppText>
-          <View className="flex-row flex-wrap gap-2">
-            {SOLID_BACKGROUNDS.map(renderBackgroundOption)}
-          </View>
-
-          <AppText
-            role="labelMedium"
-            style={{color: colors.onSurfaceVariant, marginTop: 14, marginBottom: 8}}>
-            Gradients
-          </AppText>
-          <View className="flex-row flex-wrap gap-2">
-            {GRADIENT_BACKGROUNDS.map(renderBackgroundOption)}
-          </View>
-        </View>
-
-        <View className="h-px bg-m3-outline-variant" />
-
-        {Platform.OS === 'android' ? (
-          <>
-            <TVFocusable
-              testID="accent-source-wallpaper"
-              disabled={!isDynamicColorAvailable}
-              onPress={() => setSource('wallpaper')}
-              borderRadius={12}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                padding: 16,
-              }}>
+        </SettingsSearchAnchor>
+        <AppText
+          role="bodySmall"
+          style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
+          Choose a curated accent for buttons and highlights
+        </AppText>
+        <View style={styles.swatchRow}>
+          {M3_SEEDS.map(seed => {
+            const isSelected =
+              source === 'custom' &&
+              primary.toLowerCase() === seed.color.toLowerCase();
+            const contrastColor = safeReadableOnColor(seed.color);
+            const swatchCircle = (
               <View
-                className="mr-4 h-11 w-11 items-center justify-center rounded-2xl"
-                style={{backgroundColor: colors.tertiaryContainer}}>
-                <MaterialCommunityIcons
-                  name="wallpaper"
-                  size={22}
-                  color={colors.onTertiaryContainer}
-                />
-              </View>
-              <View className="mr-4 flex-1 shrink">
-                <AppText
-                  role="bodyLargeEmphasized"
-                  numberOfLines={1}
-                  className="text-m3-on-surface">
-                  Wallpaper colors
-                </AppText>
-                <AppText
-                  role="bodySmall"
-                  numberOfLines={2}
-                  className="mt-1 text-m3-on-surface-variant">
-                  {isDynamicColorAvailable
-                    ? 'Match the system Material You palette'
-                    : 'Requires Android 12 or newer'}
-                </AppText>
-              </View>
-              {wallpaperActive && isDynamicColorAvailable ? (
-                <MaterialCommunityIcons
-                  name="check-circle"
-                  size={22}
-                  color={colors.primary}
-                />
-              ) : null}
-            </TVFocusable>
-
-            <View className="h-px bg-m3-outline-variant" />
-          </>
-        ) : null}
-
-        <View className="p-4">
-          <SettingsSearchAnchor label="Accent color">
-            <AppText role="bodyLargeEmphasized" className="text-m3-on-surface">
-              Accent color
-            </AppText>
-          </SettingsSearchAnchor>
-          <AppText role="bodySmall" className="mt-1 text-m3-on-surface-variant">
-            Choose a curated accent for buttons and highlights
-          </AppText>
-          <View className="mt-4 flex-row flex-wrap gap-3">
-            {M3_SEEDS.map(seed => {
-              const isSelected =
-                source === 'custom' &&
-                primary.toLowerCase() === seed.color.toLowerCase();
-              return (
-                <TVFocusable
-                  key={seed.color}
-                  testID={`accent-seed-${seed.name}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${seed.name} accent color`}
-                  accessibilityState={{selected: isSelected}}
-                  borderRadius={18}
-                  onPress={() => {
-                    setSource('custom');
-                    setPrimary(seed.color);
-                  }}
-                  style={{
+                style={[
+                  styles.accentCircle,
+                  {
                     backgroundColor: seed.color,
                     borderColor: isSelected
                       ? colors.onSurface
                       : colors.outlineVariant,
-                    borderRadius: 18,
-                    borderWidth: isSelected ? 3 : 1,
-                    height: 52,
-                    width: 52,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}>
+                    borderWidth: isSelected ? 2.5 : 1,
+                  },
+                ]}>
+                {isSelected ? (
                   <MaterialCommunityIcons
-                    name={isSelected ? 'check' : 'palette'}
-                    size={22}
-                    color={isSelected ? colors.onSurface : '#17100F'}
+                    name="check"
+                    size={20}
+                    color={contrastColor}
                   />
-                </TVFocusable>
+                ) : null}
+              </View>
+            );
+
+            const swatchLabel = (
+              <AppText
+                role="labelSmall"
+                numberOfLines={1}
+                style={[
+                  styles.swatchLabel,
+                  {
+                    color: isSelected
+                      ? colors.onSurface
+                      : colors.onSurfaceVariant,
+                    fontWeight: isSelected ? '700' : '500',
+                  },
+                ]}>
+                {seed.name}
+              </AppText>
+            );
+
+            const onSelectSeed = () => {
+              triggerSelectionTick();
+              setSource('custom');
+              setPrimary(seed.color);
+            };
+
+            if (isTV) {
+              return (
+                <View key={seed.color} style={styles.swatchCol}>
+                  <TVFocusable
+                    testID={`accent-seed-${seed.name}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${seed.name} accent color`}
+                    accessibilityState={{selected: isSelected}}
+                    borderRadius={22}
+                    focusScale={1.08}
+                    onPress={onSelectSeed}>
+                    {swatchCircle}
+                  </TVFocusable>
+                  {swatchLabel}
+                </View>
               );
-            })}
-          </View>
+            }
+
+            return (
+              <View key={seed.color} style={styles.swatchCol}>
+                <View style={styles.circleClip}>
+                  <Pressable
+                    testID={`accent-seed-${seed.name}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${seed.name} accent color`}
+                    accessibilityState={{selected: isSelected}}
+                    hitSlop={{top: 4, left: 6, right: 6, bottom: 22}}
+                    android_ripple={{
+                      color: rippleColor(contrastColor),
+                      borderless: false,
+                      foreground: true,
+                    }}
+                    onPress={onSelectSeed}>
+                    {({pressed}) => (
+                      <View style={pressed ? styles.pressed : undefined}>
+                        {swatchCircle}
+                      </View>
+                    )}
+                  </Pressable>
+                </View>
+                {swatchLabel}
+              </View>
+            );
+          })}
         </View>
+      </View>
 
-        <View className="h-px bg-m3-outline-variant" />
+      <View style={dividerStyle} />
 
-        {Platform.OS === 'android' ? (
-          <View className="p-4">
+      {Platform.OS === 'android' ? (
+        <>
+          <View style={styles.sectionBlock}>
             <SettingsSearchAnchor label="Launcher icon">
-              <AppText role="bodyLargeEmphasized" className="text-m3-on-surface">
+              <AppText
+                role="bodyLargeEmphasized"
+                style={{color: colors.onSurface}}>
                 Launcher icon
               </AppText>
             </SettingsSearchAnchor>
             <AppText
               role="bodySmall"
-              className="mt-1 text-m3-on-surface-variant">
+              style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
               {isTV
                 ? 'Choose the icon color shown on your home screen. It applies after you leave Vega.'
                 : 'Choose the icon color shown on your home screen'}
             </AppText>
-            <View className="mt-4 flex-row gap-3">
+            <View style={styles.swatchRow}>
               {LAUNCHER_ICONS.map(icon => {
                 const isSelected = launcherIcon === icon.id;
-                return (
-                  <TVFocusable
-                    key={icon.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${icon.label} launcher icon`}
-                    accessibilityState={{selected: isSelected}}
-                    borderRadius={18}
-                    onPress={async () => {
-                      try {
-                        await setLauncherIcon(icon.id);
-                        settingsStorage.setLauncherIcon(icon.id);
-                        setSelectedLauncherIcon(icon.id);
-                      } catch {
-                        Toast.show('Could not change the launcher icon', Toast.LONG);
-                      }
-                    }}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: icon.color,
-                      borderColor: isSelected
-                        ? colors.onSurface
-                        : colors.outlineVariant,
-                      borderRadius: 18,
-                      borderWidth: isSelected ? 3 : 1,
-                      height: 52,
-                      justifyContent: 'center',
-                      width: 52,
-                    }}>
+                const contrastColor = safeReadableOnColor(icon.color);
+                const iconBox = (
+                  <View
+                    style={[
+                      styles.launcherSquircle,
+                      {
+                        backgroundColor: icon.color,
+                        borderColor: isSelected
+                          ? colors.onSurface
+                          : colors.outlineVariant,
+                        borderWidth: isSelected ? 2.5 : 1,
+                      },
+                    ]}>
                     <MaterialCommunityIcons
                       name={isSelected ? 'check' : 'rocket-launch-outline'}
-                      size={22}
-                      color={
-                        isSelected
-                          ? icon.id === 'white'
-                            ? '#211F1E'
-                            : colors.scrim
-                          : icon.id === 'white'
-                            ? '#211F1E'
-                            : '#17100F'
-                      }
+                      size={20}
+                      color={contrastColor}
                     />
-                  </TVFocusable>
+                  </View>
+                );
+
+                const iconLabel = (
+                  <AppText
+                    role="labelSmall"
+                    numberOfLines={1}
+                    style={[
+                      styles.swatchLabel,
+                      {
+                        color: isSelected
+                          ? colors.onSurface
+                          : colors.onSurfaceVariant,
+                        fontWeight: isSelected ? '700' : '500',
+                      },
+                    ]}>
+                    {icon.label}
+                  </AppText>
+                );
+
+                const onSelectIcon = async () => {
+                  triggerSelectionTick();
+                  try {
+                    await setLauncherIcon(icon.id);
+                    settingsStorage.setLauncherIcon(icon.id);
+                    setSelectedLauncherIcon(icon.id);
+                  } catch {
+                    Toast.show('Could not change the launcher icon', Toast.LONG);
+                  }
+                };
+
+                if (isTV) {
+                  return (
+                    <View key={icon.id} style={styles.swatchCol}>
+                      <TVFocusable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${icon.label} launcher icon`}
+                        accessibilityState={{selected: isSelected}}
+                        borderRadius={14}
+                        focusScale={1.08}
+                        onPress={onSelectIcon}>
+                        {iconBox}
+                      </TVFocusable>
+                      {iconLabel}
+                    </View>
+                  );
+                }
+
+                return (
+                  <View key={icon.id} style={styles.swatchCol}>
+                    <View style={styles.squircleClip}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${icon.label} launcher icon`}
+                        accessibilityState={{selected: isSelected}}
+                        hitSlop={{top: 4, left: 6, right: 6, bottom: 22}}
+                        android_ripple={{
+                          color: rippleColor(contrastColor),
+                          borderless: false,
+                          foreground: true,
+                        }}
+                        onPress={onSelectIcon}>
+                        {({pressed}) => (
+                          <View style={pressed ? styles.pressed : undefined}>
+                            {iconBox}
+                          </View>
+                        )}
+                      </Pressable>
+                    </View>
+                    {iconLabel}
+                  </View>
                 );
               })}
             </View>
           </View>
-        ) : null}
 
-        <SettingsSwitchRow
-          title="Dynamic info accent"
-          description="Match the info page accent to each title's artwork"
-          value={dynamicInfoAccentEnabled}
-          onValueChange={enabled => {
-            setDynamicInfoAccentEnabled(enabled);
-            settingsStorage.setDynamicInfoAccentEnabled(enabled);
-          }}
-          divider={false}
-        />
-      </Surface>
-    </View>
+          <View style={dividerStyle} />
+        </>
+      ) : null}
+
+      <SettingsSwitchRow
+        title="Dynamic info accent"
+        description="Match the info page accent to each title's artwork"
+        value={dynamicInfoAccentEnabled}
+        onValueChange={enabled => {
+          setDynamicInfoAccentEnabled(enabled);
+          settingsStorage.setDynamicInfoAccentEnabled(enabled);
+        }}
+        divider
+      />
+      <BlurSettings />
+    </SettingsSection>
   );
 };
+
+const BlurSettings = () => {
+  const colors = useM3Colors();
+  const blurEnabled = useThemeStore(state => state.blurEnabled);
+  const blurStrength = useThemeStore(state => state.blurStrength);
+  const setBlurEnabled = useThemeStore(state => state.setBlurEnabled);
+  const setBlurStrength = useThemeStore(state => state.setBlurStrength);
+  const [draft, setDraft] = useState(blurStrength);
+  const lightMode = isLightHex(colors.background);
+  // Blur only applies to the glass tab bar; the Material bar has nothing behind it to blur.
+  const glassTabBar = useNavigationPreferencesStore(state => state.glassTabBar);
+  if (!glassTabBar) return null;
+  return (
+    <>
+      <SettingsSwitchRow
+        title="Blur effects"
+        description={
+          lightMode
+            ? 'Blurs the glass tab bar and provider drawer. Not used in light mode. May reduce performance on slower devices.'
+            : 'Blurs the glass tab bar and provider drawer. May reduce performance on slower devices.'
+        }
+        value={blurEnabled}
+        onValueChange={setBlurEnabled}
+        divider={blurEnabled}
+      />
+      {blurEnabled ? (
+        <SettingsSliderRow
+          title="Transparency vs blur"
+          description="Left keeps plain see-through glass, right blurs more"
+          value={draft}
+          min={0}
+          max={100}
+          step={5}
+          valueDisplay={`${draft}%`}
+          widestValue="100%"
+          onValueChange={setDraft}
+          onValueChangeFinished={value => setBlurStrength(value)}
+          divider={false}
+        />
+      ) : null}
+    </>
+  );
+};
+
+const styles = StyleSheet.create({
+  sectionBlock: {
+    padding: 16,
+  },
+  blockDescription: {
+    marginTop: 4,
+  },
+  wallpaperInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+  },
+  rowIconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    marginRight: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowTextBlock: {
+    flex: 1,
+    flexShrink: 1,
+    marginRight: 16,
+  },
+  disabledOpacity: {
+    opacity: 0.55,
+  },
+  swatchRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 16,
+  },
+  swatchCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  circleClip: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    overflow: 'hidden',
+  },
+  accentCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  squircleClip: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  launcherSquircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchLabel: {
+    marginTop: 6,
+    fontSize: 11,
+    textAlign: 'center',
+  },
+  pressed: {
+    opacity: 0.8,
+  },
+});
 
 export default AppearancePreference;

@@ -46,6 +46,22 @@ import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesS
 import LibraryCollectionDialog from './library/LibraryCollectionDialog';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {isLightHex, mixHex} from '../theme/seeds';
+import {resolveThemeBackground} from '../theme/backgrounds';
+import useThemeStore from '../lib/zustand/themeStore';
+
+// Color of the theme backdrop (M3ThemeProvider draws it full-screen with stops at
+// 0, 0.45 and 1) at a given fraction of the screen height.
+const backdropColorAt = (stops: readonly string[], t: number): string => {
+  const lerp = (a: string, b: string, k: number) => {
+    const pa = a.replace('#', ''), pb = b.replace('#', '');
+    const ch = (i: number) => Math.round(
+      parseInt(pa.slice(i, i + 2), 16) * (1 - k) + parseInt(pb.slice(i, i + 2), 16) * k,
+    ).toString(16).padStart(2, '0');
+    return `#${ch(0)}${ch(2)}${ch(4)}`;
+  };
+  const x = Math.min(1, Math.max(0, t));
+  return x <= 0.45 ? lerp(stops[0], stops[1], x / 0.45) : lerp(stops[1], stops[2], (x - 0.45) / 0.55);
+};
 
 import Button from './ui/Button';
 import AppText from './ui/Text';
@@ -63,6 +79,21 @@ interface HeroProps {
 }
 
 const IMAGE_COLOR_FALLBACK = '#FFFFFF';
+
+const hexToRgba = (hex: string, alpha: number): string => {
+  const clean = hex.replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map(ch => ch + ch)
+          .join('')
+      : clean;
+  const r = Number.parseInt(full.slice(0, 2), 16) || 0;
+  const g = Number.parseInt(full.slice(2, 4), 16) || 0;
+  const b = Number.parseInt(full.slice(4, 6), 16) || 0;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
 
 const getReadableContentColor = (backgroundColor: string) => {
   const hex = backgroundColor.replace('#', '').slice(0, 6);
@@ -382,7 +413,8 @@ const Hero = memo(
     // The image is drawn once its size is known, so it never jumps from sharp
     // to blurred.
     const {ready: artworkReady, posterLike, aspectRatio} = useArtworkShape(imageUri);
-    const {width: viewportWidth} = useWindowDimensions();
+    const {width: viewportWidth, height: viewportHeight} = useWindowDimensions();
+    const backgroundStyle = useThemeStore(state => state.backgroundStyle);
     // The title block waits for the same measurement, so it appears once at
     // its final size instead of shrinking when poster mode kicks in.
     const textReady = !imageUri || failedImageUri === imageUri || artworkReady;
@@ -454,19 +486,40 @@ const Hero = memo(
       });
     }, [hero, heroData, navigation, provider.value]);
 
-    const heroBottomStop = isLightHex(colors.background)
-      ? 'rgba(12, 12, 16, 0.94)'
+    const isLight = isLightHex(colors.background);
+    // The hero must fade into whatever the active background shows right below it,
+    // including gradient presets, in both light and dark mode.
+    const themeBackground = resolveThemeBackground(backgroundStyle, isLight ? 'light' : 'dark');
+    const fadeColor = themeBackground.gradientColors
+      ? backdropColorAt(themeBackground.gradientColors, HERO_HEIGHT / Math.max(1, viewportHeight))
       : colors.background;
+    const gradientColors = isLight
+      ? [
+          'rgba(0,0,0,0.22)',
+          'rgba(0,0,0,0)',
+          hexToRgba(fadeColor, 0),
+          hexToRgba(fadeColor, 0.78),
+          fadeColor,
+        ]
+      : [
+          'rgba(0,0,0,0.2)',
+          'rgba(0,0,0,0.08)',
+          'rgba(0,0,0,0.72)',
+          fadeColor,
+        ];
+    const gradientLocations = isLight
+      ? [0, 0.24, 0.56, 0.82, 1]
+      : [0, 0.28, 0.7, 1];
+    const watchNowColor =
+      isLight && searchButtonColor === IMAGE_COLOR_FALLBACK
+        ? colors.primary
+        : searchButtonColor;
 
     return (
       <GestureDetector gesture={swipeGesture}>
         <View
           style={{
-            backgroundColor: isLightHex(colors.background)
-              ? '#111116'
-              : colors.surfaceContainerLow,
-            borderBottomLeftRadius: 28,
-            borderBottomRightRadius: 28,
+            backgroundColor: fadeColor,
             height: HERO_HEIGHT,
             overflow: 'hidden',
           }}>
@@ -503,13 +556,8 @@ const Hero = memo(
           </Animated.View>
 
           <LinearGradient
-            colors={[
-              'rgba(0,0,0,0.2)',
-              'rgba(0,0,0,0.08)',
-              'rgba(0,0,0,0.72)',
-              heroBottomStop,
-            ]}
-            locations={[0, 0.28, 0.7, 1]}
+            colors={gradientColors}
+            locations={gradientLocations}
             style={{position: 'absolute', inset: 0}}
           />
           {showPoster ? (
@@ -628,7 +676,7 @@ const Hero = memo(
                     numberOfLines={posterLike ? 1 : 2}
                     role={posterLike ? 'titleLargeEmphasized' : 'headlineLarge'}
                     style={{
-                      color: '#FFFFFF',
+                      color: isLight ? colors.onBackground : '#FFFFFF',
                       maxWidth: 300,
                       textAlign: 'center',
                     }}>
@@ -649,8 +697,12 @@ const Hero = memo(
                       <View
                         key={genre}
                         style={{
-                          backgroundColor: 'rgba(32, 28, 28, 0.82)',
-                          borderColor: 'rgba(255,255,255,0.24)',
+                          backgroundColor: isLight
+                            ? hexToRgba(colors.surfaceContainerHigh, 0.88)
+                            : 'rgba(32, 28, 28, 0.82)',
+                          borderColor: isLight
+                            ? colors.outlineVariant
+                            : 'rgba(255,255,255,0.24)',
                           borderRadius: 12,
                           borderWidth: 1,
                           paddingHorizontal: posterLike ? 8 : 10,
@@ -662,7 +714,7 @@ const Hero = memo(
                               ? 'labelSmallEmphasized'
                               : 'labelMediumEmphasized'
                           }
-                          style={{color: '#FFFFFF'}}>
+                          style={{color: isLight ? colors.onSurface : '#FFFFFF'}}>
                           {genre}
                         </AppText>
                       </View>
@@ -685,8 +737,8 @@ const Hero = memo(
                 ref={watchNowRef}
                 onLayout={updateWatchNowNode}
                 variant="filled"
-                containerColor={searchButtonColor}
-                contentColor={getReadableContentColor(searchButtonColor)}
+                containerColor={watchNowColor}
+                contentColor={getReadableContentColor(watchNowColor)}
                 nextFocusUp={topFocusNode}
                 onPress={openDetails}>
                 Watch now
@@ -724,8 +776,12 @@ const Hero = memo(
                     style={{
                       backgroundColor:
                         index === activeIndex
-                          ? '#FFFFFF'
-                          : 'rgba(255,255,255,0.4)',
+                          ? isLight
+                            ? colors.onBackground
+                            : '#FFFFFF'
+                          : isLight
+                            ? 'rgba(0,0,0,0.28)'
+                            : 'rgba(255,255,255,0.4)',
                       borderRadius: 3,
                       height: 6,
                       width: index === activeIndex ? 18 : 6,

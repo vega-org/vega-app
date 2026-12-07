@@ -92,7 +92,7 @@ export const EpisodeDetailsDialog: React.FC<EpisodeDetailsDialogProps> = ({
               <MaterialCommunityIcons
                 name="close"
                 size={24}
-                color="#CCCCCC"
+                color={colors.onSurfaceVariant}
               />
             </TVFocusable>
           )}
@@ -119,11 +119,11 @@ export const EpisodeDetailsDialog: React.FC<EpisodeDetailsDialogProps> = ({
             style={{
               marginTop: 16,
               paddingVertical: 12,
-              backgroundColor: 'rgba(255, 255, 255, 0.1)',
+              backgroundColor: colors.surfaceContainerHighest,
               borderRadius: 14,
               alignItems: 'center',
             }}>
-            <Text style={{color: '#FFFFFF', fontWeight: '600', fontSize: 15}}>
+            <Text style={{color: colors.onSurface, fontWeight: '600', fontSize: 15}}>
               Close
             </Text>
           </TVFocusable>

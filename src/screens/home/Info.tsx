@@ -39,6 +39,7 @@ import useWatchListStore from '../../lib/zustand/watchListStore';
 import {M3PaletteContext, useM3Colors} from '../../theme/M3PaletteContext';
 import type {MaterialColors} from '../../theme/colors';
 import {buildDetailPalette} from '../../theme/detailPalette';
+import {isLightHex} from '../../theme/seeds';
 import ContentOverview, {
   shouldShowSearchInOverview,
 } from './components/ContentOverview';
@@ -240,9 +241,8 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
     if (iosPhone) {
       statusUnderlap.value = Math.max(0, Math.min(offsetY / 36, 1));
-    } else {
-      setStatusBarScrimVisible(offsetY > 12);
     }
+    setStatusBarScrimVisible(offsetY > 12);
     setIsAtTop(offsetY <= 0);
   }, [iosPhone, statusUnderlap]);
 
@@ -368,7 +368,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           justifyContent: 'center',
           padding: 24,
         }}>
-        <StatusBar style="light" />
+        {screenFocused && <StatusBar style={isLightHex(colors.background) ? 'dark' : 'light'} />}
         <AppText
           role="headlineSmallEmphasized"
           style={{color: colors.error, textAlign: 'center'}}>
@@ -404,8 +404,8 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     !info || (dynamicInfoAccentEnabled && !initialAccentReady);
   if (isContentLoading) {
     return (
-      <View style={{backgroundColor: '#000000', flex: 1}}>
-        <StatusBar style="light" />
+      <View style={{backgroundColor: colors.background, flex: 1}}>
+        {screenFocused && <StatusBar style={isLightHex(colors.background) ? 'dark' : 'light'} />}
         <InfoSkeleton onBack={navigation.goBack} />
       </View>
     );
@@ -447,7 +447,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               />
             ) : null}
           </View>
-          <StatusBar style="light" />
+          {screenFocused && <StatusBar style={isLightHex(detailColors.background) && statusBarScrimVisible ? 'dark' : 'light'} />}
           <TVFocusGuide autoFocus={true} trapFocusDown={true} trapFocusRight={true} style={{flex: 1}}>
           <ScreenOverlayHost>
           <FlatList

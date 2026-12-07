@@ -330,7 +330,7 @@ const Downloads = () => {
         : hasCards ? [firstCardRef] : [exploreButtonRef]}
       style={{flex: 1, backgroundColor: colors.background, paddingTop: isTV || (Platform.OS === 'ios' && !isSelectionMode) ? 0 : insets.top}}>
       <ThemeBackdrop />
-      <StatusBar style={statusBarStyle} />
+      {screenFocused && <StatusBar style={statusBarStyle} />}
 
       {isSelectionMode ? (
         <DownloadsSelectionHeader

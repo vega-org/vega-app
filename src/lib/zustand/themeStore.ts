@@ -20,6 +20,12 @@ export interface Theme {
   setSource: (source: AccentSource) => void;
   setMode: (mode: ThemeMode) => void;
   setBackgroundStyle: (style: BackgroundPresetId) => void;
+  /** Real blur behind the glass tab bar and provider drawer. Dark mode only; off by default for performance. */
+  blurEnabled: boolean;
+  /** 0 = plain translucent glass, 100 = strongest blur. */
+  blurStrength: number;
+  setBlurEnabled: (enabled: boolean) => void;
+  setBlurStrength: (strength: number) => void;
 }
 
 const useThemeStore = create<Theme>()(
@@ -30,6 +36,11 @@ const useThemeStore = create<Theme>()(
       source: settingsStorage.getAccentSource(),
       mode: settingsStorage.getThemeMode(),
       backgroundStyle: settingsStorage.getBackgroundStyle(),
+      blurEnabled: false,
+      blurStrength: 60,
+      setBlurEnabled: (blurEnabled: boolean) => set({blurEnabled}),
+      setBlurStrength: (blurStrength: number) =>
+        set({blurStrength: Math.min(100, Math.max(0, Math.round(blurStrength)))}),
 
       setPrimary: (primary: Theme['primary']) => {
         set({primary});

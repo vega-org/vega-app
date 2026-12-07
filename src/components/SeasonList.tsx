@@ -31,8 +31,7 @@ import {ifExists} from '../lib/file/ifExists';
 import {isTV} from '../lib/tv';
 import {useEpisodes, useStreamData} from '../lib/hooks/useEpisodes';
 import EpisodeListSkeleton from './EpisodeListSkeleton';
-import SeasonTabs from './season/SeasonTabs';
-import FullNamePickerModal, {extractStreamBadges} from './season/FullNamePickerModal';
+import FullNamePickerModal from './season/FullNamePickerModal';
 import {
   createDesktopCompatibleFileName,
   createEpisodeDownloadId,
@@ -45,7 +44,6 @@ import useDownloadsStore from '../lib/zustand/downloadsStore';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import MaterialDialogSurface from './ui/MaterialDialogSurface';
 import LoadingIndicator from './ui/LoadingIndicator';
-import {LEGACY_TERTIARY_BACKGROUND} from '../theme/seeds';
 import Text from './ui/Text';
 import EpisodeRowContent from './EpisodeRowContent';
 import EpisodeDetailsDialog from './EpisodeDetailsDialog';
@@ -88,8 +86,6 @@ import {
   resolveTorrentStream,
 } from '../lib/torrentStream';
 
-const CONTROL_TEXT = '#F5F0EF';
-const CONTROL_TEXT_MUTED = '#D4CBC9';
 // const CONTROL_OUTLINE = '#494240';
 
 interface SeasonListProps {
@@ -222,6 +218,7 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
   selectionMark,
   selected,
 }) => {
+  const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const selectionA11y =
     selected === undefined
@@ -247,10 +244,10 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
         <View
           className="min-h-[76px] flex-row w-full items-center px-3 py-2"
           style={{
-            backgroundColor: LEGACY_TERTIARY_BACKGROUND,
+            backgroundColor: colors.surfaceContainer,
             borderRadius: 14,
             borderWidth: 1,
-            borderColor: 'rgba(255,255,255,0.08)',
+            borderColor: colors.outlineVariant,
           }}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -270,8 +267,8 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
               image={item.image}
             thumbnail={thumbnail}
               accentColor={primary}
-              textColor={CONTROL_TEXT}
-              mutedTextColor={CONTROL_TEXT_MUTED}
+              textColor={colors.onSurface}
+              mutedTextColor={colors.onSurfaceVariant}
               onShowDetailsPressIn={onShowDetailsPressIn}
               onShowDetails={onShowDetails}
             />
@@ -317,14 +314,14 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
             alignItems: 'center',
             paddingHorizontal: 12,
             paddingVertical: 10,
-            backgroundColor: LEGACY_TERTIARY_BACKGROUND,
+            backgroundColor: colors.surfaceContainer,
             borderRadius: 14,
             borderWidth: 1,
-            borderColor: 'rgba(255, 255, 255, 0.08)',
+            borderColor: colors.outlineVariant,
             gap: 12,
           }}
           focusedStyle={{
-            backgroundColor: '#262626',
+            backgroundColor: colors.surfaceContainerHighest,
           }}>
           <EpisodeRowContent
             title={displayTitle}
@@ -332,8 +329,8 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
             image={item.image}
             thumbnail={thumbnail}
             accentColor={primary}
-            textColor={CONTROL_TEXT}
-            mutedTextColor={CONTROL_TEXT_MUTED}
+            textColor={colors.onSurface}
+            mutedTextColor={colors.onSurfaceVariant}
             onShowDetailsPressIn={onShowDetailsPressIn}
             onShowDetails={onShowDetails}
           />
@@ -353,12 +350,12 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
               width: 48,
               height: 48,
               borderRadius: 24,
-              backgroundColor: LEGACY_TERTIARY_BACKGROUND,
+              backgroundColor: colors.surfaceContainer,
               alignItems: 'center',
               justifyContent: 'center',
               marginLeft: 8,
               borderWidth: 1,
-              borderColor: 'rgba(255, 255, 255, 0.08)',
+              borderColor: colors.outlineVariant,
             }}>
             <MaterialCommunityIcons
               name="information-outline"
@@ -420,10 +417,10 @@ const ServerRowItem = ({
         flexDirection: 'row',
         alignItems: 'center',
         padding: 12,
-        backgroundColor: tvFocused ? '#262626' : LEGACY_TERTIARY_BACKGROUND,
+        backgroundColor: tvFocused ? colors.surfaceContainerHighest : colors.surfaceContainer,
         borderRadius: 14,
         borderWidth: tvFocused ? 2.5 : 1,
-        borderColor: tvFocused ? focusBorderColor : 'rgba(255,255,255,0.08)',
+        borderColor: tvFocused ? focusBorderColor : colors.outlineVariant,
       }}
       onPress={onPress}>
       <View style={{flex: 1, minWidth: 0}}>
@@ -431,7 +428,7 @@ const ServerRowItem = ({
           <Text
             className="text-base capitalize font-bold flex-1"
             numberOfLines={1}
-            style={{color: CONTROL_TEXT}}>
+            style={{color: colors.onSurface}}>
             {item.server || `Server ${index + 1}`}
           </Text>
           {quality ? (
@@ -447,7 +444,7 @@ const ServerRowItem = ({
           ) : null}
         </View>
         {metaParts.length > 0 ? (
-          <Text className="text-xs mt-0.5" style={{color: CONTROL_TEXT_MUTED}}>
+          <Text className="text-xs mt-0.5" style={{color: colors.onSurfaceVariant}}>
             {metaParts.join(' • ')}
           </Text>
         ) : null}
@@ -457,10 +454,10 @@ const ServerRowItem = ({
               <View
                 key={`tag-${tagIndex}`}
                 className="rounded-md px-2 py-0.5"
-                style={{backgroundColor: 'rgba(255,255,255,0.12)'}}>
+                style={{backgroundColor: colors.surfaceContainerHigh}}>
                 <Text
                   className="text-[10px] font-bold uppercase tracking-wider"
-                  style={{color: CONTROL_TEXT}}>
+                  style={{color: colors.onSurfaceVariant}}>
                   {tag}
                 </Text>
               </View>
@@ -597,6 +594,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   // UI state
   const [vlcLoading, setVlcLoading] = useState<boolean>(false);
   const [showStreamsModal, setShowStreamsModal] = useState<boolean>(false);
+  const [showSeasonModal, setShowSeasonModal] = useState(false);
   const [selectedMovieStreamLink, setSelectedMovieStreamLink] = useState<string | null>(null);
   const [stickyMenu, setStickyMenu] = useState<StickyMenuState>({
     active: false,
@@ -1989,11 +1987,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         return {
           key: `${item.link}-${idx}`,
           fullTitle,
-          badges: extractStreamBadges(fullTitle),
           selected: selectedMovieStreamLink
             ? item.link === selectedMovieStreamLink
             : idx === 0,
-          actionLabel: 'Play ›',
         };
       }),
     [validDirectLinks, selectedMovieStreamLink],
@@ -2004,20 +2000,77 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       validDirectLinks[0],
     [validDirectLinks, selectedMovieStreamLink],
   );
+  const seasonKey = (item?: Link) =>
+    item ? item.episodesLink || item.directLinks?.[0]?.link || item.title : '';
+  const seasonPickerOptions = LinkList.map(item => ({
+    key: seasonKey(item),
+    fullTitle: item.title || 'Unknown',
+    selected: seasonKey(item) === seasonKey(activeSeason),
+  }));
+  // Same field as main's season dropdown; tapping it opens the picker dialog.
+  const renderPickerField = (
+    label: string,
+    accessibilityName: string,
+    onPress: () => void,
+  ) => (
+      <TVTouchable
+        accessibilityRole="button"
+        accessibilityLabel={`${accessibilityName}, ${label}`}
+        focusBorderRadius={12}
+        onPress={onPress}
+        style={{
+          minHeight: 48,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          marginBottom: 10,
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: colors.outlineVariant,
+          backgroundColor: colors.surfaceContainerHigh,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+        }}>
+        <Text
+          numberOfLines={1}
+          style={{flex: 1, color: colors.onSurface, fontSize: 16}}>
+          {label}
+        </Text>
+        <MaterialCommunityIcons name="menu-down" size={24} color={colors.primary} />
+      </TVTouchable>
+  );
+  const renderSeasonField = () =>
+    LinkList.length > 0
+      ? renderPickerField(
+          activeSeason?.title || 'Select Season',
+          isMovie ? 'Select stream' : 'Select season',
+          () => setShowSeasonModal(true),
+        )
+      : null;
+  const seasonPickerModal = (
+    <FullNamePickerModal
+      visible={showSeasonModal}
+      title={isMovie ? 'Select Stream' : 'Select Season'}
+      options={seasonPickerOptions}
+      focusBorderColor={focusBorderColor}
+      onSelect={(_, index) => {
+        setShowSeasonModal(false);
+        const picked = LinkList[index];
+        if (picked) handleSeasonChange(picked);
+      }}
+      onClose={() => setShowSeasonModal(false)}
+    />
+  );
+
   if (episodeLoading) {
     return (
       <View>
         {LinkList.length > 1 && (!isMovie || !canFlattenMovieStreams) && (
-          <SeasonTabs
-            items={LinkList}
-            activeItem={activeSeason}
-            onSelect={handleSeasonChange}
-            label={isMovie ? 'Streams' : 'Seasons'}
-            focusBorderColor={focusBorderColor}
-          />
+          renderSeasonField()
         )}
 
         <EpisodeListSkeleton />
+        {seasonPickerModal}
       </View>
     );
   }
@@ -2034,10 +2087,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           {episodeError.message || 'Failed to load episodes. Please try again.'}
         </Text>
         <TVTouchable
-          className="mt-2 bg-red-600 p-2 rounded-md"
+          className="mt-2 p-2 rounded-md"
+          style={{backgroundColor: colors.error}}
           focusBorderRadius={6}
           onPress={() => refetchEpisodes()}>
-          <Text className="text-white text-center">Retry</Text>
+          <Text className="text-center font-semibold" style={{color: colors.onError}}>Retry</Text>
         </TVTouchable>
       </View>
     );
@@ -2056,94 +2110,15 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
 
         {/* Seasons Tab (Series) or Tappable Streams Button / Source Tabs (Movies) */}
         {!isMovie ? (
-          <SeasonTabs
-            items={LinkList}
-            activeItem={activeSeason}
-            onSelect={handleSeasonChange}
-            label="Seasons"
-            focusBorderColor={focusBorderColor}
-          />
+          renderSeasonField()
         ) : !canFlattenMovieStreams && LinkList.length > 1 ? (
-          <SeasonTabs
-            items={LinkList}
-            activeItem={activeSeason}
-            onSelect={handleSeasonChange}
-            label="Streams"
-            focusBorderColor={focusBorderColor}
-          />
+          renderSeasonField()
         ) : useMovieStreamsButton ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Choose stream"
-            onPress={() => setShowStreamsModal(true)}>
-            {({pressed}) => (
-              <View
-                style={{
-                  marginBottom: 10,
-                  paddingHorizontal: 14,
-                  paddingVertical: 12,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: colors.outlineVariant,
-                  backgroundColor: pressed
-                    ? colors.surfaceContainerHigh
-                    : colors.surfaceContainer,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                }}>
-                <View style={{flex: 1, minWidth: 0, gap: 3}}>
-                  <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
-                    <Text
-                      role="titleSmall"
-                      style={{color: colors.onSurface, fontWeight: '700'}}>
-                      Streams
-                    </Text>
-                    <View
-                      style={{
-                        paddingHorizontal: 8,
-                        paddingVertical: 2,
-                        borderRadius: 999,
-                        backgroundColor: colors.surfaceContainerHigh,
-                        borderWidth: 1,
-                        borderColor: colors.outlineVariant,
-                      }}>
-                      <Text
-                        role="labelSmall"
-                        style={{color: colors.onSurfaceVariant, fontWeight: '600'}}>
-                        {validDirectLinks.length} available
-                      </Text>
-                    </View>
-                  </View>
-                  <Text
-                    role="bodySmall"
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                    style={{color: colors.onSurfaceVariant}}>
-                    {selectedMovieStream?.title ||
-                      'Tap to view full stream names & pick a source'}
-                  </Text>
-                </View>
-                <View
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 6,
-                    borderRadius: 999,
-                    backgroundColor: colors.surfaceContainerHigh,
-                    borderWidth: 1,
-                    borderColor: colors.outlineVariant,
-                    flexShrink: 0,
-                  }}>
-                  <Text
-                    role="labelMedium"
-                    style={{color: colors.onSurface, fontWeight: '600'}}>
-                    Choose ›
-                  </Text>
-                </View>
-              </View>
-            )}
-          </Pressable>
+          renderPickerField(
+            selectedMovieStream?.title || 'Select Stream',
+            'Choose stream',
+            () => setShowStreamsModal(true),
+          )
         ) : (
           <View
             style={{
@@ -2265,12 +2240,13 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           </Animated.View>
           <Text
             className="mt-2 text-lg font-semibold"
-            style={{color: colors.onSurface}}>
+            style={{color: '#FFFFFF'}}>
             Loading available servers...
           </Text>
         </View>
       )}
 
+      {seasonPickerModal}
       <FullNamePickerModal
         visible={showStreamsModal}
         title="Available Streams"
@@ -2280,20 +2256,8 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           const picked = validDirectLinks[index];
           setShowStreamsModal(false);
           if (!picked) return;
+          // Selecting only switches the stream, like picking a season. The row below plays it.
           setSelectedMovieStreamLink(picked.link);
-          playHandler({
-            linkIndex: Math.max(
-              0,
-              playableDirectLinks.findIndex(item => item.link === picked.link),
-            ),
-            type,
-            primaryTitle: metaTitle,
-            seasonTitle:
-              (picked as {parentSeasonTitle?: string}).parentSeasonTitle ||
-              activeSeason?.title ||
-              '',
-            episodeData: playableDirectLinks,
-          });
         }}
         onClose={() => setShowStreamsModal(false)}
       />
@@ -2563,10 +2527,13 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
 // The empty state lives here so SeasonListContent always runs the same hooks
 // when LinkList goes from empty to loaded after a refresh.
 const SeasonList: React.FC<SeasonListProps> = props => {
+  const colors = useM3Colors();
   if (!props.LinkList || props.LinkList.length === 0) {
     return (
       <View className="p-4">
-        <Text className="text-white text-center">No Streams Available</Text>
+        <Text className="text-center" style={{color: colors.onSurfaceVariant}}>
+          No Streams Available
+        </Text>
       </View>
     );
   }

@@ -1,7 +1,7 @@
 import {scheduleWhenIdle} from '../lib/performance/idleWork';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {StatusBar} from 'expo-status-bar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -69,6 +69,7 @@ const Library = () => {
   const insets = useSafeAreaInsets();
   const colors = useM3Colors();
   const ThemeBackdrop = useThemeBackdrop();
+  const isFocused = useIsFocused();
   const statusBarStyle = isLightHex(colors?.background) ? 'dark' : 'light';
   const floatingTabBarInset = useFloatingTabBarInset();
   const focusBorderColor = useTVFocusBorderColor();
@@ -543,7 +544,7 @@ const Library = () => {
         paddingTop: isTV ? 0 : insets.top,
       }}>
       <ThemeBackdrop />
-      <StatusBar style={statusBarStyle} />
+      {isFocused && <StatusBar style={statusBarStyle} />}
 
       {/* Top Selection Header Toolbar */}
       {isSelectionMode ? (

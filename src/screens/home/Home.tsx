@@ -330,7 +330,7 @@ const Home = ({}: Props) => {
     return (
       <View className="flex-1 bg-m3-background">
         <ThemeBackdrop />
-        <StatusBar style={lightSurface ? 'dark' : 'light'} />
+        {isFocused && <StatusBar style={lightSurface ? 'dark' : 'light'} />}
         <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
           {showContinueWatching && <ContinueWatching localOnly />}
           <View style={{flex: 1, minHeight: 400}}>
@@ -373,7 +373,7 @@ const Home = ({}: Props) => {
                 />
               ) : null
             }>
-            <StatusBar style={lightSurface && !isAtTop ? 'dark' : 'light'} />
+            {isFocused && <StatusBar style={lightSurface && statusBarScrimVisible ? 'dark' : 'light'} />}
 
             {pinned && (
               <Animated.View

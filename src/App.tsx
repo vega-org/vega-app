@@ -38,6 +38,7 @@ import SearchResults from './screens/SearchResults';
 import About, {checkForUpdate} from './screens/settings/About';
 import {hideBootSplash, SPLASH_FALLBACK_HIDE_MS} from './lib/utils/bootSplash';
 import {SystemBars} from 'react-native-edge-to-edge';
+import {StatusBar} from 'expo-status-bar';
 import {enableFreeze, enableScreens} from 'react-native-screens';
 import Preferences from './screens/settings/Preference';
 import PlayerSettings from './screens/settings/PlayerSettings';
@@ -131,7 +132,7 @@ import {
 enableScreens(true);
 // Freezing blurred React trees races with rapid iOS tab switching and can leave
 // nested stacks (such as Settings) blank until re-navigated.
-enableFreeze(false);
+enableFreeze(Platform.OS !== 'ios');
 
 const NAVIGATION_PREF_KEYS = new Set<string>([
   SettingsKeys.GLASS_TAB_BAR,
@@ -395,7 +396,7 @@ const stackScreenOptions = {
   headerShown: false,
   animation: 'ios_from_right',
   animationDuration: 200,
-  freezeOnBlur: false,
+  freezeOnBlur: Platform.OS !== 'ios',
 } as const;
 
 // UIKit draws the soft edge on scrolling menu content, leaving empty screens clear.
@@ -679,7 +680,7 @@ function TabStack() {
       popToTopOnBlur: isTV ? true : false,
       tabBarPosition: isLargeScreen ? ('left' as const) : ('bottom' as const),
       headerShown: false,
-      freezeOnBlur: false,
+      freezeOnBlur: Platform.OS !== 'ios',
       tabBarHideOnKeyboard: true,
     }),
     [isLargeScreen],
@@ -802,6 +803,7 @@ function ThemedAppShell({
   return (
     <>
       <SystemBars style={isDark ? 'light' : 'dark'} />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <AppDialogHost />
       <GlobalErrorBoundary>
         <QueryClientProvider client={queryClient}>

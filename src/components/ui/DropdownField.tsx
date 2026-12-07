@@ -23,7 +23,6 @@ import {
   ViewStyle,
 } from 'react-native';
 import {useM3Colors, useM3HostTheme} from '../../theme/M3PaletteContext';
-import {LEGACY_TERTIARY_BACKGROUND} from '../../theme/seeds';
 import {isTV} from '../../lib/tv';
 import {TVFocusable, TVFocusGuide} from '../tv';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
@@ -96,7 +95,7 @@ const TVDropdownField = <T,>({
         focusScale={1.03}
         focusBorderColor={tvFocusBorder}
         style={{
-          backgroundColor: LEGACY_TERTIARY_BACKGROUND,
+          backgroundColor: colors.surfaceContainerHigh,
           borderRadius: 16,
           paddingHorizontal: 16,
           paddingVertical: 14,
@@ -148,11 +147,11 @@ const TVDropdownField = <T,>({
                 width: '90%',
                 maxWidth: 480,
                 maxHeight: '80%',
-                backgroundColor: '#1E1E1E',
+                backgroundColor: colors.surfaceContainerHigh,
                 borderRadius: 20,
                 padding: 20,
                 borderWidth: 1,
-                borderColor: 'rgba(255, 255, 255, 0.12)',
+                borderColor: colors.outlineVariant,
                 zIndex: 10,
                 overflow: 'hidden',
               }}>
@@ -168,7 +167,7 @@ const TVDropdownField = <T,>({
                   style={{
                     fontSize: 18,
                     fontWeight: '700',
-                    color: '#FFFFFF',
+                    color: colors.onSurface,
                   }}>
                   {dialogTitle}
                 </RNText>
@@ -183,7 +182,7 @@ const TVDropdownField = <T,>({
                   <MaterialCommunityIcons
                     name="close"
                     size={24}
-                    color="#AAAAAA"
+                    color={colors.onSurfaceVariant}
                   />
                 </TVFocusable>
               </View>
@@ -211,7 +210,7 @@ const TVDropdownField = <T,>({
                       focusScale={1}
                       focusBorderColor={tvFocusBorder}
                       focusedStyle={{
-                        backgroundColor: 'rgba(255, 255, 255, 0.14)',
+                        backgroundColor: colors.surfaceContainerHighest,
                       }}
                       style={{
                         paddingVertical: 14,
@@ -219,11 +218,11 @@ const TVDropdownField = <T,>({
                         borderRadius: 12,
                         marginBottom: 8,
                         backgroundColor: selected
-                          ? 'rgba(255, 255, 255, 0.08)'
+                          ? colors.secondaryContainer
                           : 'transparent',
                         borderWidth: 1,
                         borderColor: selected
-                          ? 'rgba(255, 255, 255, 0.15)'
+                          ? colors.primary
                           : 'transparent',
                       }}>
                       {({focused}) => (
@@ -243,10 +242,10 @@ const TVDropdownField = <T,>({
                               fontWeight:
                                 focused || selected ? '700' : '400',
                               color: focused
-                                ? '#FFFFFF'
+                                ? colors.onSurface
                                 : selected
-                                ? '#FFFFFF'
-                                : '#CCCCCC',
+                                ? colors.onSecondaryContainer
+                                : colors.onSurfaceVariant,
                               flex: 1,
                               marginRight: 8,
                             }}>
@@ -259,7 +258,7 @@ const TVDropdownField = <T,>({
                               color={
                                 focused
                                   ? tvFocusBorder
-                                  : colors.primary || '#FFFFFF'
+                                  : colors.primary
                               }
                             />
                           )}
@@ -372,7 +371,7 @@ const MobileDropdownField = <T,>({
           style={{
             width: '100%',
             minHeight: 56,
-            backgroundColor: LEGACY_TERTIARY_BACKGROUND,
+            backgroundColor: colors.surfaceContainerHigh,
             borderRadius: 16,
             borderWidth: 1,
             borderColor: colors.outlineVariant,
@@ -435,8 +434,8 @@ const MobileDropdownField = <T,>({
             })}
             textStyle={{fontSize: 14, color: colors.onSurface}}
             colors={{
-              focusedContainerColor: LEGACY_TERTIARY_BACKGROUND,
-              unfocusedContainerColor: LEGACY_TERTIARY_BACKGROUND,
+              focusedContainerColor: colors.surfaceContainerHigh,
+              unfocusedContainerColor: colors.surfaceContainerHigh,
               focusedTextColor: colors.onSurface,
               unfocusedTextColor: colors.onSurface,
               focusedIndicatorColor: colors.primary,
@@ -473,7 +472,7 @@ const MobileDropdownField = <T,>({
           </TextField>
           <ExposedDropdownMenu
             expanded={expanded}
-            containerColor={LEGACY_TERTIARY_BACKGROUND}
+            containerColor={colors.surfaceContainer}
             modifiers={[clip(Shapes.RoundedCorner(16))]}
             onDismissRequest={closeComposeMenu}>
             {options.map((option, index) => {

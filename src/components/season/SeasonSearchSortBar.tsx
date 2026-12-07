@@ -252,7 +252,10 @@ export const SeasonSearchSortBar: React.FC<SeasonSearchSortBarProps> = ({
                     }}
                     borderRadius={12}
                     focusBorderColor={focusBorderColor}
-                    style={styles.tvModalCancelBtn}>
+                    style={[
+                      styles.tvModalCancelBtn,
+                      {backgroundColor: colors.surfaceContainerHigh},
+                    ]}>
                     <Text
                       style={{
                         color: colors.onSurface,
@@ -325,7 +328,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   tvModalCancelBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderRadius: 12,
     paddingHorizontal: 18,
     paddingVertical: 10,

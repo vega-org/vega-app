@@ -31,6 +31,7 @@ import {GlassTabBarItem, type GlassTabItem} from './GlassTabBarItem';
 import {useGlassTabBarGesture} from './useGlassTabBarGesture';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isLightHex} from '../../theme/seeds';
+import useThemeStore from '../../lib/zustand/themeStore';
 
 export type {GlassTabItem};
 
@@ -58,10 +59,12 @@ const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
   blurActive,
   blurTarget,
   isLight,
+  blurStrength,
 }: {
   blurActive: boolean;
   blurTarget?: View;
   isLight: boolean;
+  blurStrength: number;
 }) {
   const blurTargetRef = useMemo(
     () => (blurTarget ? {current: blurTarget} : undefined),
@@ -74,7 +77,7 @@ const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
         <BlurView
           style={StyleSheet.absoluteFill}
           tint={isLight ? 'systemChromeMaterialLight' : 'systemChromeMaterialDark'}
-          intensity={75}
+          intensity={Math.max(1, blurStrength)}
           blurReductionFactor={3.5}
           blurMethod={blurTarget ? 'dimezisBlurView' : undefined}
           blurTarget={blurTargetRef}
@@ -101,6 +104,10 @@ export const GlassTabBar = React.memo(function GlassTabBar({
 }: GlassTabBarProps) {
   const colors = useM3Colors();
   const isLight = isLightHex(colors.background);
+  const blurSetting = useThemeStore(state => state.blurEnabled);
+  const blurStrength = useThemeStore(state => state.blurStrength);
+  // Blur is opt-in and never used in light mode; otherwise the bar is plain translucent glass.
+  const useBlur = blurSetting && !isLight && blurStrength > 0;
   const insets = useSafeAreaInsets();
   const {width: windowWidth} = useWindowDimensions();
   const reducedMotion = Boolean(useReducedMotion());
@@ -253,7 +260,7 @@ export const GlassTabBar = React.memo(function GlassTabBar({
                 borderRadius: pillRadius,
                 paddingHorizontal: GLASS_BAR_PADDING,
                 backgroundColor:
-                  Platform.OS === 'ios' || blurTarget
+                  useBlur && (Platform.OS === 'ios' || blurTarget)
                     ? 'transparent'
                     : isLight
                       ? 'rgba(248, 248, 250, 0.92)'
@@ -261,7 +268,8 @@ export const GlassTabBar = React.memo(function GlassTabBar({
               },
             ]}>
             <GlassTabBarBackdrop
-              blurActive={blurActive}
+              blurStrength={blurStrength}
+                blurActive={useBlur && (blurActive)}
               blurTarget={blurTarget}
               isLight={isLight}
             />

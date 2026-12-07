@@ -1,3 +1,9 @@
+jest.mock('../src/lib/zustand/themeStore', () => {
+  const state = {blurEnabled: true, blurStrength: 75};
+  const store = (selector: (s: typeof state) => unknown) => selector(state);
+  store.getState = () => state;
+  return {__esModule: true, default: store};
+});
 import {BlurView} from 'expo-blur';
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';

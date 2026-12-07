@@ -99,11 +99,15 @@ const HeaderIconButton = ({
       onPress={onPress}
       style={{
         alignItems: 'center',
+        backgroundColor: 'rgba(0, 0, 0, 0.45)',
+        borderColor: 'rgba(255, 255, 255, 0.16)',
+        borderRadius: 22,
+        borderWidth: 1,
         height: 44,
         justifyContent: 'center',
         width: 44,
       }}>
-      <MaterialCommunityIcons name={icon} size={28} color={colors.primary} />
+      <MaterialCommunityIcons name={icon} size={26} color="#FFFFFF" />
     </TVFocusable>
   );
 };
@@ -163,8 +167,10 @@ const CompactChip = ({label}: {label: string}) => {
   return (
     <View
       style={{
-        backgroundColor: '#171717',
+        backgroundColor: colors.surfaceContainerHigh,
+        borderColor: colors.outlineVariant,
         borderRadius: 8,
+        borderWidth: 1,
         paddingHorizontal: 9,
         paddingVertical: 5,
       }}>
