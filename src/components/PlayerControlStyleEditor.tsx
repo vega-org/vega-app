@@ -3,7 +3,7 @@ import {Platform, Switch, Text, View} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {Host, Slider} from '../platform/controls';
 import {fillMaxWidth} from '../platform/controlModifiers';
-import {useM3HostTheme} from '../theme/M3PaletteContext';
+import {useM3Colors, useM3HostTheme} from '../theme/M3PaletteContext';
 import {isTV} from '../lib/tv/constants';
 import {TVFocusable} from './tv';
 import {PlayerControlStyle} from '../lib/player/controlStyle';
@@ -29,6 +29,7 @@ export function StyleSlider({
   onChange: (value: number) => void;
 }) {
   const theme = useM3HostTheme();
+  const colors = useM3Colors();
   const [preview, setPreview] = useState(value);
   const draft = useRef(value);
   useEffect(() => {
@@ -57,7 +58,7 @@ export function StyleSlider({
   );
   return (
     <View style={{marginTop: 12}}>
-      <Text style={{color: '#bbb', fontSize: 12}}>
+      <Text style={{color: colors.onSurfaceVariant, fontSize: 12}}>
         {label} · {format(preview)}
       </Text>
       {isTV ? (
@@ -85,7 +86,7 @@ export function StyleSlider({
             colors={{
               thumbColor: color,
               activeTrackColor: color,
-              inactiveTrackColor: '#555',
+              inactiveTrackColor: colors.surfaceContainerHighest,
             }}
             modifiers={[fillMaxWidth()]}
           />
@@ -138,40 +139,47 @@ export function getPlayerControlStyleRows({
   color: string;
   onChange: (style: PlayerControlStyle) => void;
 }) {
+  const colors = useM3Colors();
   const choices = <K extends 'labels' | 'rightLabels' | 'alignment'>(
     key: K,
     title: string,
     options: [PlayerControlStyle[K], string][],
   ) => (
     <View style={{marginTop: 12}}>
-      <Text style={{color: '#bbb', fontSize: 12, marginBottom: 8}}>
+      <Text style={{color: colors.onSurfaceVariant, fontSize: 12, marginBottom: 8}}>
         {title}
       </Text>
       <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
-        {options.map(([option, label]) => (
-          <TVFocusable
-            key={option}
-            registerScreenFocus={false}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            accessibilityState={{selected: value[key] === option}}
-            onPress={() => onChange({...value, [key]: option})}
-            borderRadius={18}
-            style={{
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-              borderRadius: 18,
-              backgroundColor: value[key] === option ? color : '#292929',
-            }}>
-            <Text
+        {options.map(([option, label]) => {
+          const isSelected = value[key] === option;
+          return (
+            <TVFocusable
+              key={option}
+              registerScreenFocus={false}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              accessibilityState={{selected: isSelected}}
+              onPress={() => onChange({...value, [key]: option})}
+              borderRadius={18}
               style={{
-                fontSize: 12,
-                color: value[key] === option ? '#111' : '#bbb',
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                borderRadius: 18,
+                borderWidth: 1,
+                borderColor: isSelected ? color : colors.outlineVariant,
+                backgroundColor: isSelected ? color : colors.surfaceContainerHigh,
               }}>
-              {label}
-            </Text>
-          </TVFocusable>
-        ))}
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: isSelected ? '700' : '500',
+                  color: isSelected ? colors.onPrimary : colors.onSurface,
+                }}>
+                {label}
+              </Text>
+            </TVFocusable>
+          );
+        })}
       </View>
     </View>
   );
