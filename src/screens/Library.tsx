@@ -23,6 +23,7 @@ import MediaPosterCard from '../components/MediaPosterCard';
 import LibraryCollectionDialog from '../components/library/LibraryCollectionDialog';
 import LibraryIcon from '../components/library/LibraryIcon';
 import SettingsChoiceDialog from '../components/ui/SettingsChoiceDialog';
+import SearchField from '../components/ui/SearchField';
 import AppText from '../components/ui/Text';
 import {
   getItemCollectionIds,
@@ -36,6 +37,7 @@ import {showAppDialog} from '../lib/zustand/appDialogStore';
 import useWatchListStore from '../lib/zustand/watchListStore';
 import useLocalContentStore from '../lib/zustand/localContentStore';
 import {localLibraryItem} from '../lib/localContent/library';
+import {matchesLibraryQuery, splitLibrarySearchQuery} from '../lib/library/search';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {useThemeBackdrop} from '../theme/ThemeBackdropContext';
 import {isLightHex} from '../theme/seeds';
@@ -93,6 +95,8 @@ const Library = () => {
     return librarySortChoices.find(choice => choice.value === saved)?.value ?? 'recent';
   });
   const [sortPickerVisible, setSortPickerVisible] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [editor, setEditor] = useState<EditorState>({visible: false});
   const [selectedLinks, setSelectedLinks] = useState<Set<string>>(new Set());
   const [isSelectionModeActive, setIsSelectionModeActive] = useState(false);
@@ -157,20 +161,28 @@ const Library = () => {
     }
     return result;
   }, [watchList, existingIds]);
+  const searchTokens = useMemo(
+    () => splitLibrarySearchQuery(searchQuery),
+    [searchQuery],
+  );
   const visibleItems = useMemo(() => {
     const items = activeCollection
       ? watchList.filter(item =>
           getItemCollectionIds(item, existingIds).includes(activeCollection.id),
         )
       : watchList;
-    const sorted = [...items].reverse();
+    const matched =
+      searchTokens.length > 0
+        ? items.filter(item => matchesLibraryQuery(item.title, searchTokens))
+        : items;
+    const sorted = [...matched].reverse();
     if (sort === 'recent') return sorted;
 
     const direction = sort === 'title-asc' ? 1 : -1;
     return sorted.sort(
       (a, b) => direction * titleCollator.compare(a.title, b.title),
     );
-  }, [watchList, activeCollection, existingIds, sort]);
+  }, [watchList, activeCollection, existingIds, sort, searchTokens]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -651,6 +663,31 @@ const Library = () => {
                 <TVFocusable
                   accessibilityRole="button"
                   accessibilityLabel={
+                    searchOpen ? 'Close search' : 'Search library'
+                  }
+                  onPress={() => {
+                    triggerHaptic(HapticFeedbackTypes.effectClick);
+                    setSearchOpen(open => {
+                      if (open) setSearchQuery('');
+                      return !open;
+                    });
+                  }}
+                  borderRadius={18}
+                  focusBorderColor={focusBorderColor}
+                  style={{
+                    padding: 8,
+                    borderRadius: 18,
+                    backgroundColor: colors.surfaceContainerHigh,
+                  }}>
+                  <MaterialCommunityIcons
+                    name={searchOpen ? 'close' : 'magnify'}
+                    size={22}
+                    color={colors.primary}
+                  />
+                </TVFocusable>
+                <TVFocusable
+                  accessibilityRole="button"
+                  accessibilityLabel={
                     'Sort titles, ' +
                     librarySortChoices.find(choice => choice.value === sort)?.label
                   }
@@ -738,6 +775,22 @@ const Library = () => {
                 ) : null}
               </View>
             </View>
+            {searchOpen ? (
+              <View
+                style={{
+                  paddingLeft: isTV ? 12 : 6,
+                  paddingRight: isTV ? 48 : 6,
+                  marginBottom: 10,
+                }}>
+                <SearchField
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  onSubmit={() => {}}
+                  onClear={() => setSearchQuery('')}
+                  placeholder="Search library"
+                />
+              </View>
+            ) : null}
             {renderChips()}
           </>
         ) : null}
@@ -779,7 +832,13 @@ const Library = () => {
         )) : (
           <View className="flex-1">
             <View className="items-center justify-center mt-16 mb-12 px-6">
-              {activeCollection ? (
+              {searchTokens.length > 0 ? (
+                <MaterialCommunityIcons
+                  name="magnify-close"
+                  size={72}
+                  color={colors.onSurfaceVariant}
+                />
+              ) : activeCollection ? (
                 <LibraryIcon
                   icon={activeCollection.icon}
                   color={activeCollection.color}
@@ -797,14 +856,18 @@ const Library = () => {
                 role="titleMedium"
                 className="mt-4 text-center"
                 style={{color: colors.onSurface}}>
-                {activeCollection
-                  ? `${activeCollection.name} is empty`
-                  : 'Your library is empty'}
+                {searchTokens.length > 0
+                  ? `No matches for "${searchQuery.trim()}"`
+                  : activeCollection
+                    ? `${activeCollection.name} is empty`
+                    : 'Your library is empty'}
               </AppText>
               <AppText
                 role="bodyMedium"
                 className="mt-2 text-center text-m3-on-surface-variant">
-                Use Save on a title to add it here.
+                {searchTokens.length > 0
+                  ? 'Try a different title, or clear the search.'
+                  : 'Use Save on a title to add it here.'}
               </AppText>
             </View>
           </View>
