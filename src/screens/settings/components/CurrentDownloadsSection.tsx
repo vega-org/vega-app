@@ -7,10 +7,6 @@ import {
   retryDownload,
   startQueuedDownloadNow,
 } from '../../../lib/downloadManager';
-import {
-  pausableDownloadIds,
-  resumableDownloadIds,
-} from '../../../lib/downloadBulkActions';
 import useDownloadsStore, {
   selectCurrentDownloads,
 } from '../../../lib/zustand/downloadsStore';
@@ -19,6 +15,12 @@ import {useM3Colors} from '../../../theme/M3PaletteContext';
 import CurrentDownloadRow from './CurrentDownloadRow';
 import {TVFocusable} from '../../../components/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
+import {
+  pausableDownloadIds,
+  pauseQueuedDownload,
+  queuedDownloadIds,
+  resumableDownloadIds,
+} from '../../../lib/downloadBulkActions';
 
 const CurrentDownloadsSection = ({
   primary,
@@ -37,32 +39,57 @@ const CurrentDownloadsSection = ({
     return null;
   }
 
+  // Pause all acts on live downloads (via pauseDownload) plus queued
+  // downloads (paused in place), so the freed slots are not refilled.
   const pausableIds = pausableDownloadIds(downloads);
+  const queuedIds = queuedDownloadIds(downloads);
   const resumableIds = resumableDownloadIds(downloads);
 
-  const runBulk = (ids: string[], action: (id: string) => Promise<void>) => {
-    // One failure must not stop the remaining downloads.
-    ids.forEach(id => {
-      action(id).catch(console.error);
+  const runBulkPause = () => {
+    pausableIds.forEach(id => {
+      pauseDownload(id).catch(console.error);
+    });
+    queuedIds.forEach(id => {
+      pauseQueuedDownload(id).catch(console.error);
+    });
+  };
+
+  const runBulkResume = () => {
+    resumableIds.forEach(id => {
+      resumeDownload(id).catch(console.error);
     });
   };
 
   return (
     <View className="mb-5">
-      <View className="mb-3 flex-row items-center justify-between">
-        <Text
-          className="text-xl font-bold"
-          style={{color: colors.onBackground}}>
-          Current Downloads
-        </Text>
-        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+      <View className="mb-3">
+        <View className="flex-row items-center justify-between">
+          <Text
+            className="text-xl font-bold"
+            style={{color: colors.onBackground}}>
+            Current Downloads
+          </Text>
+          <View
+            className="min-w-8 items-center px-2 py-1"
+            style={{
+              backgroundColor: colors.secondaryContainer,
+              borderRadius: 12,
+            }}>
+            <Text
+              className="text-xs font-bold"
+              style={{color: colors.onSecondaryContainer}}>
+              {downloads.length}
+            </Text>
+          </View>
+        </View>
+        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8}}>
           {resumableIds.length > 0 ? (
             <TVFocusable
               accessibilityRole="button"
               accessibilityLabel={`Resume ${resumableIds.length} ${
                 resumableIds.length === 1 ? 'download' : 'downloads'
               }`}
-              onPress={() => runBulk(resumableIds, resumeDownload)}
+              onPress={runBulkResume}
               borderRadius={14}
               focusScale={1.05}
               focusBorderColor={focusBorderColor}
@@ -76,13 +103,13 @@ const CurrentDownloadsSection = ({
               </Text>
             </TVFocusable>
           ) : null}
-          {pausableIds.length > 0 ? (
+          {pausableIds.length > 0 || queuedIds.length > 0 ? (
             <TVFocusable
               accessibilityRole="button"
-              accessibilityLabel={`Pause ${pausableIds.length} ${
-                pausableIds.length === 1 ? 'download' : 'downloads'
+              accessibilityLabel={`Pause ${pausableIds.length + queuedIds.length} ${
+                pausableIds.length + queuedIds.length === 1 ? 'download' : 'downloads'
               }`}
-              onPress={() => runBulk(pausableIds, pauseDownload)}
+              onPress={runBulkPause}
               borderRadius={14}
               focusScale={1.05}
               focusBorderColor={focusBorderColor}
@@ -96,18 +123,6 @@ const CurrentDownloadsSection = ({
               </Text>
             </TVFocusable>
           ) : null}
-          <View
-            className="min-w-8 items-center px-2 py-1"
-            style={{
-              backgroundColor: colors.secondaryContainer,
-              borderRadius: 12,
-            }}>
-            <Text
-              className="text-xs font-bold"
-              style={{color: colors.onSecondaryContainer}}>
-              {downloads.length}
-            </Text>
-          </View>
         </View>
       </View>
       {downloads.map((item, index) => (

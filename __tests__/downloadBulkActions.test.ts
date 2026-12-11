@@ -1,12 +1,33 @@
-import {beforeEach, describe, expect, it} from '@jest/globals';
+import {describe, expect, it} from '@jest/globals';
+
+jest.mock('react-native-mmkv-storage', () => ({
+  MMKVLoader: class {
+    withInstanceID() {
+      return this;
+    }
+    initialize() {
+      return {
+        getString: () => undefined,
+        setString: () => undefined,
+        getBool: () => undefined,
+        setBool: () => undefined,
+        getInt: () => undefined,
+        setInt: () => undefined,
+        removeItem: () => undefined,
+        clearStore: () => undefined,
+      };
+    }
+  },
+}));
 
 import {
   pausableDownloadIds,
+  queuedDownloadIds,
   resumableDownloadIds,
 } from '../src/lib/downloadBulkActions';
 
-const item = (status: string, canPause = true, canResume = true) => ({
-  id: status,
+const item = (id: string, status: string, canPause = true, canResume = true) => ({
+  id,
   title: status,
   status: status as any,
   canPause,
@@ -14,31 +35,33 @@ const item = (status: string, canPause = true, canResume = true) => ({
 });
 
 describe('download bulk actions', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
+  it('pauses only live downloads that allow pausing', () => {
+    const items = [
+      item('a', 'downloading'),
+      item('b', 'starting'),
+      item('c', 'paused'),
+      item('d', 'downloading', false),
+    ];
+    expect(pausableDownloadIds(items as any)).toEqual(['a', 'b']);
   });
 
-  it('pauses only downloading or starting downloads that allow pausing', () => {
-    const items = [
-      item('downloading'),
-      item('starting'),
-      item('paused'),
-      item('downloading', false),
-    ];
-    expect(pausableDownloadIds(items as any)).toEqual(['downloading', 'starting']);
+  it('collects queued downloads separately', () => {
+    const items = [item('q', 'queued'), item('d', 'downloading')];
+    expect(queuedDownloadIds(items as any)).toEqual(['q']);
   });
 
   it('resumes only paused downloads that allow resume', () => {
     const items = [
-      item('paused'),
-      item('downloading'),
-      item('paused', true, false),
+      item('p', 'paused'),
+      item('d', 'downloading'),
+      item('r', 'paused', true, false),
     ];
-    expect(resumableDownloadIds(items as any)).toEqual(['paused']);
+    expect(resumableDownloadIds(items as any)).toEqual(['p']);
   });
 
-  it('returns nothing when nothing applies', () => {
+  it('returns empty lists when nothing applies', () => {
     expect(pausableDownloadIds([] as any)).toEqual([]);
+    expect(queuedDownloadIds([] as any)).toEqual([]);
     expect(resumableDownloadIds([] as any)).toEqual([]);
   });
 });
