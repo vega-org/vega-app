@@ -8,8 +8,21 @@
 /** Combining marks left behind by NFD, e.g. the accent on "é". */
 const COMBINING_MARKS = /[\u0300-\u036f]/g;
 
+/** Letters that NFD never decomposes into a base letter plus a mark. */
+const LETTER_FOLDS: Record<string, string> = {
+  ł: 'l',
+  ø: 'o',
+  ß: 'ss',
+};
+
 export const normalizeLibrarySearchText = (value: string): string =>
-  value.normalize('NFD').replace(COMBINING_MARKS, '').toLowerCase().trim();
+  value
+    .normalize('NFD')
+    .replace(COMBINING_MARKS, '')
+    .toLowerCase()
+    .replace(/[łøß]/g, ch => LETTER_FOLDS[ch] ?? ch)
+    .replace(/’/g, "'")
+    .trim();
 
 export const splitLibrarySearchQuery = (query: string): string[] =>
   normalizeLibrarySearchText(query).split(/\s+/).filter(Boolean);

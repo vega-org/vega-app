@@ -30,6 +30,27 @@ describe('library search', () => {
     expect(matchesLibraryQuery('Dark City', tokens)).toBe(false);
   });
 
+  it('folds letters NFD cannot decompose', () => {
+    expect(
+      matchesLibraryQuery('The Łožo', splitLibrarySearchQuery('lo')),
+    ).toBe(true);
+    expect(
+      matchesLibraryQuery('The Straße', splitLibrarySearchQuery('strasse')),
+    ).toBe(true);
+    expect(matchesLibraryQuery('The Zoo', splitLibrarySearchQuery('ož'))).toBe(
+      false,
+    );
+  });
+
+  it('treats a curly apostrophe like a straight one', () => {
+    expect(
+      matchesLibraryQuery(
+        'Ma Rainey’s',
+        splitLibrarySearchQuery("rainey's"),
+      ),
+    ).toBe(true);
+  });
+
   it('matches partial words', () => {
     expect(
       matchesLibraryQuery('Interstellar', splitLibrarySearchQuery('stell')),

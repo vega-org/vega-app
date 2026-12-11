@@ -266,6 +266,8 @@ const Library = () => {
 
   const handleCardLongPress = (item: WatchListItem) => {
     triggerHaptic(HapticFeedbackTypes.impactMedium);
+    // Selection mode replaces the search toolbar, so drop any active query.
+    setSearchQuery('');
     setIsSelectionModeActive(true);
     toggleSelected(item.link);
   };
@@ -667,10 +669,8 @@ const Library = () => {
                   }
                   onPress={() => {
                     triggerHaptic(HapticFeedbackTypes.effectClick);
-                    setSearchOpen(open => {
-                      if (open) setSearchQuery('');
-                      return !open;
-                    });
+                    if (searchOpen) setSearchQuery('');
+                    setSearchOpen(!searchOpen);
                   }}
                   borderRadius={18}
                   focusBorderColor={focusBorderColor}
@@ -746,6 +746,7 @@ const Library = () => {
                     nextFocusDown={activeChipNode ?? undefined}
                     onPress={() => {
                       triggerHaptic(HapticFeedbackTypes.effectClick);
+                      setSearchQuery('');
                       setIsSelectionModeActive(true);
                     }}
                     borderRadius={18}
