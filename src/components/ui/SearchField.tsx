@@ -14,7 +14,6 @@ import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useRef, 
 import {View, TextInput, Keyboard, Pressable, BackHandler, Text as RNText, findNodeHandle, UIManager} from 'react-native';
 import {useM3Colors, useM3HostTheme} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
-import {scheduleWhenIdle} from '../../lib/performance/idleWork';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useSafeIsNavFocused, useTVNavFocusMemory} from '../../lib/tv/useTVNavFocusMemory';
 
@@ -453,12 +452,19 @@ const MobileSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
       if (!isNavFocused) {
         pendingFocusRef.current = false;
         setComposeReady(false);
-        return;
       }
-      if (!composeReady) {
-        return scheduleWhenIdle(() => setComposeReady(true), 0, true);
-      }
-    }, [composeReady, isNavFocused]);
+    }, [isNavFocused]);
+
+    useEffect(() => {
+      if (!composeReady || !pendingFocusRef.current) return;
+      const timer = setTimeout(() => {
+        if (pendingFocusRef.current) {
+          pendingFocusRef.current = false;
+          fieldRef.current?.focus();
+        }
+      }, 120);
+      return () => clearTimeout(timer);
+    }, [composeReady]);
 
     useImperativeHandle(
       ref,

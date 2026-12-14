@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {BackHandler, Clipboard} from 'react-native';
 import {Toast} from '../../platform/feedback';
+import {TorrentDisabledError} from '../../lib/torrentStream';
 import {
   EpisodeLinkTarget,
   FetchEpisodeStreams,
@@ -173,6 +174,10 @@ export const useEpisodeSelection = ({
           }
         } catch (error) {
           if (controller.signal.aborted) return;
+          if (error instanceof TorrentDisabledError) {
+            skipped += selectedItems.length - index;
+            break;
+          }
           console.warn('Could not queue episode download', error);
           skipped++;
         }

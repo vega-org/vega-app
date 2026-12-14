@@ -8,9 +8,16 @@ import {
 
 let mockHideAdult = false;
 let mockProviders: Array<{value: string; adult?: boolean}> = [];
+jest.mock('expo-blur', () => ({BlurView: 'BlurView'}));
+jest.mock('../src/lib/zustand/themeStore', () => ({
+  __esModule: true,
+  default: (select: (state: object) => unknown) =>
+    select({blurEnabled: true, blurStrength: 60}),
+}));
 jest.mock('../src/lib/zustand/navigationPreferencesStore', () => ({
   __esModule: true,
-  default: (select: (state: object) => unknown) => select({hideAdultProviders: mockHideAdult}),
+  default: (select: (state: object) => unknown) =>
+    select({hideAdultProviders: mockHideAdult, glassTabBar: true}),
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -70,3 +77,17 @@ it.each([true, false])(
     act(() => tree.unmount());
   },
 );
+
+it('mounts BlurView in ProviderDrawer only when open', () => {
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(<ProviderDrawer isOpen={false} onClose={jest.fn()} />);
+  });
+  expect(tree.root.findAllByType('BlurView' as any)).toHaveLength(0);
+
+  act(() => {
+    tree.update(<ProviderDrawer isOpen={true} onClose={jest.fn()} />);
+  });
+  expect(tree.root.findAllByType('BlurView' as any)).toHaveLength(1);
+  act(() => tree.unmount());
+});

@@ -9,6 +9,7 @@ import {Toast} from '../../platform/feedback';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type {SettingsStackParamList} from '../../App';
 import {settingsStorage, PLAYER_RESIZE_MODES, SEEK_INTERVAL_OPTIONS, PLAYBACK_SPEED_MIN, PLAYBACK_SPEED_MAX, PLAYBACK_SPEED_STEP} from '../../lib/storage';
+import {torrentManager} from '../../lib/torrentManager';
 import {setVideoIntentsEnabled, supportsVideoIntents} from '../../lib/services/videoIntent';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
@@ -55,11 +56,19 @@ export default function PlayerSettings({navigation}: Props) {
   const [ambientIntensity, setAmbientIntensity] = useState(() => Math.round(settingsStorage.getAmbientIntensity() * 100));
   const [ambientSpread, setAmbientSpread] = useState(() => Math.round(settingsStorage.getAmbientSpread() * 100));
   const [ambientResponseMs, setAmbientResponseMs] = useState(() => settingsStorage.getAmbientResponseMs());
+  const [torrentEnabled, setTorrentEnabled] = useState<boolean>(() =>
+    settingsStorage.isTorrentEnabled(),
+  );
+  const [torrentSeedingEnabled, setTorrentSeedingEnabled] = useState<boolean>(() =>
+    settingsStorage.isTorrentSeedingEnabled(),
+  );
   useFocusEffect(useCallback(() => {
     setAmbientVideo(settingsStorage.isAmbientVideoEnabled());
     setAmbientIntensity(Math.round(settingsStorage.getAmbientIntensity() * 100));
     setAmbientSpread(Math.round(settingsStorage.getAmbientSpread() * 100));
     setAmbientResponseMs(settingsStorage.getAmbientResponseMs());
+    setTorrentEnabled(settingsStorage.isTorrentEnabled());
+    setTorrentSeedingEnabled(settingsStorage.isTorrentSeedingEnabled());
   }, []));
 
   const [autoPlayNextEpisode, setAutoPlayNextEpisode] = useState<boolean>(() =>
@@ -356,29 +365,61 @@ export default function PlayerSettings({navigation}: Props) {
               title="Volume boost"
               description="Allow volume up to 200% in the built-in Android player"
               value={enableVolumeBoost}
+              divider={false}
               onValueChange={next => {
                 settingsStorage.setVolumeBoostEnabled(next);
                 setEnableVolumeBoost(next);
               }}
             />
             )}
-            {Platform.OS === 'android' && (
-            <SettingsSwitchRow
-              title="Download full torrent"
-              description={
-                torrentFullDownload
-                  ? 'Keep downloading the whole video while it plays'
-                  : 'Download only about 1 minute ahead of playback'
-              }
-              value={torrentFullDownload}
-              divider={false}
-              onValueChange={next => {
-                settingsStorage.setTorrentFullDownload(next);
-                setTorrentFullDownload(next);
-              }}
-            />
-            )}
           </SettingsSection>
+
+          {Platform.OS === 'android' && (
+            <SettingsSection title="Torrents (P2P)">
+              <SettingsSwitchRow
+                title="Enable P2P torrents"
+                description="Allow peer-to-peer torrent streaming and downloads. Your IP address is exposed to peers unless you use a VPN."
+                value={torrentEnabled}
+                onValueChange={next => {
+                  settingsStorage.setTorrentEnabled(next);
+                  setTorrentEnabled(next);
+                  if (next) {
+                    torrentManager.syncConfig().catch(() => {});
+                  } else {
+                    torrentManager.stopSession().catch(() => {});
+                  }
+                }}
+              />
+              <SettingsSwitchRow
+                title="Allow torrent seeding"
+                description={
+                  torrentSeedingEnabled
+                    ? 'Upload pieces to peers while streaming or downloading'
+                    : 'Leech-only mode: stop uploading pieces to peers while streaming or downloading'
+                }
+                value={torrentSeedingEnabled}
+                onValueChange={next => {
+                  settingsStorage.setTorrentSeedingEnabled(next);
+                  setTorrentSeedingEnabled(next);
+                  torrentManager.syncConfig().catch(() => {});
+                }}
+              />
+              <SettingsSwitchRow
+                title="Download full torrent"
+                description={
+                  torrentFullDownload
+                    ? 'Keep downloading the whole video while it plays'
+                    : 'Download only about 1 minute ahead of playback'
+                }
+                value={torrentFullDownload}
+                divider={false}
+                onValueChange={next => {
+                  settingsStorage.setTorrentFullDownload(next);
+                  setTorrentFullDownload(next);
+                }}
+              />
+            </SettingsSection>
+          )}
 
           {Platform.OS === 'android' && <BufferPreference />}
 

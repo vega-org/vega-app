@@ -1,9 +1,9 @@
 import {scheduleWhenIdle} from '../lib/performance/idleWork';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {StatusBar} from 'expo-status-bar';
+import FocusedStatusBar from '../components/ui/FocusedStatusBar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
@@ -31,7 +31,7 @@ import {
   type LibraryCollection,
   type WatchListItem,
 } from '../lib/storage';
-import {syncFromSharedFolder} from '../lib/sync/syncService';
+import {syncFromSharedFolderIfDue} from '../lib/sync/syncService';
 import {showAppDialog} from '../lib/zustand/appDialogStore';
 import useWatchListStore from '../lib/zustand/watchListStore';
 import useLocalContentStore from '../lib/zustand/localContentStore';
@@ -69,7 +69,6 @@ const Library = () => {
   const insets = useSafeAreaInsets();
   const colors = useM3Colors();
   const ThemeBackdrop = useThemeBackdrop();
-  const isFocused = useIsFocused();
   const statusBarStyle = isLightHex(colors?.background) ? 'dark' : 'light';
   const floatingTabBarInset = useFloatingTabBarInset();
   const focusBorderColor = useTVFocusBorderColor();
@@ -213,7 +212,7 @@ const Library = () => {
 
   useFocusEffect(
     useCallback(() => {
-      return scheduleWhenIdle(() => syncFromSharedFolder());
+      return scheduleWhenIdle(() => syncFromSharedFolderIfDue(), 1500);
     }, []),
   );
 
@@ -544,7 +543,7 @@ const Library = () => {
         paddingTop: isTV ? 0 : insets.top,
       }}>
       <ThemeBackdrop />
-      {isFocused && <StatusBar style={statusBarStyle} />}
+      <FocusedStatusBar style={statusBarStyle} />
 
       {/* Top Selection Header Toolbar */}
       {isSelectionMode ? (

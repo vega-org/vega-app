@@ -20,6 +20,10 @@ const BLOCKED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const BLOCKED_SETTINGS = new Set<string>([
   SettingsKeys.TELEMETRY_OPT_IN,
   SettingsKeys.VERIFICATION_WINDOWS,
+  SettingsKeys.TORRENT_ENABLED,
+  SettingsKeys.TORRENT_SEEDING_ENABLED,
+  SettingsKeys.TORRENT_ROUTE_VIA_WARP,
+  SettingsKeys.TORRENT_WARP_KILL_SWITCH,
   SettingsKeys.BYEDPI_CMD_ARGS,
   SettingsKeys.DOH_CUSTOM_URL,
   SettingsKeys.TMDB_API_KEY,

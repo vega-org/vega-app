@@ -188,6 +188,7 @@ import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
+import {scheduleDeferredRender} from '../../lib/performance/idleWork';
 import {isPlayStoreBuild} from '../../lib/appBuildConfig';
 import {searchSettings} from './settingsSearch';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
@@ -196,6 +197,11 @@ type Props = NativeStackScreenProps<SettingsStackParamList, 'Settings'>;
 const Settings = ({navigation}: Props) => {
   const [searchQuery, setSearchQuery] = React.useState('');
   const [searchFocused, setSearchFocused] = React.useState(false);
+  const [networkReady, setNetworkReady] = React.useState(isTV);
+  React.useEffect(() => {
+    if (isTV) return;
+    return scheduleDeferredRender(() => setNetworkReady(true));
+  }, []);
   const followedShowsCount = useFollowedShowsStore(state => state.shows.length);
   const followedUpdateInterval = useFollowedShowsStore(
     state => state.updateInterval,
@@ -517,7 +523,11 @@ const Settings = ({navigation}: Props) => {
                 </SettingsSection>
 
                 <SettingsSection title="Network">
-                  <DnsPreference />
+                  {networkReady ? (
+                    <DnsPreference />
+                  ) : (
+                    <View style={{height: 520}} />
+                  )}
                 </SettingsSection>
 
                 <SettingsSection title="Updates">

@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import {Platform, View, TouchableOpacity, Pressable, UIManager, findNodeHandle} from 'react-native';
 import {Toast} from '../platform/feedback';
 import {isTorrentStream} from '../lib/torrentStream';
+import {ensureTorrentEnabled} from '../lib/zustand/torrentConsentStore';
 import { ifExists } from '../lib/file/ifExists';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import Octicons from '@expo/vector-icons/Octicons';
@@ -451,7 +452,12 @@ const DownloadComponent = ({
     );
   };
 
-  const downloadSingleVideoStream = async (server: Stream, downloadConnections?: number) => {
+  const downloadSingleVideoStream = async (server: Stream, downloadConnections?: number): Promise<boolean> => {
+    if (isTorrentStream(server) && !settingsStorage.isTorrentEnabled()) {
+      const allowed = await ensureTorrentEnabled('download');
+      if (!allowed) return false;
+    }
+
     const resolvedSkip =
       server.skip && server.skip.length > 0
         ? server.skip
@@ -493,10 +499,12 @@ const DownloadComponent = ({
       })),
       deleteDownload: deleteVideoDownload,
     });
+    return true;
   };
 
   const downloadQuickStream = async (server: Stream, connections?: number) => {
-    await downloadSingleVideoStream(server, connections);
+    const started = await downloadSingleVideoStream(server, connections);
+    if (!started) return;
 
     if (server.subtitles && server.subtitles.length > 0) {
       const sub = server.subtitles[0];
@@ -601,7 +609,11 @@ const DownloadComponent = ({
     headers?: Record<string, string>,
   ) => {
     try {
-      const torrent = targetType === 'torrent' || targetLink.startsWith('magnet:');
+      const torrent = isTorrentStream({link: targetLink, type: targetType});
+      if (torrent && !settingsStorage.isTorrentEnabled()) {
+        const allowed = await ensureTorrentEnabled('download', {external: true});
+        if (!allowed) return;
+      }
       await launchDownloadApp('downloader', targetLink, torrent ? null : 'application/octet-stream', headers);
     } catch (error) {
       Toast.show(error instanceof Error ? error.message : 'Could not open downloader', Toast.LONG);

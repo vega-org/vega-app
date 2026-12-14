@@ -163,6 +163,7 @@ class WarpModule(reactContext: ReactApplicationContext) :
             warpProcess = null
             currentPort = null
             DohOkHttpFactory.instance?.warpProxyPort = null
+            TorrentModule.updateWarpProxyPort(null)
             flushConnections()
             killOrphanProcesses()
         }
@@ -325,19 +326,21 @@ class WarpModule(reactContext: ReactApplicationContext) :
     }
 
     /**
-     * Starts the proxy and waits until it listens. Uses http-proxy, not l4-http-proxy: the L4
+     * Starts the proxy and waits until it listens. Uses socks, not l4-socks: the L4
      * mode looks up site names with plain DNS outside the tunnel, where an ISP that poisons DNS
-     * returns its block page address; http-proxy resolves names inside the tunnel.
+     * returns its block page address; socks resolves names inside the tunnel and supports UDP
+     * ASSOCIATE for torrents.
      */
     private fun launchProxy(binary: File, configFile: File, port: Int, extraArgs: List<String>): Process? {
         val command = mutableListOf(
             binary.absolutePath,
             "-c", configFile.absolutePath,
-            "http-proxy",
+            "socks",
             "-b", "127.0.0.1",
             "-p", port.toString(),
             "-d", "1.1.1.1",
             "-d", "8.8.8.8",
+            "--udp-timeout", "60s",
         )
         command.addAll(extraArgs)
         val pb = ProcessBuilder(command)
@@ -368,7 +371,7 @@ class WarpModule(reactContext: ReactApplicationContext) :
     /** True when a request through the proxy reaches Cloudflare with WARP on. */
     private fun tunnelWorks(port: Int): Boolean {
         val client = OkHttpClient.Builder()
-            .proxy(java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", port)))
+            .proxy(java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", port)))
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .callTimeout(10, TimeUnit.SECONDS)
@@ -453,6 +456,7 @@ class WarpModule(reactContext: ReactApplicationContext) :
                     }.start()
 
                     DohOkHttpFactory.instance?.warpProxyPort = port
+                    TorrentModule.updateWarpProxyPort(port)
                     flushConnections()
                     VegaLog.i(TAG, "WARP connected over ${mode.label} on port $port")
 

@@ -83,6 +83,8 @@ import notifee, {EventType} from '@notifee/react-native';
 import notificationService from './lib/services/Notification';
 import WafWebViewDialog from './components/WafWebViewDialog';
 import VerificationConsentDialog from './components/VerificationConsentDialog';
+import TorrentConsentDialog from './components/TorrentConsentDialog';
+import {torrentManager} from './lib/torrentManager';
 import ProviderSandboxHost from './components/ProviderSandboxHost';
 import {syncDohSettings} from './lib/services/dohService';
 import {subscribeNetworkBlockHints} from './lib/services/networkBlockHint';
@@ -674,11 +676,7 @@ function TabStack() {
       : 0;
   const screenOptions = useMemo(
     () => ({
-      animation: isTV
-        ? ('shift' as const)
-        : Platform.OS === 'ios'
-          ? ('none' as const)
-          : ('fade' as const),
+      animation: isTV ? ('shift' as const) : ('none' as const),
       popToTopOnBlur: isTV ? true : false,
       tabBarPosition: isLargeScreen ? ('left' as const) : ('bottom' as const),
       headerShown: false,
@@ -830,6 +828,7 @@ function ThemedAppShell({
             {/* Global WAF / captcha solving dialog, triggered by providers via
               providerContext.openWebView */}
             <VerificationConsentDialog />
+            <TorrentConsentDialog />
             <WafWebViewDialog />
             <RemoteVolumeToast />
             <TitlePreviewHost />
@@ -1025,6 +1024,9 @@ const App = () => {
     );
     syncWarpSettings().catch(e =>
       console.warn('[WARP] Failed to sync settings:', e),
+    );
+    torrentManager.syncConfig().catch(e =>
+      console.warn('[Torrent] Failed to sync settings:', e),
     );
     syncByeDpiSettings().catch(e =>
       console.warn('[ByeDPI] Failed to sync settings:', e),

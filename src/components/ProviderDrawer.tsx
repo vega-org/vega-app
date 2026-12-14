@@ -82,7 +82,12 @@ const ProviderDrawer = ({
   }, [handleClose, isOpen]);
 
   const drawerBlur =
-    glassTabBar && blurSetting && blurStrength > 0 && !isTV && !isLightHex(colors.background);
+    isOpen &&
+    glassTabBar &&
+    blurSetting &&
+    blurStrength > 0 &&
+    !isTV &&
+    !isLightHex(colors.background);
   return (
     <TVFocusGuide
       trapFocusLeft={true}
