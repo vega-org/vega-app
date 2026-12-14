@@ -176,7 +176,9 @@ export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
       : 48;
 
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View
+      pointerEvents="none"
+      style={{position: 'absolute', top: 0, left: 0, right: 0, bottom: -2}}>
       <Svg
         width="100%"
         height="100%"
@@ -206,8 +208,9 @@ export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
             gradientUnits="userSpaceOnUse">
             <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0} />
             <Stop offset="0.4" stopColor="#FFFFFF" stopOpacity={0} />
-            <Stop offset="0.7" stopColor="#FFFFFF" stopOpacity={0.58} />
-            <Stop offset="0.9" stopColor="#FFFFFF" stopOpacity={0.94} />
+            <Stop offset="0.7" stopColor="#FFFFFF" stopOpacity={0.62} />
+            <Stop offset="0.88" stopColor="#FFFFFF" stopOpacity={0.95} />
+            <Stop offset="0.95" stopColor="#FFFFFF" stopOpacity={1} />
             <Stop offset="1" stopColor="#FFFFFF" stopOpacity={1} />
           </SvgLinearGradient>
           <Mask
@@ -216,12 +219,12 @@ export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
             x="0"
             y="0"
             width="100"
-            height={sliceHeight}>
+            height={sliceHeight + 2}>
             <Rect
               x="0"
               y="0"
               width="100"
-              height={sliceHeight}
+              height={sliceHeight + 2}
               fill={`url(#${fadeMaskGradId})`}
             />
           </Mask>
@@ -239,10 +242,10 @@ export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
             x="0"
             y="0"
             width="100"
-            height={sliceHeight}
+            height={sliceHeight + 2}
             fill={backdrop.baseColor}
           />
-          {renderBackdropLayers(backdrop, idPrefix, sliceHeight)}
+          {renderBackdropLayers(backdrop, idPrefix, sliceHeight + 2)}
         </G>
       </Svg>
     </View>
