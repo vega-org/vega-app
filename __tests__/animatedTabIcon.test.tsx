@@ -21,24 +21,36 @@ jest.mock('react-native-reanimated', () => ({
     from + Math.max(0, Math.min(1, (value - start) / (end - start))) * (to - from),
 }));
 
-it('draws on activation and keeps icons visible on initial focus and interrupted TV focus', () => {
+it('draws on activation and keeps SVG layers mounted across focus transitions', () => {
   let tree!: renderer.ReactTestRenderer;
   act(() => { tree = renderer.create(<AnimatedTabIcon name="home" active color="#fff" />); });
   expect(tree.root.findByType(OutlineTabIcon).props.progress.value).toBe(1);
   expect(withTiming).not.toHaveBeenCalled();
+  const getLayerOpacities = () => {
+    const groups = tree.root.findAllByType('G' as any);
+    const filledGroup = groups.find(
+      node => node.props.animatedProps && 'opacity' in node.props.animatedProps,
+    );
+    const outlineGroup = groups.find(node => typeof node.props.opacity === 'number');
+    return [filledGroup?.props.animatedProps.opacity, outlineGroup?.props.opacity];
+  };
+  expect(getLayerOpacities()).toEqual([0, 1]);
 
   act(() => { tree.update(<AnimatedTabIcon name="home" active={false} color="#fff" />); });
-  expect(tree.root.findAllByType(OutlineTabIcon)).toHaveLength(0);
+  expect(tree.root.findAllByType(OutlineTabIcon)).toHaveLength(1);
   expect(tree.root.findAllByType(FilledTabIcon)).toHaveLength(1);
+  expect(getLayerOpacities()).toEqual([1, 0]);
 
   act(() => { tree.update(<AnimatedTabIcon name="home" active color="#fff" />); });
   expect(withTiming).toHaveBeenCalledWith(1, expect.objectContaining({duration: 650}));
   expect(tree.root.findByType(OutlineTabIcon).props.progress.value).toBe(0);
   expect(tree.root.findAllByType(FilledTabIcon)).toHaveLength(1);
+  expect(getLayerOpacities()).toEqual([0, 1]);
 
   act(() => { tree.update(<AnimatedTabIcon name="home" active={false} color="#fff" />); });
-  expect(tree.root.findAllByType(OutlineTabIcon)).toHaveLength(0);
+  expect(tree.root.findAllByType(OutlineTabIcon)).toHaveLength(1);
   expect(tree.root.findAllByType(FilledTabIcon)).toHaveLength(1);
+  expect(getLayerOpacities()).toEqual([1, 0]);
   act(() => { tree.unmount(); });
   expect(cancelAnimation).toHaveBeenCalled();
 });
