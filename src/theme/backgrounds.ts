@@ -11,7 +11,6 @@ export type BackgroundPresetId =
   | 'sage'
   | 'ember'
   | 'velvet'
-  | 'ambient-glow'
   | 'ambient-fluid';
 
 export type BackgroundPreset = {
@@ -110,19 +109,6 @@ export const THEME_BACKGROUND_PRESETS: BackgroundPreset[] = [
     },
   },
   {
-    id: 'ambient-glow',
-    label: 'Ambient Glow',
-    kind: 'ambient',
-    dark: {
-      base: '#000000',
-      gradient: ['#2A1F0D', '#0D0904', '#000000'],
-    },
-    light: {
-      base: '#F8F7F4',
-      gradient: ['#F4EBDA', '#F7F4EE', '#F8F7F4'],
-    },
-  },
-  {
     id: 'ambient-fluid',
     label: 'Ambient Fluid',
     kind: 'ambient',
@@ -139,8 +125,7 @@ export const THEME_BACKGROUND_PRESETS: BackgroundPreset[] = [
 
 export const isAmbientBackground = (
   value: unknown,
-): value is 'ambient-glow' | 'ambient-fluid' =>
-  value === 'ambient-glow' || value === 'ambient-fluid';
+): value is 'ambient-fluid' => value === 'ambient-fluid';
 
 export const isValidBackgroundPresetId = (
   value: unknown,

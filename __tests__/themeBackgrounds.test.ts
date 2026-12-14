@@ -21,7 +21,7 @@ import {
 import {
   createAmbientSurfaceRoles,
   DEFAULT_AMBIENT_FLUID_SECONDARY,
-  DEFAULT_AMBIENT_GLOW_SEED,
+  DEFAULT_AMBIENT_FLUID_SEED,
   getHexHue,
   hueDistance,
   resolveAmbientBackdrop,
@@ -118,44 +118,16 @@ describe('theme backgrounds and minimal surface tokens', () => {
     );
   });
 
-  it('recognizes ambient presets and resolves Ambient Glow & Ambient Fluid palettes cleanly', () => {
-    expect(isAmbientBackground('ambient-glow')).toBe(true);
+  it('recognizes Ambient Fluid preset and resolves palettes cleanly', () => {
     expect(isAmbientBackground('ambient-fluid')).toBe(true);
+    expect(isAmbientBackground('ambient-glow')).toBe(false);
     expect(isAmbientBackground('default')).toBe(false);
     expect(isAmbientBackground('dusk')).toBe(false);
     expect(isAmbientBackground(undefined)).toBe(false);
 
-    // Default white/gray seed falls back to warm gold for Ambient Glow
-    const glowDarkDefault = resolveAmbientBackdrop(
-      'ambient-glow',
-      'dark',
-      DEFAULT_SEED,
-    );
-    expect(glowDarkDefault.baseColor).toBe('#000000');
-    expect(glowDarkDefault.ctaText).toBe('#17100F');
-    expect(isLightHex(glowDarkDefault.ctaFill)).toBe(true);
-    expect(glowDarkDefault.primaryGlow).not.toBe('#FFFFFF');
-
-    const glowDarkBlue = resolveAmbientBackdrop('ambient-glow', 'dark', '#2196F3');
-    expect(hueDistance(getHexHue(glowDarkBlue.primaryGlow), getHexHue('#2196F3'))).toBeLessThan(30);
-
-    const glowLight = resolveAmbientBackdrop('ambient-glow', 'light', '#2196F3');
-    expect(isLightHex(glowLight.baseColor)).toBe(true);
-    expect(glowLight.ctaText).toBe('#FFFFFF');
-
-    const glowDarkRoles = createAmbientSurfaceRoles(glowDarkDefault);
-    expect(glowDarkRoles.background).toBe('#000000');
-    expect(glowDarkRoles.primary).toBe(glowDarkDefault.ctaFill);
-    expect(glowDarkRoles.onPrimary).toBe('#17100F');
-    expect(isLightHex(glowDarkRoles.onSurface)).toBe(true);
-
-    const glowLightRoles = createAmbientSurfaceRoles(glowLight);
-    expect(isLightHex(glowLightRoles.background)).toBe(true);
-    expect(isLightHex(glowLightRoles.onSurface)).toBe(false);
-
     // Ambient Fluid uses artwork primary + secondary (or defaults without artwork)
     const fluidDefault = resolveAmbientBackdrop('ambient-fluid', 'dark', DEFAULT_SEED);
-    expect(fluidDefault.primaryGlow).toBe(DEFAULT_AMBIENT_GLOW_SEED);
+    expect(fluidDefault.primaryGlow).toBe(DEFAULT_AMBIENT_FLUID_SEED);
     expect(fluidDefault.secondaryGlow).toBe(DEFAULT_AMBIENT_FLUID_SECONDARY);
 
     const fluidArtwork = resolveAmbientBackdrop('ambient-fluid', 'dark', DEFAULT_SEED, {

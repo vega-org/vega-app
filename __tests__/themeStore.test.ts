@@ -104,11 +104,6 @@ describe('theme store', () => {
     expect(reloaded.useThemeStore.getState().backgroundStyle).toBe('slate');
 
     reloaded.useThemeStore.getState().setMode('dark');
-    reloaded.useThemeStore.getState().setBackgroundStyle('ambient-glow');
-    expect(loadStores().useThemeStore.getState().backgroundStyle).toBe(
-      'ambient-glow',
-    );
-
     reloaded.useThemeStore.getState().setBackgroundStyle('ambient-fluid');
     expect(loadStores().useThemeStore.getState().backgroundStyle).toBe(
       'ambient-fluid',

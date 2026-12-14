@@ -16,59 +16,6 @@ const renderBackdropDefs = (
   idPrefix: string,
 ) => {
   const isLight = backdrop.scheme === 'light';
-
-  if (backdrop.kind === 'ambient-glow') {
-    const primaryId = `${idPrefix}_glow_primary`;
-    const secondaryId = `${idPrefix}_glow_secondary`;
-    return (
-      <>
-        <RadialGradient
-          id={primaryId}
-          cx="22"
-          cy="8"
-          rx="82"
-          ry="46"
-          gradientUnits="userSpaceOnUse">
-          <Stop
-            offset="0"
-            stopColor={backdrop.primaryGlow}
-            stopOpacity={isLight ? 0.26 : 0.44}
-          />
-          <Stop
-            offset="0.4"
-            stopColor={backdrop.primaryGlow}
-            stopOpacity={isLight ? 0.11 : 0.22}
-          />
-          <Stop
-            offset="0.72"
-            stopColor={backdrop.secondaryGlow}
-            stopOpacity={isLight ? 0.04 : 0.06}
-          />
-          <Stop offset="1" stopColor={backdrop.baseColor} stopOpacity={0} />
-        </RadialGradient>
-        <RadialGradient
-          id={secondaryId}
-          cx="84"
-          cy="16"
-          rx="54"
-          ry="30"
-          gradientUnits="userSpaceOnUse">
-          <Stop
-            offset="0"
-            stopColor={backdrop.secondaryGlow}
-            stopOpacity={isLight ? 0.14 : 0.18}
-          />
-          <Stop
-            offset="0.55"
-            stopColor={backdrop.secondaryGlow}
-            stopOpacity={isLight ? 0.04 : 0.05}
-          />
-          <Stop offset="1" stopColor={backdrop.baseColor} stopOpacity={0} />
-        </RadialGradient>
-      </>
-    );
-  }
-
   const blobPrimaryId = `${idPrefix}_fluid_primary`;
   const blobSecondaryId = `${idPrefix}_fluid_secondary`;
   const blobTertiaryId = `${idPrefix}_fluid_tertiary`;
@@ -166,18 +113,6 @@ const renderBackdropLayers = (
   height = 100,
 ) => {
   const isLight = backdrop.scheme === 'light';
-
-  if (backdrop.kind === 'ambient-glow') {
-    const primaryId = `${idPrefix}_glow_primary`;
-    const secondaryId = `${idPrefix}_glow_secondary`;
-    return (
-      <>
-        <Rect x="0" y="0" width="100" height={height} fill={`url(#${primaryId})`} />
-        <Rect x="0" y="0" width="100" height={height} fill={`url(#${secondaryId})`} />
-      </>
-    );
-  }
-
   const blobPrimaryId = `${idPrefix}_fluid_primary`;
   const blobSecondaryId = `${idPrefix}_fluid_secondary`;
   const blobTertiaryId = `${idPrefix}_fluid_tertiary`;

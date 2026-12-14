@@ -8,7 +8,7 @@ import {
   type HexColor,
 } from './seeds';
 
-export const DEFAULT_AMBIENT_GLOW_SEED: HexColor = '#D9A75A';
+export const DEFAULT_AMBIENT_FLUID_SEED: HexColor = '#D9A75A';
 export const DEFAULT_AMBIENT_FLUID_SECONDARY: HexColor = '#3B646C';
 
 export type AmbientArtworkColors = {
@@ -18,7 +18,7 @@ export type AmbientArtworkColors = {
 };
 
 export type ResolvedAmbientBackdrop = {
-  kind: 'ambient-glow' | 'ambient-fluid';
+  kind: 'ambient-fluid';
   scheme: ThemeScheme;
   baseColor: HexColor;
   primaryGlow: HexColor;
@@ -133,77 +133,19 @@ export const deriveComplementaryTone = (hex: HexColor): HexColor => {
 export const resolveAmbientSeed = (seed?: string): HexColor => {
   const normalized = normalizeHex(seed);
   if (!normalized || getHexSaturation(normalized) < 0.08) {
-    return DEFAULT_AMBIENT_GLOW_SEED;
+    return DEFAULT_AMBIENT_FLUID_SEED;
   }
   return normalized;
 };
 
 export const resolveAmbientBackdrop = (
-  id: 'ambient-glow' | 'ambient-fluid',
+  _id: 'ambient-fluid',
   scheme: ThemeScheme,
   accentSeed?: string,
   artwork?: AmbientArtworkColors | null,
 ): ResolvedAmbientBackdrop => {
   const fallbackSeed = resolveAmbientSeed(accentSeed);
   const isLight = scheme === 'light';
-
-  if (id === 'ambient-glow') {
-    if (isLight) {
-      const baseColor: HexColor = '#F8F7F4';
-      const primaryGlow = mixHex(fallbackSeed, '#FFCC70', 0.16);
-      const secondaryGlow = mixHex(fallbackSeed, '#FFF1D6', 0.45);
-      const tertiaryGlow = mixHex(fallbackSeed, '#F8F7F4', 0.65);
-      const ctaFill = mixHex(fallbackSeed, '#181410', 0.42);
-      return {
-        kind: 'ambient-glow',
-        scheme,
-        baseColor,
-        primaryGlow,
-        secondaryGlow,
-        tertiaryGlow,
-        linearFallback: [
-          mixHex(primaryGlow, '#FFFFFF', 0.72),
-          mixHex(primaryGlow, '#FFFFFF', 0.88),
-          baseColor,
-        ],
-        glassSurface: hexToRgba(mixHex('#FFFFFF', fallbackSeed, 0.08), 0.84),
-        glassSurfaceBottom: hexToRgba(mixHex('#F4F2ED', fallbackSeed, 0.1), 0.82),
-        glassBorder: 'rgba(20, 20, 24, 0.12)',
-        glassSelection: hexToRgba(ctaFill, 0.14),
-        glassSelectionBorder: hexToRgba(ctaFill, 0.24),
-        ctaFill,
-        ctaBorder: hexToRgba(ctaFill, 0.3),
-        ctaText: '#FFFFFF',
-      };
-    }
-
-    const baseColor: HexColor = '#000000';
-    const primaryGlow = mixHex(fallbackSeed, '#FFCC70', 0.12);
-    const secondaryGlow = mixHex(fallbackSeed, '#2A1F0D', 0.42);
-    const tertiaryGlow = mixHex(fallbackSeed, '#000000', 0.65);
-    const ctaFill = mixHex(fallbackSeed, '#FFFFFF', 0.74);
-    return {
-      kind: 'ambient-glow',
-      scheme,
-      baseColor,
-      primaryGlow,
-      secondaryGlow,
-      tertiaryGlow,
-      linearFallback: [
-        mixHex(fallbackSeed, '#000000', 0.78),
-        mixHex(fallbackSeed, '#000000', 0.92),
-        baseColor,
-      ],
-      glassSurface: hexToRgba(mixHex('#201D18', fallbackSeed, 0.16), 0.74),
-      glassSurfaceBottom: hexToRgba(mixHex('#11100E', fallbackSeed, 0.12), 0.78),
-      glassBorder: hexToRgba(ctaFill, 0.16),
-      glassSelection: hexToRgba(fallbackSeed, 0.24),
-      glassSelectionBorder: hexToRgba(ctaFill, 0.26),
-      ctaFill,
-      ctaBorder: hexToRgba(ctaFill, 0.35),
-      ctaText: '#17100F',
-    };
-  }
 
   const primary =
     (artwork?.primary ? normalizeHex(artwork.primary) : null) ?? fallbackSeed;
@@ -297,40 +239,6 @@ export const createAmbientSurfaceRoles = (
       onSurfaceVariant: '#52505A',
       outline: '#7B7985',
       outlineVariant: mixHex('#D8D6DC', backdrop.primaryGlow, 0.18),
-    };
-  }
-
-  if (backdrop.kind === 'ambient-glow') {
-    const tint = backdrop.primaryGlow;
-    const surface = mixHex('#141210', tint, 0.08);
-    const surfaceContainerLow = mixHex('#181512', tint, 0.09);
-    const surfaceContainer = mixHex('#1F1C18', tint, 0.11);
-    const surfaceContainerHigh = mixHex('#28241F', tint, 0.13);
-    const surfaceContainerHighest = mixHex('#332E28', tint, 0.15);
-    const secondaryContainer = mixHex('#26221C', tint, 0.18);
-    return {
-      primary: backdrop.ctaFill,
-      onPrimary: '#17100F',
-      primaryContainer: backdrop.ctaFill,
-      onPrimaryContainer: '#17100F',
-      secondaryContainer,
-      onSecondaryContainer: mixHex(tint, '#FFFFFF', 0.82),
-      surfaceTint: backdrop.ctaFill,
-      background: backdrop.baseColor,
-      surface,
-      surfaceDim: '#000000',
-      surfaceContainerLowest: '#000000',
-      surfaceContainerLow,
-      surfaceContainer,
-      surfaceContainerHigh,
-      surfaceContainerHighest,
-      surfaceBright: surfaceContainerHighest,
-      surfaceVariant: surfaceContainerHigh,
-      onBackground: '#F4F1EC',
-      onSurface: '#F4F1EC',
-      onSurfaceVariant: '#CEC6BC',
-      outline: '#978F85',
-      outlineVariant: mixHex('#3E3830', tint, 0.18),
     };
   }
 

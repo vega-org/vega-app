@@ -85,19 +85,6 @@ const BackgroundStylePicker: React.FC<BackgroundStylePickerProps> = ({
             style={StyleSheet.absoluteFill}
           />
         ) : null}
-        {preset.id === 'ambient-glow' ? (
-          <View
-            pointerEvents="none"
-            style={[
-              styles.ambientGlowOrb,
-              {
-                backgroundColor: isLight
-                  ? 'rgba(217, 167, 90, 0.34)'
-                  : 'rgba(217, 167, 90, 0.42)',
-              },
-            ]}
-          />
-        ) : null}
         {preset.id === 'ambient-fluid' ? (
           <>
             <View
@@ -130,15 +117,11 @@ const BackgroundStylePicker: React.FC<BackgroundStylePickerProps> = ({
               styles.previewBarPrimary,
               {
                 backgroundColor:
-                  preset.id === 'ambient-glow'
+                  preset.id === 'ambient-fluid'
                     ? isLight
-                      ? 'rgba(130, 88, 28, 0.48)'
-                      : 'rgba(245, 226, 184, 0.72)'
-                    : preset.id === 'ambient-fluid'
-                      ? isLight
-                        ? 'rgba(255, 255, 255, 0.72)'
-                        : 'rgba(255, 255, 255, 0.36)'
-                      : placeholderStrong,
+                      ? 'rgba(255, 255, 255, 0.72)'
+                      : 'rgba(255, 255, 255, 0.36)'
+                    : placeholderStrong,
               },
             ]}
           />
@@ -275,14 +258,6 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 14,
     overflow: 'hidden',
-  },
-  ambientGlowOrb: {
-    position: 'absolute',
-    top: -18,
-    left: -14,
-    width: 64,
-    height: 48,
-    borderRadius: 32,
   },
   ambientFluidWarmOrb: {
     position: 'absolute',
