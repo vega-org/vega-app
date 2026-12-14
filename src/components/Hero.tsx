@@ -556,7 +556,7 @@ const Hero = memo(
       <GestureDetector gesture={swipeGesture}>
         <View
           style={{
-            backgroundColor: fadeColor,
+            backgroundColor: ambientBackdrop ? 'transparent' : fadeColor,
             height: HERO_HEIGHT,
             overflow: 'hidden',
           }}>
@@ -593,7 +593,11 @@ const Hero = memo(
           </Animated.View>
 
           {ambientBackdrop ? (
-            <AmbientHeroScrim backdrop={ambientBackdrop} />
+            <AmbientHeroScrim
+              backdrop={ambientBackdrop}
+              heroHeight={HERO_HEIGHT}
+              viewportHeight={viewportHeight}
+            />
           ) : (
             <LinearGradient
               colors={gradientColors}

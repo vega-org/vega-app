@@ -201,7 +201,7 @@ describe('theme backgrounds and minimal surface tokens', () => {
       hueDistance(getHexHue(dual!.primary), getHexHue(dual!.secondary)),
     ).toBeGreaterThanOrEqual(25);
 
-    // Same-hue monochrome candidates synthesize complementary secondary
+    // Same-hue monochrome candidates synthesize an analogous secondary tone
     const mono = selectAmbientPalette({
       platform: 'android',
       vibrant: '#D97B34',
@@ -217,6 +217,6 @@ describe('theme backgrounds and minimal surface tokens', () => {
     expect(mono?.primary).toBe('#D97B34');
     expect(
       hueDistance(getHexHue(mono!.primary), getHexHue(mono!.secondary)),
-    ).toBeGreaterThanOrEqual(90);
+    ).toBeGreaterThanOrEqual(25);
   });
 });

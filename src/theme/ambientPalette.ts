@@ -124,9 +124,9 @@ export const hueDistance = (a: number, b: number): number => {
 
 export const deriveComplementaryTone = (hex: HexColor): HexColor => {
   const [h, s, l] = rgbToHsl(hex);
-  const shiftedHue = (h + 165) % 360;
-  const clampedSat = Math.min(0.44, Math.max(0.26, s || 0.34));
-  const clampedLit = Math.min(0.48, Math.max(0.36, l || 0.42));
+  const shiftedHue = (h + 32) % 360;
+  const clampedSat = Math.min(0.42, Math.max(0.18, s * 0.9 || 0.24));
+  const clampedLit = Math.min(0.42, Math.max(0.24, l * 0.78 || 0.32));
   return hslToHex(shiftedHue, clampedSat, clampedLit);
 };
 

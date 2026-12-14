@@ -214,7 +214,7 @@ const ContentOverview = ({
   year,
 }: ContentOverviewProps) => {
   const insets = useSafeAreaInsets();
-  const {width: screenWidth} = useWindowDimensions();
+  const {width: screenWidth, height: viewportHeight} = useWindowDimensions();
   const artworkTop = (isTV ? 42 : insets.top + 12) + 8;
   const artworkSize = fitArtworkSize(headerPosterAspectRatio ?? 2 / 3, screenWidth - 48, 340 - artworkTop - 20);
   const colors = useM3Colors();
@@ -248,7 +248,11 @@ const ContentOverview = ({
           width: '100%',
         }}>
         {ambientBackdrop ? (
-          <AmbientHeroScrim backdrop={ambientBackdrop} />
+          <AmbientHeroScrim
+            backdrop={ambientBackdrop}
+            heroHeight={340}
+            viewportHeight={viewportHeight}
+          />
         ) : (
           <LinearGradient
             colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.1)', colors.background]}
