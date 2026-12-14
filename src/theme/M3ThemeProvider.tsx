@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo} from 'react';
+import React, {useContext, useMemo} from 'react';
 import {StyleSheet, useColorScheme, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {vars} from 'nativewind';
@@ -10,32 +10,98 @@ import {
   DEFAULT_SEED,
 } from './seeds';
 import {
+  type BackgroundPresetId,
   isAmbientBackground,
   resolveThemeBackground,
+  type ThemeScheme,
 } from './backgrounds';
-import {
-  createAmbientSurfaceRoles,
-  resolveAmbientBackdrop,
-} from './ambientPalette';
+import {resolveAmbientBackdrop} from './ambientPalette';
 import {AmbientBackdrop} from './AmbientBackdrop';
 import {M3HostThemeContext, M3PaletteContext} from './M3PaletteContext';
 import {
   AmbientBackdropContext,
+  type ThemeBackdropComponent,
   ThemeBackdropContext,
+  ThemeBackdropDataContext,
 } from './ThemeBackdropContext';
 import useAmbientArtworkStore from '../lib/zustand/ambientArtworkStore';
 import useThemeStore from '../lib/zustand/themeStore';
 
 export const FIXED_THEME_PRIMARY = '#E4E4E4';
 
+const StableThemeBackdrop: ThemeBackdropComponent = React.memo(
+  function StableThemeBackdrop() {
+    const {ambientBackdrop, gradientColors} = useContext(
+      ThemeBackdropDataContext,
+    );
+    if (ambientBackdrop) {
+      return <AmbientBackdrop backdrop={ambientBackdrop} />;
+    }
+    if (!gradientColors) {
+      return null;
+    }
+    return (
+      <LinearGradient
+        pointerEvents="none"
+        colors={[...gradientColors]}
+        locations={[0, 0.45, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+    );
+  },
+);
+
+const AmbientBackdropProvider = React.memo(function AmbientBackdropProvider({
+  backgroundStyle,
+  resolvedScheme,
+  effectiveAccentSeed,
+  gradientColors,
+  children,
+}: {
+  backgroundStyle: BackgroundPresetId;
+  resolvedScheme: ThemeScheme;
+  effectiveAccentSeed: string;
+  gradientColors: readonly [string, string, string] | null;
+  children: React.ReactNode;
+}) {
+  const artworkPalette = useAmbientArtworkStore(state =>
+    backgroundStyle === 'ambient-fluid' ? state.artworkPalette : null,
+  );
+
+  const ambientBackdrop = useMemo(
+    () =>
+      isAmbientBackground(backgroundStyle)
+        ? resolveAmbientBackdrop(
+            backgroundStyle,
+            resolvedScheme,
+            effectiveAccentSeed,
+            artworkPalette,
+          )
+        : null,
+    [artworkPalette, backgroundStyle, effectiveAccentSeed, resolvedScheme],
+  );
+
+  const backdropData = useMemo(
+    () => ({ambientBackdrop, gradientColors}),
+    [ambientBackdrop, gradientColors],
+  );
+
+  return (
+    <AmbientBackdropContext.Provider value={ambientBackdrop}>
+      <ThemeBackdropDataContext.Provider value={backdropData}>
+        <ThemeBackdropContext.Provider value={StableThemeBackdrop}>
+          {children}
+        </ThemeBackdropContext.Provider>
+      </ThemeBackdropDataContext.Provider>
+    </AmbientBackdropContext.Provider>
+  );
+});
+
 export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   const primary = useThemeStore(state => state.primary);
   const source = useThemeStore(state => state.source);
   const mode = useThemeStore(state => state.mode);
   const backgroundStyle = useThemeStore(state => state.backgroundStyle);
-  const artworkPalette = useAmbientArtworkStore(state =>
-    backgroundStyle === 'ambient-fluid' ? state.artworkPalette : null,
-  );
   const systemColorScheme = useColorScheme();
 
   const resolvedScheme: 'dark' | 'light' =
@@ -62,19 +128,6 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   const effectiveAccentSeed =
     source === 'custom' ? primary : generatedPalette.primary;
 
-  const ambientBackdrop = useMemo(
-    () =>
-      isAmbientBackground(backgroundStyle)
-        ? resolveAmbientBackdrop(
-            backgroundStyle,
-            resolvedScheme,
-            effectiveAccentSeed,
-            artworkPalette,
-          )
-        : null,
-    [artworkPalette, backgroundStyle, effectiveAccentSeed, resolvedScheme],
-  );
-
   const palette = useMemo<MaterialColors>(() => {
     const basePalette =
       source === 'custom' &&
@@ -85,13 +138,6 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
           }
         : generatedPalette;
 
-    if (ambientBackdrop) {
-      return {
-        ...basePalette,
-        ...createAmbientSurfaceRoles(ambientBackdrop),
-      };
-    }
-
     const minimalSurfaces = createMinimalSurfaceRoles(
       resolvedScheme,
       resolvedBackground.baseColor,
@@ -101,7 +147,6 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
       ...minimalSurfaces,
     };
   }, [
-    ambientBackdrop,
     generatedPalette,
     primary,
     resolvedBackground.baseColor,
@@ -117,24 +162,6 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
     [primary, resolvedScheme, source],
   );
 
-  const gradientColors = resolvedBackground.gradientColors;
-  const renderBackdrop = useCallback(() => {
-    if (ambientBackdrop) {
-      return <AmbientBackdrop backdrop={ambientBackdrop} />;
-    }
-    if (!gradientColors) {
-      return null;
-    }
-    return (
-      <LinearGradient
-        pointerEvents="none"
-        colors={[...gradientColors]}
-        locations={[0, 0.45, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-    );
-  }, [ambientBackdrop, gradientColors]);
-
   const style = useMemo(() => {
     const entries = M3_COLOR_ROLES.map(role => [
       roleToCssVar(role),
@@ -146,11 +173,15 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   return (
     <M3HostThemeContext.Provider value={hostTheme}>
       <M3PaletteContext.Provider value={palette}>
-        <AmbientBackdropContext.Provider value={ambientBackdrop}>
-          <ThemeBackdropContext.Provider value={renderBackdrop}>
-            <View style={[{flex: 1}, style]}>{children}</View>
-          </ThemeBackdropContext.Provider>
-        </AmbientBackdropContext.Provider>
+        <View style={[{flex: 1}, style]}>
+          <AmbientBackdropProvider
+            backgroundStyle={backgroundStyle}
+            resolvedScheme={resolvedScheme}
+            effectiveAccentSeed={effectiveAccentSeed}
+            gradientColors={resolvedBackground.gradientColors}>
+            {children}
+          </AmbientBackdropProvider>
+        </View>
       </M3PaletteContext.Provider>
     </M3HostThemeContext.Provider>
   );
