@@ -77,10 +77,13 @@ import {torrentManager} from '../../lib/torrentManager';
 import {releaseTorrent} from '../../lib/torrentOwnership';
 import {splitStreamTags} from '../../lib/streamTags';
 import {
+  TorrentDisabledError,
   isDummyTorrentLink,
   isTorrentStream,
+  isTorrentWarpKillSwitchError,
   resolveTorrentStream,
 } from '../../lib/torrentStream';
+import {ensureTorrentEnabled} from '../../lib/zustand/torrentConsentStore';
 import {syncFromSharedFolder} from '../../lib/sync/syncService';
 import {
   M3HostThemeContext,
@@ -1792,6 +1795,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   // Handle torrent proxy resolution
   useEffect(() => {
     let isMounted = true;
+    const consentController = new AbortController();
 
     const cleanupPreviousTorrent = async () => {
       const prevHash = activeTorrentRef.current;
@@ -1828,6 +1832,18 @@ const Player = ({route}: Props): React.JSX.Element => {
               Toast.show('Failed to load torrent', Toast.SHORT);
             }
             return;
+          }
+          if (!settingsStorage.isTorrentEnabled()) {
+            const allowed = await ensureTorrentEnabled('play', {
+              signal: consentController.signal,
+            });
+            if (!allowed) {
+              if (isMounted) {
+                setIsResolvingStream(false);
+                navigation.goBack();
+              }
+              return;
+            }
           }
           console.log('Adding torrent link:', selectedStream.link);
           setTorrentState('Fetching Metadata...');
@@ -1880,6 +1896,24 @@ const Player = ({route}: Props): React.JSX.Element => {
             await preparation;
           }
         } catch (error) {
+          if (error instanceof TorrentDisabledError) {
+            if (isMounted) {
+              setIsResolvingStream(false);
+              navigation.goBack();
+            }
+            return;
+          }
+          if (isTorrentWarpKillSwitchError(error)) {
+            if (isMounted) {
+              setIsResolvingStream(false);
+              Toast.show(
+                (error as Error)?.message ||
+                  'Torrent blocked by WARP kill switch.',
+                Toast.LONG,
+              );
+            }
+            return;
+          }
           console.error('Failed to start torrent stream:', error);
           if (isMounted) {
             setIsResolvingStream(false);
@@ -1901,6 +1935,7 @@ const Player = ({route}: Props): React.JSX.Element => {
 
     return () => {
       isMounted = false;
+      consentController.abort();
       if (progressIntervalRef.current) {
         clearInterval(progressIntervalRef.current);
         progressIntervalRef.current = null;
@@ -2020,8 +2055,11 @@ const Player = ({route}: Props): React.JSX.Element => {
     externalFallbackLinkRef.current = null;
   }, [activeEpisodeKey, selectedStream?.link]);
   const tryFallbackToExternalPlayer = useCallback(
-    (stream: {link?: string; server?: string; headers?: Record<string, string>} | undefined, onFallbackFailed: () => void): boolean => {
+    (stream: {link?: string; type?: string; server?: string; headers?: Record<string, string>} | undefined, onFallbackFailed: () => void): boolean => {
       if (!settingsStorage.isExternalPlayerFallbackEnabled()) {
+        return false;
+      }
+      if (isTorrentStream(stream) && !settingsStorage.isTorrentEnabled()) {
         return false;
       }
       const url = stream?.link?.trim();
@@ -3433,7 +3471,11 @@ const Player = ({route}: Props): React.JSX.Element => {
     [],
   );
   const handleSelectMenuStream = useCallback(
-    (stream: Stream) => {
+    async (stream: Stream) => {
+      if (isTorrentStream(stream) && !settingsStorage.isTorrentEnabled()) {
+        const allowed = await ensureTorrentEnabled('play');
+        if (!allowed) return;
+      }
       setSelectedStream(stream);
       appliedPersistedLocalVideoRef.current = true;
       if (activeEpisodeKey) clearLocalVideoAssociation(activeEpisodeKey);
@@ -3446,6 +3488,16 @@ const Player = ({route}: Props): React.JSX.Element => {
     if(useRemoteStore.getState().connectedDevice?.type!=='vega-cast')throw new Error('Vega Cast is not connected');
     const stream=streamData?.find((item:any)=>item.link===server.id||item.link===server.link);
     if(!stream)throw new Error('This server is no longer available');
+    if(isTorrentStream(stream)&&!settingsStorage.isTorrentEnabled()){
+      void ensureTorrentEnabled('play').then(allowed=>{
+        if(!allowed)return;
+        videoPositionRef.current={...videoPositionRef.current,position};hasProgressRef.current=true;
+        remoteCastPositionRef.current=position;
+        setSelectedStream(stream);appliedPersistedLocalVideoRef.current=true;
+        if(activeEpisodeKey)clearLocalVideoAssociation(activeEpisodeKey);
+      });
+      return;
+    }
     videoPositionRef.current={...videoPositionRef.current,position};hasProgressRef.current=true;
     remoteCastPositionRef.current=position;
     setSelectedStream(stream);appliedPersistedLocalVideoRef.current=true;
@@ -3938,11 +3990,18 @@ const Player = ({route}: Props): React.JSX.Element => {
               setShowControls(true);
             }
           }}
-          onSelectServer={server => {
+          onSelectServer={async server => {
             const matchedStream = streamData?.find(
               (s: any) => s.link === server.id || s.link === server.link,
             );
             if (matchedStream) {
+              if (
+                isTorrentStream(matchedStream) &&
+                !settingsStorage.isTorrentEnabled()
+              ) {
+                const allowed = await ensureTorrentEnabled('play');
+                if (!allowed) return;
+              }
               setSelectedStream(matchedStream);
               appliedPersistedLocalVideoRef.current = true;
               if (activeEpisodeKey) {

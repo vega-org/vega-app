@@ -1,3 +1,4 @@
+import {Platform} from 'react-native';
 import {normalizePlayerControlStyle, PlayerControlStyle} from '../player/controlStyle';
 import {mainStorage} from './StorageService';
 import {SettingsKeys} from './settingsKeys';
@@ -143,6 +144,26 @@ export class SettingsStorage {
 
   setTorrentFullDownload(enabled: boolean): void {
     mainStorage.setBool(SettingsKeys.TORRENT_FULL_DOWNLOAD, enabled);
+  }
+
+  /** P2P torrenting is opt-in (off by default) to avoid exposing the user's IP. */
+  isTorrentEnabled(): boolean {
+    if (Platform.OS === 'ios') {
+      return false;
+    }
+    return mainStorage.getBool(SettingsKeys.TORRENT_ENABLED, false);
+  }
+
+  setTorrentEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.TORRENT_ENABLED, enabled);
+  }
+
+  isTorrentSeedingEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.TORRENT_SEEDING_ENABLED, true);
+  }
+
+  setTorrentSeedingEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.TORRENT_SEEDING_ENABLED, enabled);
   }
 
   isSyncEnabled(): boolean {
@@ -948,6 +969,28 @@ export class SettingsStorage {
 
   setWarpEnabled(enabled: boolean): void {
     mainStorage.setBool(SettingsKeys.WARP_ENABLED, enabled);
+  }
+
+  isTorrentRouteViaWarp(): boolean {
+    if (Platform.OS === 'ios') {
+      return false;
+    }
+    return mainStorage.getBool(SettingsKeys.TORRENT_ROUTE_VIA_WARP, true);
+  }
+
+  setTorrentRouteViaWarp(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.TORRENT_ROUTE_VIA_WARP, enabled);
+  }
+
+  isTorrentWarpKillSwitchEnabled(): boolean {
+    if (Platform.OS === 'ios') {
+      return false;
+    }
+    return mainStorage.getBool(SettingsKeys.TORRENT_WARP_KILL_SWITCH, false);
+  }
+
+  setTorrentWarpKillSwitchEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.TORRENT_WARP_KILL_SWITCH, enabled);
   }
 
   // ByeDPI Anti-DPI

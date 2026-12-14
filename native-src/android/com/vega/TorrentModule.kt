@@ -38,6 +38,9 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         private const val STALL_RECONNECT_MS = 30_000L
         private const val REANNOUNCE_GAP_MS = 20_000L
         private const val RECONNECT_GAP_MS = 45_000L
+        private const val KILL_SWITCH_ERROR_CODE = "WARP_KILL_SWITCH"
+        private const val KILL_SWITCH_ERROR_MESSAGE =
+            "Torrent blocked by WARP kill switch: Cloudflare WARP is not connected."
         private var sessionManager: SessionManager? = null
         private var streamServer: TorrentStreamServer? = null
         private val torrentHandles = ConcurrentHashMap<String, TorrentHandle>()
@@ -47,6 +50,163 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         private val removing = ConcurrentHashMap<String, Long>()
         private val userPaused = ConcurrentHashMap.newKeySet<String>()
         private var watchdog: java.util.concurrent.ScheduledExecutorService? = null
+        private val sessionLock = Any()
+
+        private class KillSwitchBlockedException(message: String) : IllegalStateException(message)
+
+        @Volatile
+        private var disableSeeding: Boolean = false
+
+        @Volatile
+        private var routeThroughWarp: Boolean = true
+
+        @Volatile
+        private var killSwitch: Boolean = false
+
+        @Volatile
+        private var appliedKillSwitchBlocked: Boolean = false
+
+        @Volatile
+        private var activeWarpSocksPort: Int? = null
+
+        @Volatile
+        private var appliedWarpPort: Int? = null
+
+        fun updateWarpProxyPort(port: Int?) {
+            synchronized(sessionLock) {
+                activeWarpSocksPort = port
+                applyRuntimeSettingsLocked(reopenIfProxyChanged = true)
+            }
+        }
+
+        private fun isKillSwitchBlockedLocked(): Boolean {
+            val port = activeWarpSocksPort
+            return killSwitch && (port == null || port <= 0)
+        }
+
+        private fun effectiveWarpPort(): Int? {
+            val port = activeWarpSocksPort
+            return if ((routeThroughWarp || killSwitch) && port != null && port > 0) port else null
+        }
+
+        private fun populateRuntimeSettings(sp: SettingsPack) {
+            if (isKillSwitchBlockedLocked()) {
+                // Fail-closed loopback blackhole: block peers, trackers, DNS, and DHT when WARP is disconnected.
+                sp.setInteger(settings_pack.int_types.proxy_type.swigValue(), settings_pack.proxy_type_t.socks5.swigValue())
+                sp.setString(settings_pack.string_types.proxy_hostname.swigValue(), "127.0.0.1")
+                sp.setInteger(settings_pack.int_types.proxy_port.swigValue(), 1)
+                sp.setBoolean(settings_pack.bool_types.proxy_hostnames.swigValue(), true)
+                sp.setBoolean(settings_pack.bool_types.proxy_peer_connections.swigValue(), true)
+                sp.setBoolean(settings_pack.bool_types.proxy_tracker_connections.swigValue(), true)
+                sp.setBoolean(settings_pack.bool_types.anonymous_mode.swigValue(), true)
+                sp.setEnableDht(false)
+                sp.setEnableLsd(false)
+                sp.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
+                sp.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
+            } else {
+                val warpPort = effectiveWarpPort()
+                if (warpPort != null) {
+                    sp.setInteger(settings_pack.int_types.proxy_type.swigValue(), settings_pack.proxy_type_t.socks5.swigValue())
+                    sp.setString(settings_pack.string_types.proxy_hostname.swigValue(), "127.0.0.1")
+                    sp.setInteger(settings_pack.int_types.proxy_port.swigValue(), warpPort)
+                    sp.setBoolean(settings_pack.bool_types.proxy_hostnames.swigValue(), true)
+                    sp.setBoolean(settings_pack.bool_types.proxy_peer_connections.swigValue(), true)
+                    sp.setBoolean(settings_pack.bool_types.proxy_tracker_connections.swigValue(), true)
+                    sp.setBoolean(settings_pack.bool_types.anonymous_mode.swigValue(), true)
+                    sp.setEnableDht(true)
+                    sp.setEnableLsd(false)
+                    sp.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
+                    sp.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
+                } else {
+                    sp.setInteger(settings_pack.int_types.proxy_type.swigValue(), settings_pack.proxy_type_t.none.swigValue())
+                    sp.setString(settings_pack.string_types.proxy_hostname.swigValue(), "")
+                    sp.setInteger(settings_pack.int_types.proxy_port.swigValue(), 0)
+                    sp.setBoolean(settings_pack.bool_types.proxy_hostnames.swigValue(), false)
+                    sp.setBoolean(settings_pack.bool_types.proxy_peer_connections.swigValue(), false)
+                    sp.setBoolean(settings_pack.bool_types.proxy_tracker_connections.swigValue(), false)
+                    sp.setBoolean(settings_pack.bool_types.anonymous_mode.swigValue(), false)
+                    sp.setEnableDht(true)
+                    sp.setEnableLsd(true)
+                    sp.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), true)
+                    sp.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), true)
+                }
+            }
+
+            // fixed_slots_choker honors unchoke_slots_limit = 0 cleanly (unlike setMaxUploads(0) or upload_rate_limit = 0).
+            sp.setInteger(
+                settings_pack.int_types.choking_algorithm.swigValue(),
+                settings_pack.choking_algorithm_t.fixed_slots_choker.swigValue(),
+            )
+            if (disableSeeding) {
+                sp.setInteger(settings_pack.int_types.unchoke_slots_limit.swigValue(), 0)
+                sp.setInteger(settings_pack.int_types.allowed_fast_set_size.swigValue(), 0)
+                sp.setBoolean(settings_pack.bool_types.seeding_outgoing_connections.swigValue(), false)
+            } else {
+                sp.setInteger(settings_pack.int_types.unchoke_slots_limit.swigValue(), 8)
+                sp.setInteger(settings_pack.int_types.allowed_fast_set_size.swigValue(), 5)
+                sp.setBoolean(settings_pack.bool_types.seeding_outgoing_connections.swigValue(), true)
+            }
+        }
+
+        private fun applyRuntimeSettingsLocked(reopenIfProxyChanged: Boolean) {
+            val sm = sessionManager
+            if (sm == null || !sm.isRunning) {
+                return
+            }
+            val nextBlocked = isKillSwitchBlockedLocked()
+            val nextPort = if (nextBlocked) null else effectiveWarpPort()
+            val networkChanged = nextBlocked != appliedKillSwitchBlocked || nextPort != appliedWarpPort
+            if (nextBlocked) {
+                try { sm.pause() } catch (_: Exception) {}
+                for (th in torrentHandles.values) {
+                    try { if (th.isValid) th.pause() } catch (_: Exception) {}
+                }
+                val sp = SettingsPack()
+                populateRuntimeSettings(sp)
+                sm.applySettings(sp)
+                if (reopenIfProxyChanged && networkChanged) {
+                    sm.reopenNetworkSockets()
+                }
+                appliedKillSwitchBlocked = true
+                appliedWarpPort = null
+                VegaLog.d(TAG, "WARP kill switch engaged: paused torrent session and blackholed sockets")
+            } else {
+                val sp = SettingsPack()
+                populateRuntimeSettings(sp)
+                sm.applySettings(sp)
+                if (reopenIfProxyChanged && networkChanged) {
+                    sm.reopenNetworkSockets()
+                }
+                if (appliedKillSwitchBlocked) {
+                    try { sm.resume() } catch (_: Exception) {}
+                    val now = System.currentTimeMillis()
+                    for ((hash, th) in torrentHandles) {
+                        if (hash !in userPaused && th.isValid) {
+                            health[hash]?.lastProgressAt = now
+                            try {
+                                th.unsetFlags(TorrentFlags.AUTO_MANAGED)
+                                th.resume()
+                            } catch (_: Exception) {}
+                        }
+                    }
+                }
+                appliedKillSwitchBlocked = false
+                appliedWarpPort = nextPort
+                VegaLog.d(
+                    TAG,
+                    "Applied torrent runtime settings: warpPort=$nextPort, disableSeeding=$disableSeeding, killSwitch=$killSwitch",
+                )
+            }
+        }
+
+        fun configureRuntime(disableSeeding: Boolean, routeThroughWarp: Boolean, killSwitch: Boolean) {
+            synchronized(sessionLock) {
+                this.disableSeeding = disableSeeding
+                this.routeThroughWarp = routeThroughWarp
+                this.killSwitch = killSwitch
+                applyRuntimeSettingsLocked(reopenIfProxyChanged = true)
+            }
+        }
     }
 
     override fun getName(): String = "TorrentModule"
@@ -77,53 +237,62 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     }
 
     private fun ensureSession(): SessionManager {
-        sessionManager?.let { if (it.isRunning) return it }
-
-        val sm = SessionManager(false)
-        val sp = SettingsPack()
-        sp.setEnableDht(true)
-        sp.setEnableLsd(true)
-        sp.listenInterfaces("0.0.0.0:0")
-        sp.setDhtBootstrapNodes("router.bittorrent.com:6881,dht.transmissionbt.com:6881,router.utorrent.com:6881,dht.aelitis.com:6881")
-        // Streaming waits on single pieces, so a slow peer must not hold a block for
-        // libtorrent's default 20 s (piece) or 60 s (request) before it is re-requested.
-        sp.setInteger(settings_pack.int_types.piece_timeout.swigValue(), 12)
-        sp.setInteger(settings_pack.int_types.request_timeout.swigValue(), 25)
-        sp.setInteger(settings_pack.int_types.peer_connect_timeout.swigValue(), 7)
-        sp.setInteger(settings_pack.int_types.max_out_request_queue.swigValue(), 1500)
-        sp.setInteger(settings_pack.int_types.active_downloads.swigValue(), 12)
-        sp.setInteger(settings_pack.int_types.active_limit.swigValue(), 30)
-        // Connect to more peers right after adding, so the first pieces arrive sooner.
-        sp.setInteger(settings_pack.int_types.torrent_connect_boost.swigValue(), 60)
-        sp.setInteger(settings_pack.int_types.connection_speed.swigValue(), 60)
-        sp.setBoolean(settings_pack.bool_types.strict_end_game_mode.swigValue(), false)
-        sp.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
-        sp.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
-        // mmapped files fault with SIGBUS when they are truncated or replaced behind
-        // libtorrent's back (cache cleanup, user delete, storage manager). Regular
-        // pread/pwrite returns a clean error instead of killing the process.
-        sp.setInteger(settings_pack.int_types.mmap_file_size_cutoff.swigValue(), Int.MAX_VALUE)
-
-        sm.addListener(object : AlertListener {
-            override fun types(): IntArray? = null
-            override fun alert(alert: Alert<*>) {
-                when (alert) {
-                    is ListenSucceededAlert, is ListenFailedAlert, is UdpErrorAlert, is DhtErrorAlert,
-                    is DhtBootstrapAlert, is TrackerErrorAlert, is TrackerReplyAlert ->
-                        VegaLog.d(TAG, "Session ${alert.type()}: ${alert.message()}")
-                }
+        synchronized(sessionLock) {
+            if (isKillSwitchBlockedLocked()) {
+                throw KillSwitchBlockedException(KILL_SWITCH_ERROR_MESSAGE)
             }
-        })
-        sm.start(SessionParams(sp))
-        sessionManager = sm
-        cleanupStaleStreamDirs()
-        VegaLog.d(TAG, "SessionManager started, running=${sm.isRunning}")
-        ensureWatchdog()
-        return sm
+            sessionManager?.let { if (it.isRunning) return it }
+
+            val sm = SessionManager(false)
+            val sp = SettingsPack()
+            sp.setEnableDht(true)
+            sp.setEnableLsd(true)
+            sp.listenInterfaces("0.0.0.0:0")
+            sp.setDhtBootstrapNodes("router.bittorrent.com:6881,dht.transmissionbt.com:6881,router.utorrent.com:6881,dht.aelitis.com:6881")
+            // Streaming waits on single pieces, so a slow peer must not hold a block for
+            // libtorrent's default 20 s (piece) or 60 s (request) before it is re-requested.
+            sp.setInteger(settings_pack.int_types.piece_timeout.swigValue(), 12)
+            sp.setInteger(settings_pack.int_types.request_timeout.swigValue(), 25)
+            sp.setInteger(settings_pack.int_types.peer_connect_timeout.swigValue(), 7)
+            sp.setInteger(settings_pack.int_types.max_out_request_queue.swigValue(), 1500)
+            sp.setInteger(settings_pack.int_types.active_downloads.swigValue(), 12)
+            sp.setInteger(settings_pack.int_types.active_limit.swigValue(), 30)
+            // Connect to more peers right after adding, so the first pieces arrive sooner.
+            sp.setInteger(settings_pack.int_types.torrent_connect_boost.swigValue(), 60)
+            sp.setInteger(settings_pack.int_types.connection_speed.swigValue(), 60)
+            sp.setBoolean(settings_pack.bool_types.strict_end_game_mode.swigValue(), false)
+            sp.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
+            sp.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+            // mmapped files fault with SIGBUS when they are truncated or replaced behind
+            // libtorrent's back (cache cleanup, user delete, storage manager). Regular
+            // pread/pwrite returns a clean error instead of killing the process.
+            sp.setInteger(settings_pack.int_types.mmap_file_size_cutoff.swigValue(), Int.MAX_VALUE)
+            populateRuntimeSettings(sp)
+
+            sm.addListener(object : AlertListener {
+                override fun types(): IntArray? = null
+                override fun alert(alert: Alert<*>) {
+                    when (alert) {
+                        is ListenSucceededAlert, is ListenFailedAlert, is UdpErrorAlert, is DhtErrorAlert,
+                        is DhtBootstrapAlert, is TrackerErrorAlert, is TrackerReplyAlert ->
+                            VegaLog.d(TAG, "Session ${alert.type()}: ${alert.message()}")
+                    }
+                }
+            })
+            sm.start(SessionParams(sp))
+            sessionManager = sm
+            appliedKillSwitchBlocked = false
+            appliedWarpPort = effectiveWarpPort()
+            cleanupStaleStreamDirs()
+            VegaLog.d(TAG, "SessionManager started, running=${sm.isRunning}, warpPort=$appliedWarpPort, disableSeeding=$disableSeeding")
+            ensureWatchdog()
+            return sm
+        }
     }
 
     // Auto-managed torrents beyond active_downloads stay paused in libtorrent's queue.
     private fun takeControl(th: TorrentHandle?) {
+        if (synchronized(sessionLock) { isKillSwitchBlockedLocked() }) return
         if (th == null || !th.isValid) return
         try {
             th.unsetFlags(TorrentFlags.AUTO_MANAGED)
@@ -145,6 +314,7 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     // Progress is payload bytes received, not verified pieces: a 16 MB piece can take
     // a minute on a slow swarm while data keeps arriving.
     private fun checkStreams() {
+        if (synchronized(sessionLock) { isKillSwitchBlockedLocked() }) return
         val sm = sessionManager ?: return
         if (!sm.isRunning) return
         val now = System.currentTimeMillis()
@@ -193,13 +363,15 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     }
 
     private fun ensureServer(): TorrentStreamServer {
-        streamServer?.let { return it }
-        val server = TorrentStreamServer()
-        server.sessionManager = ensureSession()
-        server.start()
-        streamServer = server
-        VegaLog.d(TAG, "Stream server started on port ${server.listeningPort}")
-        return server
+        synchronized(sessionLock) {
+            streamServer?.let { return it }
+            val server = TorrentStreamServer()
+            server.sessionManager = ensureSession()
+            server.start()
+            streamServer = server
+            VegaLog.d(TAG, "Stream server started on port ${server.listeningPort}")
+            return server
+        }
     }
 
     private fun withPublicTrackers(magnet: String): String {
@@ -259,6 +431,61 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     }
 
     @ReactMethod
+    fun setTorrentConfig(
+        disableSeeding: Boolean,
+        routeThroughWarp: Boolean,
+        killSwitch: Boolean,
+        promise: Promise,
+    ) {
+        Thread {
+            try {
+                configureRuntime(disableSeeding, routeThroughWarp, killSwitch)
+                promise.resolve(true)
+            } catch (e: Exception) {
+                promise.reject("CONFIG_ERROR", e.message, e)
+            }
+        }.start()
+    }
+
+    @ReactMethod
+    fun stopSession(promise: Promise) {
+        Thread {
+            try {
+                synchronized(sessionLock) {
+                    watchdog?.shutdownNow()
+                    watchdog = null
+                    val sm = sessionManager
+                    sessionManager = null
+                    appliedKillSwitchBlocked = false
+                    appliedWarpPort = null
+                    for ((hash, th) in torrentHandles) {
+                        try {
+                            if (th.isValid) {
+                                th.pause()
+                                sm?.remove(th)
+                            }
+                        } catch (_: Exception) {}
+                        streamServer?.unregisterTorrent(hash)
+                    }
+                    torrentHandles.clear()
+                    torrentSavePaths.clear()
+                    torrentOutputPaths.clear()
+                    health.clear()
+                    userPaused.clear()
+                    removing.clear()
+                    try { streamServer?.stop() } catch (_: Exception) {}
+                    streamServer = null
+                    try { sm?.stop() } catch (_: Exception) {}
+                }
+                cleanupStaleStreamDirs()
+                promise.resolve(true)
+            } catch (e: Exception) {
+                promise.reject("STOP_ERROR", e.message, e)
+            }
+        }.start()
+    }
+
+    @ReactMethod
     fun initEngine(promise: Promise) {
         try {
             val sm = ensureSession()
@@ -268,6 +495,8 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 putInt("streamPort", server.listeningPort)
             }
             promise.resolve(result)
+        } catch (e: KillSwitchBlockedException) {
+            promise.reject(KILL_SWITCH_ERROR_CODE, e.message, e)
         } catch (e: Exception) {
             VegaLog.e(TAG, "initEngine failed", e)
             promise.reject("INIT_ERROR", e.message, e)
@@ -427,6 +656,18 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 VegaLog.d(TAG, "Waiting for metadata (${METADATA_TIMEOUT_SECONDS}s timeout)...")
                 var gotMetadata = false
                 for (waited in 5..METADATA_TIMEOUT_SECONDS step 5) {
+                    if (synchronized(sessionLock) { isKillSwitchBlockedLocked() }) {
+                        sm.removeListener(listener)
+                        val stale = expectedHash?.let { sm.find(Sha1Hash.parseHex(it)) }
+                        if (stale != null) try { sm.remove(stale) } catch (_: Exception) {}
+                        expectedHash?.let {
+                            health.remove(it)
+                            torrentHandles.remove(it)
+                            torrentSavePaths.remove(it)
+                        }
+                        promise.reject(KILL_SWITCH_ERROR_CODE, KILL_SWITCH_ERROR_MESSAGE)
+                        return@Thread
+                    }
                     if (metadataLatch.await(5, TimeUnit.SECONDS)) {
                         gotMetadata = true
                         break
@@ -508,6 +749,8 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                     promise.reject("INVALID_HANDLE", "Torrent handle error: ${e.message}")
                 }
 
+            } catch (e: KillSwitchBlockedException) {
+                promise.reject(KILL_SWITCH_ERROR_CODE, e.message, e)
             } catch (e: Exception) {
                 VegaLog.e(TAG, "addTorrent failed", e)
                 promise.reject("ADD_ERROR", e.message, e)
@@ -518,7 +761,12 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     @ReactMethod
     fun getStats(infoHash: String, promise: Promise) {
         try {
-            val th = try { ensureSession().find(Sha1Hash.parseHex(infoHash)) } catch(e: Exception) { null }
+            val sm = sessionManager
+            if (sm == null || !sm.isRunning) {
+                promise.reject("NOT_RUNNING", "Torrent session is not active")
+                return
+            }
+            val th = try { sm.find(Sha1Hash.parseHex(infoHash)) } catch(e: Exception) { null }
             if (th == null || !th.isValid) {
                 promise.reject("NOT_FOUND", "Torrent handle not found or invalid")
                 return
@@ -528,12 +776,16 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 promise.reject("INVALID_HANDLE", "Torrent handle is no longer valid")
                 return
             }
+            val killSwitchBlocked = synchronized(sessionLock) { appliedKillSwitchBlocked }
             
             val result = WritableNativeMap().apply {
-                putString("state", mapState(status.state()))
+                putString(
+                    "state",
+                    if (killSwitchBlocked) "WARP disconnected (paused)" else mapState(status.state()),
+                )
                 putDouble("progress", status.progress().toDouble())
-                putDouble("downloadRate", status.downloadRate().toDouble())
-                putDouble("uploadRate", status.uploadRate().toDouble())
+                putDouble("downloadRate", if (killSwitchBlocked) 0.0 else status.downloadRate().toDouble())
+                putDouble("uploadRate", if (killSwitchBlocked) 0.0 else status.uploadRate().toDouble())
                 putInt("numPeers", status.numPeers())
                 putInt("numSeeds", status.numSeeds())
                 putDouble("totalDone", status.totalDone().toDouble())
@@ -561,6 +813,8 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             val encodedFilename = java.net.URLEncoder.encode(filename, "UTF-8").replace("+", "%20")
             val url = "http://127.0.0.1:${server.listeningPort}/stream/$infoHash/$fileIndex/$encodedFilename"
             promise.resolve(url)
+        } catch (e: KillSwitchBlockedException) {
+            promise.reject(KILL_SWITCH_ERROR_CODE, e.message, e)
         } catch (e: Exception) {
             promise.reject("STREAM_ERROR", e.message, e)
         }
@@ -655,6 +909,10 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
                 var waitCount = 0
                 while (th.isValid && waitCount < 3000) {
+                    if (synchronized(sessionLock) { isKillSwitchBlockedLocked() }) {
+                        promise.reject(KILL_SWITCH_ERROR_CODE, KILL_SWITCH_ERROR_MESSAGE)
+                        return@Thread
+                    }
                     if (th.havePiece(startPiece)) {
                         promise.resolve(true)
                         return@Thread
@@ -668,6 +926,8 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 } else {
                     promise.reject("TIMEOUT", "Timed out waiting for the first video piece")
                 }
+            } catch (e: KillSwitchBlockedException) {
+                promise.reject(KILL_SWITCH_ERROR_CODE, e.message, e)
             } catch (e: Exception) {
                 promise.reject("PREPARE_ERROR", e.message, e)
             }
@@ -677,7 +937,12 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     @ReactMethod
     fun getFiles(infoHash: String, promise: Promise) {
         try {
-            val th = try { ensureSession().find(Sha1Hash.parseHex(infoHash)) } catch(e: Exception) { null }
+            val sm = sessionManager
+            if (sm == null || !sm.isRunning) {
+                promise.reject("NOT_RUNNING", "Torrent session is not active")
+                return
+            }
+            val th = try { sm.find(Sha1Hash.parseHex(infoHash)) } catch(e: Exception) { null }
             if (th == null || !th.isValid) {
                 promise.reject("NOT_FOUND", "Torrent handle not found or invalid")
                 return
@@ -719,7 +984,12 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     fun pauseTorrent(infoHash: String, promise: Promise) {
         try {
             userPaused.add(infoHash)
-            val th = try { ensureSession().find(Sha1Hash.parseHex(infoHash)) } catch(e: Exception) { null }
+            val sm = sessionManager
+            if (sm == null || !sm.isRunning) {
+                promise.resolve(null)
+                return
+            }
+            val th = try { sm.find(Sha1Hash.parseHex(infoHash)) } catch(e: Exception) { null }
             th?.pause()
             promise.resolve(null)
         } catch (e: Exception) {
@@ -732,9 +1002,11 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         try {
             userPaused.remove(infoHash)
             health[infoHash]?.lastProgressAt = System.currentTimeMillis()
-            val th = try { ensureSession().find(Sha1Hash.parseHex(infoHash)) } catch(e: Exception) { null }
+            val th = try { ensureSession().find(Sha1Hash.parseHex(infoHash)) } catch(e: KillSwitchBlockedException) { throw e } catch(e: Exception) { null }
             th?.resume()
             promise.resolve(null)
+        } catch (e: KillSwitchBlockedException) {
+            promise.reject(KILL_SWITCH_ERROR_CODE, e.message, e)
         } catch (e: Exception) {
             promise.reject("RESUME_ERROR", e.message, e)
         }
@@ -787,8 +1059,10 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     fun deleteTorrent(infoHash: String, deleteFiles: Boolean, promise: Promise) {
         VegaLog.e(TAG, "deleteTorrent called for infoHash: $infoHash, deleteFiles: $deleteFiles")
         try {
-            val sm = ensureSession()
-            val th = try { sm.find(Sha1Hash.parseHex(infoHash)) } catch(e: Exception) { null }
+            val sm = sessionManager
+            val th = if (sm != null && sm.isRunning) {
+                try { sm.find(Sha1Hash.parseHex(infoHash)) } catch(e: Exception) { null }
+            } else null
             
             val pathsToDelete = mutableListOf<String>()
             val savePath = torrentSavePaths[infoHash]

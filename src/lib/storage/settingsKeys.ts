@@ -116,7 +116,11 @@ export enum SettingsKeys {
   // Remote Playback
   ALWAYS_CAST_MODE = 'alwaysCastMode',
   ASK_LOCAL_FILE_FIRST = 'askLocalFileFirst',
+  TORRENT_ENABLED = 'torrentEnabled',
+  TORRENT_SEEDING_ENABLED = 'torrentSeedingEnabled',
   TORRENT_FULL_DOWNLOAD = 'torrentFullDownload',
+  TORRENT_ROUTE_VIA_WARP = 'torrentRouteViaWarp',
+  TORRENT_WARP_KILL_SWITCH = 'torrentWarpKillSwitch',
 
   // VegaSync
   SYNC_ENABLED = 'syncEnabled',

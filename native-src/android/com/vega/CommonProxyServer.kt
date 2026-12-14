@@ -406,22 +406,7 @@ object CommonProxyServer {
         val factory = DohOkHttpFactory.instance
         val warpPort = factory?.warpProxyPort
         if (warpPort != null && warpPort > 0) {
-            val socket = Socket()
-            socket.connect(InetSocketAddress("127.0.0.1", warpPort), 15_000)
-            socket.soTimeout = 15_000
-            val out = socket.getOutputStream()
-            val req = "CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n\r\n"
-            out.write(req.toByteArray(Charsets.US_ASCII))
-            out.flush()
-            val inp = BufferedInputStream(socket.getInputStream())
-            val statusLine = readLineCrlf(inp) ?: throw IOException("Empty CONNECT response from WARP")
-            if (!statusLine.contains(" 200")) {
-                socket.close()
-                throw IOException("WARP CONNECT failed: $statusLine")
-            }
-            // Drain remaining response headers
-            readHeaders(inp)
-            return socket
+            return connectSocks5(Socket(), "127.0.0.1", warpPort, host, port, 15_000)
         }
 
         val rawAddresses = factory?.resolveAddresses(host)

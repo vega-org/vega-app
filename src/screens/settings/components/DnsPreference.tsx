@@ -20,6 +20,8 @@ import {
   syncDohSettings,
 } from '../../../lib/services/dohService';
 import { getWarpStatus, toggleWarp } from '../../../lib/services/warpService';
+import { torrentManager } from '../../../lib/torrentManager';
+import { SettingsSearchAnchor } from '../../../components/ui/SettingsSearchTarget';
 import {
   DEFAULT_BYEDPI_ARGS,
   BYEDPI_PRESETS,
@@ -49,6 +51,16 @@ const DnsPreference = () => {
   const [warpPort, setWarpPort] = useState<number | null>(null);
   const warpRef = React.useRef<View>(null);
   const [warpHandle, setWarpHandle] = useState<number | null>(null);
+  const torrentViaWarpRef = React.useRef<View>(null);
+  const [torrentViaWarpHandle, setTorrentViaWarpHandle] = useState<number | null>(null);
+  const [torrentRouteViaWarp, setTorrentRouteViaWarpState] = useState<boolean>(() =>
+    settingsStorage.isTorrentRouteViaWarp(),
+  );
+  const torrentKillSwitchRef = React.useRef<View>(null);
+  const [torrentKillSwitchHandle, setTorrentKillSwitchHandle] = useState<number | null>(null);
+  const [torrentWarpKillSwitch, setTorrentWarpKillSwitchState] = useState<boolean>(() =>
+    settingsStorage.isTorrentWarpKillSwitchEnabled(),
+  );
   const byeDpiRef = React.useRef<View>(null);
   const [byeDpiHandle, setByeDpiHandle] = useState<number | null>(null);
   const webViewProxyRef = React.useRef<View>(null);
@@ -130,6 +142,38 @@ const DnsPreference = () => {
   const [provider, setProvider] = useState<DohProviderValue>(initialProvider);
   const [customUrl, setCustomUrl] = useState(settingsStorage.getDohCustomUrl());
 
+  const onToggleTorrentViaWarp = (value: boolean) => {
+    if (!isTV && settingsStorage.isHapticFeedbackEnabled()) {
+      ReactNativeHapticFeedback.trigger('effectClick', {
+        enableVibrateFallback: true,
+        ignoreAndroidSystemSettings: false,
+      });
+    }
+    if (!value && torrentWarpKillSwitch) {
+      settingsStorage.setTorrentWarpKillSwitchEnabled(false);
+      setTorrentWarpKillSwitchState(false);
+    }
+    settingsStorage.setTorrentRouteViaWarp(value);
+    setTorrentRouteViaWarpState(value);
+    torrentManager.syncConfig().catch(() => {});
+  };
+
+  const onToggleTorrentWarpKillSwitch = (value: boolean) => {
+    if (!isTV && settingsStorage.isHapticFeedbackEnabled()) {
+      ReactNativeHapticFeedback.trigger('effectClick', {
+        enableVibrateFallback: true,
+        ignoreAndroidSystemSettings: false,
+      });
+    }
+    if (value && !torrentRouteViaWarp) {
+      settingsStorage.setTorrentRouteViaWarp(true);
+      setTorrentRouteViaWarpState(true);
+    }
+    settingsStorage.setTorrentWarpKillSwitchEnabled(value);
+    setTorrentWarpKillSwitchState(value);
+    torrentManager.syncConfig().catch(() => {});
+  };
+
   const onToggleWarp = async (value: boolean) => {
     if (isWarpBusy || isByeDpiBusy) return;
     if (!isTV && settingsStorage.isHapticFeedbackEnabled()) {
@@ -161,7 +205,12 @@ const DnsPreference = () => {
         );
       } else if (!value) {
         setWarpPort(null);
-        ToastAndroid.show('WARP disconnected', ToastAndroid.SHORT);
+        ToastAndroid.show(
+          torrentWarpKillSwitch
+            ? 'WARP disconnected — torrent kill switch active'
+            : 'WARP disconnected',
+          ToastAndroid.SHORT,
+        );
       }
     } catch (e: any) {
       setWarpEnabledState(false);
@@ -356,7 +405,7 @@ const DnsPreference = () => {
             <AppText
               role="bodySmall"
               className="mt-0.5 text-m3-on-surface-variant">
-              Bypass ISP restrictions with Cloudflare WARP VPN
+              Route traffic through Cloudflare WARP to bypass ISP blocks (not a no-logs VPN)
             </AppText>
           </View>
         </View>
@@ -371,6 +420,148 @@ const DnsPreference = () => {
           />
         </View>
       </TVFocusable>
+
+      <SettingsSearchAnchor label="Route torrents via WARP">
+        <TVFocusable
+          ref={isTV ? torrentViaWarpRef : undefined}
+          onLayout={
+            isTV
+              ? () => {
+                  if (torrentViaWarpRef.current) {
+                    setTorrentViaWarpHandle(findNodeHandle(torrentViaWarpRef.current));
+                  }
+                }
+              : undefined
+          }
+          onFocus={
+            isTV
+              ? () => {
+                  if (torrentViaWarpRef.current) {
+                    const h = findNodeHandle(torrentViaWarpRef.current);
+                    if (h) useTVNavigationStore.getState().setActiveScreenFocusHandle(h);
+                  }
+                }
+              : undefined
+          }
+          nextFocusRight={isTV ? torrentViaWarpHandle : undefined}
+          accessibilityRole="switch"
+          accessibilityState={{checked: torrentRouteViaWarp}}
+          accessibilityLabel="Route torrents via WARP"
+          onPress={() => onToggleTorrentViaWarp(!torrentRouteViaWarp)}
+          focusScale={1.02}
+          borderRadius={16}
+          style={{
+            marginBottom: 16,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: 8,
+            borderRadius: 16,
+          }}>
+          <View className="mr-3 flex-1 flex-row items-center">
+            <View
+              className="mr-4 h-10 w-10 items-center justify-center rounded-full"
+              style={{ backgroundColor: colors.secondaryContainer }}>
+              <MaterialCommunityIcons
+                name="shield-lock-outline"
+                size={21}
+                color={colors.onSecondaryContainer}
+              />
+            </View>
+            <View className="flex-1">
+              <AppText role="bodyLarge" className="text-m3-on-surface">
+                Route torrents via WARP
+              </AppText>
+              <AppText
+                role="bodySmall"
+                className="mt-0.5 text-m3-on-surface-variant">
+                Send P2P torrent peers, trackers, and DHT through WARP when WARP is active (no port forwarding)
+              </AppText>
+            </View>
+          </View>
+          <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+            <Switch
+              accessibilityLabel="Route torrents via WARP"
+              value={torrentRouteViaWarp}
+              disabled={isTV}
+              focusable={false}
+              importantForAccessibility="no"
+              {...getSwitchColors(colors, torrentRouteViaWarp)}
+            />
+          </View>
+        </TVFocusable>
+      </SettingsSearchAnchor>
+
+      <SettingsSearchAnchor label="Torrent WARP kill switch">
+        <TVFocusable
+          ref={isTV ? torrentKillSwitchRef : undefined}
+          onLayout={
+            isTV
+              ? () => {
+                  if (torrentKillSwitchRef.current) {
+                    setTorrentKillSwitchHandle(findNodeHandle(torrentKillSwitchRef.current));
+                  }
+                }
+              : undefined
+          }
+          onFocus={
+            isTV
+              ? () => {
+                  if (torrentKillSwitchRef.current) {
+                    const h = findNodeHandle(torrentKillSwitchRef.current);
+                    if (h) useTVNavigationStore.getState().setActiveScreenFocusHandle(h);
+                  }
+                }
+              : undefined
+          }
+          nextFocusRight={isTV ? torrentKillSwitchHandle : undefined}
+          accessibilityRole="switch"
+          accessibilityState={{checked: torrentWarpKillSwitch}}
+          accessibilityLabel="Torrent WARP kill switch"
+          onPress={() => onToggleTorrentWarpKillSwitch(!torrentWarpKillSwitch)}
+          focusScale={1.02}
+          borderRadius={16}
+          style={{
+            marginBottom: 16,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: 8,
+            borderRadius: 16,
+          }}>
+          <View className="mr-3 flex-1 flex-row items-center">
+            <View
+              className="mr-4 h-10 w-10 items-center justify-center rounded-full"
+              style={{ backgroundColor: colors.secondaryContainer }}>
+              <MaterialCommunityIcons
+                name="shield-alert-outline"
+                size={21}
+                color={colors.onSecondaryContainer}
+              />
+            </View>
+            <View className="flex-1">
+              <AppText role="bodyLarge" className="text-m3-on-surface">
+                Torrent WARP kill switch
+              </AppText>
+              <AppText
+                role="bodySmall"
+                className="mt-0.5 text-m3-on-surface-variant">
+                Block or pause P2P torrents whenever Cloudflare WARP is disconnected so your IP cannot leak
+              </AppText>
+            </View>
+          </View>
+          <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+            <Switch
+              accessibilityLabel="Torrent WARP kill switch"
+              value={torrentWarpKillSwitch}
+              disabled={isTV}
+              focusable={false}
+              importantForAccessibility="no"
+              {...getSwitchColors(colors, torrentWarpKillSwitch)}
+            />
+          </View>
+        </TVFocusable>
+      </SettingsSearchAnchor>
 
       {/* Divider */}
       <View

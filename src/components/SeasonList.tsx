@@ -80,11 +80,13 @@ import {torrentManager} from '../lib/torrentManager';
 import {releaseTorrent} from '../lib/torrentOwnership';
 import {splitStreamTags} from '../lib/streamTags';
 import {
+  TorrentDisabledError,
   isDummyTorrentLink,
   isTorrentStream,
   pickVideoFileIndex,
   resolveTorrentStream,
 } from '../lib/torrentStream';
+import {ensureTorrentEnabled} from '../lib/zustand/torrentConsentStore';
 
 // const CONTROL_OUTLINE = '#494240';
 
@@ -879,6 +881,12 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           episodeName: episode.title,
         });
       const item = episode as EpisodeLink;
+      if (isTorrentStream(stream) && !settingsStorage.isTorrentEnabled()) {
+        const allowed = await ensureTorrentEnabled('download', {signal});
+        if (!allowed) {
+          throw new TorrentDisabledError();
+        }
+      }
       await queueQuickDownload(
         {
           downloadId,
@@ -1085,6 +1093,12 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       }
       if (isDummyTorrentLink(stream.link)) {
         throw new Error('Invalid torrent link');
+      }
+      if (!settingsStorage.isTorrentEnabled()) {
+        const allowed = await ensureTorrentEnabled('play');
+        if (!allowed) {
+          return null;
+        }
       }
       Toast.show('Loading torrent...', Toast.SHORT);
 

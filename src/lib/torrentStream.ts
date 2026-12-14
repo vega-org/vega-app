@@ -4,8 +4,36 @@ const DUMMY_TORRENT_HASHES = [
   'd41d8cd98f00b204e9800998ecf8427e',
 ];
 
-export const isTorrentStream = (stream?: {link?: string; type?: string}) =>
-  stream?.type === 'torrent' || Boolean(stream?.link?.startsWith('magnet:'));
+export class TorrentDisabledError extends Error {
+  constructor(message = 'P2P torrenting is disabled in Settings.') {
+    super(message);
+    this.name = 'TorrentDisabledError';
+  }
+}
+
+export class TorrentWarpKillSwitchError extends Error {
+  constructor(
+    message = 'Torrent blocked by WARP kill switch. Connect Cloudflare WARP in Settings → Network or turn off the kill switch.',
+  ) {
+    super(message);
+    this.name = 'TorrentWarpKillSwitchError';
+  }
+}
+
+export const isTorrentWarpKillSwitchError = (error: unknown): boolean =>
+  error instanceof TorrentWarpKillSwitchError ||
+  (typeof error === 'object' &&
+    error !== null &&
+    (error as {code?: unknown}).code === 'WARP_KILL_SWITCH');
+
+export const isTorrentUrl = (url?: string | null): boolean => {
+  if (!url) return false;
+  const trimmed = url.trim().toLowerCase();
+  return trimmed.startsWith('magnet:') || /\.torrent(?:[?#]|$)/.test(trimmed);
+};
+
+export const isTorrentStream = (stream?: {link?: string | null; type?: string | null}) =>
+  stream?.type === 'torrent' || isTorrentUrl(stream?.link);
 
 export const isDummyTorrentLink = (link: string) =>
   !link || DUMMY_TORRENT_HASHES.some(hash => link.includes(hash));
