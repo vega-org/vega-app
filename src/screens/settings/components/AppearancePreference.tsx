@@ -193,7 +193,7 @@ const AppearancePreference = () => {
         <AppText
           role="bodySmall"
           style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
-          Minimal neutral tones or subtle ambient gradients
+          Minimal neutral tones, subtle gradients, or dynamic ambient lighting
         </AppText>
         <BackgroundStylePicker
           backgroundStyle={backgroundStyle}

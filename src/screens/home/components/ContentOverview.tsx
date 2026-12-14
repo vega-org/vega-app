@@ -6,6 +6,8 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {Image, Linking, View, findNodeHandle, useWindowDimensions} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
+import type {ResolvedAmbientBackdrop} from '../../../theme/ambientPalette';
+import {AmbientHeroScrim} from '../../../theme/AmbientBackdrop';
 import SkeletonLoader from '../../../components/Skeleton';
 import AppText from '../../../components/ui/Text';
 import SynopsisText from './SynopsisText';
@@ -32,6 +34,7 @@ export const shouldShowSearchInOverview = ({
 };
 
 interface ContentOverviewProps {
+  ambientBackdrop?: ResolvedAmbientBackdrop | null;
   backgroundImage?: string;
   /** Sharp artwork fitted at its original ratio over the blurred backdrop. */
   headerPoster?: string;
@@ -180,6 +183,7 @@ const CompactChip = ({label}: {label: string}) => {
 };
 
 const ContentOverview = ({
+  ambientBackdrop,
   headerPoster,
   headerPosterAspectRatio,
   genres,
@@ -243,17 +247,21 @@ const ContentOverview = ({
           overflow: 'hidden',
           width: '100%',
         }}>
-        <LinearGradient
-          colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.1)', colors.background]}
-          locations={[0, 0.58, 1]}
-          style={{
-            height: 340,
-            left: 0,
-            position: 'absolute',
-            right: 0,
-            top: 0,
-          }}
-        />
+        {ambientBackdrop ? (
+          <AmbientHeroScrim backdrop={ambientBackdrop} />
+        ) : (
+          <LinearGradient
+            colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.1)', colors.background]}
+            locations={[0, 0.58, 1]}
+            style={{
+              height: 340,
+              left: 0,
+              position: 'absolute',
+              right: 0,
+              top: 0,
+            }}
+          />
+        )}
 
         {headerPoster ? (
           <View
@@ -308,7 +316,11 @@ const ContentOverview = ({
         </View>
       </View>
 
-      <View style={{backgroundColor: colors.background, paddingHorizontal: 20}}>
+      <View
+        style={{
+          backgroundColor: ambientBackdrop ? 'transparent' : colors.background,
+          paddingHorizontal: 20,
+        }}>
         <View
           style={{
             alignItems: 'flex-end',

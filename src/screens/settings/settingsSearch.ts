@@ -47,7 +47,7 @@ const entries: SearchEntry[] = [
   },
   {label: 'Downloads', page: 'Downloads', route: 'DownloadsStack', keywords: 'offline saved videos'},
   {label: 'Theme mode', page: 'Appearance', route: 'Appearance', keywords: 'dark light automatic system theme appearance'},
-  {label: 'Background style', page: 'Appearance', route: 'Appearance', keywords: 'background color gradient theme slate dusk'},
+  {label: 'Background style', page: 'Appearance', route: 'Appearance', keywords: 'background color gradient ambient glow fluid dynamic glass theme slate dusk'},
   ...['Appearance', 'Accent color', 'Dynamic info accent', 'Launcher icon'].map(
     (label): SearchEntry => ({
       label,

@@ -39,7 +39,15 @@ import useWatchListStore from '../../lib/zustand/watchListStore';
 import {M3PaletteContext, useM3Colors} from '../../theme/M3PaletteContext';
 import type {MaterialColors} from '../../theme/colors';
 import {buildDetailPalette} from '../../theme/detailPalette';
+import {isAmbientBackground} from '../../theme/backgrounds';
+import {
+  resolveAmbientBackdrop,
+  type ResolvedAmbientBackdrop,
+} from '../../theme/ambientPalette';
+import {AmbientBackdrop} from '../../theme/AmbientBackdrop';
 import {isLightHex} from '../../theme/seeds';
+import {getCachedAmbientPalette} from '../../lib/imageAccent';
+import useThemeStore from '../../lib/zustand/themeStore';
 import ContentOverview, {
   shouldShowSearchInOverview,
 } from './components/ContentOverview';
@@ -191,6 +199,37 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const detailColors = useMemo<MaterialColors>(
     () => (imageAccent ? buildDetailPalette(colors, imageAccent) : colors),
     [colors, imageAccent],
+  );
+  const backgroundStyle = useThemeStore(state => state.backgroundStyle) ?? 'default';
+  const infoArtworkPalette = useMemo(() => {
+    if (backgroundStyle !== 'ambient-fluid') return null;
+    for (const uri of [backgroundImage, posterImage]) {
+      if (!uri) continue;
+      const cached =
+        getCachedAmbientPalette(`detail-bg-accent-v1:${uri}`) ||
+        getCachedAmbientPalette(`shared-image-accent-v3:${uri}`) ||
+        getCachedAmbientPalette(`image:${uri}`);
+      if (cached) return cached;
+    }
+    return null;
+  }, [backgroundImage, backgroundStyle, posterImage]);
+  const infoAmbientBackdrop = useMemo<ResolvedAmbientBackdrop | null>(
+    () =>
+      isAmbientBackground(backgroundStyle)
+        ? resolveAmbientBackdrop(
+            backgroundStyle,
+            isLightHex(detailColors.background) ? 'light' : 'dark',
+            imageAccent || detailColors.primary,
+            infoArtworkPalette,
+          )
+        : null,
+    [
+      backgroundStyle,
+      detailColors.background,
+      detailColors.primary,
+      imageAccent,
+      infoArtworkPalette,
+    ],
   );
 
   const webUrl = info?.webUrl?.trim();
@@ -423,7 +462,16 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   return (
     <QueryErrorBoundary>
       <M3PaletteContext.Provider value={detailColors}>
-        <View style={{backgroundColor: detailColors.background, flex: 1}}>
+        <View
+          style={{
+            backgroundColor: infoAmbientBackdrop
+              ? infoAmbientBackdrop.baseColor
+              : detailColors.background,
+            flex: 1,
+          }}>
+          {infoAmbientBackdrop ? (
+            <AmbientBackdrop backdrop={infoAmbientBackdrop} />
+          ) : null}
           <View
             pointerEvents="none"
             style={{
@@ -459,6 +507,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             ListHeaderComponent={
               <>
                 <ContentOverview
+                  ambientBackdrop={infoAmbientBackdrop}
                   backgroundImage={backgroundImage}
                   headerPoster={backdropPosterLike ? backgroundImage : undefined}
                   headerPosterAspectRatio={backdropAspectRatio}
@@ -499,7 +548,9 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                 />
                 <View
                   style={{
-                    backgroundColor: detailColors.background,
+                    backgroundColor: infoAmbientBackdrop
+                      ? 'transparent'
+                      : detailColors.background,
                     paddingHorizontal: 18,
                     paddingTop: 24,
                   }}>
@@ -536,7 +587,9 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             ListFooterComponent={
               <View
                 style={{
-                  backgroundColor: detailColors.background,
+                  backgroundColor: infoAmbientBackdrop
+                    ? 'transparent'
+                    : detailColors.background,
                   height: 110 + floatingTabBarInset,
                 }}
               />

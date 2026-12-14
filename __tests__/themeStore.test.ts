@@ -102,5 +102,16 @@ describe('theme store', () => {
     const reloaded = loadStores();
     expect(reloaded.useThemeStore.getState().mode).toBe('light');
     expect(reloaded.useThemeStore.getState().backgroundStyle).toBe('slate');
+
+    reloaded.useThemeStore.getState().setMode('dark');
+    reloaded.useThemeStore.getState().setBackgroundStyle('ambient-glow');
+    expect(loadStores().useThemeStore.getState().backgroundStyle).toBe(
+      'ambient-glow',
+    );
+
+    reloaded.useThemeStore.getState().setBackgroundStyle('ambient-fluid');
+    expect(loadStores().useThemeStore.getState().backgroundStyle).toBe(
+      'ambient-fluid',
+    );
   });
 });

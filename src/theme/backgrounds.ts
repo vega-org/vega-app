@@ -10,12 +10,14 @@ export type BackgroundPresetId =
   | 'dusk'
   | 'sage'
   | 'ember'
-  | 'velvet';
+  | 'velvet'
+  | 'ambient-glow'
+  | 'ambient-fluid';
 
 export type BackgroundPreset = {
   id: BackgroundPresetId;
   label: string;
-  kind: 'color' | 'gradient';
+  kind: 'color' | 'gradient' | 'ambient';
   dark: {
     base: HexColor;
     gradient?: readonly [HexColor, HexColor, HexColor];
@@ -107,7 +109,38 @@ export const THEME_BACKGROUND_PRESETS: BackgroundPreset[] = [
       gradient: ['#EFEAF6', '#F4F1F8', '#F7F5F9'],
     },
   },
+  {
+    id: 'ambient-glow',
+    label: 'Ambient Glow',
+    kind: 'ambient',
+    dark: {
+      base: '#000000',
+      gradient: ['#2A1F0D', '#0D0904', '#000000'],
+    },
+    light: {
+      base: '#F8F7F4',
+      gradient: ['#F4EBDA', '#F7F4EE', '#F8F7F4'],
+    },
+  },
+  {
+    id: 'ambient-fluid',
+    label: 'Ambient Fluid',
+    kind: 'ambient',
+    dark: {
+      base: '#0B0E11',
+      gradient: ['#2E2119', '#192226', '#0B0E11'],
+    },
+    light: {
+      base: '#F4F5F7',
+      gradient: ['#EFE4D8', '#E2ECEE', '#F4F5F7'],
+    },
+  },
 ];
+
+export const isAmbientBackground = (
+  value: unknown,
+): value is 'ambient-glow' | 'ambient-fluid' =>
+  value === 'ambient-glow' || value === 'ambient-fluid';
 
 export const isValidBackgroundPresetId = (
   value: unknown,

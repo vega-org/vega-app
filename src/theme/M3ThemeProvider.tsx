@@ -9,9 +9,18 @@ import {
   createMinimalSurfaceRoles,
   DEFAULT_SEED,
 } from './seeds';
-import {resolveThemeBackground} from './backgrounds';
+import {
+  isAmbientBackground,
+  resolveThemeBackground,
+} from './backgrounds';
+import {
+  createAmbientSurfaceRoles,
+  resolveAmbientBackdrop,
+} from './ambientPalette';
+import {AmbientBackdrop} from './AmbientBackdrop';
 import {M3HostThemeContext, M3PaletteContext} from './M3PaletteContext';
 import {ThemeBackdropContext} from './ThemeBackdropContext';
+import useAmbientArtworkStore from '../lib/zustand/ambientArtworkStore';
 import useThemeStore from '../lib/zustand/themeStore';
 
 export const FIXED_THEME_PRIMARY = '#E4E4E4';
@@ -21,6 +30,9 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   const source = useThemeStore(state => state.source);
   const mode = useThemeStore(state => state.mode);
   const backgroundStyle = useThemeStore(state => state.backgroundStyle);
+  const artworkPalette = useAmbientArtworkStore(state =>
+    backgroundStyle === 'ambient-fluid' ? state.artworkPalette : null,
+  );
   const systemColorScheme = useColorScheme();
 
   const resolvedScheme: 'dark' | 'light' =
@@ -35,30 +47,64 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
     [backgroundStyle, resolvedScheme],
   );
 
+  const generatedPalette = useMemo(
+    () =>
+      getMaterialColors({
+        scheme: resolvedScheme,
+        ...(source === 'custom' ? {seedColor: primary} : {}),
+      }),
+    [primary, resolvedScheme, source],
+  );
+
+  const effectiveAccentSeed =
+    source === 'custom' ? primary : generatedPalette.primary;
+
+  const ambientBackdrop = useMemo(
+    () =>
+      isAmbientBackground(backgroundStyle)
+        ? resolveAmbientBackdrop(
+            backgroundStyle,
+            resolvedScheme,
+            effectiveAccentSeed,
+            artworkPalette,
+          )
+        : null,
+    [artworkPalette, backgroundStyle, effectiveAccentSeed, resolvedScheme],
+  );
+
   const palette = useMemo<MaterialColors>(() => {
-    const generatedPalette = getMaterialColors({
-      scheme: resolvedScheme,
-      ...(source === 'custom' ? {seedColor: primary} : {}),
-    });
+    const basePalette =
+      source === 'custom' &&
+      (resolvedScheme === 'light' || primary.toUpperCase() === DEFAULT_SEED)
+        ? {
+            ...generatedPalette,
+            ...createCoherentAccentRoles(primary || DEFAULT_SEED, resolvedScheme),
+          }
+        : generatedPalette;
+
+    if (ambientBackdrop) {
+      return {
+        ...basePalette,
+        ...createAmbientSurfaceRoles(ambientBackdrop),
+      };
+    }
+
     const minimalSurfaces = createMinimalSurfaceRoles(
       resolvedScheme,
       resolvedBackground.baseColor,
     );
-    if (
-      source === 'custom' &&
-      (resolvedScheme === 'light' || primary.toUpperCase() === DEFAULT_SEED)
-    ) {
-      return {
-        ...generatedPalette,
-        ...createCoherentAccentRoles(primary || DEFAULT_SEED, resolvedScheme),
-        ...minimalSurfaces,
-      };
-    }
     return {
-      ...generatedPalette,
+      ...basePalette,
       ...minimalSurfaces,
     };
-  }, [primary, resolvedBackground.baseColor, resolvedScheme, source]);
+  }, [
+    ambientBackdrop,
+    generatedPalette,
+    primary,
+    resolvedBackground.baseColor,
+    resolvedScheme,
+    source,
+  ]);
 
   const hostTheme = useMemo(
     () => ({
@@ -70,6 +116,9 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
 
   const gradientColors = resolvedBackground.gradientColors;
   const renderBackdrop = useCallback(() => {
+    if (ambientBackdrop) {
+      return <AmbientBackdrop backdrop={ambientBackdrop} />;
+    }
     if (!gradientColors) {
       return null;
     }
@@ -81,7 +130,7 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
         style={StyleSheet.absoluteFill}
       />
     );
-  }, [gradientColors]);
+  }, [ambientBackdrop, gradientColors]);
 
   const style = useMemo(() => {
     const entries = M3_COLOR_ROLES.map(role => [

@@ -22,7 +22,10 @@ import {
   View,
   findNodeHandle,
 } from 'react-native';
-import {extractImageAccent} from '../lib/imageAccent';
+import {
+  extractImageAmbientPalette,
+  getCachedAmbientPalette,
+} from '../lib/imageAccent';
 import LinearGradient from 'react-native-linear-gradient';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {
@@ -41,13 +44,24 @@ import {
   useHeroRotation,
 } from '../lib/hooks/useHomePageData';
 import {useBrowsingProvider} from '../lib/hooks/useVisibleProviders';
+import useAmbientArtworkStore from '../lib/zustand/ambientArtworkStore';
 import useHeroStore from '../lib/zustand/herostore';
 import useWatchListStore, {type WatchList} from '../lib/zustand/watchListStore';
 import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesStore';
 import LibraryCollectionDialog from './library/LibraryCollectionDialog';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {isLightHex, mixHex} from '../theme/seeds';
-import {resolveThemeBackground} from '../theme/backgrounds';
+import {
+  isAmbientBackground,
+  resolveThemeBackground,
+} from '../theme/backgrounds';
+import {
+  hexToRgba as ambientHexToRgba,
+  resolveAmbientBackdrop,
+  type AmbientArtworkColors,
+  type ResolvedAmbientBackdrop,
+} from '../theme/ambientPalette';
+import {AmbientHeroScrim} from '../theme/AmbientBackdrop';
 import useThemeStore from '../lib/zustand/themeStore';
 
 // Color of the theme backdrop (M3ThemeProvider draws it full-screen with stops at
@@ -111,14 +125,20 @@ const getReadableContentColor = (backgroundColor: string) => {
 
 // Kept outside the component: React Compiler cannot compile a component whose
 // try block contains conditional expressions.
-const extractHeroAccentColor = async (
+const extractHeroArtworkPalette = async (
   imageUri: string,
-): Promise<string | undefined> => {
-  const accent = await extractImageAccent(
+): Promise<
+  {palette: AmbientArtworkColors; buttonColor: string} | undefined
+> => {
+  const palette = await extractImageAmbientPalette(
     imageUri,
     'shared-image-accent-v3:' + imageUri,
   );
-  return accent ? mixHex(accent, '#FFFFFF', 0.72) : undefined;
+  if (!palette) return undefined;
+  return {
+    palette,
+    buttonColor: mixHex(palette.primary, '#FFFFFF', 0.72),
+  };
 };
 
 const HERO_HEIGHT = 410;
@@ -416,6 +436,11 @@ const Hero = memo(
     const {ready: artworkReady, posterLike, aspectRatio} = useArtworkShape(imageUri);
     const {width: viewportWidth, height: viewportHeight} = useWindowDimensions();
     const backgroundStyle = useThemeStore(state => state.backgroundStyle);
+    const accentSource = useThemeStore(state => state.source);
+    const themePrimary = useThemeStore(state => state.primary);
+    const artworkPalette = useAmbientArtworkStore(state =>
+      backgroundStyle === 'ambient-fluid' ? state.artworkPalette : null,
+    );
     // The title block waits for the same measurement, so it appears once at
     // its final size instead of shrinking when poster mode kicks in.
     const textReady = !imageUri || failedImageUri === imageUri || artworkReady;
@@ -446,6 +471,17 @@ const Hero = memo(
       [imageUri],
     );
     useEffect(() => {
+      if (!imageUri || !isVisible || !isFocused || !appActive) return;
+      const cached =
+        getCachedAmbientPalette('shared-image-accent-v3:' + imageUri) ||
+        getCachedAmbientPalette(`image:${imageUri}`);
+      if (cached) {
+        setSearchButtonColor(mixHex(cached.primary, '#FFFFFF', 0.72));
+        useAmbientArtworkStore.getState().setArtworkPalette(imageUri, cached);
+      }
+    }, [appActive, imageUri, isFocused, isVisible]);
+
+    useEffect(() => {
       if (
         !isVisible ||
         isDrawerOpen ||
@@ -456,8 +492,13 @@ const Hero = memo(
       )
         return;
       let cancelled = false;
-      extractHeroAccentColor(imageUri).then(accent => {
-        if (!cancelled && accent) setSearchButtonColor(accent);
+      extractHeroArtworkPalette(imageUri).then(result => {
+        if (!cancelled && result) {
+          setSearchButtonColor(result.buttonColor);
+          useAmbientArtworkStore
+            .getState()
+            .setArtworkPalette(imageUri, result.palette);
+        }
       });
       return () => {
         cancelled = true;
@@ -488,12 +529,34 @@ const Hero = memo(
     }, [hero, heroData, navigation, provider.value]);
 
     const isLight = isLightHex(colors.background);
+    const scheme = isLight ? 'light' : 'dark';
+    const ambientBackdrop = useMemo<ResolvedAmbientBackdrop | null>(
+      () =>
+        isAmbientBackground(backgroundStyle)
+          ? resolveAmbientBackdrop(
+              backgroundStyle,
+              scheme,
+              accentSource === 'custom' ? themePrimary : colors.primary,
+              artworkPalette,
+            )
+          : null,
+      [
+        accentSource,
+        artworkPalette,
+        backgroundStyle,
+        colors.primary,
+        scheme,
+        themePrimary,
+      ],
+    );
     // The hero must fade into whatever the active background shows right below it,
     // including gradient presets, in both light and dark mode.
-    const themeBackground = resolveThemeBackground(backgroundStyle, isLight ? 'light' : 'dark');
-    const fadeColor = themeBackground.gradientColors
-      ? backdropColorAt(themeBackground.gradientColors, HERO_HEIGHT / Math.max(1, viewportHeight))
-      : colors.background;
+    const themeBackground = resolveThemeBackground(backgroundStyle, scheme);
+    const fadeColor = ambientBackdrop
+      ? ambientBackdrop.baseColor
+      : themeBackground.gradientColors
+        ? backdropColorAt(themeBackground.gradientColors, HERO_HEIGHT / Math.max(1, viewportHeight))
+        : colors.background;
     const gradientColors = isLight
       ? [
           'rgba(0,0,0,0.22)',
@@ -556,11 +619,15 @@ const Hero = memo(
             )}
           </Animated.View>
 
-          <LinearGradient
-            colors={gradientColors}
-            locations={gradientLocations}
-            style={{position: 'absolute', inset: 0}}
-          />
+          {ambientBackdrop ? (
+            <AmbientHeroScrim backdrop={ambientBackdrop} />
+          ) : (
+            <LinearGradient
+              colors={gradientColors}
+              locations={gradientLocations}
+              style={{position: 'absolute', inset: 0}}
+            />
+          )}
           {showPoster ? (
             // The sharp poster sits over its blurred copy, between the top
             // buttons and the title block, never behind the text.
@@ -698,13 +765,24 @@ const Hero = memo(
                       <View
                         key={genre}
                         style={{
-                          backgroundColor: isLight
-                            ? hexToRgba(colors.surfaceContainerHigh, 0.88)
-                            : 'rgba(32, 28, 28, 0.82)',
-                          borderColor: isLight
-                            ? colors.outlineVariant
-                            : 'rgba(255,255,255,0.24)',
-                          borderRadius: 12,
+                          backgroundColor:
+                            ambientBackdrop?.kind === 'ambient-fluid'
+                              ? isLight
+                                ? 'rgba(255,255,255,0.48)'
+                                : 'rgba(255,255,255,0.12)'
+                              : isLight
+                                ? hexToRgba(colors.surfaceContainerHigh, 0.88)
+                                : 'rgba(32, 28, 28, 0.82)',
+                          borderColor:
+                            ambientBackdrop?.kind === 'ambient-fluid'
+                              ? isLight
+                                ? 'rgba(0,0,0,0.12)'
+                                : 'rgba(255,255,255,0.24)'
+                              : isLight
+                                ? colors.outlineVariant
+                                : 'rgba(255,255,255,0.24)',
+                          borderRadius:
+                            ambientBackdrop?.kind === 'ambient-fluid' ? 999 : 12,
                           borderWidth: 1,
                           paddingHorizontal: posterLike ? 8 : 10,
                           paddingVertical: posterLike ? 3 : 6,
@@ -734,7 +812,7 @@ const Hero = memo(
                 marginTop: posterLike ? 10 : 14,
                 width: '100%',
               }}>
-              {Platform.OS === 'ios' && !isTV ? (
+              {ambientBackdrop?.kind === 'ambient-fluid' && !isTV ? (
                 <Pressable
                   ref={watchNowRef as any}
                   onLayout={updateWatchNowNode}
@@ -747,8 +825,62 @@ const Hero = memo(
                         height: 48,
                         borderRadius: 24,
                         paddingHorizontal: 22,
-                        backgroundColor: pressed ? '#3A3A3A' : '#282828',
-                        borderColor: '#404040',
+                        backgroundColor: ambientHexToRgba(
+                          ambientBackdrop.ctaFill,
+                          pressed ? 0.96 : 0.86,
+                        ),
+                        borderColor: ambientBackdrop.ctaBorder,
+                        borderWidth: 1,
+                        shadowColor: ambientBackdrop.primaryGlow,
+                        shadowOffset: {width: 0, height: 6},
+                        shadowOpacity: 0.45,
+                        shadowRadius: 14,
+                        elevation: 8,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                      }}>
+                      <MaterialCommunityIcons
+                        name="play"
+                        size={18}
+                        color={ambientBackdrop.ctaText}
+                      />
+                      <AppText
+                        role="labelLarge"
+                        style={{
+                          color: ambientBackdrop.ctaText,
+                          fontWeight: '700',
+                        }}>
+                        Watch now
+                      </AppText>
+                    </View>
+                  )}
+                </Pressable>
+              ) : Platform.OS === 'ios' && !isTV ? (
+                <Pressable
+                  ref={watchNowRef as any}
+                  onLayout={updateWatchNowNode}
+                  accessibilityRole="button"
+                  accessibilityLabel="Watch now"
+                  onPress={openDetails}>
+                  {({pressed}) => (
+                    <View
+                      style={{
+                        height: 48,
+                        borderRadius: 24,
+                        paddingHorizontal: 22,
+                        backgroundColor: ambientBackdrop
+                          ? ambientHexToRgba(
+                              ambientBackdrop.ctaFill,
+                              pressed ? 0.96 : 0.9,
+                            )
+                          : pressed
+                            ? '#3A3A3A'
+                            : '#282828',
+                        borderColor: ambientBackdrop
+                          ? ambientBackdrop.ctaBorder
+                          : '#404040',
                         borderWidth: 1,
                         flexDirection: 'row',
                         alignItems: 'center',
@@ -758,11 +890,16 @@ const Hero = memo(
                       <MaterialCommunityIcons
                         name="play"
                         size={18}
-                        color="#FFFFFF"
+                        color={ambientBackdrop ? ambientBackdrop.ctaText : '#FFFFFF'}
                       />
                       <AppText
                         role="labelLarge"
-                        style={{color: '#FFFFFF', fontWeight: '700'}}>
+                        style={{
+                          color: ambientBackdrop
+                            ? ambientBackdrop.ctaText
+                            : '#FFFFFF',
+                          fontWeight: '700',
+                        }}>
                         Watch now
                       </AppText>
                     </View>
@@ -773,8 +910,14 @@ const Hero = memo(
                   ref={watchNowRef}
                   onLayout={updateWatchNowNode}
                   variant="filled"
-                  containerColor={watchNowColor}
-                  contentColor={getReadableContentColor(watchNowColor)}
+                  containerColor={
+                    ambientBackdrop ? ambientBackdrop.ctaFill : watchNowColor
+                  }
+                  contentColor={
+                    ambientBackdrop
+                      ? ambientBackdrop.ctaText
+                      : getReadableContentColor(watchNowColor)
+                  }
                   nextFocusUp={topFocusNode}
                   onPress={openDetails}>
                   Watch now

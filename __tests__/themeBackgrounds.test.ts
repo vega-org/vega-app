@@ -1,10 +1,33 @@
-import {describe, expect, it} from '@jest/globals';
+import {describe, expect, it, jest} from '@jest/globals';
+
+jest.mock('react-native-image-colors', () => ({
+  cache: {removeItem: jest.fn()},
+  getColors: jest.fn(),
+}));
+
+jest.mock('../src/lib/storage/StorageService', () => ({
+  cacheStorage: {
+    getString: () => undefined,
+    setString: jest.fn(),
+  },
+}));
+
 import {
+  isAmbientBackground,
   isValidBackgroundPresetId,
   resolveThemeBackground,
   THEME_BACKGROUND_PRESETS,
 } from '../src/theme/backgrounds';
+import {
+  createAmbientSurfaceRoles,
+  DEFAULT_AMBIENT_FLUID_SECONDARY,
+  DEFAULT_AMBIENT_GLOW_SEED,
+  getHexHue,
+  hueDistance,
+  resolveAmbientBackdrop,
+} from '../src/theme/ambientPalette';
 import {buildDetailPalette} from '../src/theme/detailPalette';
+import {selectAmbientPalette} from '../src/lib/imageAccent';
 import {
   createCoherentAccentRoles,
   createMinimalSurfaceRoles,
@@ -88,5 +111,112 @@ describe('theme backgrounds and minimal surface tokens', () => {
         searchSettings(label, {isTV: true, isPlayStore: false, isIOS: false}),
       ).toContainEqual(expect.objectContaining({label, route: 'Appearance'}));
     }
+    expect(
+      searchSettings('ambient', {isTV: false, isPlayStore: true, isIOS: true}),
+    ).toContainEqual(
+      expect.objectContaining({label: 'Background style', route: 'Appearance'}),
+    );
+  });
+
+  it('recognizes ambient presets and resolves Ambient Glow & Ambient Fluid palettes cleanly', () => {
+    expect(isAmbientBackground('ambient-glow')).toBe(true);
+    expect(isAmbientBackground('ambient-fluid')).toBe(true);
+    expect(isAmbientBackground('default')).toBe(false);
+    expect(isAmbientBackground('dusk')).toBe(false);
+    expect(isAmbientBackground(undefined)).toBe(false);
+
+    // Default white/gray seed falls back to warm gold for Ambient Glow
+    const glowDarkDefault = resolveAmbientBackdrop(
+      'ambient-glow',
+      'dark',
+      DEFAULT_SEED,
+    );
+    expect(glowDarkDefault.baseColor).toBe('#000000');
+    expect(glowDarkDefault.ctaText).toBe('#17100F');
+    expect(isLightHex(glowDarkDefault.ctaFill)).toBe(true);
+    expect(glowDarkDefault.primaryGlow).not.toBe('#FFFFFF');
+
+    const glowDarkBlue = resolveAmbientBackdrop('ambient-glow', 'dark', '#2196F3');
+    expect(hueDistance(getHexHue(glowDarkBlue.primaryGlow), getHexHue('#2196F3'))).toBeLessThan(30);
+
+    const glowLight = resolveAmbientBackdrop('ambient-glow', 'light', '#2196F3');
+    expect(isLightHex(glowLight.baseColor)).toBe(true);
+    expect(glowLight.ctaText).toBe('#FFFFFF');
+
+    const glowDarkRoles = createAmbientSurfaceRoles(glowDarkDefault);
+    expect(glowDarkRoles.background).toBe('#000000');
+    expect(glowDarkRoles.primary).toBe(glowDarkDefault.ctaFill);
+    expect(glowDarkRoles.onPrimary).toBe('#17100F');
+    expect(isLightHex(glowDarkRoles.onSurface)).toBe(true);
+
+    const glowLightRoles = createAmbientSurfaceRoles(glowLight);
+    expect(isLightHex(glowLightRoles.background)).toBe(true);
+    expect(isLightHex(glowLightRoles.onSurface)).toBe(false);
+
+    // Ambient Fluid uses artwork primary + secondary (or defaults without artwork)
+    const fluidDefault = resolveAmbientBackdrop('ambient-fluid', 'dark', DEFAULT_SEED);
+    expect(fluidDefault.primaryGlow).toBe(DEFAULT_AMBIENT_GLOW_SEED);
+    expect(fluidDefault.secondaryGlow).toBe(DEFAULT_AMBIENT_FLUID_SECONDARY);
+
+    const fluidArtwork = resolveAmbientBackdrop('ambient-fluid', 'dark', DEFAULT_SEED, {
+      primary: '#E07A3D',
+      secondary: '#2E6F78',
+      muted: '#1A2428',
+    });
+    expect(fluidArtwork.primaryGlow).toBe('#E07A3D');
+    expect(fluidArtwork.secondaryGlow).toBe('#2E6F78');
+    expect(isLightHex(fluidArtwork.baseColor)).toBe(false);
+
+    const fluidArtworkRoles = createAmbientSurfaceRoles(fluidArtwork);
+    expect(isLightHex(fluidArtworkRoles.onBackground)).toBe(true);
+    expect(isLightHex(fluidArtworkRoles.onSurface)).toBe(true);
+    expect(fluidArtworkRoles.onPrimary).toBeTruthy();
+
+    const fluidSingleArtwork = resolveAmbientBackdrop('ambient-fluid', 'light', DEFAULT_SEED, {
+      primary: '#E07A3D',
+      secondary: '#2E6F78',
+    });
+    expect(isLightHex(fluidSingleArtwork.baseColor)).toBe(true);
+    expect(fluidSingleArtwork.ctaText).toBe('#FFFFFF');
+    const fluidLightRoles = createAmbientSurfaceRoles(fluidSingleArtwork);
+    expect(isLightHex(fluidLightRoles.onBackground)).toBe(false);
+  });
+
+  it('extracts two distinct artwork tones and synthesizes complementary partner when hues collide', () => {
+    const dual = selectAmbientPalette({
+      platform: 'android',
+      vibrant: '#D97B34',
+      darkMuted: '#2B5B63',
+      muted: '#4A5255',
+      darkVibrant: '#6E3E26',
+      lightVibrant: '#F3B47C',
+      lightMuted: '#B2C4C7',
+      dominant: '#3B281E',
+      average: '#524944',
+    } as any);
+    expect(dual).toBeDefined();
+    expect(dual?.primary).toBe('#D97B34');
+    expect(dual?.secondary).toBe('#2B5B63');
+    expect(
+      hueDistance(getHexHue(dual!.primary), getHexHue(dual!.secondary)),
+    ).toBeGreaterThanOrEqual(25);
+
+    // Same-hue monochrome candidates synthesize complementary secondary
+    const mono = selectAmbientPalette({
+      platform: 'android',
+      vibrant: '#D97B34',
+      darkMuted: '#613C24',
+      muted: '#7D5135',
+      darkVibrant: '#6E442A',
+      lightVibrant: '#E5B28D',
+      lightMuted: '#C59A78',
+      dominant: '#754D32',
+      average: '#6E4A33',
+    } as any);
+    expect(mono).toBeDefined();
+    expect(mono?.primary).toBe('#D97B34');
+    expect(
+      hueDistance(getHexHue(mono!.primary), getHexHue(mono!.secondary)),
+    ).toBeGreaterThanOrEqual(90);
   });
 });
