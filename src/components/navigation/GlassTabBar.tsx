@@ -31,9 +31,7 @@ import {GlassTabBarItem, type GlassTabItem} from './GlassTabBarItem';
 import {useGlassTabBarGesture} from './useGlassTabBarGesture';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isLightHex} from '../../theme/seeds';
-import {isAmbientBackground} from '../../theme/backgrounds';
-import {resolveAmbientBackdrop} from '../../theme/ambientPalette';
-import useAmbientArtworkStore from '../../lib/zustand/ambientArtworkStore';
+import {useAmbientBackdrop} from '../../theme/ThemeBackdropContext';
 import useThemeStore from '../../lib/zustand/themeStore';
 
 export type {GlassTabItem};
@@ -115,22 +113,7 @@ export const GlassTabBar = React.memo(function GlassTabBar({
   const isLight = isLightHex(colors.background);
   const blurSetting = useThemeStore(state => state.blurEnabled);
   const blurStrength = useThemeStore(state => state.blurStrength);
-  const backgroundStyle = useThemeStore(state => state.backgroundStyle) ?? 'default';
-  const artworkPalette = useAmbientArtworkStore(state =>
-    backgroundStyle === 'ambient-fluid' ? state.artworkPalette : null,
-  );
-  const ambientBackdrop = useMemo(
-    () =>
-      isAmbientBackground(backgroundStyle)
-        ? resolveAmbientBackdrop(
-            backgroundStyle,
-            isLight ? 'light' : 'dark',
-            colors.primary,
-            artworkPalette,
-          )
-        : null,
-    [artworkPalette, backgroundStyle, colors.primary, isLight],
-  );
+  const ambientBackdrop = useAmbientBackdrop();
   const backdropGradientColors = useMemo<readonly [string, string] | undefined>(
     () =>
       ambientBackdrop

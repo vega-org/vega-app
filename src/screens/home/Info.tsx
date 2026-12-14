@@ -42,11 +42,15 @@ import {buildDetailPalette} from '../../theme/detailPalette';
 import {isAmbientBackground} from '../../theme/backgrounds';
 import {
   resolveAmbientBackdrop,
+  type AmbientArtworkColors,
   type ResolvedAmbientBackdrop,
 } from '../../theme/ambientPalette';
 import {AmbientBackdrop} from '../../theme/AmbientBackdrop';
 import {isLightHex} from '../../theme/seeds';
-import {getCachedAmbientPalette} from '../../lib/imageAccent';
+import {
+  extractImageAmbientPalette,
+  getCachedAmbientPalette,
+} from '../../lib/imageAccent';
 import useThemeStore from '../../lib/zustand/themeStore';
 import ContentOverview, {
   shouldShowSearchInOverview,
@@ -201,7 +205,11 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     [colors, imageAccent],
   );
   const backgroundStyle = useThemeStore(state => state.backgroundStyle) ?? 'default';
-  const infoArtworkPalette = useMemo(() => {
+  const [extractedArtworkPalette, setExtractedArtworkPalette] = useState<{
+    uri: string;
+    palette: AmbientArtworkColors;
+  } | null>(null);
+  const cachedArtworkPalette = useMemo(() => {
     if (backgroundStyle !== 'ambient-fluid') return null;
     for (const uri of [backgroundImage, posterImage]) {
       if (!uri) continue;
@@ -212,7 +220,34 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       if (cached) return cached;
     }
     return null;
-  }, [backgroundImage, backgroundStyle, posterImage]);
+  }, [backgroundImage, backgroundStyle, imageAccent, posterImage]);
+
+  useEffect(() => {
+    if (backgroundStyle !== 'ambient-fluid' || cachedArtworkPalette) {
+      return;
+    }
+    const targetUri = backgroundImage || posterImage;
+    if (!targetUri) return;
+    let cancelled = false;
+    extractImageAmbientPalette(targetUri, `detail-bg-accent-v1:${targetUri}`).then(
+      palette => {
+        if (!cancelled && palette) {
+          setExtractedArtworkPalette({uri: targetUri, palette});
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [backgroundImage, backgroundStyle, cachedArtworkPalette, posterImage]);
+
+  const infoArtworkPalette =
+    cachedArtworkPalette ??
+    (extractedArtworkPalette &&
+    (extractedArtworkPalette.uri === backgroundImage ||
+      extractedArtworkPalette.uri === posterImage)
+      ? extractedArtworkPalette.palette
+      : null);
   const infoAmbientBackdrop = useMemo<ResolvedAmbientBackdrop | null>(
     () =>
       isAmbientBackground(backgroundStyle)

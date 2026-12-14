@@ -51,17 +51,13 @@ import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesS
 import LibraryCollectionDialog from './library/LibraryCollectionDialog';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {isLightHex, mixHex} from '../theme/seeds';
-import {
-  isAmbientBackground,
-  resolveThemeBackground,
-} from '../theme/backgrounds';
+import {resolveThemeBackground} from '../theme/backgrounds';
 import {
   hexToRgba as ambientHexToRgba,
-  resolveAmbientBackdrop,
   type AmbientArtworkColors,
-  type ResolvedAmbientBackdrop,
 } from '../theme/ambientPalette';
 import {AmbientHeroScrim} from '../theme/AmbientBackdrop';
+import {useAmbientBackdrop} from '../theme/ThemeBackdropContext';
 import useThemeStore from '../lib/zustand/themeStore';
 
 // Color of the theme backdrop (M3ThemeProvider draws it full-screen with stops at
@@ -436,11 +432,7 @@ const Hero = memo(
     const {ready: artworkReady, posterLike, aspectRatio} = useArtworkShape(imageUri);
     const {width: viewportWidth, height: viewportHeight} = useWindowDimensions();
     const backgroundStyle = useThemeStore(state => state.backgroundStyle);
-    const accentSource = useThemeStore(state => state.source);
-    const themePrimary = useThemeStore(state => state.primary);
-    const artworkPalette = useAmbientArtworkStore(state =>
-      backgroundStyle === 'ambient-fluid' ? state.artworkPalette : null,
-    );
+    const ambientBackdrop = useAmbientBackdrop();
     // The title block waits for the same measurement, so it appears once at
     // its final size instead of shrinking when poster mode kicks in.
     const textReady = !imageUri || failedImageUri === imageUri || artworkReady;
@@ -530,25 +522,6 @@ const Hero = memo(
 
     const isLight = isLightHex(colors.background);
     const scheme = isLight ? 'light' : 'dark';
-    const ambientBackdrop = useMemo<ResolvedAmbientBackdrop | null>(
-      () =>
-        isAmbientBackground(backgroundStyle)
-          ? resolveAmbientBackdrop(
-              backgroundStyle,
-              scheme,
-              accentSource === 'custom' ? themePrimary : colors.primary,
-              artworkPalette,
-            )
-          : null,
-      [
-        accentSource,
-        artworkPalette,
-        backgroundStyle,
-        colors.primary,
-        scheme,
-        themePrimary,
-      ],
-    );
     // The hero must fade into whatever the active background shows right below it,
     // including gradient presets, in both light and dark mode.
     const themeBackground = resolveThemeBackground(backgroundStyle, scheme);

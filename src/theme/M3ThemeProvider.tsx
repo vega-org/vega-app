@@ -19,7 +19,10 @@ import {
 } from './ambientPalette';
 import {AmbientBackdrop} from './AmbientBackdrop';
 import {M3HostThemeContext, M3PaletteContext} from './M3PaletteContext';
-import {ThemeBackdropContext} from './ThemeBackdropContext';
+import {
+  AmbientBackdropContext,
+  ThemeBackdropContext,
+} from './ThemeBackdropContext';
 import useAmbientArtworkStore from '../lib/zustand/ambientArtworkStore';
 import useThemeStore from '../lib/zustand/themeStore';
 
@@ -143,9 +146,11 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   return (
     <M3HostThemeContext.Provider value={hostTheme}>
       <M3PaletteContext.Provider value={palette}>
-        <ThemeBackdropContext.Provider value={renderBackdrop}>
-          <View style={[{flex: 1}, style]}>{children}</View>
-        </ThemeBackdropContext.Provider>
+        <AmbientBackdropContext.Provider value={ambientBackdrop}>
+          <ThemeBackdropContext.Provider value={renderBackdrop}>
+            <View style={[{flex: 1}, style]}>{children}</View>
+          </ThemeBackdropContext.Provider>
+        </AmbientBackdropContext.Provider>
       </M3PaletteContext.Provider>
     </M3HostThemeContext.Provider>
   );
