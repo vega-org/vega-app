@@ -265,7 +265,8 @@ const Library = () => {
 
   const handleCardLongPress = (item: WatchListItem) => {
     triggerHaptic(HapticFeedbackTypes.impactMedium);
-    // Selection mode replaces the search toolbar, so drop any active query.
+    // Selection mode replaces the search toolbar, so close search and drop any active query.
+    setSearchOpen(false);
     setSearchQuery('');
     setIsSelectionModeActive(true);
     toggleSelected(item.link);
@@ -280,13 +281,21 @@ const Library = () => {
   // Declared after handleExitSelection: React Compiler skips components that
   // read a value before its declaration.
   useEffect(() => {
-    if (!isSelectionMode) return;
+    if (!isSelectionMode && !searchOpen) return;
     const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
-      handleExitSelection();
-      return true;
+      if (isSelectionMode) {
+        handleExitSelection();
+        return true;
+      }
+      if (searchOpen) {
+        setSearchQuery('');
+        setSearchOpen(false);
+        return true;
+      }
+      return false;
     });
     return () => backSub.remove();
-  }, [isSelectionMode]);
+  }, [isSelectionMode, searchOpen]);
 
   const selectFilter = (id: string) => {
     if (id === filter) return;
@@ -648,6 +657,7 @@ const Library = () => {
               style={{
                 alignItems: 'center',
                 flexDirection: 'row',
+                gap: 12,
                 justifyContent: 'space-between',
                 marginBottom: 12,
                 marginTop: isTV ? 16 : 8,
@@ -656,11 +666,18 @@ const Library = () => {
               }}>
               <AppText
                 role="headlineLargeEmphasized"
+                numberOfLines={1}
+                style={{flexShrink: 1}}
                 className="text-m3-on-background">
                 Library
               </AppText>
               <View
-                style={{alignItems: 'center', flexDirection: 'row', gap: 8}}>
+                style={{
+                  alignItems: 'center',
+                  flexDirection: 'row',
+                  flexShrink: 0,
+                  gap: 6,
+                }}>
                 <TVFocusable
                   accessibilityRole="button"
                   accessibilityLabel={
@@ -674,13 +691,16 @@ const Library = () => {
                   borderRadius={18}
                   focusBorderColor={focusBorderColor}
                   style={{
-                    padding: 8,
-                    borderRadius: 18,
+                    alignItems: 'center',
                     backgroundColor: colors.surfaceContainerHigh,
+                    borderRadius: 18,
+                    height: 36,
+                    justifyContent: 'center',
+                    width: 36,
                   }}>
                   <MaterialCommunityIcons
                     name={searchOpen ? 'close' : 'magnify'}
-                    size={22}
+                    size={20}
                     color={colors.primary}
                   />
                 </TVFocusable>
@@ -694,11 +714,14 @@ const Library = () => {
                   borderRadius={18}
                   focusBorderColor={focusBorderColor}
                   style={{
-                    padding: 8,
-                    borderRadius: 18,
+                    alignItems: 'center',
                     backgroundColor: colors.surfaceContainerHigh,
+                    borderRadius: 18,
+                    height: 36,
+                    justifyContent: 'center',
+                    width: 36,
                   }}>
-                  <MaterialCommunityIcons name="sort" size={22} color={colors.primary} />
+                  <MaterialCommunityIcons name="sort" size={20} color={colors.primary} />
                 </TVFocusable>
                 <TVFocusable
                   accessibilityRole="button"
@@ -706,8 +729,15 @@ const Library = () => {
                   onPress={() => navigation.navigate('LocalContent', {collectionId: activeCollection?.id})}
                   borderRadius={18}
                   focusBorderColor={focusBorderColor}
-                  style={{padding: 8, borderRadius: 18, backgroundColor: colors.surfaceContainerHigh}}>
-                  <MaterialCommunityIcons name="folder-play-outline" size={22} color={colors.primary} />
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: colors.surfaceContainerHigh,
+                    borderRadius: 18,
+                    height: 36,
+                    justifyContent: 'center',
+                    width: 36,
+                  }}>
+                  <MaterialCommunityIcons name="folder-play-outline" size={20} color={colors.primary} />
                 </TVFocusable>
                 {editableCollection ? (
                   <TVFocusable
@@ -745,6 +775,7 @@ const Library = () => {
                     nextFocusDown={activeChipNode ?? undefined}
                     onPress={() => {
                       triggerHaptic(HapticFeedbackTypes.effectClick);
+                      setSearchOpen(false);
                       setSearchQuery('');
                       setIsSelectionModeActive(true);
                     }}
@@ -757,20 +788,23 @@ const Library = () => {
                       borderRadius: 18,
                       flexDirection: 'row',
                       gap: 6,
+                      height: 36,
                       justifyContent: 'center',
-                      minHeight: 36,
-                      paddingHorizontal: 14,
+                      paddingHorizontal: isTV ? 14 : 0,
+                      width: isTV ? undefined : 36,
                     }}>
                     <MaterialCommunityIcons
                       name="checkbox-multiple-marked-outline"
-                      size={18}
+                      size={19}
                       color={colors.primary}
                     />
-                    <AppText
-                      role="labelLargeEmphasized"
-                      style={{color: colors.primary}}>
-                      Select
-                    </AppText>
+                    {isTV ? (
+                      <AppText
+                        role="labelLargeEmphasized"
+                        style={{color: colors.primary}}>
+                        Select
+                      </AppText>
+                    ) : null}
                   </TVFocusable>
                 ) : null}
               </View>

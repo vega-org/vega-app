@@ -1,4 +1,5 @@
 import React from 'react';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {Text, View} from 'react-native';
 import {
   cancelDownload,
@@ -45,19 +46,26 @@ const CurrentDownloadsSection = ({
   const queuedIds = queuedDownloadIds(downloads);
   const resumableIds = resumableDownloadIds(downloads);
 
+  const hasBulkActions =
+    resumableIds.length > 0 || pausableIds.length > 0 || queuedIds.length > 0;
+
   const runBulkPause = () => {
-    pausableIds.forEach(id => {
-      pauseDownload(id).catch(console.error);
-    });
     queuedIds.forEach(id => {
       pauseQueuedDownload(id).catch(console.error);
     });
+    pausableIds.forEach(id => {
+      pauseDownload(id).catch(console.error);
+    });
   };
 
-  const runBulkResume = () => {
-    resumableIds.forEach(id => {
-      resumeDownload(id).catch(console.error);
-    });
+  const runBulkResume = async () => {
+    for (const id of resumableIds) {
+      try {
+        await resumeDownload(id);
+      } catch (error) {
+        console.error(error);
+      }
+    }
   };
 
   return (
@@ -82,48 +90,74 @@ const CurrentDownloadsSection = ({
             </Text>
           </View>
         </View>
-        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8}}>
-          {resumableIds.length > 0 ? (
-            <TVFocusable
-              accessibilityRole="button"
-              accessibilityLabel={`Resume ${resumableIds.length} ${
-                resumableIds.length === 1 ? 'download' : 'downloads'
-              }`}
-              onPress={runBulkResume}
-              borderRadius={14}
-              focusScale={1.05}
-              focusBorderColor={focusBorderColor}
-              style={{
-                backgroundColor: colors.surfaceContainerHighest,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-              }}>
-              <Text className="text-sm font-bold" style={{color: colors.onSurface}}>
-                Resume all
-              </Text>
-            </TVFocusable>
-          ) : null}
-          {pausableIds.length > 0 || queuedIds.length > 0 ? (
-            <TVFocusable
-              accessibilityRole="button"
-              accessibilityLabel={`Pause ${pausableIds.length + queuedIds.length} ${
-                pausableIds.length + queuedIds.length === 1 ? 'download' : 'downloads'
-              }`}
-              onPress={runBulkPause}
-              borderRadius={14}
-              focusScale={1.05}
-              focusBorderColor={focusBorderColor}
-              style={{
-                backgroundColor: colors.surfaceContainerHighest,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-              }}>
-              <Text className="text-sm font-bold" style={{color: colors.onSurface}}>
-                Pause all
-              </Text>
-            </TVFocusable>
-          ) : null}
-        </View>
+        {hasBulkActions ? (
+          <View style={{flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10}}>
+            {resumableIds.length > 0 ? (
+              <TVFocusable
+                accessibilityRole="button"
+                accessibilityLabel={`Resume ${resumableIds.length} ${
+                  resumableIds.length === 1 ? 'download' : 'downloads'
+                }`}
+                onPress={runBulkResume}
+                borderRadius={18}
+                focusScale={1.05}
+                focusBorderColor={focusBorderColor}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderRadius: 18,
+                  flexDirection: 'row',
+                  gap: 5,
+                  paddingHorizontal: 13,
+                  paddingVertical: 7,
+                }}>
+                <MaterialCommunityIcons
+                  name="play"
+                  size={16}
+                  color={colors.primary}
+                />
+                <Text
+                  className="text-sm font-medium"
+                  numberOfLines={1}
+                  style={{color: colors.onSurface}}>
+                  Resume all
+                </Text>
+              </TVFocusable>
+            ) : null}
+            {pausableIds.length > 0 || queuedIds.length > 0 ? (
+              <TVFocusable
+                accessibilityRole="button"
+                accessibilityLabel={`Pause ${pausableIds.length + queuedIds.length} ${
+                  pausableIds.length + queuedIds.length === 1 ? 'download' : 'downloads'
+                }`}
+                onPress={runBulkPause}
+                borderRadius={18}
+                focusScale={1.05}
+                focusBorderColor={focusBorderColor}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderRadius: 18,
+                  flexDirection: 'row',
+                  gap: 5,
+                  paddingHorizontal: 13,
+                  paddingVertical: 7,
+                }}>
+                <MaterialCommunityIcons
+                  name="pause"
+                  size={16}
+                  color={colors.primary}
+                />
+                <Text
+                  className="text-sm font-medium"
+                  numberOfLines={1}
+                  style={{color: colors.onSurface}}>
+                  Pause all
+                </Text>
+              </TVFocusable>
+            ) : null}
+          </View>
+        ) : null}
       </View>
       {downloads.map((item, index) => (
         <CurrentDownloadRow
