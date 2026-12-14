@@ -99,11 +99,12 @@ describe('mobile torrent settings & defaults', () => {
     expect(settingsStorage.isTorrentWarpKillSwitchEnabled()).toBe(false);
   });
 
-  it('blocks remote default overrides from enabling P2P torrents or changing kill switch', () => {
+  it('blocks remote default overrides for torrent safety settings', () => {
     const parsed = parseRemoteDefaults({
       defaults: {
         [SettingsKeys.TORRENT_ENABLED]: true,
         [SettingsKeys.TORRENT_WARP_KILL_SWITCH]: true,
+        [SettingsKeys.TORRENT_ROUTE_VIA_WARP]: false,
         [SettingsKeys.TORRENT_SEEDING_ENABLED]: false,
         [SettingsKeys.HAPTIC_FEEDBACK]: false,
       },
@@ -112,7 +113,8 @@ describe('mobile torrent settings & defaults', () => {
     expect(parsed).toBeDefined();
     expect(parsed?.[SettingsKeys.TORRENT_ENABLED]).toBeUndefined();
     expect(parsed?.[SettingsKeys.TORRENT_WARP_KILL_SWITCH]).toBeUndefined();
-    expect(parsed?.[SettingsKeys.TORRENT_SEEDING_ENABLED]).toBe(false);
+    expect(parsed?.[SettingsKeys.TORRENT_ROUTE_VIA_WARP]).toBeUndefined();
+    expect(parsed?.[SettingsKeys.TORRENT_SEEDING_ENABLED]).toBeUndefined();
     expect(parsed?.[SettingsKeys.HAPTIC_FEEDBACK]).toBe(false);
   });
 });

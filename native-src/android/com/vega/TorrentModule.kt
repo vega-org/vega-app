@@ -340,21 +340,21 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 val sm = sessionManager ?: return
                 if (!sm.isRunning) return
                 val th = try { sm.find(Sha1Hash.parseHex(hash)) } catch (_: Exception) { null }
-                if (th == null || !th.isValid) continue
-                val st = try { th.status() } catch (_: Exception) { continue }
+                if (th == null || !th.isValid) return@synchronized
+                val st = try { th.status() } catch (_: Exception) { return@synchronized }
                 val received = st.totalPayloadDownload()
                 val idle = hash in userPaused || (st.hasMetadata() && (st.isFinished || st.isSeeding))
                 if (received > h.received || idle) {
                     h.received = received
                     h.lastProgressAt = now
                     h.action = ""
-                    continue
+                    return@synchronized
                 }
                 if (received < h.received) h.received = received
                 val stalled = now - h.lastProgressAt
                 val reconnect = stalled >= STALL_RECONNECT_MS && now - h.lastReconnectAt >= RECONNECT_GAP_MS
                 val reannounce = stalled >= STALL_REANNOUNCE_MS && now - h.lastReannounceAt >= REANNOUNCE_GAP_MS
-                if (!reconnect && !reannounce) continue
+                if (!reconnect && !reannounce) return@synchronized
                 h.recoveries++
                 h.lastReannounceAt = now
                 VegaLog.w(TAG, "Stream $hash: no data for ${stalled / 1000}s (metadata=${st.hasMetadata()} " +

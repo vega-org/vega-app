@@ -16,7 +16,7 @@ const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
     settingsStorage.isWarpEnabled() && settingsStorage.isTorrentRouteViaWarp();
   const killSwitchEnabled = settingsStorage.isTorrentWarpKillSwitchEnabled();
   const actionLabel = request.action === 'download' ? 'download' : 'stream';
-  const [warpRunning, setWarpRunning] = useState(false);
+  const [warpRunning, setWarpRunning] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (request.external || !warpPrefEnabled) {
@@ -24,6 +24,7 @@ const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
       return;
     }
     let cancelled = false;
+    setWarpRunning(null);
     getWarpStatus()
       .then(status => {
         if (!cancelled) {
@@ -40,9 +41,9 @@ const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
     };
   }, [request.external, warpPrefEnabled]);
 
-  const showWarpActiveNote = !request.external && warpPrefEnabled && warpRunning;
+  const showWarpActiveNote = !request.external && warpPrefEnabled && warpRunning === true;
   const showWarpInactiveNote =
-    !request.external && warpPrefEnabled && !warpRunning && !killSwitchEnabled;
+    !request.external && warpPrefEnabled && warpRunning === false && !killSwitchEnabled;
 
   return (
     <MaterialDialogSurface visible onDismiss={() => request.finish(false)}>
