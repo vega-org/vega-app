@@ -512,29 +512,31 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           {infoAmbientBackdrop ? (
             <AmbientBackdrop backdrop={infoAmbientBackdrop} />
           ) : null}
-          <View
-            pointerEvents="none"
-            style={{
-              height: 340,
-              left: 0,
-              position: 'absolute',
-              right: 0,
-              top: 0,
-            }}>
-            {backdropReady ? (
-              <Image
-                source={{uri: backgroundImage}}
-                resizeMode="cover"
-                resizeMethod="resize"
-                blurRadius={backdropPosterLike ? 18 : 0}
-                style={{
-                  height: 340,
-                  opacity: backdropPosterLike ? 0.75 : 1,
-                  width: '100%',
-                }}
-              />
-            ) : null}
-          </View>
+          {!infoAmbientBackdrop ? (
+            <View
+              pointerEvents="none"
+              style={{
+                height: 340,
+                left: 0,
+                position: 'absolute',
+                right: 0,
+                top: 0,
+              }}>
+              {backdropReady ? (
+                <Image
+                  source={{uri: backgroundImage}}
+                  resizeMode="cover"
+                  resizeMethod="resize"
+                  blurRadius={backdropPosterLike ? 18 : 0}
+                  style={{
+                    height: 340,
+                    opacity: backdropPosterLike ? 0.75 : 1,
+                    width: '100%',
+                  }}
+                />
+              ) : null}
+            </View>
+          ) : null}
           {screenFocused && <StatusBar style={isLightHex(detailColors.background) && statusBarScrimVisible ? 'dark' : 'light'} />}
           <TVFocusGuide autoFocus={true} trapFocusDown={true} trapFocusRight={true} style={{flex: 1}}>
           <ScreenOverlayHost>
@@ -548,6 +550,8 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               <>
                 <ContentOverview
                   ambientBackdrop={infoAmbientBackdrop}
+                  backdropPosterLike={backdropPosterLike}
+                  backdropReady={backdropReady}
                   backgroundImage={backgroundImage}
                   headerPoster={backdropPosterLike ? backgroundImage : undefined}
                   headerPosterAspectRatio={backdropAspectRatio}
