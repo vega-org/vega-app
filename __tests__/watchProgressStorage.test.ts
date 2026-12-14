@@ -221,6 +221,54 @@ describe('watchProgressStorage', () => {
     });
   });
 
+  it('skips redundant MMKV writes, __keys__ rewrites, and notifications for unchanged progress', () => {
+    watchProgressStorage.clearAllProgress();
+    const store = getMockStores().get('watch-progress')!;
+    const listener = jest.fn();
+    const unsubscribe = watchProgressStorage.subscribe(listener);
+
+    watchProgressStorage.setProgress('dedupe-ep1', 10, 100);
+    const versionAfterFirst = watchProgressStorage.getVersion();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Replace __keys__ with a sentinel to detect unnecessary rewrites.
+    store.set('__keys__', 'sentinel');
+
+    // Identical write via setProgress: no version bump, no listener, no __keys__ rewrite.
+    watchProgressStorage.setProgress('dedupe-ep1', 10, 100);
+    expect(watchProgressStorage.getVersion()).toBe(versionAfterFirst);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.get('__keys__')).toBe('sentinel');
+
+    // Changed position on already-known key: notifies, bumps version, does not rewrite __keys__.
+    watchProgressStorage.setProgress('dedupe-ep1', 25, 100);
+    expect(watchProgressStorage.getVersion()).toBe(versionAfterFirst + 1);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(store.get('__keys__')).toBe('sentinel');
+
+    // Identical batch write via setAllProgress: no-op.
+    watchProgressStorage.setAllProgress({
+      'dedupe-ep1': {position: 25, duration: 100},
+    });
+    expect(watchProgressStorage.getVersion()).toBe(versionAfterFirst + 1);
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(store.get('__keys__')).toBe('sentinel');
+
+    // Adding a new key via setAllProgress rewrites __keys__ once.
+    watchProgressStorage.setAllProgress({
+      'dedupe-ep1': {position: 25, duration: 100},
+      'dedupe-ep2': {position: 5, duration: 50},
+    });
+    expect(watchProgressStorage.getVersion()).toBe(versionAfterFirst + 2);
+    expect(listener).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(store.get('__keys__'))).toEqual([
+      'dedupe-ep1',
+      'dedupe-ep2',
+    ]);
+
+    unsubscribe();
+  });
+
   it('clears watch progress when clearAllMMKVStorage is called', () => {
     watchProgressStorage.setProgress('ep1', 100, 200);
     expect(watchProgressStorage.getProgress('ep1')).not.toBeNull();

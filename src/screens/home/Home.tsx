@@ -30,7 +30,7 @@ import HomeProviderSearch from '../../components/HomeProviderSearch';
 import HeroOptimized, {HeroTopButton} from '../../components/Hero';
 import useContentStore from '../../lib/zustand/contentStore';
 import useHeroStore from '../../lib/zustand/herostore';
-import {syncFromSharedFolder} from '../../lib/sync/syncService';
+import {syncFromSharedFolder, syncFromSharedFolderIfDue} from '../../lib/sync/syncService';
 import {
   useHomePageData,
   getRandomHeroPosts,
@@ -44,7 +44,7 @@ import {Drawer} from 'react-native-drawer-layout';
 import {Post} from '../../lib/providers/types';
 import Tutorial from '../../components/Touturial';
 import {QueryErrorBoundary} from '../../components/ErrorBoundary';
-import {StatusBar} from 'expo-status-bar';
+import FocusedStatusBar from '../../components/ui/FocusedStatusBar';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
@@ -215,7 +215,10 @@ const Home = ({}: Props) => {
 
   useFocusEffect(
     useCallback(() => {
-      return scheduleWhenIdle(() => syncFromSharedFolder());
+      return scheduleWhenIdle(
+        () => (syncFromSharedFolderIfDue ?? syncFromSharedFolder)(),
+        1500,
+      );
     }, []),
   );
 
@@ -346,6 +349,74 @@ const Home = ({}: Props) => {
     );
   }, [error, isLoading, homeData.length]);
 
+  const renderDrawerContent = useCallback(
+    () =>
+      !disableDrawer && !isTV ? (
+        <ProviderDrawer
+          isOpen={isDrawerOpen}
+          onSelectProvider={selectProvider}
+          onClose={closeDrawer}
+        />
+      ) : null,
+    [closeDrawer, disableDrawer, isDrawerOpen, selectProvider],
+  );
+
+  const refreshControl = useMemo(
+    () => (
+      <RefreshControl
+        colors={[colors.primary]}
+        tintColor={pinned ? 'transparent' : colors.primary}
+        progressBackgroundColor={colors.surfaceContainer}
+        progressViewOffset={Platform.OS === 'android' ? top : 0}
+        refreshing={manualRefreshing}
+        onRefresh={handleRefresh}
+        enabled={isAtTop || manualRefreshing}
+      />
+    ),
+    [
+      colors.primary,
+      colors.surfaceContainer,
+      handleRefresh,
+      isAtTop,
+      manualRefreshing,
+      pinned,
+      top,
+    ],
+  );
+
+  const listHeader = useMemo(
+    () => (
+      <>
+        <HeroOptimized
+          externalControls={pinned}
+          isDrawerOpen={isTV ? isDrawerOpen : drawerSceneActive}
+          isVisible={heroVisible && !searchOpen}
+          onOpenDrawer={openDrawer}
+        />
+        {showContinueWatching && <ContinueWatching />}
+      </>
+    ),
+    [
+      drawerSceneActive,
+      heroVisible,
+      isDrawerOpen,
+      openDrawer,
+      pinned,
+      searchOpen,
+      showContinueWatching,
+    ],
+  );
+
+  const listFooter = useMemo(
+    () => (
+      <View className="pb-8">
+        {errorComponent}
+        <View className="h-8" />
+      </View>
+    ),
+    [errorComponent],
+  );
+
   const topIconColor = lightSurface && !isAtTop ? colors.onBackground : '#fff';
 
   // Early return for no providers
@@ -357,7 +428,7 @@ const Home = ({}: Props) => {
     return (
       <View className="flex-1 bg-m3-background">
         <ThemeBackdrop />
-        {isFocused && <StatusBar style={lightSurface ? 'dark' : 'light'} />}
+        <FocusedStatusBar style={lightSurface ? 'dark' : 'light'} />
         <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
           {showContinueWatching && <ContinueWatching localOnly />}
           <View style={{flex: 1, minHeight: 400}}>
@@ -391,16 +462,8 @@ const Home = ({}: Props) => {
             drawerStyle={{width: 200, backgroundColor: 'transparent', ...(pinned ? {borderTopRightRadius: 14, borderBottomRightRadius: 14, overflow: 'hidden' as const} : {})}}
             swipeEdgeWidth={disableDrawer ? 0 : 70}
             swipeEnabled={!disableDrawer && !isTV}
-            renderDrawerContent={() =>
-              !disableDrawer && !isTV ? (
-                <ProviderDrawer
-                  isOpen={isDrawerOpen}
-                  onSelectProvider={selectProvider}
-                  onClose={closeDrawer}
-                />
-              ) : null
-            }>
-            {isFocused && <StatusBar style={lightSurface && statusBarScrimVisible ? 'dark' : 'light'} />}
+            renderDrawerContent={renderDrawerContent}>
+            <FocusedStatusBar style={lightSurface && statusBarScrimVisible ? 'dark' : 'light'} />
 
             {pinned && (
               <Animated.View
@@ -450,34 +513,9 @@ const Home = ({}: Props) => {
               showsVerticalScrollIndicator={false}
               style={{backgroundColor: 'transparent'}}
               contentContainerStyle={{paddingBottom: isTV ? 120 : 32 + floatingTabBarInset}}
-              refreshControl={
-                <RefreshControl
-                  colors={[colors.primary]}
-                  tintColor={pinned ? 'transparent' : colors.primary}
-                  progressBackgroundColor={colors.surfaceContainer}
-                  progressViewOffset={Platform.OS === 'android' ? top : 0}
-                  refreshing={manualRefreshing}
-                  onRefresh={handleRefresh}
-                  enabled={isAtTop || manualRefreshing}
-                />
-              }
-              ListHeaderComponent={
-                <>
-                  <HeroOptimized
-                    externalControls={pinned}
-                    isDrawerOpen={isTV ? isDrawerOpen : drawerSceneActive}
-                    isVisible={heroVisible && !searchOpen}
-                    onOpenDrawer={openDrawer}
-                  />
-                  {showContinueWatching && <ContinueWatching />}
-                </>
-              }
-              ListFooterComponent={
-                <View className="pb-8">
-                  {errorComponent}
-                  <View className="h-8" />
-                </View>
-              }
+              refreshControl={refreshControl}
+              ListHeaderComponent={listHeader}
+              ListFooterComponent={listFooter}
             />
             {pinned && (
               <View pointerEvents="box-none" style={{position: 'absolute', top: 0, left: 0, right: 0, paddingTop: top + 6, paddingBottom: 10}}>

@@ -9,12 +9,26 @@ jest.mock('../src/lib/zustand/navigationPreferencesStore', () => ({__esModule: t
 jest.mock('../src/lib/hooks/useHomePageData', () => ({useHomePageData: () => ({data: [], catalog: [], isLoading: false}), getRandomHeroPosts: () => [], clearHeroCache: jest.fn()}));
 jest.mock('../src/lib/hooks/useStagedHomeRows', () => ({useStagedHomeRows: (rows: any) => ({rows})}));
 jest.mock('../src/lib/storage', () => ({mainStorage: {getBool: () => false}}));
-jest.mock('../src/lib/sync/syncService', () => ({syncFromSharedFolder: jest.fn()}));
+jest.mock('../src/lib/sync/syncService', () => ({syncFromSharedFolder: jest.fn(), syncFromSharedFolderIfDue: jest.fn()}));
 jest.mock('../src/theme/M3PaletteContext', () => ({useM3Colors: () => ({})}));
 jest.mock('../src/lib/tv/constants', () => ({isTV: false}));
 jest.mock('react-native-drawer-layout', () => ({Drawer: 'Drawer'}));
 jest.mock('react-native-gesture-handler', () => ({GestureHandlerRootView: require('react-native').View}));
 jest.mock('@shopify/flash-list', () => ({FlashList: (props: any) => require('react').createElement('List', props, props.ListHeaderComponent)}));
+jest.mock('react-native-linear-gradient', () => 'LinearGradient');
+jest.mock('../src/components/ui/SoftTopBlur', () => 'SoftTopBlur');
+jest.mock('../src/components/HomeProviderSearch', () => 'HomeProviderSearch');
+jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, right: 0, bottom: 0, left: 0})}));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  default: {View: require('react-native').View},
+  useSharedValue: (v: number) => ({value: v}),
+  useAnimatedStyle: () => ({}),
+}));
+jest.mock('../src/lib/zustand/titlePreviewStore', () => ({
+  __esModule: true,
+  default: (select: (state: object) => unknown) => select({activePreview: null}),
+}));
 jest.mock('../src/components/Hero', () => 'Hero');
 jest.mock('../src/components/Slider', () => 'Slider');
 jest.mock('../src/components/ProviderDrawer', () => 'ProviderDrawer');
@@ -34,7 +48,7 @@ it('keeps hero controls paused through closing and enables reopening after compl
   expect(drawer().props.open).toBe(true);
   expect(hero().props.isDrawerOpen).toBe(true);
   act(() => drawer().props.onClose());
-  expect(drawer().props.open).toBe(true);
+  expect(drawer().props.open).toBe(false);
   expect(hero().props.isDrawerOpen).toBe(true);
   act(() => drawer().props.onTransitionEnd(true));
   expect(hero().props.isDrawerOpen).toBe(false);

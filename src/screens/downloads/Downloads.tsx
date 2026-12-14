@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {StatusBar} from 'expo-status-bar';
+import FocusedStatusBar from '../../components/ui/FocusedStatusBar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -48,6 +48,8 @@ import DownloadsSelectionHeader from './components/DownloadsSelectionHeader';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
 import {deleteDownloadedMediaGroups} from './utils/deleteDownloadGroups';
 
+const useTVIsFocused = isTV ? useIsFocused : () => false;
+
 const Downloads = () => {
   const insets = useSafeAreaInsets();
   const colors = useM3Colors();
@@ -57,7 +59,7 @@ const Downloads = () => {
   const focusBorderColor = useTVFocusBorderColor();
   const navigation =
     useNavigation<NativeStackNavigationProp<DownloadsStackParamList>>();
-  const screenFocused = useIsFocused();
+  const screenFocused = useTVIsFocused();
   useDownloadsMaintenance();
   const completed = useDownloadsStore(useShallow(selectCompletedDownloads));
   const currentDownloads = useDownloadsStore(useShallow(selectCurrentDownloads));
@@ -330,7 +332,7 @@ const Downloads = () => {
         : hasCards ? [firstCardRef] : [exploreButtonRef]}
       style={{flex: 1, backgroundColor: colors.background, paddingTop: isTV || (Platform.OS === 'ios' && !isSelectionMode) ? 0 : insets.top}}>
       <ThemeBackdrop />
-      {screenFocused && <StatusBar style={statusBarStyle} />}
+      <FocusedStatusBar style={statusBarStyle} />
 
       {isSelectionMode ? (
         <DownloadsSelectionHeader
