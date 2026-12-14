@@ -12,6 +12,7 @@ import {
 import {
   type BackgroundPresetId,
   isAmbientBackground,
+  resolveAppBackgroundStyle,
   resolveThemeBackground,
   type ThemeScheme,
 } from './backgrounds';
@@ -102,6 +103,12 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   const source = useThemeStore(state => state.source);
   const mode = useThemeStore(state => state.mode);
   const backgroundStyle = useThemeStore(state => state.backgroundStyle);
+  const ambientFluidInfoOnly =
+    useThemeStore(state => state.ambientFluidInfoOnly) ?? false;
+  const effectiveBackgroundStyle = resolveAppBackgroundStyle(
+    backgroundStyle,
+    ambientFluidInfoOnly,
+  );
   const systemColorScheme = useColorScheme();
 
   const resolvedScheme: 'dark' | 'light' =
@@ -112,8 +119,8 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
       : mode;
 
   const resolvedBackground = useMemo(
-    () => resolveThemeBackground(backgroundStyle, resolvedScheme),
-    [backgroundStyle, resolvedScheme],
+    () => resolveThemeBackground(effectiveBackgroundStyle, resolvedScheme),
+    [effectiveBackgroundStyle, resolvedScheme],
   );
 
   const generatedPalette = useMemo(
@@ -175,7 +182,7 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
       <M3PaletteContext.Provider value={palette}>
         <View style={[{flex: 1}, style]}>
           <AmbientBackdropProvider
-            backgroundStyle={backgroundStyle}
+            backgroundStyle={effectiveBackgroundStyle}
             resolvedScheme={resolvedScheme}
             effectiveAccentSeed={effectiveAccentSeed}
             gradientColors={resolvedBackground.gradientColors}>

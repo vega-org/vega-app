@@ -17,6 +17,7 @@ import useNavigationPreferencesStore from '../../../lib/zustand/navigationPrefer
 import {Toast} from '../../../platform/feedback';
 import {isDynamicColorAvailable} from '../../../platform/materialColors';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
+import type {BackgroundPresetId} from '../../../theme/backgrounds';
 import {isLightHex, M3_SEEDS, readableOnColor} from '../../../theme/seeds';
 import BackgroundStylePicker from './BackgroundStylePicker';
 import ThemeModeSelector from './ThemeModeSelector';
@@ -53,6 +54,11 @@ const AppearancePreference = () => {
   const setMode = useThemeStore(state => state.setMode);
   const backgroundStyle = useThemeStore(state => state.backgroundStyle);
   const setBackgroundStyle = useThemeStore(state => state.setBackgroundStyle);
+  const ambientFluidInfoOnly =
+    useThemeStore(state => state.ambientFluidInfoOnly) ?? false;
+  const setAmbientFluidInfoOnly = useThemeStore(
+    state => state.setAmbientFluidInfoOnly,
+  );
   const colors = useM3Colors();
   const isLight = isLightHex(colors.background);
 
@@ -64,6 +70,16 @@ const AppearancePreference = () => {
   );
 
   const wallpaperActive = source === 'wallpaper';
+  const handleBackgroundStyleSelect = (nextStyle: BackgroundPresetId) => {
+    if (
+      nextStyle === 'ambient-fluid' &&
+      backgroundStyle !== 'ambient-fluid' &&
+      ambientFluidInfoOnly
+    ) {
+      setAmbientFluidInfoOnly(false);
+    }
+    setBackgroundStyle(nextStyle);
+  };
   const dividerStyle = {
     height: 1,
     backgroundColor: colors.outlineVariant,
@@ -197,11 +213,23 @@ const AppearancePreference = () => {
         </AppText>
         <BackgroundStylePicker
           backgroundStyle={backgroundStyle}
-          onSelect={setBackgroundStyle}
+          onSelect={handleBackgroundStyleSelect}
         />
       </View>
 
       <View style={dividerStyle} />
+
+      <SettingsSwitchRow
+        title="Ambient fluid only on info page"
+        description={
+          backgroundStyle === 'ambient-fluid'
+            ? 'Use Ambient Fluid only on title info pages and keep the default background elsewhere'
+            : 'Apply Ambient Fluid on title info pages while keeping your chosen background elsewhere'
+        }
+        value={ambientFluidInfoOnly}
+        onValueChange={setAmbientFluidInfoOnly}
+        divider
+      />
 
       {Platform.OS === 'android' ? (
         <>

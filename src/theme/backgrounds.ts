@@ -127,6 +127,20 @@ export const isAmbientBackground = (
   value: unknown,
 ): value is 'ambient-fluid' => value === 'ambient-fluid';
 
+export const resolveAppBackgroundStyle = (
+  backgroundStyle: BackgroundPresetId,
+  ambientFluidInfoOnly: boolean,
+): BackgroundPresetId =>
+  ambientFluidInfoOnly && isAmbientBackground(backgroundStyle)
+    ? 'default'
+    : backgroundStyle;
+
+export const isInfoAmbientFluidEnabled = (
+  backgroundStyle: BackgroundPresetId,
+  ambientFluidInfoOnly: boolean,
+): boolean =>
+  ambientFluidInfoOnly || isAmbientBackground(backgroundStyle);
+
 export const isValidBackgroundPresetId = (
   value: unknown,
 ): value is BackgroundPresetId =>

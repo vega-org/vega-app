@@ -51,7 +51,10 @@ import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesS
 import LibraryCollectionDialog from './library/LibraryCollectionDialog';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {isLightHex, mixHex} from '../theme/seeds';
-import {resolveThemeBackground} from '../theme/backgrounds';
+import {
+  resolveAppBackgroundStyle,
+  resolveThemeBackground,
+} from '../theme/backgrounds';
 import {
   hexToRgba as ambientHexToRgba,
   type AmbientArtworkColors,
@@ -432,6 +435,12 @@ const Hero = memo(
     const {ready: artworkReady, posterLike, aspectRatio} = useArtworkShape(imageUri);
     const {width: viewportWidth, height: viewportHeight} = useWindowDimensions();
     const backgroundStyle = useThemeStore(state => state.backgroundStyle);
+    const ambientFluidInfoOnly =
+      useThemeStore(state => state.ambientFluidInfoOnly) ?? false;
+    const effectiveBackgroundStyle = resolveAppBackgroundStyle(
+      backgroundStyle,
+      ambientFluidInfoOnly,
+    );
     const ambientBackdrop = useAmbientBackdrop();
     // The title block waits for the same measurement, so it appears once at
     // its final size instead of shrinking when poster mode kicks in.
@@ -469,9 +478,17 @@ const Hero = memo(
         getCachedAmbientPalette(`image:${imageUri}`);
       if (cached) {
         setSearchButtonColor(mixHex(cached.primary, '#FFFFFF', 0.72));
-        useAmbientArtworkStore.getState().setArtworkPalette(imageUri, cached);
+        if (effectiveBackgroundStyle === 'ambient-fluid') {
+          useAmbientArtworkStore.getState().setArtworkPalette(imageUri, cached);
+        }
       }
-    }, [appActive, imageUri, isFocused, isVisible]);
+    }, [
+      appActive,
+      effectiveBackgroundStyle,
+      imageUri,
+      isFocused,
+      isVisible,
+    ]);
 
     useEffect(() => {
       if (
@@ -487,9 +504,11 @@ const Hero = memo(
       extractHeroArtworkPalette(imageUri).then(result => {
         if (!cancelled && result) {
           setSearchButtonColor(result.buttonColor);
-          useAmbientArtworkStore
-            .getState()
-            .setArtworkPalette(imageUri, result.palette);
+          if (effectiveBackgroundStyle === 'ambient-fluid') {
+            useAmbientArtworkStore
+              .getState()
+              .setArtworkPalette(imageUri, result.palette);
+          }
         }
       });
       return () => {
@@ -502,6 +521,7 @@ const Hero = memo(
       isDrawerOpen,
       isFocused,
       appActive,
+      effectiveBackgroundStyle,
     ]);
     const genres = useMemo(
       // Poster mode keeps genres to one short row to leave the poster room.
@@ -524,7 +544,7 @@ const Hero = memo(
     const scheme = isLight ? 'light' : 'dark';
     // The hero must fade into whatever the active background shows right below it,
     // including gradient presets, in both light and dark mode.
-    const themeBackground = resolveThemeBackground(backgroundStyle, scheme);
+    const themeBackground = resolveThemeBackground(effectiveBackgroundStyle, scheme);
     const fadeColor = ambientBackdrop
       ? ambientBackdrop.baseColor
       : themeBackground.gradientColors

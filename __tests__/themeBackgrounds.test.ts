@@ -14,7 +14,9 @@ jest.mock('../src/lib/storage/StorageService', () => ({
 
 import {
   isAmbientBackground,
+  isInfoAmbientFluidEnabled,
   isValidBackgroundPresetId,
+  resolveAppBackgroundStyle,
   resolveThemeBackground,
   THEME_BACKGROUND_PRESETS,
 } from '../src/theme/backgrounds';
@@ -103,7 +105,11 @@ describe('theme backgrounds and minimal surface tokens', () => {
   });
 
   it('exposes Theme mode and Background style in settings search across platforms', () => {
-    for (const label of ['Theme mode', 'Background style']) {
+    for (const label of [
+      'Theme mode',
+      'Background style',
+      'Ambient fluid only on info page',
+    ]) {
       expect(
         searchSettings(label, {isTV: false, isPlayStore: true, isIOS: true}),
       ).toContainEqual(expect.objectContaining({label, route: 'Appearance'}));
@@ -124,6 +130,20 @@ describe('theme backgrounds and minimal surface tokens', () => {
     expect(isAmbientBackground('default')).toBe(false);
     expect(isAmbientBackground('dusk')).toBe(false);
     expect(isAmbientBackground(undefined)).toBe(false);
+
+    expect(resolveAppBackgroundStyle('default', false)).toBe('default');
+    expect(resolveAppBackgroundStyle('default', true)).toBe('default');
+    expect(resolveAppBackgroundStyle('slate', true)).toBe('slate');
+    expect(resolveAppBackgroundStyle('ambient-fluid', false)).toBe(
+      'ambient-fluid',
+    );
+    expect(resolveAppBackgroundStyle('ambient-fluid', true)).toBe('default');
+
+    expect(isInfoAmbientFluidEnabled('default', false)).toBe(false);
+    expect(isInfoAmbientFluidEnabled('default', true)).toBe(true);
+    expect(isInfoAmbientFluidEnabled('slate', true)).toBe(true);
+    expect(isInfoAmbientFluidEnabled('ambient-fluid', false)).toBe(true);
+    expect(isInfoAmbientFluidEnabled('ambient-fluid', true)).toBe(true);
 
     // Ambient Fluid uses artwork primary + secondary (or defaults without artwork)
     const fluidDefault = resolveAmbientBackdrop('ambient-fluid', 'dark', DEFAULT_SEED);

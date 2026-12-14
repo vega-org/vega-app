@@ -39,7 +39,7 @@ import useWatchListStore from '../../lib/zustand/watchListStore';
 import {M3PaletteContext, useM3Colors} from '../../theme/M3PaletteContext';
 import type {MaterialColors} from '../../theme/colors';
 import {buildDetailPalette} from '../../theme/detailPalette';
-import {isAmbientBackground} from '../../theme/backgrounds';
+import {isInfoAmbientFluidEnabled} from '../../theme/backgrounds';
 import {
   resolveAmbientBackdrop,
   type AmbientArtworkColors,
@@ -210,12 +210,18 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     [colors, imageAccent],
   );
   const backgroundStyle = useThemeStore(state => state.backgroundStyle) ?? 'default';
+  const ambientFluidInfoOnly =
+    useThemeStore(state => state.ambientFluidInfoOnly) ?? false;
+  const infoAmbientFluidEnabled = isInfoAmbientFluidEnabled(
+    backgroundStyle,
+    ambientFluidInfoOnly,
+  );
   const [extractedArtworkPalette, setExtractedArtworkPalette] = useState<{
     uri: string;
     palette: AmbientArtworkColors;
   } | null>(null);
   const cachedArtworkPalette = useMemo(() => {
-    if (backgroundStyle !== 'ambient-fluid') return null;
+    if (!infoAmbientFluidEnabled) return null;
     for (const uri of [realBackgroundImage, realPosterImage]) {
       if (!uri) continue;
       const cached =
@@ -225,10 +231,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       if (cached) return cached;
     }
     return null;
-  }, [backgroundStyle, imageAccent, realBackgroundImage, realPosterImage]);
+  }, [infoAmbientFluidEnabled, imageAccent, realBackgroundImage, realPosterImage]);
 
   useEffect(() => {
-    if (backgroundStyle !== 'ambient-fluid' || cachedArtworkPalette) {
+    if (!infoAmbientFluidEnabled || cachedArtworkPalette) {
       return;
     }
     const targetUri = realBackgroundImage || realPosterImage;
@@ -244,7 +250,12 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [backgroundStyle, cachedArtworkPalette, realBackgroundImage, realPosterImage]);
+  }, [
+    cachedArtworkPalette,
+    infoAmbientFluidEnabled,
+    realBackgroundImage,
+    realPosterImage,
+  ]);
 
   const infoArtworkPalette =
     cachedArtworkPalette ??
@@ -255,19 +266,19 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       : null);
   const infoAmbientBackdrop = useMemo<ResolvedAmbientBackdrop | null>(
     () =>
-      isAmbientBackground(backgroundStyle)
+      infoAmbientFluidEnabled
         ? resolveAmbientBackdrop(
-            backgroundStyle,
+            'ambient-fluid',
             isLightHex(detailColors.background) ? 'light' : 'dark',
             imageAccent || detailColors.primary,
             infoArtworkPalette,
           )
         : null,
     [
-      backgroundStyle,
       detailColors.background,
       detailColors.primary,
       imageAccent,
+      infoAmbientFluidEnabled,
       infoArtworkPalette,
     ],
   );
