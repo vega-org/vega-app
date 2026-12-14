@@ -15,11 +15,13 @@ export interface Theme {
   source: AccentSource;
   mode: ThemeMode;
   backgroundStyle: BackgroundPresetId;
+  ambientFluidInfoOnly: boolean;
   setPrimary: (type: Theme['primary']) => void;
   setCustom: (isCustom: boolean) => void;
   setSource: (source: AccentSource) => void;
   setMode: (mode: ThemeMode) => void;
   setBackgroundStyle: (style: BackgroundPresetId) => void;
+  setAmbientFluidInfoOnly: (enabled: boolean) => void;
   /** Real blur behind the glass tab bar and provider drawer. Dark mode only; off by default for performance. */
   blurEnabled: boolean;
   /** 0 = plain translucent glass, 100 = strongest blur. */
@@ -36,6 +38,7 @@ const useThemeStore = create<Theme>()(
       source: settingsStorage.getAccentSource(),
       mode: settingsStorage.getThemeMode(),
       backgroundStyle: settingsStorage.getBackgroundStyle(),
+      ambientFluidInfoOnly: settingsStorage.isAmbientFluidInfoOnly(),
       blurEnabled: false,
       blurStrength: 60,
       setBlurEnabled: (blurEnabled: boolean) => set({blurEnabled}),
@@ -61,6 +64,10 @@ const useThemeStore = create<Theme>()(
       setBackgroundStyle: (backgroundStyle: BackgroundPresetId) => {
         set({backgroundStyle});
         settingsStorage.setBackgroundStyle(backgroundStyle);
+      },
+      setAmbientFluidInfoOnly: (ambientFluidInfoOnly: boolean) => {
+        set({ambientFluidInfoOnly});
+        settingsStorage.setAmbientFluidInfoOnly(ambientFluidInfoOnly);
       },
     }),
     {

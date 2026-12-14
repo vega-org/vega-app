@@ -1,6 +1,12 @@
 import {scheduleWhenIdle} from './performance/idleWork';
 import {cache, getColors} from 'react-native-image-colors';
-import {mixHex} from '../theme/seeds';
+import {
+  deriveComplementaryTone,
+  getHexHue,
+  hueDistance,
+  type AmbientArtworkColors,
+} from '../theme/ambientPalette';
+import {mixHex, normalizeHex, type HexColor} from '../theme/seeds';
 import {cacheStorage} from './storage/StorageService';
 
 const IMAGE_COLOR_FALLBACK = '#FFFFFF';
@@ -20,6 +26,24 @@ export const clearImageAccentCache = (): void => {
 export const getCachedImageAccent = (cacheKey: string): string | undefined => {
   if (!cacheKey) return undefined;
   return cacheStorage.getString(`accent:${cacheKey}`);
+};
+
+export const getCachedAmbientPalette = (
+  cacheKey: string,
+): AmbientArtworkColors | undefined => {
+  if (!cacheKey) return undefined;
+  const raw = cacheStorage.getString(`ambient-palette:${cacheKey}`);
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as Partial<AmbientArtworkColors>;
+    const primary = normalizeHex(parsed.primary);
+    const secondary = normalizeHex(parsed.secondary);
+    if (!primary || !secondary) return undefined;
+    const muted = normalizeHex(parsed.muted);
+    return muted ? {primary, secondary, muted} : {primary, secondary};
+  } catch {
+    return undefined;
+  }
 };
 
 export const scoreHexColor = (hex?: string): number => {
@@ -100,6 +124,99 @@ export const selectImageAccent = (
   return validCandidates[0];
 };
 
+const isUsableAmbientSecondary = (hex: HexColor, primaryHue: number): boolean => {
+  const red = parseInt(hex.slice(1, 3), 16);
+  const green = parseInt(hex.slice(3, 5), 16);
+  const blue = parseInt(hex.slice(5, 7), 16);
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const saturation = max ? (max - min) / max : 0;
+  const brightness = max / 255;
+  if (brightness < 0.1 || brightness > 0.94 || saturation < 0.08) {
+    return false;
+  }
+  return hueDistance(getHexHue(hex), primaryHue) >= 25;
+};
+
+export const selectAmbientPalette = (
+  imageColors: Awaited<ReturnType<typeof getColors>>,
+): AmbientArtworkColors | undefined => {
+  const rawPrimary = selectImageAccent(imageColors);
+  const primary = normalizeHex(rawPrimary);
+  if (!primary) return undefined;
+
+  let secondaryPool: (string | undefined)[] = [];
+  let mutedPool: (string | undefined)[] = [];
+
+  if (imageColors.platform === 'android') {
+    secondaryPool = [
+      imageColors.darkMuted,
+      imageColors.muted,
+      imageColors.darkVibrant,
+      imageColors.lightMuted,
+      imageColors.dominant,
+      imageColors.average,
+      imageColors.vibrant,
+      imageColors.lightVibrant,
+    ];
+    mutedPool = [imageColors.darkMuted, imageColors.darkVibrant, imageColors.muted];
+  } else if (imageColors.platform === 'ios') {
+    secondaryPool = [
+      imageColors.secondary,
+      imageColors.background,
+      imageColors.detail,
+      imageColors.primary,
+    ];
+    mutedPool = [imageColors.background, imageColors.detail];
+  } else {
+    secondaryPool = [
+      (imageColors as any).darkMuted,
+      (imageColors as any).muted,
+      (imageColors as any).darkVibrant,
+      (imageColors as any).secondary,
+      (imageColors as any).background,
+      (imageColors as any).lightMuted,
+      (imageColors as any).dominant,
+      (imageColors as any).average,
+    ];
+    mutedPool = [
+      (imageColors as any).darkMuted,
+      (imageColors as any).darkVibrant,
+      (imageColors as any).muted,
+    ];
+  }
+
+  const primaryHue = getHexHue(primary);
+  let secondary: HexColor | undefined;
+  for (const candidate of secondaryPool) {
+    const normalized = normalizeHex(candidate);
+    if (
+      normalized &&
+      normalized !== primary &&
+      isUsableAmbientSecondary(normalized, primaryHue)
+    ) {
+      secondary = normalized;
+      break;
+    }
+  }
+  const resolvedSecondary = secondary ?? deriveComplementaryTone(primary);
+
+  let muted: HexColor | undefined;
+  for (const candidate of mutedPool) {
+    const normalized = normalizeHex(candidate);
+    if (normalized && normalized !== '#FFFFFF') {
+      muted = normalized;
+      break;
+    }
+  }
+
+  return {
+    primary,
+    secondary: resolvedSecondary,
+    muted: muted ?? mixHex(resolvedSecondary, '#000000', 0.55),
+  };
+};
+
 export const extractImageAccent = async (
   imageUri: string,
   cacheKey: string,
@@ -148,8 +265,15 @@ export const extractImageAccent = async (
         if (accent) {
           cacheStorage.setString('accent:' + cacheKey, accent);
           cacheStorage.setString(`accent:image:${imageUri}`, accent);
+          const ambientPalette = selectAmbientPalette(imageColors);
+          if (ambientPalette) {
+            const serialized = JSON.stringify(ambientPalette);
+            cacheStorage.setString('ambient-palette:' + cacheKey, serialized);
+            cacheStorage.setString(`ambient-palette:image:${imageUri}`, serialized);
+          }
+        } else {
+          cache.removeItem(cacheKey);
         }
-        else cache.removeItem(cacheKey);
         finish(accent);
       } catch {
         cache.removeItem(cacheKey);
@@ -176,6 +300,42 @@ export const extractImageAccent = async (
   });
   inFlightExtractions.set(jobKey, extractionPromise);
   return extractionPromise;
+};
+
+export const extractImageAmbientPalette = async (
+  imageUri: string,
+  cacheKey: string,
+  options?: {cacheOnly?: boolean},
+): Promise<AmbientArtworkColors | undefined> => {
+  if (!imageUri) return undefined;
+
+  const cached =
+    getCachedAmbientPalette(cacheKey) ||
+    getCachedAmbientPalette(`image:${imageUri}`);
+  if (cached) {
+    return cached;
+  }
+
+  const extractedAccent = await extractImageAccent(imageUri, cacheKey, options);
+  const extractedPalette =
+    getCachedAmbientPalette(cacheKey) ||
+    getCachedAmbientPalette(`image:${imageUri}`);
+  if (extractedPalette) {
+    return extractedPalette;
+  }
+
+  const primary = normalizeHex(extractedAccent);
+  if (!primary) return undefined;
+
+  const synthesized: AmbientArtworkColors = {
+    primary,
+    secondary: deriveComplementaryTone(primary),
+    muted: mixHex(primary, '#000000', 0.65),
+  };
+  const serialized = JSON.stringify(synthesized);
+  cacheStorage.setString(`ambient-palette:${cacheKey}`, serialized);
+  cacheStorage.setString(`ambient-palette:image:${imageUri}`, serialized);
+  return synthesized;
 };
 
 export const getImageAccent = (

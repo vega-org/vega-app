@@ -10,12 +10,13 @@ export type BackgroundPresetId =
   | 'dusk'
   | 'sage'
   | 'ember'
-  | 'velvet';
+  | 'velvet'
+  | 'ambient-fluid';
 
 export type BackgroundPreset = {
   id: BackgroundPresetId;
   label: string;
-  kind: 'color' | 'gradient';
+  kind: 'color' | 'gradient' | 'ambient';
   dark: {
     base: HexColor;
     gradient?: readonly [HexColor, HexColor, HexColor];
@@ -107,7 +108,38 @@ export const THEME_BACKGROUND_PRESETS: BackgroundPreset[] = [
       gradient: ['#EFEAF6', '#F4F1F8', '#F7F5F9'],
     },
   },
+  {
+    id: 'ambient-fluid',
+    label: 'Ambient Fluid',
+    kind: 'ambient',
+    dark: {
+      base: '#0B0E11',
+      gradient: ['#2E2119', '#192226', '#0B0E11'],
+    },
+    light: {
+      base: '#F4F5F7',
+      gradient: ['#EFE4D8', '#E2ECEE', '#F4F5F7'],
+    },
+  },
 ];
+
+export const isAmbientBackground = (
+  value: unknown,
+): value is 'ambient-fluid' => value === 'ambient-fluid';
+
+export const resolveAppBackgroundStyle = (
+  backgroundStyle: BackgroundPresetId,
+  ambientFluidInfoOnly: boolean,
+): BackgroundPresetId =>
+  ambientFluidInfoOnly && isAmbientBackground(backgroundStyle)
+    ? 'default'
+    : backgroundStyle;
+
+export const isInfoAmbientFluidEnabled = (
+  backgroundStyle: BackgroundPresetId,
+  ambientFluidInfoOnly: boolean,
+): boolean =>
+  ambientFluidInfoOnly || isAmbientBackground(backgroundStyle);
 
 export const isValidBackgroundPresetId = (
   value: unknown,

@@ -182,6 +182,14 @@ export class SettingsStorage {
     mainStorage.setString(SettingsKeys.THEME_BACKGROUND, style);
   }
 
+  isAmbientFluidInfoOnly(): boolean {
+    return mainStorage.getBool(SettingsKeys.AMBIENT_FLUID_INFO_ONLY, false);
+  }
+
+  setAmbientFluidInfoOnly(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.AMBIENT_FLUID_INFO_ONLY, enabled);
+  }
+
   isCustomTheme(): boolean {
     return mainStorage.getBool(SettingsKeys.IS_CUSTOM_THEME);
   }

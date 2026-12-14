@@ -11,11 +11,13 @@ jest.mock('../src/lib/zustand/themeStore', () => {
     isCustom: true,
     mode: 'dark' as 'system' | 'dark' | 'light',
     backgroundStyle: 'default' as string,
+    ambientFluidInfoOnly: false,
     setSource: jest.fn(),
     setPrimary: jest.fn(),
     setCustom: jest.fn(),
     setMode: jest.fn(),
     setBackgroundStyle: jest.fn(),
+    setAmbientFluidInfoOnly: jest.fn(),
   };
   const hook = (selector: (state: typeof mockState) => unknown) =>
     selector(mockState);
@@ -91,7 +93,7 @@ jest.mock('../src/components/tv', () => {
 
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
-import {Platform, Pressable, StyleSheet, View} from 'react-native';
+import {Platform, Pressable, StyleSheet, Switch, View} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import useThemeStore from '../src/lib/zustand/themeStore';
 import AppearancePreference from '../src/screens/settings/components/AppearancePreference';
@@ -137,8 +139,10 @@ describe('AppearancePreference', () => {
     state.primary = DEFAULT_SEED;
     state.mode = 'dark';
     state.backgroundStyle = 'default';
+    state.ambientFluidInfoOnly = false;
     (state.setMode as jest.Mock).mockClear();
     (state.setBackgroundStyle as jest.Mock).mockClear();
+    (state.setAmbientFluidInfoOnly as jest.Mock).mockClear();
     (state.setPrimary as jest.Mock).mockClear();
     (state.setSource as jest.Mock).mockClear();
   });
@@ -239,9 +243,66 @@ describe('AppearancePreference', () => {
     expect(serialized).toContain('Theme');
     expect(serialized).toContain('Theme mode');
     expect(serialized).toContain('Background style');
+    expect(serialized).toContain('Ambient fluid only on info page');
     expect(serialized).toContain('Accent color');
     expect(serialized).toContain('Launcher icon');
     expect(serialized).toContain('Dynamic info accent');
+
+    act(() => tree.unmount());
+  });
+
+  it('toggles ambient fluid info-only mode and clears it only when switching to app-wide Ambient Fluid', () => {
+    const state = useThemeStore.getState();
+    const darkMono = buildPalette('dark', DEFAULT_SEED, '#000000');
+
+    let tree!: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(
+        <M3PaletteContext.Provider value={darkMono}>
+          <AppearancePreference />
+        </M3PaletteContext.Provider>,
+      );
+    });
+
+    const infoOnlySwitch = tree.root.find(
+      node =>
+        node.type === Switch &&
+        node.props.accessibilityLabel === 'Ambient fluid only on info page',
+    );
+    act(() => {
+      infoOnlySwitch.props.onValueChange(true);
+    });
+    expect(state.setAmbientFluidInfoOnly).toHaveBeenCalledWith(true);
+
+    act(() => tree.unmount());
+
+    state.ambientFluidInfoOnly = true;
+    state.backgroundStyle = 'default';
+    (state.setAmbientFluidInfoOnly as jest.Mock).mockClear();
+    (state.setBackgroundStyle as jest.Mock).mockClear();
+
+    act(() => {
+      tree = renderer.create(
+        <M3PaletteContext.Provider value={darkMono}>
+          <AppearancePreference />
+        </M3PaletteContext.Provider>,
+      );
+    });
+
+    act(() => {
+      findPressableByTestId(tree, 'background-style-slate').props.onPress();
+    });
+    expect(state.setBackgroundStyle).toHaveBeenCalledWith('slate');
+    expect(state.setAmbientFluidInfoOnly).not.toHaveBeenCalled();
+
+    act(() => {
+      findPressableByTestId(
+        tree,
+        'background-style-ambient-fluid',
+      ).props.onPress();
+    });
+    expect(state.setAmbientFluidInfoOnly).toHaveBeenCalledWith(false);
+    expect(state.setBackgroundStyle).toHaveBeenCalledWith('ambient-fluid');
 
     act(() => tree.unmount());
   });

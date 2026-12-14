@@ -6,6 +6,8 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {Image, Linking, View, findNodeHandle, useWindowDimensions} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
+import type {ResolvedAmbientBackdrop} from '../../../theme/ambientPalette';
+import {AmbientHeroScrim} from '../../../theme/AmbientBackdrop';
 import SkeletonLoader from '../../../components/Skeleton';
 import AppText from '../../../components/ui/Text';
 import SynopsisText from './SynopsisText';
@@ -32,6 +34,9 @@ export const shouldShowSearchInOverview = ({
 };
 
 interface ContentOverviewProps {
+  ambientBackdrop?: ResolvedAmbientBackdrop | null;
+  backdropPosterLike?: boolean;
+  backdropReady?: boolean;
   backgroundImage?: string;
   /** Sharp artwork fitted at its original ratio over the blurred backdrop. */
   headerPoster?: string;
@@ -180,6 +185,10 @@ const CompactChip = ({label}: {label: string}) => {
 };
 
 const ContentOverview = ({
+  ambientBackdrop,
+  backdropPosterLike,
+  backdropReady,
+  backgroundImage,
   headerPoster,
   headerPosterAspectRatio,
   genres,
@@ -210,7 +219,7 @@ const ContentOverview = ({
   year,
 }: ContentOverviewProps) => {
   const insets = useSafeAreaInsets();
-  const {width: screenWidth} = useWindowDimensions();
+  const {width: screenWidth, height: viewportHeight} = useWindowDimensions();
   const artworkTop = (isTV ? 42 : insets.top + 12) + 8;
   const artworkSize = fitArtworkSize(headerPosterAspectRatio ?? 2 / 3, screenWidth - 48, 340 - artworkTop - 20);
   const colors = useM3Colors();
@@ -243,17 +252,42 @@ const ContentOverview = ({
           overflow: 'hidden',
           width: '100%',
         }}>
-        <LinearGradient
-          colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.1)', colors.background]}
-          locations={[0, 0.58, 1]}
-          style={{
-            height: 340,
-            left: 0,
-            position: 'absolute',
-            right: 0,
-            top: 0,
-          }}
-        />
+        {ambientBackdrop && backdropReady && backgroundImage ? (
+          <Image
+            source={{uri: backgroundImage}}
+            resizeMode="cover"
+            resizeMethod="resize"
+            blurRadius={backdropPosterLike ? 18 : 0}
+            style={{
+              height: 340,
+              left: 0,
+              opacity: backdropPosterLike ? 0.75 : 1,
+              position: 'absolute',
+              right: 0,
+              top: 0,
+              width: '100%',
+            }}
+          />
+        ) : null}
+        {ambientBackdrop ? (
+          <AmbientHeroScrim
+            backdrop={ambientBackdrop}
+            heroHeight={340}
+            viewportHeight={viewportHeight}
+          />
+        ) : (
+          <LinearGradient
+            colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.1)', colors.background]}
+            locations={[0, 0.58, 1]}
+            style={{
+              height: 340,
+              left: 0,
+              position: 'absolute',
+              right: 0,
+              top: 0,
+            }}
+          />
+        )}
 
         {headerPoster ? (
           <View
@@ -308,7 +342,11 @@ const ContentOverview = ({
         </View>
       </View>
 
-      <View style={{backgroundColor: colors.background, paddingHorizontal: 20}}>
+      <View
+        style={{
+          backgroundColor: ambientBackdrop ? 'transparent' : colors.background,
+          paddingHorizontal: 20,
+        }}>
         <View
           style={{
             alignItems: 'flex-end',

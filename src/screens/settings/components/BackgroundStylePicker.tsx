@@ -27,6 +27,9 @@ const SOLID_BACKGROUNDS = THEME_BACKGROUND_PRESETS.filter(
 const GRADIENT_BACKGROUNDS = THEME_BACKGROUND_PRESETS.filter(
   preset => preset.kind === 'gradient',
 );
+const AMBIENT_BACKGROUNDS = THEME_BACKGROUND_PRESETS.filter(
+  preset => preset.kind === 'ambient',
+);
 
 interface BackgroundStylePickerProps {
   backgroundStyle: BackgroundPresetId;
@@ -82,11 +85,44 @@ const BackgroundStylePicker: React.FC<BackgroundStylePickerProps> = ({
             style={StyleSheet.absoluteFill}
           />
         ) : null}
+        {preset.id === 'ambient-fluid' ? (
+          <>
+            <View
+              pointerEvents="none"
+              style={[
+                styles.ambientFluidWarmOrb,
+                {
+                  backgroundColor: isLight
+                    ? 'rgba(212, 132, 74, 0.32)'
+                    : 'rgba(212, 132, 74, 0.44)',
+                },
+              ]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.ambientFluidCoolOrb,
+                {
+                  backgroundColor: isLight
+                    ? 'rgba(59, 100, 108, 0.28)'
+                    : 'rgba(59, 100, 108, 0.48)',
+                },
+              ]}
+            />
+          </>
+        ) : null}
         <View pointerEvents="none" style={styles.previewCanvas}>
           <View
             style={[
               styles.previewBarPrimary,
-              {backgroundColor: placeholderStrong},
+              {
+                backgroundColor:
+                  preset.id === 'ambient-fluid'
+                    ? isLight
+                      ? 'rgba(255, 255, 255, 0.72)'
+                      : 'rgba(255, 255, 255, 0.36)'
+                    : placeholderStrong,
+              },
             ]}
           />
           <View
@@ -184,6 +220,13 @@ const BackgroundStylePicker: React.FC<BackgroundStylePickerProps> = ({
         Gradients
       </AppText>
       <View style={styles.gridRow}>{GRADIENT_BACKGROUNDS.map(renderTile)}</View>
+
+      <AppText
+        role="labelMedium"
+        style={[styles.groupTitle, {color: colors.onSurfaceVariant}]}>
+        Ambient
+      </AppText>
+      <View style={styles.gridRow}>{AMBIENT_BACKGROUNDS.map(renderTile)}</View>
     </View>
   );
 };
@@ -215,6 +258,22 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 14,
     overflow: 'hidden',
+  },
+  ambientFluidWarmOrb: {
+    position: 'absolute',
+    top: 2,
+    right: -12,
+    width: 64,
+    height: 50,
+    borderRadius: 32,
+  },
+  ambientFluidCoolOrb: {
+    position: 'absolute',
+    bottom: -14,
+    left: -12,
+    width: 64,
+    height: 48,
+    borderRadius: 32,
   },
   previewCanvas: {
     flex: 1,

@@ -80,11 +80,12 @@ describe('theme store', () => {
     expect(next.useThemeStore.getState().source).toBe('custom');
   });
 
-  it('defaults theme mode to dark and background style to default', () => {
+  it('defaults theme mode to dark, background style to default, and info-only ambient fluid to false', () => {
     const store = loadStores();
 
     expect(store.useThemeStore.getState().mode).toBe('dark');
     expect(store.useThemeStore.getState().backgroundStyle).toBe('default');
+    expect(store.useThemeStore.getState().ambientFluidInfoOnly).toBe(false);
   });
 
   it('persists theme mode and background style changes across reloads', () => {
@@ -102,5 +103,21 @@ describe('theme store', () => {
     const reloaded = loadStores();
     expect(reloaded.useThemeStore.getState().mode).toBe('light');
     expect(reloaded.useThemeStore.getState().backgroundStyle).toBe('slate');
+
+    reloaded.useThemeStore.getState().setMode('dark');
+    reloaded.useThemeStore.getState().setBackgroundStyle('ambient-fluid');
+    reloaded.useThemeStore.getState().setAmbientFluidInfoOnly(true);
+    const infoOnlyEnabled = loadStores();
+    expect(infoOnlyEnabled.useThemeStore.getState().backgroundStyle).toBe(
+      'ambient-fluid',
+    );
+    expect(infoOnlyEnabled.useThemeStore.getState().ambientFluidInfoOnly).toBe(
+      true,
+    );
+
+    infoOnlyEnabled.useThemeStore.getState().setAmbientFluidInfoOnly(false);
+    expect(loadStores().useThemeStore.getState().ambientFluidInfoOnly).toBe(
+      false,
+    );
   });
 });
