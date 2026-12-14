@@ -674,11 +674,7 @@ function TabStack() {
       : 0;
   const screenOptions = useMemo(
     () => ({
-      animation: isTV
-        ? ('shift' as const)
-        : Platform.OS === 'ios'
-          ? ('none' as const)
-          : ('fade' as const),
+      animation: isTV ? ('shift' as const) : ('none' as const),
       popToTopOnBlur: isTV ? true : false,
       tabBarPosition: isLargeScreen ? ('left' as const) : ('bottom' as const),
       headerShown: false,
@@ -725,7 +721,7 @@ function TabStack() {
   const tabs = (
     <Tab.Navigator
       screenListeners={navigationWorkListeners}
-      detachInactiveScreens={isTV}
+      detachInactiveScreens={Platform.OS === 'android'}
       screenLayout={renderScreenLayout}
       tabBar={renderTabBar}
       screenOptions={screenOptions}>

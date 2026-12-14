@@ -44,7 +44,7 @@ const DnsPreference = () => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
 
-  const [warpEnabled, setWarpEnabledState] = useState<boolean>(
+  const [warpEnabled, setWarpEnabledState] = useState<boolean>(() =>
     settingsStorage.isWarpEnabled(),
   );
   const [isWarpBusy, setIsWarpBusy] = useState<boolean>(false);
@@ -68,19 +68,19 @@ const DnsPreference = () => {
   const externalPlayerProxyRef = React.useRef<View>(null);
   const [externalPlayerProxyHandle, setExternalPlayerProxyHandle] = useState<number | null>(null);
 
-  const [byeDpiEnabled, setByeDpiEnabledState] = useState<boolean>(
+  const [byeDpiEnabled, setByeDpiEnabledState] = useState<boolean>(() =>
     settingsStorage.isByeDpiEnabled(),
   );
   const [isByeDpiBusy, setIsByeDpiBusy] = useState<boolean>(false);
   const [byeDpiPort, setByeDpiPort] = useState<number | null>(null);
   const [byeDpiArgs, setByeDpiArgs] = useState(
-    settingsStorage.getByeDpiCmdArgs() || DEFAULT_BYEDPI_ARGS,
+    () => settingsStorage.getByeDpiCmdArgs() || DEFAULT_BYEDPI_ARGS,
   );
-  const [webViewProxyEnabled, setWebViewProxyEnabledState] = useState<boolean>(
+  const [webViewProxyEnabled, setWebViewProxyEnabledState] = useState<boolean>(() =>
     settingsStorage.isWebViewProxyEnabled(),
   );
   const [externalPlayerProxyEnabled, setExternalPlayerProxyEnabledState] =
-    useState<boolean>(settingsStorage.isExternalPlayerProxyEnabled());
+    useState<boolean>(() => settingsStorage.isExternalPlayerProxyEnabled());
   const [showArgsEditor, setShowArgsEditor] = useState<boolean>(false);
   const argsInputRef = React.useRef<TextInput>(null);
   const [isArgsInputFocused, setIsArgsInputFocused] = useState<boolean>(false);
@@ -136,11 +136,14 @@ const DnsPreference = () => {
     );
   }, []);
 
-  const initialProvider = settingsStorage.isDohEnabled()
-    ? (settingsStorage.getDohProvider() as DohProviderValue)
-    : 'off';
-  const [provider, setProvider] = useState<DohProviderValue>(initialProvider);
-  const [customUrl, setCustomUrl] = useState(settingsStorage.getDohCustomUrl());
+  const [provider, setProvider] = useState<DohProviderValue>(() =>
+    settingsStorage.isDohEnabled()
+      ? (settingsStorage.getDohProvider() as DohProviderValue)
+      : 'off',
+  );
+  const [customUrl, setCustomUrl] = useState(() =>
+    settingsStorage.getDohCustomUrl(),
+  );
 
   const onToggleTorrentViaWarp = (value: boolean) => {
     if (!isTV && settingsStorage.isHapticFeedbackEnabled()) {

@@ -526,7 +526,7 @@ const Settings = ({navigation}: Props) => {
                   {networkReady ? (
                     <DnsPreference />
                   ) : (
-                    <View style={{height: 180}} />
+                    <View style={{height: 520}} />
                   )}
                 </SettingsSection>
 
