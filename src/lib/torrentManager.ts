@@ -164,12 +164,16 @@ class TorrentManager {
   }
 
   async getStats(infoHash: string): Promise<TorrentStats> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      throw new Error('Torrent session is not active');
+    }
     return await TorrentModule.getStats(infoHash);
   }
 
   async getFiles(infoHash: string): Promise<TorrentFile[]> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      throw new Error('Torrent session is not active');
+    }
     return await TorrentModule.getFiles(infoHash);
   }
 
@@ -202,7 +206,9 @@ class TorrentManager {
     infoHash: string,
     durationSeconds: number,
   ): Promise<void> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      return;
+    }
     await TorrentModule.setStreamDuration(infoHash, durationSeconds);
   }
 
@@ -233,7 +239,9 @@ class TorrentManager {
   }
 
   async completeTorrent(infoHash: string): Promise<TorrentCompleteResult> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      throw new Error('Torrent session is not active');
+    }
     return await TorrentModule.completeTorrent(infoHash);
   }
 

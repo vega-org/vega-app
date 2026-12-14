@@ -611,7 +611,7 @@ const DownloadComponent = ({
     try {
       const torrent = isTorrentStream({link: targetLink, type: targetType});
       if (torrent && !settingsStorage.isTorrentEnabled()) {
-        const allowed = await ensureTorrentEnabled('download');
+        const allowed = await ensureTorrentEnabled('download', {external: true});
         if (!allowed) return;
       }
       await launchDownloadApp('downloader', targetLink, torrent ? null : 'application/octet-stream', headers);

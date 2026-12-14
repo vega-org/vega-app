@@ -9,6 +9,19 @@ const mockStopSession = jest.fn((..._args: unknown[]) => Promise.resolve(true));
 const mockPauseTorrent = jest.fn((..._args: unknown[]) => Promise.resolve(true));
 const mockResumeTorrent = jest.fn((..._args: unknown[]) => Promise.resolve(null));
 const mockDeleteTorrent = jest.fn((..._args: unknown[]) => Promise.resolve(true));
+const mockGetStats = jest.fn((..._args: unknown[]) =>
+  Promise.resolve({
+    state: 'WARP disconnected (paused)',
+    progress: 0.5,
+    downloadRate: 0,
+    uploadRate: 0,
+    numPeers: 0,
+    numSeeds: 0,
+    totalDone: 50,
+    totalWanted: 100,
+    hasMetadata: true,
+  }),
+);
 const mockWaitForWarpReady = jest.fn((..._args: unknown[]) => Promise.resolve(true));
 
 let mockTorrentEnabled = true;
@@ -28,6 +41,7 @@ jest.mock('react-native', () => ({
       pauseTorrent: (...args: unknown[]) => mockPauseTorrent(...args),
       resumeTorrent: (...args: unknown[]) => mockResumeTorrent(...args),
       deleteTorrent: (...args: unknown[]) => mockDeleteTorrent(...args),
+      getStats: (...args: unknown[]) => mockGetStats(...args),
     },
   },
 }));
@@ -184,6 +198,18 @@ describe('torrentManager session controls', () => {
     expect(mockDeleteTorrent).not.toHaveBeenCalled();
   });
 
+  it('allows getStats to report paused kill-switch state without re-running init', async () => {
+    mockTorrentWarpKillSwitchEnabled = true;
+    mockWaitForWarpReady.mockResolvedValueOnce(true);
+    await torrentManager.init();
+    mockWaitForWarpReady.mockClear();
+    mockWaitForWarpReady.mockResolvedValue(false);
+
+    const stats = await torrentManager.getStats(HEX);
+    expect(stats.state).toBe('WARP disconnected (paused)');
+    expect(mockWaitForWarpReady).not.toHaveBeenCalled();
+  });
+
   it('enforces fail-closed kill switch primitives in Android TorrentModule.kt', () => {
     const kotlinSource = fs.readFileSync(
       path.join(
@@ -202,8 +228,13 @@ describe('torrentManager session controls', () => {
     expect(kotlinSource).toContain('fun isKillSwitchBlockedLocked()');
     expect(kotlinSource).toContain('sm.pause()');
     expect(kotlinSource).toContain('sm.resume()');
+    expect(kotlinSource).toContain('lifecycleExecutor.execute');
+    expect(kotlinSource).toContain('enable_incoming_tcp');
+    expect(kotlinSource).toContain('enable_incoming_utp');
+    expect(kotlinSource).toContain('upload_rate_limit.swigValue(), 1');
+    expect(kotlinSource).toContain('active_seeds.swigValue(), 0');
     expect(kotlinSource).toMatch(
-      /private fun checkStreams\(\)\s*\{\s*if \(synchronized\(sessionLock\) \{ isKillSwitchBlockedLocked\(\) \}\) return/,
+      /private fun checkStreams\(\)[\s\S]*?synchronized\(sessionLock\)\s*\{\s*if \(isKillSwitchBlockedLocked\(\)\) return/,
     );
   });
 });

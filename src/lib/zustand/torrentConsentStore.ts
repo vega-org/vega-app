@@ -9,6 +9,7 @@ export type TorrentConsentAction = 'play' | 'download';
 export interface TorrentConsentRequest {
   id: number;
   action: TorrentConsentAction;
+  external?: boolean;
   finish: (allow: boolean) => void;
 }
 
@@ -25,7 +26,7 @@ const waiters = new Map<number, (allow: boolean) => void>();
  */
 export async function ensureTorrentEnabled(
   action: TorrentConsentAction,
-  options?: {signal?: AbortSignal},
+  options?: {signal?: AbortSignal; external?: boolean},
 ): Promise<boolean> {
   const signal = options?.signal;
   if (signal?.aborted || Platform.OS === 'ios') {
@@ -70,7 +71,7 @@ export async function ensureTorrentEnabled(
 
     waiters.set(id, resolveWaiter);
     useTorrentConsentStore.setState(state => ({
-      requests: [...state.requests, {id, action, finish}],
+      requests: [...state.requests, {id, action, external: options?.external, finish}],
     }));
     signal?.addEventListener('abort', onAbort, {once: true});
     if (signal?.aborted) {

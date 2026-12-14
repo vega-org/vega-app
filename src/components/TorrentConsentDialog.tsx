@@ -1,7 +1,8 @@
-import React from 'react';
+import React, {useEffect, useState} from 'react';
 import {ScrollView, View, useWindowDimensions} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {useTorrentConsentStore, type TorrentConsentRequest} from '../lib/zustand/torrentConsentStore';
+import {getWarpStatus} from '../lib/services/warpService';
 import {settingsStorage} from '../lib/storage';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import MaterialDialogSurface from './ui/MaterialDialogSurface';
@@ -11,10 +12,37 @@ import {TVFocusable} from './tv';
 const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
   const colors = useM3Colors();
   const {height} = useWindowDimensions();
-  const warpRouted =
+  const warpPrefEnabled =
     settingsStorage.isWarpEnabled() && settingsStorage.isTorrentRouteViaWarp();
   const killSwitchEnabled = settingsStorage.isTorrentWarpKillSwitchEnabled();
   const actionLabel = request.action === 'download' ? 'download' : 'stream';
+  const [warpRunning, setWarpRunning] = useState(false);
+
+  useEffect(() => {
+    if (request.external || !warpPrefEnabled) {
+      setWarpRunning(false);
+      return;
+    }
+    let cancelled = false;
+    getWarpStatus()
+      .then(status => {
+        if (!cancelled) {
+          setWarpRunning(Boolean(status?.running && status?.port));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setWarpRunning(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [request.external, warpPrefEnabled]);
+
+  const showWarpActiveNote = !request.external && warpPrefEnabled && warpRunning;
+  const showWarpInactiveNote =
+    !request.external && warpPrefEnabled && !warpRunning && !killSwitchEnabled;
 
   return (
     <MaterialDialogSurface visible onDismiss={() => request.finish(false)}>
@@ -29,16 +57,32 @@ const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
           This {actionLabel} uses P2P torrenting. Your IP address will be
           exposed to other peers unless you use a VPN.
         </AppText>
-        {warpRouted ? (
+        {request.external ? (
           <AppText
             role="bodySmall"
             style={{color: colors.onSurfaceVariant, marginTop: 10}}>
-            Cloudflare WARP is enabled and will tunnel torrent traffic to hide
+            This link opens in an external app outside Vega and will bypass
+            Vega&apos;s Cloudflare WARP proxy.
+          </AppText>
+        ) : null}
+        {showWarpActiveNote ? (
+          <AppText
+            role="bodySmall"
+            style={{color: colors.onSurfaceVariant, marginTop: 10}}>
+            Cloudflare WARP is running and will tunnel torrent traffic to hide
             it from your ISP, though WARP is not a replacement for a no-logs
             VPN.
           </AppText>
         ) : null}
-        {killSwitchEnabled ? (
+        {showWarpInactiveNote ? (
+          <AppText
+            role="bodySmall"
+            style={{color: colors.onSurfaceVariant, marginTop: 10}}>
+            Cloudflare WARP is enabled in settings but is not currently running.
+            Torrent traffic may connect directly unless the kill switch is on.
+          </AppText>
+        ) : null}
+        {!request.external && killSwitchEnabled ? (
           <AppText
             role="bodySmall"
             style={{color: colors.onSurfaceVariant, marginTop: 10}}>
