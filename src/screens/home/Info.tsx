@@ -172,11 +172,16 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const displayLogo = meta?.logo || info?.logo;
   const synopsis =
     meta?.description || info?.synopsis || 'No synopsis available';
-  const posterImage =
+  const realPosterImage =
     info?.poster ||
     meta?.poster ||
     route.params.poster ||
-    info?.image ||
+    info?.image;
+  const realBackgroundImage = isMetaLoading
+    ? undefined
+    : meta?.background || info?.image;
+  const posterImage =
+    realPosterImage ||
     'https://placehold.jp/24/363636/ffffff/500x750.png?text=Vega';
   const backgroundImage =
     meta?.background ||
@@ -211,7 +216,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   } | null>(null);
   const cachedArtworkPalette = useMemo(() => {
     if (backgroundStyle !== 'ambient-fluid') return null;
-    for (const uri of [backgroundImage, posterImage]) {
+    for (const uri of [realBackgroundImage, realPosterImage]) {
       if (!uri) continue;
       const cached =
         getCachedAmbientPalette(`detail-bg-accent-v1:${uri}`) ||
@@ -220,13 +225,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       if (cached) return cached;
     }
     return null;
-  }, [backgroundImage, backgroundStyle, imageAccent, posterImage]);
+  }, [backgroundStyle, imageAccent, realBackgroundImage, realPosterImage]);
 
   useEffect(() => {
     if (backgroundStyle !== 'ambient-fluid' || cachedArtworkPalette) {
       return;
     }
-    const targetUri = backgroundImage || posterImage;
+    const targetUri = realBackgroundImage || realPosterImage;
     if (!targetUri) return;
     let cancelled = false;
     extractImageAmbientPalette(targetUri, `detail-bg-accent-v1:${targetUri}`).then(
@@ -239,13 +244,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     return () => {
       cancelled = true;
     };
-  }, [backgroundImage, backgroundStyle, cachedArtworkPalette, posterImage]);
+  }, [backgroundStyle, cachedArtworkPalette, realBackgroundImage, realPosterImage]);
 
   const infoArtworkPalette =
     cachedArtworkPalette ??
     (extractedArtworkPalette &&
-    (extractedArtworkPalette.uri === backgroundImage ||
-      extractedArtworkPalette.uri === posterImage)
+    (extractedArtworkPalette.uri === realBackgroundImage ||
+      extractedArtworkPalette.uri === realPosterImage)
       ? extractedArtworkPalette.palette
       : null);
   const infoAmbientBackdrop = useMemo<ResolvedAmbientBackdrop | null>(
