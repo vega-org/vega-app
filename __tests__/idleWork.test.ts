@@ -118,4 +118,18 @@ describe('idle work admission', () => {
     work.flushInteractionCommits();
     expect(commit).toHaveBeenCalledTimes(2);
   });
+
+  it('auto-releases navigation interaction if transitionEnd never fires', async () => {
+    const work = require('../src/lib/performance/idleWork');
+    const job = jest.fn();
+    work.navigationWorkListeners.transitionStart({target: 'Player-1'});
+    work.scheduleWhenIdle(job, 0, true);
+    jest.advanceTimersByTime(799);
+    await flush();
+    expect(job).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    jest.runOnlyPendingTimers();
+    await flush();
+    expect(job).toHaveBeenCalledTimes(1);
+  });
 });

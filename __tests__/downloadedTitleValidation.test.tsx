@@ -58,3 +58,19 @@ it('aborts checks on blur so pending results cannot update the screen', async ()
   await act(async () => {finish(); await flush();});
   expect(tree.toJSON()).toBe('checking');
 });
+it('keeps an already-validated scope ready when returning from Player while re-checking in background', async () => {
+  const finish: Array<() => void> = [];
+  reconcile.mockImplementation(() => new Promise<void>(resolve => finish.push(resolve)));
+  act(() => {tree = renderer.create(screen(true, 'season2'));});
+  await act(async () => {jest.runOnlyPendingTimers(); await flush();});
+  await act(async () => {finish[0](); await flush();});
+  expect(tree.toJSON()).toBe('ready');
+
+  act(() => {tree.update(screen(false, 'season2'));});
+  act(() => {tree.update(screen(true, 'season2'));});
+  await act(async () => {jest.runOnlyPendingTimers(); await flush();});
+  expect(tree.toJSON()).toBe('ready');
+  expect(reconcile).toHaveBeenCalledTimes(2);
+  await act(async () => {finish[1](); await flush();});
+  expect(tree.toJSON()).toBe('ready');
+});

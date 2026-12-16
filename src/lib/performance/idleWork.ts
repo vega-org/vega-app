@@ -106,11 +106,32 @@ export const scheduleDeferredRender = (render: () => void): (() => void) => {
   };
 };
 
+const NAVIGATION_INTERACTION_TIMEOUT_MS = 800;
+const navigationTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
 export const navigationWorkListeners = {
-  transitionStart: (event: {target?: string}) =>
-    beginUIInteraction('navigation:' + event.target),
-  transitionEnd: (event: {target?: string}) =>
-    endUIInteraction('navigation:' + event.target),
+  transitionStart: (event: {target?: string}) => {
+    const key = 'navigation:' + event.target;
+    const existing = navigationTimers.get(key);
+    if (existing) clearTimeout(existing);
+    beginUIInteraction(key);
+    navigationTimers.set(
+      key,
+      setTimeout(() => {
+        navigationTimers.delete(key);
+        endUIInteraction(key);
+      }, NAVIGATION_INTERACTION_TIMEOUT_MS),
+    );
+  },
+  transitionEnd: (event: {target?: string}) => {
+    const key = 'navigation:' + event.target;
+    const existing = navigationTimers.get(key);
+    if (existing) {
+      clearTimeout(existing);
+      navigationTimers.delete(key);
+    }
+    endUIInteraction(key);
+  },
 };
 
 const interactionCommits = new Set<() => void>();
