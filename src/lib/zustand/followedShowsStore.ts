@@ -47,6 +47,7 @@ interface FollowedShowsStore {
   lastCheckedAt?: number;
   lastBackgroundCheckAt?: number;
   isChecking: boolean;
+  autoDownloadIds: string[];
   followShow: (input: FollowShowInput) => FollowedShow;
   unfollowShow: (id: string) => void;
   unfollowAllShows: () => void;
@@ -64,6 +65,8 @@ interface FollowedShowsStore {
   setLastCheckedAt: (timestamp: number, background?: boolean) => void;
   setChecking: (checking: boolean) => void;
   reloadFromStorage: () => void;
+  setAutoDownload: (id: string, enabled: boolean) => void;
+  isAutoDownloadEnabled: (id: string) => boolean;
 }
 
 const useFollowedShowsStore = create<FollowedShowsStore>()((set, get) => ({
@@ -76,6 +79,7 @@ const useFollowedShowsStore = create<FollowedShowsStore>()((set, get) => ({
   lastCheckedAt: followedShowsStorage.getLastCheckedAt(),
   lastBackgroundCheckAt: followedShowsStorage.getLastBackgroundCheckAt(),
   isChecking: false,
+  autoDownloadIds: followedShowsStorage.getAutoDownloadIds(),
 
   followShow: input => {
     const {shows: previousShows, updateInterval, customSchedule, setCustomSchedule} = get();
@@ -234,8 +238,20 @@ const useFollowedShowsStore = create<FollowedShowsStore>()((set, get) => ({
       unfollowOnContinueWatchingRemoval: followedShowsStorage.getUnfollowOnContinueWatchingRemoval(),
       lastCheckedAt: followedShowsStorage.getLastCheckedAt(),
       lastBackgroundCheckAt: followedShowsStorage.getLastBackgroundCheckAt(),
+      autoDownloadIds: followedShowsStorage.getAutoDownloadIds(),
     });
   },
+
+  setAutoDownload: (id, enabled) => {
+    followedShowsStorage.setAutoDownload(id, enabled);
+    set(state => ({
+      autoDownloadIds: enabled
+        ? [...new Set([...state.autoDownloadIds, id])]
+        : state.autoDownloadIds.filter(item => item !== id),
+    }));
+  },
+
+  isAutoDownloadEnabled: id => get().autoDownloadIds.includes(id),
 }));
 
 export const syncEpisodeCheckSchedule = async (): Promise<void> => {

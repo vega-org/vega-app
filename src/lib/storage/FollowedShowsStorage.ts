@@ -82,6 +82,7 @@ export enum FollowedShowsKeys {
   UNFOLLOW_ON_CONTINUE_WATCHING_REMOVAL = 'followed-shows-unfollow-on-continue-watching-removal',
   LAST_CHECKED_AT = 'followed-shows-last-checked-at',
   LAST_BACKGROUND_CHECK_AT = 'followed-shows-last-background-check-at',
+  AUTO_DOWNLOAD = 'followed-shows-auto-download',
 }
 
 export interface FollowedShow {
@@ -102,6 +103,7 @@ export interface FollowedShow {
   lastCheckedAt?: number;
   lastNotifiedAt?: number;
   lastError?: string;
+  autoDownload?: boolean;
 }
 
 export const createFollowedShowId = (provider: string, link: string): string =>
@@ -272,6 +274,25 @@ export class FollowedShowsStorage {
 
   setLastBackgroundCheckAt(timestamp: number): void {
     mainStorage.setNumber(FollowedShowsKeys.LAST_BACKGROUND_CHECK_AT, timestamp);
+  }
+
+  getAutoDownloadIds(): string[] {
+    const raw = mainStorage.getArray<string>(FollowedShowsKeys.AUTO_DOWNLOAD) || [];
+    return raw.filter((id): id is string => typeof id === 'string' && id.length > 0);
+  }
+
+  setAutoDownload(id: string, enabled: boolean): void {
+    const ids = this.getAutoDownloadIds();
+    if (enabled) {
+      if (!ids.includes(id)) {
+        mainStorage.setArray(FollowedShowsKeys.AUTO_DOWNLOAD, [...ids, id]);
+      }
+    } else {
+      mainStorage.setArray(
+        FollowedShowsKeys.AUTO_DOWNLOAD,
+        ids.filter(item => item !== id),
+      );
+    }
   }
 }
 

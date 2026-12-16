@@ -72,11 +72,15 @@ const FollowedShowRow = ({
   divider,
   onOpen,
   onUnfollow,
+  onAutoDownloadToggle,
+  autoDownloadEnabled,
 }: {
   show: FollowedShow;
   divider: boolean;
   onOpen: (show: FollowedShow) => void;
   onUnfollow: (show: FollowedShow) => void;
+  onAutoDownloadToggle: (show: FollowedShow) => void;
+  autoDownloadEnabled: boolean;
 }) => {
   const colors = useM3Colors();
   const statusLine = show.lastError
@@ -190,6 +194,27 @@ const FollowedShowRow = ({
       <TVFocusable
         registerScreenFocus={false}
         accessibilityRole="button"
+        accessibilityLabel={`Auto-download ${autoDownloadEnabled ? 'enabled' : 'disabled'} for ${show.title}`}
+        accessibilityState={{selected: autoDownloadEnabled}}
+        borderRadius={20}
+        onPress={() => onAutoDownloadToggle(show)}
+        style={{
+          width: 40,
+          height: 40,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: 20,
+          backgroundColor: autoDownloadEnabled ? colors.primaryContainer : colors.surfaceContainerHighest,
+        }}>
+        <MaterialCommunityIcons
+          name="download-circle"
+          size={20}
+          color={autoDownloadEnabled ? colors.onPrimaryContainer : colors.onSurfaceVariant}
+        />
+      </TVFocusable>
+      <TVFocusable
+        registerScreenFocus={false}
+        accessibilityRole="button"
         accessibilityLabel={`Unfollow ${show.title}`}
         borderRadius={20}
         onPress={() => onUnfollow(show)}
@@ -244,6 +269,8 @@ export default function FollowedShows({navigation}: Props) {
   const reloadFromStorage = useFollowedShowsStore(
     state => state.reloadFromStorage,
   );
+  const setAutoDownload = useFollowedShowsStore(state => state.setAutoDownload);
+  const isAutoDownloadEnabled = useFollowedShowsStore(state => state.isAutoDownloadEnabled);
 
   const [showIntervalDialog, setShowIntervalDialog] = useState(false);
   const [showScheduleDialog, setShowScheduleDialog] = useState(false);
@@ -336,6 +363,20 @@ export default function FollowedShows({navigation}: Props) {
       }
     },
     [unfollowShow],
+  );
+
+  const handleAutoDownloadToggle = useCallback(
+    (show: FollowedShow) => {
+      const enabled = !isAutoDownloadEnabled(show.id);
+      setAutoDownload(show.id, enabled);
+      if (Platform.OS === 'android') {
+        Toast.show(
+          `Auto-download ${enabled ? 'enabled' : 'disabled'} for ${show.title}`,
+          Toast.SHORT,
+        );
+      }
+    },
+    [isAutoDownloadEnabled, setAutoDownload],
   );
 
   const handleClearAll = () => {
@@ -502,6 +543,7 @@ export default function FollowedShows({navigation}: Props) {
             </View>
           ) : (
             shows.map((show, index) => {
+              const autoDownloadEnabled = isAutoDownloadEnabled(show.id);
               const row = (
                 <FollowedShowRow
                   key={show.id}
@@ -509,6 +551,8 @@ export default function FollowedShows({navigation}: Props) {
                   divider={index < shows.length - 1}
                   onOpen={handleOpenShow}
                   onUnfollow={handleUnfollow}
+                  onAutoDownloadToggle={handleAutoDownloadToggle}
+                  autoDownloadEnabled={autoDownloadEnabled}
                 />
               );
               return isTV ? row : (
