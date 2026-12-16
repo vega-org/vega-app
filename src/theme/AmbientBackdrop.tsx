@@ -56,19 +56,20 @@ export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
         isLight ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0.22)',
         'rgba(0,0,0,0)',
         hexToRgba(edgeColor, isLight ? 0.45 : 0.56),
-        hexToRgba(edgeColor, isLight ? 0.88 : 0.92),
+        hexToRgba(edgeColor, isLight ? 0.86 : 0.9),
+        edgeColor,
         edgeColor,
       ]}
-      locations={[0, 0.3, 0.66, 0.88, 1]}
+      locations={[0, 0.28, 0.62, 0.82, 0.92, 1]}
       style={StyleSheet.absoluteFill}
     />
   );
 });
 
 // Scrolling opaque sheet backdrop placed directly below a pinned hero header.
-// Starts at topColor to match AmbientHeroScrim's bottom edge with no seam,
-// transitions over one viewport into baseColor so tall lists still show the
-// gradient immediately, and fades the secondary glow to 0 before baseColor.
+// Holds topColor flat across the seam to match AmbientHeroScrim's solid bottom
+// band with no Mach-band crease, then transitions over one viewport into
+// baseColor and fades the secondary glow to 0 before baseColor.
 export const AmbientSheetBackdrop = React.memo(function AmbientSheetBackdrop({
   backdrop,
   gradientHeight,
@@ -85,8 +86,8 @@ export const AmbientSheetBackdrop = React.memo(function AmbientSheetBackdrop({
       style={[StyleSheet.absoluteFill, {backgroundColor: backdrop.baseColor}]}>
       <View style={{height: gradientHeight, width: '100%'}}>
         <LinearGradient
-          colors={[topColor, midColor, bottomColor]}
-          locations={[0, 0.48, 1]}
+          colors={[topColor, topColor, midColor, bottomColor]}
+          locations={[0, 0.06, 0.52, 1]}
           style={StyleSheet.absoluteFill}
         />
         <LinearGradient
@@ -96,7 +97,7 @@ export const AmbientSheetBackdrop = React.memo(function AmbientSheetBackdrop({
             hexToRgba(backdrop.tertiaryGlow, isLight ? 0.08 : 0.14),
             'rgba(0,0,0,0)',
           ]}
-          locations={[0, 0.42, 0.76, 1]}
+          locations={[0.06, 0.44, 0.78, 1]}
           start={{x: 0.85, y: 0}}
           end={{x: 0.15, y: 1}}
           style={StyleSheet.absoluteFill}
