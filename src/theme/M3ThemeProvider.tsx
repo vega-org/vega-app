@@ -12,6 +12,7 @@ import {
 import {
   type BackgroundPresetId,
   isAmbientBackground,
+  resolveAmbientFluidMode,
   resolveAppBackgroundStyle,
   resolveThemeBackground,
   type ThemeScheme,
@@ -102,12 +103,16 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   const primary = useThemeStore(state => state.primary);
   const source = useThemeStore(state => state.source);
   const mode = useThemeStore(state => state.mode);
-  const backgroundStyle = useThemeStore(state => state.backgroundStyle);
-  const ambientFluidInfoOnly =
-    useThemeStore(state => state.ambientFluidInfoOnly) ?? false;
+  const backgroundStyle =
+    useThemeStore(state => state.backgroundStyle) ?? 'default';
+  const rawAmbientFluidMode = useThemeStore(state => state.ambientFluidMode);
+  const ambientFluidMode = resolveAmbientFluidMode(
+    rawAmbientFluidMode,
+    backgroundStyle,
+  );
   const effectiveBackgroundStyle = resolveAppBackgroundStyle(
     backgroundStyle,
-    ambientFluidInfoOnly,
+    ambientFluidMode,
   );
   const systemColorScheme = useColorScheme();
 

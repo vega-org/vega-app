@@ -10,8 +10,14 @@ import {
   serializeDownloadLocation,
 } from '../downloadLocation';
 import {
+  type AmbientFluidMode,
   type BackgroundPresetId,
+  type BaseBackgroundPresetId,
+  isAmbientBackground,
+  isValidAmbientFluidMode,
   isValidBackgroundPresetId,
+  normalizeBaseBackgroundStyle,
+  resolveLegacyAmbientFluidMode,
 } from '../../theme/backgrounds';
 
 export {SettingsKeys};
@@ -194,21 +200,43 @@ export class SettingsStorage {
     mainStorage.setString(SettingsKeys.THEME_MODE, mode);
   }
 
-  getBackgroundStyle(): BackgroundPresetId {
+  getBackgroundStyle(): BaseBackgroundPresetId {
     const value = mainStorage.getString(SettingsKeys.THEME_BACKGROUND);
-    return isValidBackgroundPresetId(value) ? value : 'default';
+    return isValidBackgroundPresetId(value)
+      ? normalizeBaseBackgroundStyle(value)
+      : 'default';
   }
 
   setBackgroundStyle(style: BackgroundPresetId): void {
+    if (isAmbientBackground(style)) {
+      this.setAmbientFluidMode('all');
+      return;
+    }
+    const storedStyle = mainStorage.getString(SettingsKeys.THEME_BACKGROUND);
+    const storedMode = mainStorage.getString(SettingsKeys.AMBIENT_FLUID_MODE);
+    if (
+      isAmbientBackground(storedStyle) &&
+      !isValidAmbientFluidMode(storedMode)
+    ) {
+      this.setAmbientFluidMode(this.getAmbientFluidMode());
+    }
     mainStorage.setString(SettingsKeys.THEME_BACKGROUND, style);
   }
 
-  isAmbientFluidInfoOnly(): boolean {
-    return mainStorage.getBool(SettingsKeys.AMBIENT_FLUID_INFO_ONLY, false);
+  getAmbientFluidMode(): AmbientFluidMode {
+    const mode = mainStorage.getString(SettingsKeys.AMBIENT_FLUID_MODE);
+    if (isValidAmbientFluidMode(mode)) {
+      return mode;
+    }
+    return resolveLegacyAmbientFluidMode(
+      mainStorage.getString(SettingsKeys.THEME_BACKGROUND),
+      mainStorage.getBool(SettingsKeys.AMBIENT_FLUID_INFO_ONLY, false),
+    );
   }
 
-  setAmbientFluidInfoOnly(enabled: boolean): void {
-    mainStorage.setBool(SettingsKeys.AMBIENT_FLUID_INFO_ONLY, enabled);
+  setAmbientFluidMode(mode: AmbientFluidMode): void {
+    mainStorage.setString(SettingsKeys.AMBIENT_FLUID_MODE, mode);
+    mainStorage.setBool(SettingsKeys.AMBIENT_FLUID_INFO_ONLY, mode === 'info');
   }
 
   isCustomTheme(): boolean {

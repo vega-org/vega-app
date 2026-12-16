@@ -53,10 +53,10 @@ const entries: SearchEntry[] = [
   {label: 'Theme mode', page: 'Appearance', route: 'Appearance', keywords: 'dark light automatic system theme appearance'},
   {label: 'Background style', page: 'Appearance', route: 'Appearance', keywords: 'background color gradient ambient fluid dynamic glass theme slate dusk'},
   {
-    label: 'Ambient fluid only on info page',
+    label: 'Ambient Fluid',
     page: 'Appearance',
     route: 'Appearance',
-    keywords: 'ambient fluid info detail page background dynamic only',
+    keywords: 'ambient fluid info detail page all pages background dynamic only',
   },
   ...['Appearance', 'Accent color', 'Dynamic info accent', 'Launcher icon'].map(
     (label): SearchEntry => ({

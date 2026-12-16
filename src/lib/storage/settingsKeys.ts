@@ -4,6 +4,7 @@ export enum SettingsKeys {
   IS_CUSTOM_THEME = 'isCustomTheme',
   THEME_MODE = 'themeMode',
   THEME_BACKGROUND = 'themeBackground',
+  AMBIENT_FLUID_MODE = 'ambientFluidMode',
   AMBIENT_FLUID_INFO_ONLY = 'ambientFluidInfoOnly',
   SHOW_TAB_BAR_LABELS = 'showTabBarLabels',
   GLASS_TAB_BAR = 'glassTabBar',

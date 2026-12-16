@@ -13,6 +13,13 @@ export type BackgroundPresetId =
   | 'velvet'
   | 'ambient-fluid';
 
+export type BaseBackgroundPresetId = Exclude<
+  BackgroundPresetId,
+  'ambient-fluid'
+>;
+
+export type AmbientFluidMode = 'off' | 'info' | 'all';
+
 export type BackgroundPreset = {
   id: BackgroundPresetId;
   label: string;
@@ -127,19 +134,50 @@ export const isAmbientBackground = (
   value: unknown,
 ): value is 'ambient-fluid' => value === 'ambient-fluid';
 
+export const isValidAmbientFluidMode = (
+  value: unknown,
+): value is AmbientFluidMode =>
+  value === 'off' || value === 'info' || value === 'all';
+
+export const normalizeBaseBackgroundStyle = (
+  backgroundStyle: BackgroundPresetId,
+): BaseBackgroundPresetId =>
+  isAmbientBackground(backgroundStyle) ? 'default' : backgroundStyle;
+
+export const resolveLegacyAmbientFluidMode = (
+  backgroundStyle: unknown,
+  ambientFluidInfoOnly: unknown,
+): AmbientFluidMode => {
+  if (ambientFluidInfoOnly === true) {
+    return 'info';
+  }
+  if (isAmbientBackground(backgroundStyle)) {
+    return 'all';
+  }
+  return 'off';
+};
+
+export const resolveAmbientFluidMode = (
+  ambientFluidMode: AmbientFluidMode | undefined,
+  backgroundStyle: BackgroundPresetId | undefined,
+): AmbientFluidMode =>
+  isValidAmbientFluidMode(ambientFluidMode)
+    ? ambientFluidMode
+    : isAmbientBackground(backgroundStyle)
+      ? 'all'
+      : 'off';
+
 export const resolveAppBackgroundStyle = (
   backgroundStyle: BackgroundPresetId,
-  ambientFluidInfoOnly: boolean,
+  ambientFluidMode: AmbientFluidMode,
 ): BackgroundPresetId =>
-  ambientFluidInfoOnly && isAmbientBackground(backgroundStyle)
-    ? 'default'
-    : backgroundStyle;
+  ambientFluidMode === 'all'
+    ? 'ambient-fluid'
+    : normalizeBaseBackgroundStyle(backgroundStyle);
 
 export const isInfoAmbientFluidEnabled = (
-  backgroundStyle: BackgroundPresetId,
-  ambientFluidInfoOnly: boolean,
-): boolean =>
-  ambientFluidInfoOnly || isAmbientBackground(backgroundStyle);
+  ambientFluidMode: AmbientFluidMode,
+): boolean => ambientFluidMode === 'info' || ambientFluidMode === 'all';
 
 export const isValidBackgroundPresetId = (
   value: unknown,

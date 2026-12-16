@@ -2,7 +2,16 @@ import {create} from 'zustand';
 import {persist, createJSONStorage} from 'zustand/middleware';
 import {MMKVLoader} from 'react-native-mmkv-storage';
 import {settingsStorage, type ThemeMode} from '../storage';
-import type {BackgroundPresetId} from '../../theme/backgrounds';
+import {
+  type AmbientFluidMode,
+  type BackgroundPresetId,
+  type BaseBackgroundPresetId,
+  isAmbientBackground,
+  isValidAmbientFluidMode,
+  isValidBackgroundPresetId,
+  normalizeBaseBackgroundStyle,
+  resolveLegacyAmbientFluidMode,
+} from '../../theme/backgrounds';
 
 const storage = new MMKVLoader().initialize();
 
@@ -14,14 +23,14 @@ export interface Theme {
   /** Where the Material 3 palette comes from: the device wallpaper or a curated seed. */
   source: AccentSource;
   mode: ThemeMode;
-  backgroundStyle: BackgroundPresetId;
-  ambientFluidInfoOnly: boolean;
+  backgroundStyle: BaseBackgroundPresetId;
+  ambientFluidMode: AmbientFluidMode;
   setPrimary: (type: Theme['primary']) => void;
   setCustom: (isCustom: boolean) => void;
   setSource: (source: AccentSource) => void;
   setMode: (mode: ThemeMode) => void;
   setBackgroundStyle: (style: BackgroundPresetId) => void;
-  setAmbientFluidInfoOnly: (enabled: boolean) => void;
+  setAmbientFluidMode: (mode: AmbientFluidMode) => void;
   /** Real blur behind the glass tab bar and provider drawer. Dark mode only; off by default for performance. */
   blurEnabled: boolean;
   /** 0 = plain translucent glass, 100 = strongest blur. */
@@ -38,7 +47,7 @@ const useThemeStore = create<Theme>()(
       source: settingsStorage.getAccentSource(),
       mode: settingsStorage.getThemeMode(),
       backgroundStyle: settingsStorage.getBackgroundStyle(),
-      ambientFluidInfoOnly: settingsStorage.isAmbientFluidInfoOnly(),
+      ambientFluidMode: settingsStorage.getAmbientFluidMode(),
       blurEnabled: false,
       blurStrength: 60,
       setBlurEnabled: (blurEnabled: boolean) => set({blurEnabled}),
@@ -61,19 +70,54 @@ const useThemeStore = create<Theme>()(
         set({mode});
         settingsStorage.setThemeMode(mode);
       },
-      setBackgroundStyle: (backgroundStyle: BackgroundPresetId) => {
-        set({backgroundStyle});
-        settingsStorage.setBackgroundStyle(backgroundStyle);
+      setBackgroundStyle: (style: BackgroundPresetId) => {
+        if (isAmbientBackground(style)) {
+          set({ambientFluidMode: 'all'});
+          settingsStorage.setAmbientFluidMode('all');
+          return;
+        }
+        set({backgroundStyle: style});
+        settingsStorage.setBackgroundStyle(style);
       },
-      setAmbientFluidInfoOnly: (ambientFluidInfoOnly: boolean) => {
-        set({ambientFluidInfoOnly});
-        settingsStorage.setAmbientFluidInfoOnly(ambientFluidInfoOnly);
+      setAmbientFluidMode: (ambientFluidMode: AmbientFluidMode) => {
+        set({ambientFluidMode});
+        settingsStorage.setAmbientFluidMode(ambientFluidMode);
       },
     }),
     {
       name: 'theme-storage',
       //@ts-expect-error
       storage: createJSONStorage(() => storage),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<Theme> & {
+          backgroundStyle?: BackgroundPresetId;
+          ambientFluidInfoOnly?: boolean;
+        };
+        const {ambientFluidInfoOnly: legacyInfoOnly, ...restPersisted} =
+          persisted;
+        const ambientFluidMode = isValidAmbientFluidMode(
+          persisted.ambientFluidMode,
+        )
+          ? persisted.ambientFluidMode
+          : persisted.backgroundStyle !== undefined ||
+              legacyInfoOnly !== undefined
+            ? resolveLegacyAmbientFluidMode(
+                persisted.backgroundStyle,
+                legacyInfoOnly,
+              )
+            : currentState.ambientFluidMode;
+        const backgroundStyle = isValidBackgroundPresetId(
+          persisted.backgroundStyle,
+        )
+          ? normalizeBaseBackgroundStyle(persisted.backgroundStyle)
+          : currentState.backgroundStyle;
+        return {
+          ...currentState,
+          ...restPersisted,
+          backgroundStyle,
+          ambientFluidMode,
+        };
+      },
     },
   ),
 );

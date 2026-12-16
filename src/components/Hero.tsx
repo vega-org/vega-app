@@ -52,6 +52,7 @@ import LibraryCollectionDialog from './library/LibraryCollectionDialog';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {isLightHex, mixHex} from '../theme/seeds';
 import {
+  resolveAmbientFluidMode,
   resolveAppBackgroundStyle,
   resolveThemeBackground,
 } from '../theme/backgrounds';
@@ -434,12 +435,16 @@ const Hero = memo(
     // to blurred.
     const {ready: artworkReady, posterLike, aspectRatio} = useArtworkShape(imageUri);
     const {width: viewportWidth, height: viewportHeight} = useWindowDimensions();
-    const backgroundStyle = useThemeStore(state => state.backgroundStyle);
-    const ambientFluidInfoOnly =
-      useThemeStore(state => state.ambientFluidInfoOnly) ?? false;
+    const backgroundStyle =
+      useThemeStore(state => state.backgroundStyle) ?? 'default';
+    const rawAmbientFluidMode = useThemeStore(state => state.ambientFluidMode);
+    const ambientFluidMode = resolveAmbientFluidMode(
+      rawAmbientFluidMode,
+      backgroundStyle,
+    );
     const effectiveBackgroundStyle = resolveAppBackgroundStyle(
       backgroundStyle,
-      ambientFluidInfoOnly,
+      ambientFluidMode,
     );
     const ambientBackdrop = useAmbientBackdrop();
     // The title block waits for the same measurement, so it appears once at

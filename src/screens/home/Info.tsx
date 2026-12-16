@@ -39,7 +39,10 @@ import useWatchListStore from '../../lib/zustand/watchListStore';
 import {M3PaletteContext, useM3Colors} from '../../theme/M3PaletteContext';
 import type {MaterialColors} from '../../theme/colors';
 import {buildDetailPalette} from '../../theme/detailPalette';
-import {isInfoAmbientFluidEnabled} from '../../theme/backgrounds';
+import {
+  isInfoAmbientFluidEnabled,
+  resolveAmbientFluidMode,
+} from '../../theme/backgrounds';
 import {
   resolveAmbientBackdrop,
   type AmbientArtworkColors,
@@ -211,12 +214,12 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     [colors, imageAccent],
   );
   const backgroundStyle = useThemeStore(state => state.backgroundStyle) ?? 'default';
-  const ambientFluidInfoOnly =
-    useThemeStore(state => state.ambientFluidInfoOnly) ?? false;
-  const infoAmbientFluidEnabled = isInfoAmbientFluidEnabled(
+  const rawAmbientFluidMode = useThemeStore(state => state.ambientFluidMode);
+  const ambientFluidMode = resolveAmbientFluidMode(
+    rawAmbientFluidMode,
     backgroundStyle,
-    ambientFluidInfoOnly,
   );
+  const infoAmbientFluidEnabled = isInfoAmbientFluidEnabled(ambientFluidMode);
   const [extractedArtworkPalette, setExtractedArtworkPalette] = useState<{
     uri: string;
     palette: AmbientArtworkColors;

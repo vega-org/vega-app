@@ -10,39 +10,45 @@ import {settingsStorage} from '../../../lib/storage';
 import {isTV} from '../../../lib/tv';
 import {
   THEME_BACKGROUND_PRESETS,
+  type AmbientFluidMode,
   type BackgroundPreset,
-  type BackgroundPresetId,
+  type BaseBackgroundPresetId,
 } from '../../../theme/backgrounds';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
 import {isLightHex, readableOnColor} from '../../../theme/seeds';
+import AmbientFluidCard from './AmbientFluidCard';
 
 const HEX6_REGEX = /^#[0-9a-f]{6}$/i;
 
 const safeReadableOnColor = (color: string): string =>
   HEX6_REGEX.test(color) ? readableOnColor(color) : '#FFFFFF';
 
+type BaseBackgroundPreset = BackgroundPreset & {id: BaseBackgroundPresetId};
+
 const SOLID_BACKGROUNDS = THEME_BACKGROUND_PRESETS.filter(
-  preset => preset.kind === 'color',
+  (preset): preset is BaseBackgroundPreset => preset.kind === 'color',
 );
 const GRADIENT_BACKGROUNDS = THEME_BACKGROUND_PRESETS.filter(
-  preset => preset.kind === 'gradient',
-);
-const AMBIENT_BACKGROUNDS = THEME_BACKGROUND_PRESETS.filter(
-  preset => preset.kind === 'ambient',
+  (preset): preset is BaseBackgroundPreset => preset.kind === 'gradient',
 );
 
 interface BackgroundStylePickerProps {
-  backgroundStyle: BackgroundPresetId;
-  onSelect: (id: BackgroundPresetId) => void;
+  backgroundStyle: BaseBackgroundPresetId;
+  ambientFluidMode: AmbientFluidMode;
+  onSelectBackgroundStyle: (id: BaseBackgroundPresetId) => void;
+  onSelectAmbientFluidMode: (mode: AmbientFluidMode) => void;
 }
 
 const BackgroundStylePicker: React.FC<BackgroundStylePickerProps> = ({
   backgroundStyle,
-  onSelect,
+  ambientFluidMode,
+  onSelectBackgroundStyle,
+  onSelectAmbientFluidMode,
 }) => {
   const colors = useM3Colors();
   const isLight = isLightHex(colors.background);
   const badgeIconColor = safeReadableOnColor(colors.primary);
+  const basePresetsOverridden = ambientFluidMode === 'all';
   const unselectedBorder = isLight
     ? 'rgba(0, 0, 0, 0.12)'
     : 'rgba(255, 255, 255, 0.14)';
@@ -54,18 +60,18 @@ const BackgroundStylePicker: React.FC<BackgroundStylePickerProps> = ({
     : 'rgba(255, 255, 255, 0.07)';
   const swatchRipple = rippleColor(isLight ? '#000000' : '#FFFFFF');
 
-  const handleSelect = (id: BackgroundPresetId) => {
+  const handleSelect = (id: BaseBackgroundPresetId) => {
     if (!isTV && settingsStorage.isHapticFeedbackEnabled()) {
       ReactNativeHapticFeedback.trigger('effectTick', {
         enableVibrateFallback: true,
         ignoreAndroidSystemSettings: false,
       });
     }
-    onSelect(id);
+    onSelectBackgroundStyle(id);
   };
 
-  const renderTile = (preset: BackgroundPreset) => {
-    const selected = backgroundStyle === preset.id;
+  const renderTile = (preset: BaseBackgroundPreset) => {
+    const selected = !basePresetsOverridden && backgroundStyle === preset.id;
     const variant = isLight ? preset.light : preset.dark;
 
     const swatch = (
@@ -85,44 +91,11 @@ const BackgroundStylePicker: React.FC<BackgroundStylePickerProps> = ({
             style={StyleSheet.absoluteFill}
           />
         ) : null}
-        {preset.id === 'ambient-fluid' ? (
-          <>
-            <View
-              pointerEvents="none"
-              style={[
-                styles.ambientFluidWarmOrb,
-                {
-                  backgroundColor: isLight
-                    ? 'rgba(212, 132, 74, 0.32)'
-                    : 'rgba(212, 132, 74, 0.44)',
-                },
-              ]}
-            />
-            <View
-              pointerEvents="none"
-              style={[
-                styles.ambientFluidCoolOrb,
-                {
-                  backgroundColor: isLight
-                    ? 'rgba(59, 100, 108, 0.28)'
-                    : 'rgba(59, 100, 108, 0.48)',
-                },
-              ]}
-            />
-          </>
-        ) : null}
         <View pointerEvents="none" style={styles.previewCanvas}>
           <View
             style={[
               styles.previewBarPrimary,
-              {
-                backgroundColor:
-                  preset.id === 'ambient-fluid'
-                    ? isLight
-                      ? 'rgba(255, 255, 255, 0.72)'
-                      : 'rgba(255, 255, 255, 0.36)'
-                    : placeholderStrong,
-              },
+              {backgroundColor: placeholderStrong},
             ]}
           />
           <View
@@ -212,21 +185,31 @@ const BackgroundStylePicker: React.FC<BackgroundStylePickerProps> = ({
         style={[styles.groupTitle, {color: colors.onSurfaceVariant}]}>
         Colors
       </AppText>
-      <View style={styles.gridRow}>{SOLID_BACKGROUNDS.map(renderTile)}</View>
+      <View
+        style={[
+          styles.gridRow,
+          basePresetsOverridden ? styles.overriddenRow : undefined,
+        ]}>
+        {SOLID_BACKGROUNDS.map(renderTile)}
+      </View>
 
       <AppText
         role="labelMedium"
         style={[styles.groupTitle, {color: colors.onSurfaceVariant}]}>
         Gradients
       </AppText>
-      <View style={styles.gridRow}>{GRADIENT_BACKGROUNDS.map(renderTile)}</View>
+      <View
+        style={[
+          styles.gridRow,
+          basePresetsOverridden ? styles.overriddenRow : undefined,
+        ]}>
+        {GRADIENT_BACKGROUNDS.map(renderTile)}
+      </View>
 
-      <AppText
-        role="labelMedium"
-        style={[styles.groupTitle, {color: colors.onSurfaceVariant}]}>
-        Ambient
-      </AppText>
-      <View style={styles.gridRow}>{AMBIENT_BACKGROUNDS.map(renderTile)}</View>
+      <AmbientFluidCard
+        mode={ambientFluidMode}
+        onSelect={onSelectAmbientFluidMode}
+      />
     </View>
   );
 };
@@ -239,6 +222,9 @@ const styles = StyleSheet.create({
   gridRow: {
     flexDirection: 'row',
     gap: 10,
+  },
+  overriddenRow: {
+    opacity: 0.58,
   },
   tileSlot: {
     flex: 1,
@@ -258,22 +244,6 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 14,
     overflow: 'hidden',
-  },
-  ambientFluidWarmOrb: {
-    position: 'absolute',
-    top: 2,
-    right: -12,
-    width: 64,
-    height: 50,
-    borderRadius: 32,
-  },
-  ambientFluidCoolOrb: {
-    position: 'absolute',
-    bottom: -14,
-    left: -12,
-    width: 64,
-    height: 48,
-    borderRadius: 32,
   },
   previewCanvas: {
     flex: 1,

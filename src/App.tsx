@@ -157,6 +157,7 @@ const THEME_PREF_KEYS = new Set<string>([
   SettingsKeys.ACCENT_SOURCE,
   SettingsKeys.THEME_MODE,
   SettingsKeys.THEME_BACKGROUND,
+  SettingsKeys.AMBIENT_FLUID_MODE,
   SettingsKeys.AMBIENT_FLUID_INFO_ONLY,
 ]);
 
@@ -175,7 +176,7 @@ const applyRemoteDefaultChanges = (changedKeys: string[]) => {
       source: settingsStorage.getAccentSource(),
       mode: settingsStorage.getThemeMode(),
       backgroundStyle: settingsStorage.getBackgroundStyle(),
-      ambientFluidInfoOnly: settingsStorage.isAmbientFluidInfoOnly(),
+      ambientFluidMode: settingsStorage.getAmbientFluidMode(),
     });
   }
   if (

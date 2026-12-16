@@ -15,8 +15,12 @@ jest.mock('../src/lib/storage/StorageService', () => ({
 import {
   isAmbientBackground,
   isInfoAmbientFluidEnabled,
+  isValidAmbientFluidMode,
   isValidBackgroundPresetId,
+  normalizeBaseBackgroundStyle,
+  resolveAmbientFluidMode,
   resolveAppBackgroundStyle,
+  resolveLegacyAmbientFluidMode,
   resolveThemeBackground,
   THEME_BACKGROUND_PRESETS,
 } from '../src/theme/backgrounds';
@@ -108,7 +112,7 @@ describe('theme backgrounds and minimal surface tokens', () => {
     for (const label of [
       'Theme mode',
       'Background style',
-      'Ambient fluid only on info page',
+      'Ambient Fluid',
     ]) {
       expect(
         searchSettings(label, {isTV: false, isPlayStore: true, isIOS: true}),
@@ -131,19 +135,39 @@ describe('theme backgrounds and minimal surface tokens', () => {
     expect(isAmbientBackground('dusk')).toBe(false);
     expect(isAmbientBackground(undefined)).toBe(false);
 
-    expect(resolveAppBackgroundStyle('default', false)).toBe('default');
-    expect(resolveAppBackgroundStyle('default', true)).toBe('default');
-    expect(resolveAppBackgroundStyle('slate', true)).toBe('slate');
-    expect(resolveAppBackgroundStyle('ambient-fluid', false)).toBe(
+    expect(isValidAmbientFluidMode('off')).toBe(true);
+    expect(isValidAmbientFluidMode('info')).toBe(true);
+    expect(isValidAmbientFluidMode('all')).toBe(true);
+    expect(isValidAmbientFluidMode('invalid')).toBe(false);
+
+    expect(normalizeBaseBackgroundStyle('default')).toBe('default');
+    expect(normalizeBaseBackgroundStyle('slate')).toBe('slate');
+    expect(normalizeBaseBackgroundStyle('ambient-fluid')).toBe('default');
+
+    expect(resolveLegacyAmbientFluidMode('default', false)).toBe('off');
+    expect(resolveLegacyAmbientFluidMode('slate', true)).toBe('info');
+    expect(resolveLegacyAmbientFluidMode('ambient-fluid', false)).toBe('all');
+    expect(resolveLegacyAmbientFluidMode('ambient-fluid', true)).toBe('info');
+
+    expect(resolveAmbientFluidMode('off', 'ambient-fluid')).toBe('off');
+    expect(resolveAmbientFluidMode('info', 'slate')).toBe('info');
+    expect(resolveAmbientFluidMode('all', 'default')).toBe('all');
+    expect(resolveAmbientFluidMode(undefined, 'ambient-fluid')).toBe('all');
+    expect(resolveAmbientFluidMode(undefined, 'slate')).toBe('off');
+
+    expect(resolveAppBackgroundStyle('default', 'off')).toBe('default');
+    expect(resolveAppBackgroundStyle('default', 'info')).toBe('default');
+    expect(resolveAppBackgroundStyle('slate', 'info')).toBe('slate');
+    expect(resolveAppBackgroundStyle('slate', 'all')).toBe('ambient-fluid');
+    expect(resolveAppBackgroundStyle('ambient-fluid', 'off')).toBe('default');
+    expect(resolveAppBackgroundStyle('ambient-fluid', 'info')).toBe('default');
+    expect(resolveAppBackgroundStyle('ambient-fluid', 'all')).toBe(
       'ambient-fluid',
     );
-    expect(resolveAppBackgroundStyle('ambient-fluid', true)).toBe('default');
 
-    expect(isInfoAmbientFluidEnabled('default', false)).toBe(false);
-    expect(isInfoAmbientFluidEnabled('default', true)).toBe(true);
-    expect(isInfoAmbientFluidEnabled('slate', true)).toBe(true);
-    expect(isInfoAmbientFluidEnabled('ambient-fluid', false)).toBe(true);
-    expect(isInfoAmbientFluidEnabled('ambient-fluid', true)).toBe(true);
+    expect(isInfoAmbientFluidEnabled('off')).toBe(false);
+    expect(isInfoAmbientFluidEnabled('info')).toBe(true);
+    expect(isInfoAmbientFluidEnabled('all')).toBe(true);
 
     // Ambient Fluid uses artwork primary + secondary (or defaults without artwork)
     const fluidDefault = resolveAmbientBackdrop('ambient-fluid', 'dark', DEFAULT_SEED);

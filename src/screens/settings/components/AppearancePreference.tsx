@@ -17,7 +17,11 @@ import useNavigationPreferencesStore from '../../../lib/zustand/navigationPrefer
 import {Toast} from '../../../platform/feedback';
 import {isDynamicColorAvailable} from '../../../platform/materialColors';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
-import type {BackgroundPresetId} from '../../../theme/backgrounds';
+import {
+  normalizeBaseBackgroundStyle,
+  resolveAmbientFluidMode,
+  type BaseBackgroundPresetId,
+} from '../../../theme/backgrounds';
 import {isLightHex, M3_SEEDS, readableOnColor} from '../../../theme/seeds';
 import BackgroundStylePicker from './BackgroundStylePicker';
 import ThemeModeSelector from './ThemeModeSelector';
@@ -52,13 +56,16 @@ const AppearancePreference = () => {
   const setPrimary = useThemeStore(state => state.setPrimary);
   const mode = useThemeStore(state => state.mode);
   const setMode = useThemeStore(state => state.setMode);
-  const backgroundStyle = useThemeStore(state => state.backgroundStyle);
+  const backgroundStyle =
+    useThemeStore(state => state.backgroundStyle) ?? 'default';
   const setBackgroundStyle = useThemeStore(state => state.setBackgroundStyle);
-  const ambientFluidInfoOnly =
-    useThemeStore(state => state.ambientFluidInfoOnly) ?? false;
-  const setAmbientFluidInfoOnly = useThemeStore(
-    state => state.setAmbientFluidInfoOnly,
+  const rawAmbientFluidMode = useThemeStore(state => state.ambientFluidMode);
+  const setAmbientFluidMode = useThemeStore(state => state.setAmbientFluidMode);
+  const ambientFluidMode = resolveAmbientFluidMode(
+    rawAmbientFluidMode,
+    backgroundStyle,
   );
+  const baseBackgroundStyle = normalizeBaseBackgroundStyle(backgroundStyle);
   const colors = useM3Colors();
   const isLight = isLightHex(colors.background);
 
@@ -70,15 +77,11 @@ const AppearancePreference = () => {
   );
 
   const wallpaperActive = source === 'wallpaper';
-  const handleBackgroundStyleSelect = (nextStyle: BackgroundPresetId) => {
-    if (
-      nextStyle === 'ambient-fluid' &&
-      backgroundStyle !== 'ambient-fluid' &&
-      ambientFluidInfoOnly
-    ) {
-      setAmbientFluidInfoOnly(false);
-    }
+  const handleBackgroundStyleSelect = (nextStyle: BaseBackgroundPresetId) => {
     setBackgroundStyle(nextStyle);
+    if (ambientFluidMode === 'all') {
+      setAmbientFluidMode('off');
+    }
   };
   const dividerStyle = {
     height: 1,
@@ -212,24 +215,14 @@ const AppearancePreference = () => {
           Minimal neutral tones, subtle gradients, or dynamic ambient lighting
         </AppText>
         <BackgroundStylePicker
-          backgroundStyle={backgroundStyle}
-          onSelect={handleBackgroundStyleSelect}
+          backgroundStyle={baseBackgroundStyle}
+          ambientFluidMode={ambientFluidMode}
+          onSelectBackgroundStyle={handleBackgroundStyleSelect}
+          onSelectAmbientFluidMode={setAmbientFluidMode}
         />
       </View>
 
       <View style={dividerStyle} />
-
-      <SettingsSwitchRow
-        title="Ambient fluid only on info page"
-        description={
-          backgroundStyle === 'ambient-fluid'
-            ? 'Use Ambient Fluid only on title info pages and keep the default background elsewhere'
-            : 'Apply Ambient Fluid on title info pages while keeping your chosen background elsewhere'
-        }
-        value={ambientFluidInfoOnly}
-        onValueChange={setAmbientFluidInfoOnly}
-        divider
-      />
 
       {Platform.OS === 'android' ? (
         <>
