@@ -88,9 +88,11 @@ export const ProviderStatusBadge = ({
 export const MetadataChip = ({
   icon,
   label,
+  capitalize = true,
 }: {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   label: string;
+  capitalize?: boolean;
 }) => {
   const colors = useM3Colors();
   return (
@@ -115,7 +117,7 @@ export const MetadataChip = ({
         style={{
           marginLeft: 6,
           fontSize: 12,
-          textTransform: 'capitalize',
+          textTransform: capitalize ? 'capitalize' : 'none',
           color: colors.onSurfaceVariant,
           flexShrink: 1,
         }}

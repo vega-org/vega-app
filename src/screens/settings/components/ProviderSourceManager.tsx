@@ -8,6 +8,10 @@ import {
   ProviderSource,
 } from '../../../lib/storage/extensionStorage';
 import {
+  getProviderSourceDisplayName,
+  resolveSelectedProviderSources,
+} from '../../../lib/providers/providerSources';
+import {
   deleteLocalProviderBundle,
   pickAndImportLocalProviderFile,
 } from '../../../lib/services/localProviderBundle';
@@ -35,10 +39,13 @@ const INVALID_SOURCE_MESSAGE =
 type Props = {
   primary: string;
   visible: boolean;
+  sourcesRevision?: number;
   onSourceChanged: (
-    source: ProviderSource | undefined,
+    sources: ProviderSource[],
     options?: {
       skipRefresh?: boolean;
+      refreshAuthors?: string[];
+      forceRefresh?: boolean;
       clearedProviderValues?: string[];
       autoInstalledProvider?: ProviderExtension;
     },
@@ -51,6 +58,7 @@ type Props = {
 const ProviderSourceManager = ({
   primary,
   visible,
+  sourcesRevision,
   onSourceChanged,
   pendingSource,
   pendingSourceRequestId,
@@ -64,15 +72,22 @@ const ProviderSourceManager = ({
   const [prefillValue, setPrefillValue] = useState<string>();
   const [prefillToken, setPrefillToken] = useState<string>();
 
-  const defaultSource = useMemo(() => {
-    return sources.find(item => item.isDefault) || sources[0];
+  const selectedSources = useMemo(() => {
+    return resolveSelectedProviderSources(sources);
   }, [sources]);
 
-  const reloadSources = () => {
+  const reloadSources = (): ProviderSource[] => {
     const nextSources = extensionStorage.getProviderSources();
     setSources(nextSources);
     if (nextSources.length === 0) setShowSourcePicker(false);
+    return nextSources;
   };
+
+  useEffect(() => {
+    if (visible && sourcesRevision) {
+      reloadSources();
+    }
+  }, [visible, sourcesRevision]);
 
   useEffect(() => {
     if (!visible) {
@@ -106,11 +121,20 @@ const ProviderSourceManager = ({
     clearPendingSourceToken();
   };
 
-  const handleSelectSource = async (source: ProviderSource) => {
+  const handleApplySelection = async (selectedAuthors: string[]) => {
+    const prevAuthors = new Set(selectedSources.map(item => item.author));
     setShowSourcePicker(false);
-    extensionStorage.setDefaultProviderSource(source.author);
+    extensionStorage.setSelectedProviderSources?.(selectedAuthors);
+    const nextSources = reloadSources();
+    const nextSelected = resolveSelectedProviderSources(nextSources);
+    const newlySelectedAuthors = nextSelected
+      .map(item => item.author)
+      .filter(author => !prevAuthors.has(author));
+    await onSourceChanged(nextSelected, {
+      refreshAuthors: newlySelectedAuthors,
+      forceRefresh: false,
+    });
     reloadSources();
-    await onSourceChanged(extensionStorage.getProviderSource());
   };
 
   // token is undefined for a public source.
@@ -139,11 +163,17 @@ const ProviderSourceManager = ({
         source.author,
         source.url,
         source.manifestUrl,
+        source.name,
       );
       extensionStorage.setDefaultProviderSource(source.author);
       closeAddDialog();
+      const nextSources = reloadSources();
+      const nextSelected = resolveSelectedProviderSources(nextSources);
+      await onSourceChanged(nextSelected, {
+        refreshAuthors: [source.author],
+        forceRefresh: true,
+      });
       reloadSources();
-      await onSourceChanged(source);
     } catch {
       setInvalidSourceMessage(INVALID_SOURCE_MESSAGE);
     }
@@ -161,12 +191,16 @@ const ProviderSourceManager = ({
       }
 
       closeAddDialog();
-      reloadSources();
-      await onSourceChanged(result.source, {
+      const nextSources = reloadSources();
+      const nextSelected = resolveSelectedProviderSources(nextSources);
+      await onSourceChanged(nextSelected, {
         skipRefresh: result.providers.length > 0,
+        refreshAuthors: result.providers.length > 0 ? [] : [result.source.author],
+        forceRefresh: true,
         clearedProviderValues: result.providers.map(p => p.value),
         autoInstalledProvider: result.autoInstalledProvider,
       });
+      reloadSources();
     } catch (error) {
       setInvalidSourceMessage(
         error instanceof Error
@@ -194,15 +228,34 @@ const ProviderSourceManager = ({
 
     extensionStorage.removeProviderSource(targetAuthor);
     await deleteLocalProviderBundle(targetAuthor);
-    reloadSources();
-    await onSourceChanged(extensionStorage.getProviderSource(), {
+    const nextSources = reloadSources();
+    const nextSelected = resolveSelectedProviderSources(nextSources);
+    await onSourceChanged(nextSelected, {
+      refreshAuthors: nextSelected.map(item => item.author),
+      forceRefresh: false,
       clearedProviderValues: removedInstalled.map(item => item.value),
     });
+    reloadSources();
   };
 
   if (!visible) {
     return null;
   }
+
+  const sourceCaption =
+    selectedSources.length > 1
+      ? `Active sources (${selectedSources.length})`
+      : sources.length > 0 && selectedSources.length === 0
+        ? 'Active sources'
+        : 'Active source';
+  const summaryText =
+    sources.length === 0
+      ? 'Add a provider source'
+      : selectedSources.length === 0
+        ? 'No sources selected'
+        : selectedSources.length === 1
+          ? getProviderSourceDisplayName(selectedSources[0])
+          : selectedSources.map(getProviderSourceDisplayName).join(', ');
 
   return (
     <View className="px-5">
@@ -210,14 +263,14 @@ const ProviderSourceManager = ({
         role="labelLarge"
         className="mb-2"
         style={{color: colors.onSurfaceVariant}}>
-        Provider source
+        Provider sources
       </Text>
       <View className="flex-row items-stretch gap-2">
         {/* Active source selector card */}
         <View className="flex-1" style={{overflow: isTV ? 'visible' : 'hidden'}}>
           <TVFocusable
             accessibilityRole="button"
-            accessibilityLabel="Select provider source"
+            accessibilityLabel="Select provider sources"
             onPress={() => sources.length ? setShowSourcePicker(true) : setShowAddDialog(true)}
             borderRadius={20}
             focusScale={1.03}
@@ -249,17 +302,18 @@ const ProviderSourceManager = ({
               <Text
                 className="text-xs font-medium"
                 style={{color: colors.onSurfaceVariant}}>
-                Active source
+                {sourceCaption}
               </Text>
               <Text
                 className="mt-0.5 text-base font-bold"
                 style={{
-                  color: defaultSource
-                    ? colors.onSurface
-                    : colors.onSurfaceVariant,
+                  color:
+                    selectedSources.length > 0
+                      ? colors.onSurface
+                      : colors.onSurfaceVariant,
                 }}
                 numberOfLines={1}>
-                {defaultSource?.author || 'Add a provider source'}
+                {summaryText}
               </Text>
             </View>
             <MaterialIcons
@@ -294,9 +348,9 @@ const ProviderSourceManager = ({
       {showSourcePicker && <SourcePickerModal
         visible
         sources={sources}
-        defaultSource={defaultSource}
+        selectedAuthors={selectedSources.map(item => item.author)}
         onDismiss={() => setShowSourcePicker(false)}
-        onSelectSource={handleSelectSource}
+        onApplySelection={handleApplySelection}
         onRemoveSource={confirmRemoveSource}
       />}
 

@@ -77,10 +77,10 @@ const AppDialogModal = ({
   };
 
   const handleAction = (action: AppDialogAction) => {
-    action.onPress?.();
     if (action.dismissOnPress !== false) {
       handleDismiss();
     }
+    action.onPress?.();
   };
 
   if (!visible) {
