@@ -25,6 +25,7 @@ export type {ProviderTestStatus};
 interface ProviderCardProps {
   provider: ProviderExtension;
   itemKey: string;
+  sourceLabel?: string;
   installed: boolean;
   active: boolean;
   installing: boolean;
@@ -46,6 +47,7 @@ interface ProviderCardProps {
 const ProviderCard = ({
   provider,
   itemKey,
+  sourceLabel,
   installed,
   active,
   installing,
@@ -66,6 +68,8 @@ const ProviderCard = ({
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const [isCardFocused, setIsCardFocused] = useState(false);
+  const resolvedSourceLabel =
+    sourceLabel?.trim() || provider.source?.author || provider.source?.url;
 
   return (
     <View
@@ -200,8 +204,12 @@ const ProviderCard = ({
                 flexWrap: 'wrap',
               }}>
               <MetadataChip icon="web" label={provider.type || 'Unknown'} />
-              {provider.source?.author && (
-                <MetadataChip icon="account" label={provider.source.author} />
+              {resolvedSourceLabel && (
+                <MetadataChip
+                  icon="account"
+                  label={resolvedSourceLabel}
+                  capitalize={false}
+                />
               )}
             </View>
             {installed && (

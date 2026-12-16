@@ -1,5 +1,9 @@
 import {mainStorage} from './StorageService';
 import {sourceTokenStorage} from './sourceTokenStorage';
+import {
+  normalizeSourceName,
+  resolveSelectedProviderSources,
+} from '../providers/providerSources';
 
 /**
  * Provider Source
@@ -10,6 +14,8 @@ export interface ProviderSource {
   url: string;
   /** Custom sources only; others use `${url}/manifest.json`. */
   manifestUrl?: string;
+  name?: string;
+  selected?: boolean;
   isDefault?: boolean;
 }
 
@@ -130,27 +136,51 @@ export class ExtensionStorage {
   /**
    * Add provider sources
    */
-  addProviderSources(author: string, url: string, manifestUrl?: string): void {
+  addProviderSources(
+    author: string,
+    url: string,
+    manifestUrl?: string,
+    name?: string,
+  ): void {
     const normalizedAuthor = author.trim();
     const normalizedUrl = this.normalizeUrl(url);
     if (!normalizedAuthor || !normalizedUrl) {
       return;
     }
 
+    const normalizedName = normalizeSourceName(name);
     const sources =
       mainStorage.getArray<ProviderSource>(ExtensionKeys.PROVIDER_SOURCES) ||
       [];
+
+    if (
+      sources.length > 0 &&
+      !sources.some(s => typeof s.selected === 'boolean')
+    ) {
+      const defaultAuthor = (sources.find(s => s.isDefault) || sources[0])
+        .author;
+      for (let i = 0; i < sources.length; i += 1) {
+        sources[i] = {
+          ...sources[i],
+          selected: sources[i].author === defaultAuthor,
+        };
+      }
+    }
 
     const existingIndex = sources.findIndex(s => s.author === normalizedAuthor);
     if (existingIndex >= 0) {
       const updated: ProviderSource = {
         ...sources[existingIndex],
         url: normalizedUrl,
+        selected: true,
       };
       if (manifestUrl) {
         updated.manifestUrl = manifestUrl;
       } else {
         delete updated.manifestUrl;
+      }
+      if (normalizedName !== undefined) {
+        updated.name = normalizedName;
       }
       sources[existingIndex] = updated;
     } else {
@@ -158,7 +188,9 @@ export class ExtensionStorage {
         author: normalizedAuthor,
         url: normalizedUrl,
         ...(manifestUrl ? {manifestUrl} : {}),
+        ...(normalizedName ? {name: normalizedName} : {}),
         isDefault: sources.length === 0,
+        selected: true,
       });
     }
 
@@ -194,6 +226,72 @@ export class ExtensionStorage {
   }
 
   /**
+   * Get selected provider sources
+   */
+  getSelectedProviderSources(): ProviderSource[] {
+    return resolveSelectedProviderSources(this.getProviderSources());
+  }
+
+  /**
+   * Set selected provider sources
+   */
+  setSelectedProviderSources(authors: string[]): ProviderSource[] {
+    const sources = this.getProviderSources();
+    if (sources.length === 0) {
+      return [];
+    }
+
+    const selectedSet = new Set(authors);
+    const updated = sources.map(s => ({
+      ...s,
+      selected: selectedSet.has(s.author),
+    }));
+
+    const hasSelectedDefault = updated.some(s => s.selected && s.isDefault);
+    if (!hasSelectedDefault) {
+      const firstSelectedIndex = updated.findIndex(s => s.selected);
+      if (firstSelectedIndex >= 0) {
+        for (let i = 0; i < updated.length; i += 1) {
+          updated[i] = {...updated[i], isDefault: i === firstSelectedIndex};
+        }
+      } else if (!updated.some(s => s.isDefault)) {
+        updated[0] = {...updated[0], isDefault: true};
+      }
+    }
+
+    mainStorage.setArray(ExtensionKeys.PROVIDER_SOURCES, updated);
+    return updated.filter(s => s.selected);
+  }
+
+  /**
+   * Update manifest display name for a stored source
+   */
+  setProviderSourceName(author: string, name?: string): boolean {
+    const sources = this.getProviderSources();
+    const index = sources.findIndex(s => s.author === author);
+    if (index < 0) {
+      return false;
+    }
+
+    const nextName = normalizeSourceName(name);
+    if ((sources[index].name ?? undefined) === nextName) {
+      return false;
+    }
+
+    const updated = [...sources];
+    const nextSource: ProviderSource = {...updated[index]};
+    if (nextName !== undefined) {
+      nextSource.name = nextName;
+    } else {
+      delete nextSource.name;
+    }
+    updated[index] = nextSource;
+
+    mainStorage.setArray(ExtensionKeys.PROVIDER_SOURCES, updated);
+    return true;
+  }
+
+  /**
    * Remove Provider source
    */
   removeProviderSource(author: string): void {
@@ -201,6 +299,9 @@ export class ExtensionStorage {
       mainStorage.getArray<ProviderSource>(ExtensionKeys.PROVIDER_SOURCES) ||
       [];
     const removedDefault = sources.find(s => s.author === author)?.isDefault;
+    const removedWasSelected = resolveSelectedProviderSources(sources).some(
+      s => s.author === author,
+    );
     const filtered = sources.filter(s => s.author !== author);
 
     if (
@@ -211,6 +312,15 @@ export class ExtensionStorage {
       for (let i = 1; i < filtered.length; i += 1) {
         filtered[i] = {...filtered[i], isDefault: false};
       }
+    }
+
+    if (
+      removedWasSelected &&
+      filtered.length > 0 &&
+      filtered.some(s => typeof s.selected === 'boolean') &&
+      !filtered.some(s => s.selected)
+    ) {
+      filtered[0] = {...filtered[0], selected: true};
     }
 
     mainStorage.setArray(ExtensionKeys.PROVIDER_SOURCES, filtered);
@@ -228,9 +338,13 @@ export class ExtensionStorage {
       return;
     }
 
+    const hasExplicitSelection = sources.some(
+      s => typeof s.selected === 'boolean',
+    );
     const updated = sources.map(s => ({
       ...s,
       isDefault: s.author === author,
+      ...(hasExplicitSelection && s.author === author ? {selected: true} : {}),
     }));
     mainStorage.setArray(ExtensionKeys.PROVIDER_SOURCES, updated);
   }

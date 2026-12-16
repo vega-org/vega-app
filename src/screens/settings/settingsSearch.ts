@@ -18,6 +18,8 @@ const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
   'Ambient spread',
   'Ambient responsiveness',
   'Volume boost',
+  'Enable P2P torrents',
+  'Allow torrent seeding',
   'Download full torrent',
   'Forward buffer',
   'Back buffer',
@@ -26,6 +28,8 @@ const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
 
 const entries: SearchEntry[] = [
   {label: 'DNS', page: 'Network', route: 'Settings', keywords: 'dns over https doh network', androidOnly: true},
+  {label: 'Route torrents via WARP', page: 'Network', route: 'Settings', keywords: 'warp torrent p2p socks5 vpn proxy network', androidOnly: true},
+  {label: 'Torrent WARP kill switch', page: 'Network', route: 'Settings', keywords: 'warp torrent kill switch leak ip vpn p2p block pause network', androidOnly: true},
   {label: 'Provider Manager', page: 'Provider tools', route: 'Extensions', keywords: 'extensions install sources repositories'},
   {label: 'Followed shows', page: 'Updates', route: 'FollowedShows', keywords: 'subscribe follow episode notifications bell schedule'},
   ...['Automatic updates', 'Custom schedule', 'Check on Wi-Fi only', 'Check now', 'Last background check',
@@ -47,7 +51,13 @@ const entries: SearchEntry[] = [
   },
   {label: 'Downloads', page: 'Downloads', route: 'DownloadsStack', keywords: 'offline saved videos'},
   {label: 'Theme mode', page: 'Appearance', route: 'Appearance', keywords: 'dark light automatic system theme appearance'},
-  {label: 'Background style', page: 'Appearance', route: 'Appearance', keywords: 'background color gradient theme slate dusk'},
+  {label: 'Background style', page: 'Appearance', route: 'Appearance', keywords: 'background color gradient ambient fluid dynamic glass theme slate dusk'},
+  {
+    label: 'Ambient Fluid',
+    page: 'Appearance',
+    route: 'Appearance',
+    keywords: 'ambient fluid info detail page all pages background dynamic only',
+  },
   ...['Appearance', 'Accent color', 'Dynamic info accent', 'Launcher icon'].map(
     (label): SearchEntry => ({
       label,
@@ -83,12 +93,17 @@ const entries: SearchEntry[] = [
     'Ambient intensity', 'Ambient spread', 'Ambient responsiveness', 'External player',
     'Fallback to external player',
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
-    'Show remaining time', 'Swipe gestures', 'Volume boost', 'Download full torrent',
+    'Show remaining time', 'Swipe gestures', 'Volume boost',
+    'Enable P2P torrents', 'Allow torrent seeding', 'Download full torrent',
     'Forward buffer', 'Back buffer', 'Faster playback on slow servers'].map(
     (label): SearchEntry => ({
       label,
       page: 'Player settings',
       route: 'PlayerSettings',
+      keywords:
+        label === 'Enable P2P torrents' || label === 'Allow torrent seeding'
+          ? 'torrent p2p magnet seed leech upload ip privacy'
+          : undefined,
       androidOnly: ANDROID_ONLY_PLAYER_SETTINGS.has(label),
     }),
   ),

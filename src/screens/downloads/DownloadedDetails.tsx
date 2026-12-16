@@ -23,7 +23,8 @@ import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {downloadOutputExists} from '../../lib/downloadDestination';
-import {settingsStorage} from '../../lib/storage';
+import {settingsStorage, watchProgressStorage} from '../../lib/storage';
+import {isWatched} from '../../lib/player/upNext';
 import {formatDownloadBytes} from '../../lib/downloadFormatting';
 import {
   groupCompletedDownloads,
@@ -74,6 +75,34 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
   const [pendingDelete, setPendingDelete] = useState<DownloadItem[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [progressVersion, setProgressVersion] = useState(0);
+  const bumpProgress = useCallback(
+    () => setProgressVersion(value => value + 1),
+    [],
+  );
+  useEffect(
+    () => watchProgressStorage?.subscribe?.(bumpProgress),
+    [bumpProgress],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      bumpProgress();
+    }, [bumpProgress]),
+  );
+  const isItemCompleted = useCallback(
+    (item: DownloadItem) => {
+      if (progressVersion < 0) return false;
+      const sourceProgress = item.sourceLink
+        ? watchProgressStorage?.getProgress?.(item.sourceLink)
+        : null;
+      const fileProgress = watchProgressStorage?.getProgress?.(item.filePath);
+      return (
+        isWatched(sourceProgress?.position, sourceProgress?.duration) ||
+        isWatched(fileProgress?.position, fileProgress?.duration)
+      );
+    },
+    [progressVersion],
+  );
   const toggleSelection = (item: DownloadItem) => setSelectedIds(current => {const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next;});
   const exitSelection = () => {setSelecting(false); setSelectedIds(new Set());};
   const group = useMemo(
@@ -326,6 +355,7 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
               key={item.id}
               item={item}
               isDeleting={!!deletingId}
+              isCompleted={isItemCompleted(item)}
               selecting={selecting}
               selected={selectedIds.has(item.id)}
               onToggleSelection={toggleSelection}

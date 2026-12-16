@@ -1,6 +1,20 @@
 import {NativeModules, Platform} from 'react-native';
+import {settingsStorage} from './storage';
+import {waitForWarpReady} from './services/warpService';
+import {
+  TorrentDisabledError,
+  TorrentWarpKillSwitchError,
+  isTorrentWarpKillSwitchError,
+} from './torrentStream';
 
 const {TorrentModule} = NativeModules;
+
+const normalizeKillSwitchError = (error: unknown): unknown =>
+  isTorrentWarpKillSwitchError(error)
+    ? new TorrentWarpKillSwitchError(
+        error instanceof Error ? error.message : undefined,
+      )
+    : error;
 
 export interface TorrentFile {
   index: number;
@@ -78,23 +92,58 @@ class TorrentManager {
   private streamPort: number | null = null;
   private isInitialized = false;
 
+  private async ensureWarpReadyIfKillSwitch(): Promise<void> {
+    if (!settingsStorage.isTorrentWarpKillSwitchEnabled()) {
+      return;
+    }
+    const ready = await waitForWarpReady();
+    if (!ready) {
+      throw new TorrentWarpKillSwitchError();
+    }
+  }
+
   async init(): Promise<void> {
     if (Platform.OS !== 'android') {
       throw new Error(Platform.OS === 'ios' ? 'Torrent streaming and downloads are not implemented in this iOS port. Choose an HTTP or HLS server.' : 'Torrent streaming is only supported on Android');
     }
+    if (!settingsStorage.isTorrentEnabled()) {
+      throw new TorrentDisabledError();
+    }
+    await this.ensureWarpReadyIfKillSwitch();
     if (this.isInitialized) {
       return;
     }
 
     try {
+      await this.syncConfig();
       const result = await TorrentModule.initEngine();
       this.streamPort = result.streamPort;
       this.isInitialized = true;
       console.log('TorrentManager initialized, stream port:', this.streamPort);
     } catch (error) {
       console.error('Failed to init TorrentModule:', error);
-      throw error;
+      throw normalizeKillSwitchError(error);
     }
+  }
+
+  async syncConfig(): Promise<void> {
+    if (Platform.OS !== 'android' || !TorrentModule?.setTorrentConfig) {
+      return;
+    }
+    await TorrentModule.setTorrentConfig(
+      !settingsStorage.isTorrentSeedingEnabled(),
+      settingsStorage.isTorrentRouteViaWarp(),
+      settingsStorage.isTorrentWarpKillSwitchEnabled(),
+    );
+  }
+
+  async stopSession(): Promise<void> {
+    this.isInitialized = false;
+    this.streamPort = null;
+    if (Platform.OS !== 'android' || !TorrentModule?.stopSession) {
+      return;
+    }
+    await TorrentModule.stopSession();
   }
 
   async addTorrent(
@@ -102,20 +151,29 @@ class TorrentManager {
     options?: {output_folder?: string; file_name?: string},
   ): Promise<TorrentAddResult> {
     await this.init();
-    return await TorrentModule.addTorrent(
-      normalizeMagnetLink(magnetOrUrl),
-      options?.output_folder || null,
-      options?.file_name || null,
-    );
+    await this.ensureWarpReadyIfKillSwitch();
+    try {
+      return await TorrentModule.addTorrent(
+        normalizeMagnetLink(magnetOrUrl),
+        options?.output_folder || null,
+        options?.file_name || null,
+      );
+    } catch (error) {
+      throw normalizeKillSwitchError(error);
+    }
   }
 
   async getStats(infoHash: string): Promise<TorrentStats> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      throw new Error('Torrent session is not active');
+    }
     return await TorrentModule.getStats(infoHash);
   }
 
   async getFiles(infoHash: string): Promise<TorrentFile[]> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      throw new Error('Torrent session is not active');
+    }
     return await TorrentModule.getFiles(infoHash);
   }
 
@@ -131,12 +189,16 @@ class TorrentManager {
     fullDownload = true,
   ): Promise<boolean> {
     await this.init();
-    return await TorrentModule.prepareVideoFile(
-      infoHash,
-      fileIndex,
-      resuming,
-      fullDownload,
-    );
+    try {
+      return await TorrentModule.prepareVideoFile(
+        infoHash,
+        fileIndex,
+        resuming,
+        fullDownload,
+      );
+    } catch (error) {
+      throw normalizeKillSwitchError(error);
+    }
   }
 
   /** Lets the stream server size its one-minute buffer from the video bitrate. */
@@ -144,32 +206,49 @@ class TorrentManager {
     infoHash: string,
     durationSeconds: number,
   ): Promise<void> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      return;
+    }
     await TorrentModule.setStreamDuration(infoHash, durationSeconds);
   }
 
   async getStreamUrl(infoHash: string, fileIndex = 0): Promise<string> {
     await this.init();
-    return await TorrentModule.getStreamUrl(infoHash, fileIndex);
+    try {
+      return await TorrentModule.getStreamUrl(infoHash, fileIndex);
+    } catch (error) {
+      throw normalizeKillSwitchError(error);
+    }
   }
 
   async pauseTorrent(infoHash: string): Promise<void> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      return;
+    }
     await TorrentModule.pauseTorrent(infoHash);
   }
 
   async resumeTorrent(infoHash: string): Promise<void> {
     await this.init();
-    await TorrentModule.resumeTorrent(infoHash);
+    await this.ensureWarpReadyIfKillSwitch();
+    try {
+      await TorrentModule.resumeTorrent(infoHash);
+    } catch (error) {
+      throw normalizeKillSwitchError(error);
+    }
   }
 
   async completeTorrent(infoHash: string): Promise<TorrentCompleteResult> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      throw new Error('Torrent session is not active');
+    }
     return await TorrentModule.completeTorrent(infoHash);
   }
 
   async deleteTorrent(infoHash: string, deleteFiles = true): Promise<void> {
-    await this.init();
+    if (Platform.OS !== 'android' || !this.isInitialized) {
+      return;
+    }
     await TorrentModule.deleteTorrent(infoHash, deleteFiles);
   }
 

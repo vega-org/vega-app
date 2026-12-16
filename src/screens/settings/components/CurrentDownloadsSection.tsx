@@ -9,7 +9,6 @@ import {
   retryDownload,
   startQueuedDownloadNow,
 } from '../../../lib/downloadManager';
-import {pauseQueuedDownload} from '../../../lib/downloadBulkActions';
 import useDownloadsStore, {
   selectCurrentDownloads,
 } from '../../../lib/zustand/downloadsStore';
@@ -20,6 +19,7 @@ import {TVFocusable} from '../../../components/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {
   pausableDownloadIds,
+  pauseQueuedDownload,
   queuedDownloadIds,
   resumableDownloadIds,
 } from '../../../lib/downloadBulkActions';
@@ -128,6 +128,9 @@ const CurrentDownloadsSection = ({
   const queuedIds = queuedDownloadIds(sortedDownloads);
   const resumableIds = resumableDownloadIds(sortedDownloads);
 
+  const hasBulkActions =
+    resumableIds.length > 0 || pausableIds.length > 0 || queuedIds.length > 0;
+
   const runBulkPause = () => {
     pausableIds.forEach(id => {
       pauseDownload(id).catch(console.error);
@@ -137,10 +140,14 @@ const CurrentDownloadsSection = ({
     });
   };
 
-  const runBulkResume = () => {
-    resumableIds.forEach(id => {
-      resumeDownload(id).catch(console.error);
-    });
+  const runBulkResume = async () => {
+    for (const id of resumableIds) {
+      try {
+        await resumeDownload(id);
+      } catch (error) {
+        console.error(error);
+      }
+    }
   };
 
   const currentSortOption = SORT_OPTIONS.find(opt => opt.value === sortBy) || SORT_OPTIONS[0];
@@ -167,69 +174,71 @@ const CurrentDownloadsSection = ({
             </Text>
           </View>
         </View>
-        <View style={{flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8}}>
-          {resumableIds.length > 0 ? (
-            <TVFocusable
-              accessibilityRole="button"
-              accessibilityLabel={`Resume ${resumableIds.length} ${
-                resumableIds.length === 1 ? 'download' : 'downloads'
-              }`}
-              onPress={runBulkResume}
-              borderRadius={14}
-              focusScale={1.05}
-              focusBorderColor={focusBorderColor}
-              style={{
-                backgroundColor: colors.surfaceContainerHighest,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-              }}>
-              <Text className="text-sm font-bold" style={{color: colors.onSurface}}>
-                Resume all
-              </Text>
-            </TVFocusable>
-          ) : null}
-          {pausableIds.length > 0 || queuedIds.length > 0 ? (
-            <TVFocusable
-              accessibilityRole="button"
-              accessibilityLabel={`Pause ${pausableIds.length + queuedIds.length} ${
-                pausableIds.length + queuedIds.length === 1 ? 'download' : 'downloads'
-              }`}
-              onPress={runBulkPause}
-              borderRadius={14}
-              focusScale={1.05}
-              focusBorderColor={focusBorderColor}
-              style={{
-                backgroundColor: colors.surfaceContainerHighest,
-                paddingHorizontal: 12,
-                paddingVertical: 8,
-              }}>
-              <Text className="text-sm font-bold" style={{color: colors.onSurface}}>
-                Pause all
-              </Text>
-            </TVFocusable>
-          ) : null}
-          <TVFocusable
-            accessibilityRole="button"
-            accessibilityLabel={`Sort downloads, currently ${currentSortOption.label}`}
-            onPress={() => setShowSortPicker(true)}
-            borderRadius={14}
-            focusScale={1.05}
-            focusBorderColor={focusBorderColor}
-            style={{
-              backgroundColor: colors.surfaceContainerHighest,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-            }}>
-            <MaterialCommunityIcons name="sort" size={18} color={colors.onSurface} />
-            <Text className="text-sm font-medium" style={{color: colors.onSurface}}>
-              {currentSortOption.label}
-            </Text>
-            <MaterialCommunityIcons name="chevron-down" size={16} color={colors.onSurfaceVariant} />
-          </TVFocusable>
-        </View>
+        {hasBulkActions ? (
+          <View style={{flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8}}>
+            {resumableIds.length > 0 ? (
+              <TVFocusable
+                accessibilityRole="button"
+                accessibilityLabel={`Resume ${resumableIds.length} ${
+                  resumableIds.length === 1 ? 'download' : 'downloads'
+                }`}
+                onPress={runBulkResume}
+                borderRadius={14}
+                focusScale={1.05}
+                focusBorderColor={focusBorderColor}
+                style={{
+                  backgroundColor: colors.surfaceContainerHighest,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                }}>
+                <Text className="text-sm font-bold" style={{color: colors.onSurface}}>
+                  Resume all
+                </Text>
+              </TVFocusable>
+            ) : null}
+            {pausableIds.length > 0 || queuedIds.length > 0 ? (
+              <TVFocusable
+                accessibilityRole="button"
+                accessibilityLabel={`Pause ${pausableIds.length + queuedIds.length} ${
+                  pausableIds.length + queuedIds.length === 1 ? 'download' : 'downloads'
+                }`}
+                onPress={runBulkPause}
+                borderRadius={14}
+                focusScale={1.05}
+                focusBorderColor={focusBorderColor}
+                style={{
+                  backgroundColor: colors.surfaceContainerHighest,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                }}>
+                <Text className="text-sm font-bold" style={{color: colors.onSurface}}>
+                  Pause all
+                </Text>
+              </TVFocusable>
+            ) : null}
+          </View>
+        ) : null}
+        <TVFocusable
+          accessibilityRole="button"
+          accessibilityLabel={`Sort downloads, currently ${currentSortOption.label}`}
+          onPress={() => setShowSortPicker(true)}
+          borderRadius={14}
+          focusScale={1.05}
+          focusBorderColor={focusBorderColor}
+          style={{
+            backgroundColor: colors.surfaceContainerHighest,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+          }}>
+          <MaterialCommunityIcons name="sort" size={18} color={colors.onSurface} />
+          <Text className="text-sm font-medium" style={{color: colors.onSurface}}>
+            {currentSortOption.label}
+          </Text>
+          <MaterialCommunityIcons name="chevron-down" size={16} color={colors.onSurfaceVariant} />
+        </TVFocusable>
       </View>
 
       {showSortPicker && (

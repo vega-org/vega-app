@@ -30,6 +30,8 @@ import ProviderSourceManager from './components/ProviderSourceManager';
 import ProviderCard, {ProviderTestStatus} from './components/ProviderCard';
 import {isProviderVisible} from '../../lib/hooks/useVisibleProviders';
 import {deprecatedProviderKeys} from '../../lib/providers/deprecatedProviders';
+import {getProviderSourceDisplayName} from '../../lib/providers/providerSources';
+import {isLocalFileSourceUrl} from '../../lib/services/localProviderBundle';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import {
   ProviderDiagnosticError,
@@ -83,6 +85,22 @@ const isSameProvider = (
 
 const providerListKey = (item: ProviderExtension) =>
   (item.source?.author || '') + ':' + item.value;
+
+const readSelectedSources = (): ProviderSource[] => {
+  if (typeof extensionStorage.getSelectedProviderSources === 'function') {
+    return extensionStorage.getSelectedProviderSources();
+  }
+  const single = extensionStorage.getProviderSource?.();
+  return single ? [single] : [];
+};
+
+const readAllSources = (): ProviderSource[] => {
+  if (typeof extensionStorage.getProviderSources === 'function') {
+    return extensionStorage.getProviderSources();
+  }
+  const single = extensionStorage.getProviderSource?.();
+  return single ? [single] : [];
+};
 
 const Extensions = ({navigation, route}: Props) => {
   const isScreenFocused = useIsFocused();
@@ -147,9 +165,13 @@ const Extensions = ({navigation, route}: Props) => {
   const [providerTestStatuses, setProviderTestStatuses] = useState<
     Record<string, ProviderTestStatus>
   >({});
-  const [activeSourceAuthor, setActiveSourceAuthor] = useState<string>(
-    extensionStorage.getProviderSource()?.author || '',
+  const [selectedSourceAuthors, setSelectedSourceAuthors] = useState<string[]>(
+    () => readSelectedSources().map(s => s.author),
   );
+  const [allSources, setAllSources] = useState<ProviderSource[]>(() =>
+    readAllSources(),
+  );
+  const [sourcesRevision, setSourcesRevision] = useState(0);
   const [deprecatedKeys, setDeprecatedKeys] = useState<Set<string>>(new Set());
   const showDialog = (
     title: string,
@@ -183,28 +205,27 @@ const Extensions = ({navigation, route}: Props) => {
 
   // Load providers immediately on component mount (synchronous 0ms load)
   useEffect(() => {
-    const initialSource = extensionStorage.getProviderSource();
-    const initialAuthor = initialSource?.author || '';
-    setActiveSourceAuthor(initialAuthor);
-    loadProviders(initialAuthor);
+    const initialAuthors = readSelectedSources().map(s => s.author);
+    setSelectedSourceAuthors(initialAuthors);
+    loadProviders(initialAuthors);
 
     const initializeExtensions = async () => {
       try {
         await extensionManager.initialize();
-        const currentSource = extensionStorage.getProviderSource();
-        const author = currentSource?.author || '';
-        if (author !== initialAuthor) {
-          setActiveSourceAuthor(author);
-          loadProviders(author);
-        }
+        const currentAuthors = readSelectedSources().map(s => s.author);
+        loadProviders(currentAuthors);
         await checkForUpdates(false);
 
-        // Fetch latest providers in background if cache is empty
-        const cachedAvailable = author
-          ? extensionStorage.getAvailableProviders(author)
-          : [];
-        if (author && cachedAvailable.length === 0) {
-          await refreshProviders(author);
+        const emptyAuthors = currentAuthors.filter(
+          author =>
+            author &&
+            extensionStorage.getAvailableProviders(author).length === 0,
+        );
+        if (emptyAuthors.length > 0) {
+          await refreshProviders(emptyAuthors, {
+            selectedAuthors: currentAuthors,
+            force: true,
+          });
         }
       } catch (error) {
         console.warn('Background extensions initialization error:', error);
@@ -214,24 +235,64 @@ const Extensions = ({navigation, route}: Props) => {
     initializeExtensions();
   }, []);
 
-  const loadProviders = (author?: string) => {
-    const selectedAuthor =
-      author || extensionStorage.getProviderSource()?.author || '';
+  const loadProviders = (authors?: string[]) => {
+    const targetAuthors =
+      authors !== undefined
+        ? authors
+        : readSelectedSources().map(s => s.author);
     const installed = extensionStorage.getInstalledProviders() || [];
-    const available = selectedAuthor
-      ? extensionStorage.getAvailableProviders(selectedAuthor)
-      : [];
+
+    const combinedAvailable: ProviderExtension[] = [];
+    const seenKeys = new Set<string>();
+    const deprecated = new Set<string>();
+
+    for (const author of targetAuthors) {
+      if (!author) continue;
+      const sourceAvailable =
+        extensionStorage.getAvailableProviders(author) || [];
+      for (const key of deprecatedProviderKeys(sourceAvailable, author)) {
+        deprecated.add(key);
+      }
+      for (const item of sourceAvailable) {
+        if (!item || !item.value) continue;
+        const key = `${item.source?.author || author}:${item.value}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        combinedAvailable.push(item);
+      }
+    }
+
+    const targetAuthorSet = new Set(targetAuthors);
+    const installedOnlyAuthors = new Set<string>();
+    for (const item of installed) {
+      const author = item.source?.author;
+      if (author && !targetAuthorSet.has(author)) {
+        installedOnlyAuthors.add(author);
+      }
+    }
+    for (const author of installedOnlyAuthors) {
+      const sourceAvailable =
+        extensionStorage.getAvailableProviders(author) || [];
+      for (const key of deprecatedProviderKeys(sourceAvailable, author)) {
+        deprecated.add(key);
+      }
+    }
+
     setInstalledProviders(installed);
-    setAvailableProviders(available.filter(item => item && !item.disabled));
+    setAvailableProviders(
+      combinedAvailable.filter(item => item && !item.disabled),
+    );
     // The manifest keeps disabled providers, so an installed one can still be
     // recognised as withdrawn by its author.
-    setDeprecatedKeys(deprecatedProviderKeys(available, selectedAuthor));
-    setActiveSourceAuthor(selectedAuthor);
+    setDeprecatedKeys(deprecated);
+    setSelectedSourceAuthors(targetAuthors);
+    setAllSources(readAllSources());
+    setSourcesRevision(revision => revision + 1);
   };
 
   const checkForUpdates = async (force = true) => {
-    const source = extensionStorage.getProviderSource();
-    if (!source) {
+    const installed = extensionStorage.getInstalledProviders() || [];
+    if (readAllSources().length === 0 && installed.length === 0) {
       setUpdateInfos([]);
       return;
     }
@@ -348,6 +409,33 @@ const Extensions = ({navigation, route}: Props) => {
       setInstallingProvider(null);
     }
   };
+  const performUninstallProvider = (provider: ProviderExtension) => {
+    extensionStorage.uninstallProvider(
+      provider.value,
+      provider.source?.author,
+    );
+    loadProviders();
+    setInstalledProviders(
+      extensionStorage.getInstalledProviders() || [],
+    );
+
+    if (
+      activeExtensionProvider?.value === provider?.value &&
+      activeExtensionProvider?.source?.author ===
+        provider?.source?.author
+    ) {
+      setActiveExtensionProvider(
+        extensionStorage.getInstalledProviders()[0] || {
+          value: '',
+          display_name: '',
+          source: {author: '', url: ''},
+          type: '',
+          version: '',
+        },
+      );
+    }
+  };
+
   const handleUninstallProvider = (provider: ProviderExtension) => {
     if (!provider || !provider.value) {
       showDialog('Error', 'Invalid provider data', 'error');
@@ -366,33 +454,7 @@ const Extensions = ({navigation, route}: Props) => {
           label: 'Uninstall',
           variant: 'destructive',
           testID: `confirm-uninstall-${provider.value}`,
-          onPress: () => {
-            extensionStorage.uninstallProvider(
-              provider.value,
-              provider.source?.author,
-            );
-            loadProviders();
-            setInstalledProviders(
-              extensionStorage.getInstalledProviders() || [],
-            );
-
-            // If this was the active provider, clear it
-            if (
-              activeExtensionProvider?.value === provider?.value &&
-              activeExtensionProvider?.source?.author ===
-                provider?.source?.author
-            ) {
-              setActiveExtensionProvider(
-                extensionStorage.getInstalledProviders()[0] || {
-                  value: '',
-                  display_name: '',
-                  source: {author: '', url: ''},
-                  type: '',
-                  version: '',
-                },
-              );
-            }
-          },
+          onPress: () => performUninstallProvider(provider),
         },
       ],
     );
@@ -518,29 +580,94 @@ const Extensions = ({navigation, route}: Props) => {
     }
   };
 
-  const refreshProviders = async (sourceAuthor: string) => {
+  const refreshProviders = async (
+    authorsToRefresh?: string[],
+    options?: {selectedAuthors?: string[]; force?: boolean},
+  ) => {
+    const finalSelectedAuthors =
+      options?.selectedAuthors ?? selectedSourceAuthors;
+    const requestedAuthors =
+      authorsToRefresh !== undefined ? authorsToRefresh : finalSelectedAuthors;
+    const force = options?.force ?? true;
+
+    const allStoredSources = readAllSources();
+    const sourceByAuthor = new Map(
+      allStoredSources.map(item => [item.author, item]),
+    );
+    const targetSources = requestedAuthors
+      .map(author => sourceByAuthor.get(author))
+      .filter((item): item is ProviderSource => Boolean(item));
+
+    if (targetSources.length === 0) {
+      loadProviders(finalSelectedAuthors);
+      return;
+    }
+
+    const sourcesToFetch = force
+      ? targetSources
+      : targetSources.filter(source => {
+          const hasCached =
+            extensionStorage.getAvailableProviders(source.author).length > 0;
+          if (!hasCached) {
+            return true;
+          }
+          if (isLocalFileSourceUrl(source.url)) {
+            return false;
+          }
+          return (
+            extensionStorage.isManifestCacheExpired?.(source.author) ?? true
+          );
+        });
+
+    if (sourcesToFetch.length === 0) {
+      loadProviders(finalSelectedAuthors);
+      await checkForUpdates(false);
+      return;
+    }
+
     setRefreshing(true);
     try {
-      if (!sourceAuthor) {
-        setAvailableProviders([]);
-        return;
+      const results = await Promise.allSettled(
+        sourcesToFetch.map(source =>
+          extensionManager.fetchManifest(source, force),
+        ),
+      );
+
+      loadProviders(finalSelectedAuthors);
+      await checkForUpdates(force);
+
+      const failures = results
+        .map((result, index) =>
+          result.status === 'rejected'
+            ? {source: sourcesToFetch[index], reason: result.reason}
+            : null,
+        )
+        .filter(
+          (entry): entry is {source: ProviderSource; reason: unknown} =>
+            entry !== null,
+        );
+
+      if (failures.length === 1 && sourcesToFetch.length === 1) {
+        const err = failures[0].reason;
+        showDialog(
+          'Error',
+          err instanceof Error
+            ? err.message
+            : 'Failed to refresh providers list. Please check your internet connection.',
+          'error',
+        );
+      } else if (failures.length > 0) {
+        const summary = failures
+          .map(({source, reason}) => {
+            const msg =
+              reason instanceof Error
+                ? reason.message
+                : 'Failed to refresh providers list.';
+            return `${getProviderSourceDisplayName(source)}: ${msg}`;
+          })
+          .join('\n');
+        showDialog('Error', summary, 'error');
       }
-
-      const source = extensionStorage
-        .getProviderSources()
-        .find(item => item.author === sourceAuthor);
-
-      if (!source) {
-        setAvailableProviders([]);
-        return;
-      }
-
-      const providers = await extensionManager.fetchManifest(source, true);
-
-      setAvailableProviders(providers);
-
-      loadProviders(sourceAuthor);
-      await checkForUpdates();
     } catch (error) {
       console.error('Refresh error:', error);
       showDialog(
@@ -563,7 +690,10 @@ const Extensions = ({navigation, route}: Props) => {
   }, []);
 
   const handleRefresh = async () => {
-    await refreshProviders(activeSourceAuthor);
+    await refreshProviders(selectedSourceAuthors, {
+      selectedAuthors: selectedSourceAuthors,
+      force: true,
+    });
   };
   const currentData = useMemo(() => {
     const allProviders = [
@@ -594,6 +724,13 @@ const Extensions = ({navigation, route}: Props) => {
     () => new Map(updateInfos.map(info => [providerListKey(info.provider), info])),
     [updateInfos],
   );
+  const sourceLabelByAuthor = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const source of allSources) {
+      map.set(source.author, getProviderSourceDisplayName(source));
+    }
+    return map;
+  }, [allSources]);
 
   const renderProviderCard = useCallback(
     ({item}: {item: ProviderExtension}) => {
@@ -614,6 +751,12 @@ const Extensions = ({navigation, route}: Props) => {
         <ProviderCard
           provider={item}
           itemKey={itemKey}
+          sourceLabel={
+            item.source?.author
+              ? sourceLabelByAuthor.get(item.source.author) ||
+                item.source.author
+              : item.source?.url
+          }
           installed={isInstalled}
           active={isActive}
           installing={isInstalling}
@@ -635,7 +778,7 @@ const Extensions = ({navigation, route}: Props) => {
                   label: 'Uninstall',
                   variant: 'destructive',
                   testID: `deprecated-uninstall-${item.value}`,
-                  onPress: () => handleUninstallProvider(item),
+                  onPress: () => performUninstallProvider(item),
                 },
               ],
             )
@@ -660,9 +803,15 @@ const Extensions = ({navigation, route}: Props) => {
       updatesByKey,
       providerTestStatuses,
       deprecatedKeys,
+      sourceLabelByAuthor,
       primary,
     ],
   );
+
+  const emptySubtitle =
+    allSources.length > 0 && selectedSourceAuthors.length === 0
+      ? 'Select at least one provider source to view available providers'
+      : 'Add or refresh a source to check for available providers';
 
   return (
     <TVFocusGuide autoFocus={true} trapFocusRight={true} trapFocusDown={true} style={{flex: 1}}>
@@ -723,12 +872,15 @@ const Extensions = ({navigation, route}: Props) => {
       <ProviderSourceManager
         visible
         primary={primary}
+        sourcesRevision={sourcesRevision}
         pendingSource={route.params?.addSource}
         pendingSourceRequestId={route.params?.requestId}
         onSourceChanged={async (
-          source: ProviderSource | undefined,
+          sources: ProviderSource[],
           options?: {
             skipRefresh?: boolean;
+            refreshAuthors?: string[];
+            forceRefresh?: boolean;
             clearedProviderValues?: string[];
             autoInstalledProvider?: ProviderExtension;
           },
@@ -736,9 +888,8 @@ const Extensions = ({navigation, route}: Props) => {
           for (const value of options?.clearedProviderValues || []) {
             providerManager.clearProviderState(value);
           }
-          const author = source?.author || '';
-          setActiveSourceAuthor(author);
-          loadProviders(author);
+          const nextAuthors = sources.map(item => item.author);
+          loadProviders(nextAuthors);
           if (options?.autoInstalledProvider) {
             const installed = extensionStorage.getInstalledProviders() || [];
             const current = useContentStore.getState().provider;
@@ -750,7 +901,10 @@ const Extensions = ({navigation, route}: Props) => {
             }
           }
           if (!options?.skipRefresh) {
-            await refreshProviders(author);
+            await refreshProviders(options?.refreshAuthors ?? nextAuthors, {
+              selectedAuthors: nextAuthors,
+              force: options?.forceRefresh ?? true,
+            });
           }
         }}
       />
@@ -807,7 +961,7 @@ const Extensions = ({navigation, route}: Props) => {
             <AppText
               role="bodyMedium"
               className="mt-2 px-8 text-center text-m3-on-surface-variant">
-              Add or refresh a source to check for available providers
+              {emptySubtitle}
             </AppText>
           </View>
         ) : (
@@ -846,7 +1000,7 @@ const Extensions = ({navigation, route}: Props) => {
             <AppText
               role="bodyMedium"
               className="mt-2 px-8 text-center text-m3-on-surface-variant">
-              Add or refresh a source to check for available providers
+              {emptySubtitle}
             </AppText>
           </View>}
         refreshControl={

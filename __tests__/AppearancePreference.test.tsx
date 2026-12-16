@@ -11,11 +11,13 @@ jest.mock('../src/lib/zustand/themeStore', () => {
     isCustom: true,
     mode: 'dark' as 'system' | 'dark' | 'light',
     backgroundStyle: 'default' as string,
+    ambientFluidMode: 'off' as 'off' | 'info' | 'all',
     setSource: jest.fn(),
     setPrimary: jest.fn(),
     setCustom: jest.fn(),
     setMode: jest.fn(),
     setBackgroundStyle: jest.fn(),
+    setAmbientFluidMode: jest.fn(),
   };
   const hook = (selector: (state: typeof mockState) => unknown) =>
     selector(mockState);
@@ -85,8 +87,20 @@ jest.mock('../src/lib/tv', () => ({
 }));
 
 jest.mock('../src/components/tv', () => {
+  const ReactMod = require('react');
   const {View} = require('react-native');
-  return {TVFocusable: View, TVFocusGuide: View};
+  const TVFocusable = ({
+    children,
+    ...props
+  }: {
+    children?: unknown;
+  } & Record<string, unknown>) =>
+    ReactMod.createElement(
+      View,
+      props,
+      typeof children === 'function' ? children({focused: false}) : children,
+    );
+  return {TVFocusable, TVFocusGuide: View};
 });
 
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
@@ -137,8 +151,10 @@ describe('AppearancePreference', () => {
     state.primary = DEFAULT_SEED;
     state.mode = 'dark';
     state.backgroundStyle = 'default';
+    state.ambientFluidMode = 'off';
     (state.setMode as jest.Mock).mockClear();
     (state.setBackgroundStyle as jest.Mock).mockClear();
+    (state.setAmbientFluidMode as jest.Mock).mockClear();
     (state.setPrimary as jest.Mock).mockClear();
     (state.setSource as jest.Mock).mockClear();
   });
@@ -178,7 +194,9 @@ describe('AppearancePreference', () => {
       );
     }
 
-    for (const preset of THEME_BACKGROUND_PRESETS) {
+    for (const preset of THEME_BACKGROUND_PRESETS.filter(
+      item => item.kind !== 'ambient',
+    )) {
       act(() => {
         findPressableByTestId(
           tree,
@@ -188,6 +206,19 @@ describe('AppearancePreference', () => {
       expect(useThemeStore.getState().setBackgroundStyle).toHaveBeenCalledWith(
         preset.id,
       );
+    }
+
+    for (const [testID, expectedAmbientMode] of [
+      ['ambient-fluid-mode-off', 'off'],
+      ['ambient-fluid-mode-info', 'info'],
+      ['ambient-fluid-mode-all', 'all'],
+    ] as const) {
+      act(() => {
+        findPressableByTestId(tree, testID).props.onPress();
+      });
+      expect(
+        useThemeStore.getState().setAmbientFluidMode,
+      ).toHaveBeenCalledWith(expectedAmbientMode);
     }
 
     for (const seed of M3_SEEDS) {
@@ -239,9 +270,92 @@ describe('AppearancePreference', () => {
     expect(serialized).toContain('Theme');
     expect(serialized).toContain('Theme mode');
     expect(serialized).toContain('Background style');
+    expect(serialized).toContain('Ambient Fluid');
+    expect(serialized).not.toContain('Ambient fluid only on info page');
     expect(serialized).toContain('Accent color');
     expect(serialized).toContain('Launcher icon');
     expect(serialized).toContain('Dynamic info accent');
+
+    act(() => tree.unmount());
+  });
+
+  it('keeps info mode active when picking a base swatch and switches to off when picking a base swatch from all-pages mode', () => {
+    const state = useThemeStore.getState();
+    const darkMono = buildPalette('dark', DEFAULT_SEED, '#000000');
+
+    state.ambientFluidMode = 'info';
+    state.backgroundStyle = 'default';
+
+    let tree!: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(
+        <M3PaletteContext.Provider value={darkMono}>
+          <AppearancePreference />
+        </M3PaletteContext.Provider>,
+      );
+    });
+
+    act(() => {
+      findPressableByTestId(tree, 'background-style-slate').props.onPress();
+    });
+    expect(state.setBackgroundStyle).toHaveBeenCalledWith('slate');
+    expect(state.setAmbientFluidMode).not.toHaveBeenCalled();
+
+    act(() => tree.unmount());
+
+    state.ambientFluidMode = 'all';
+    state.backgroundStyle = 'default';
+    (state.setAmbientFluidMode as jest.Mock).mockClear();
+    (state.setBackgroundStyle as jest.Mock).mockClear();
+
+    act(() => {
+      tree = renderer.create(
+        <M3PaletteContext.Provider value={darkMono}>
+          <AppearancePreference />
+        </M3PaletteContext.Provider>,
+      );
+    });
+
+    act(() => {
+      findPressableByTestId(tree, 'background-style-slate').props.onPress();
+    });
+    expect(state.setBackgroundStyle).toHaveBeenCalledWith('slate');
+    expect(state.setAmbientFluidMode).toHaveBeenCalledWith('off');
+
+    act(() => tree.unmount());
+  });
+
+  it('renders Ambient Fluid TVFocusable segments cleanly on TV', () => {
+    mockIsTV = true;
+    const state = useThemeStore.getState();
+    const darkMono = buildPalette('dark', DEFAULT_SEED, '#000000');
+
+    let tree!: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(
+        <M3PaletteContext.Provider value={darkMono}>
+          <AppearancePreference />
+        </M3PaletteContext.Provider>,
+      );
+    });
+
+    for (const view of tree.root.findAllByType(View)) {
+      expect(StyleSheet.flatten(view.props.style)?.flexWrap).not.toBe('wrap');
+    }
+
+    for (const [testID, expectedMode] of [
+      ['ambient-fluid-mode-off', 'off'],
+      ['ambient-fluid-mode-info', 'info'],
+      ['ambient-fluid-mode-all', 'all'],
+    ] as const) {
+      const node = tree.root.find(
+        item => item.type === View && item.props.testID === testID,
+      );
+      act(() => {
+        node.props.onPress();
+      });
+      expect(state.setAmbientFluidMode).toHaveBeenCalledWith(expectedMode);
+    }
 
     act(() => tree.unmount());
   });

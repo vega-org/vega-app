@@ -80,14 +80,15 @@ describe('theme store', () => {
     expect(next.useThemeStore.getState().source).toBe('custom');
   });
 
-  it('defaults theme mode to dark and background style to default', () => {
+  it('defaults theme mode to dark, background style to default, and ambient fluid mode to off', () => {
     const store = loadStores();
 
     expect(store.useThemeStore.getState().mode).toBe('dark');
     expect(store.useThemeStore.getState().backgroundStyle).toBe('default');
+    expect(store.useThemeStore.getState().ambientFluidMode).toBe('off');
   });
 
-  it('persists theme mode and background style changes across reloads', () => {
+  it('persists theme mode, base background style, and ambient fluid mode across reloads', () => {
     const first = loadStores();
     first.useThemeStore.getState().setMode('system');
     first.useThemeStore.getState().setBackgroundStyle('dusk');
@@ -98,9 +99,60 @@ describe('theme store', () => {
 
     next.useThemeStore.getState().setMode('light');
     next.useThemeStore.getState().setBackgroundStyle('slate');
+    next.useThemeStore.getState().setAmbientFluidMode('info');
 
-    const reloaded = loadStores();
-    expect(reloaded.useThemeStore.getState().mode).toBe('light');
-    expect(reloaded.useThemeStore.getState().backgroundStyle).toBe('slate');
+    const withInfo = loadStores();
+    expect(withInfo.useThemeStore.getState().mode).toBe('light');
+    expect(withInfo.useThemeStore.getState().backgroundStyle).toBe('slate');
+    expect(withInfo.useThemeStore.getState().ambientFluidMode).toBe('info');
+
+    withInfo.useThemeStore.getState().setAmbientFluidMode('all');
+    const withAll = loadStores();
+    expect(withAll.useThemeStore.getState().backgroundStyle).toBe('slate');
+    expect(withAll.useThemeStore.getState().ambientFluidMode).toBe('all');
+
+    withAll.useThemeStore.getState().setAmbientFluidMode('off');
+    const withOff = loadStores();
+    expect(withOff.useThemeStore.getState().backgroundStyle).toBe('slate');
+    expect(withOff.useThemeStore.getState().ambientFluidMode).toBe('off');
+  });
+
+  it('migrates legacy ambient-fluid storage and persisted Zustand state cleanly', () => {
+    mockStorageValues.set('themeBackground', 'ambient-fluid');
+    const fromAllLegacy = loadStores();
+    expect(fromAllLegacy.useThemeStore.getState().backgroundStyle).toBe(
+      'default',
+    );
+    expect(fromAllLegacy.useThemeStore.getState().ambientFluidMode).toBe('all');
+
+    mockStorageValues.clear();
+    mockStorageValues.set('themeBackground', 'slate');
+    mockStorageValues.set('ambientFluidInfoOnly', true);
+    const fromInfoLegacy = loadStores();
+    expect(fromInfoLegacy.useThemeStore.getState().backgroundStyle).toBe(
+      'slate',
+    );
+    expect(fromInfoLegacy.useThemeStore.getState().ambientFluidMode).toBe(
+      'info',
+    );
+
+    mockStorageValues.clear();
+    mockStorageValues.set(
+      'theme-storage',
+      JSON.stringify({
+        state: {
+          backgroundStyle: 'ambient-fluid',
+          ambientFluidInfoOnly: false,
+        },
+        version: 0,
+      }),
+    );
+    const fromZustandLegacy = loadStores();
+    expect(fromZustandLegacy.useThemeStore.getState().backgroundStyle).toBe(
+      'default',
+    );
+    expect(fromZustandLegacy.useThemeStore.getState().ambientFluidMode).toBe(
+      'all',
+    );
   });
 });

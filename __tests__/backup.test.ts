@@ -441,4 +441,28 @@ describe('backup', () => {
     expect(() => restoreBackup(parsed)).not.toThrow();
     expect(mockHistoryState.items).toEqual([]);
   });
+
+  it('round-trips torrent and WARP routing settings in backup', () => {
+    mockValues.set('torrentEnabled', true);
+    mockValues.set('torrentSeedingEnabled', false);
+    mockValues.set('torrentRouteViaWarp', false);
+    mockValues.set('torrentWarpKillSwitch', true);
+
+    const raw = JSON.stringify(
+      createBackup({
+        settings: true,
+        library: false,
+        providers: false,
+        history: false,
+        progress: false,
+      }),
+    );
+    mockValues.clear();
+
+    restoreBackup(parseBackup(raw));
+    expect(mockValues.get('torrentEnabled')).toBe(true);
+    expect(mockValues.get('torrentSeedingEnabled')).toBe(false);
+    expect(mockValues.get('torrentRouteViaWarp')).toBe(false);
+    expect(mockValues.get('torrentWarpKillSwitch')).toBe(true);
+  });
 });

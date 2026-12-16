@@ -22,6 +22,7 @@ import {
   DownloadPauseSupportError,
 } from './downloadBackends/types';
 import {settingsStorage} from './storage';
+import {ensureTorrentEnabled} from './zustand/torrentConsentStore';
 import {
   createDownloadDirectoryName,
   createDownloadSeasonDirectoryName,
@@ -314,7 +315,20 @@ export const scheduleQueuedDownloads = async (): Promise<void> => {
       concurrency - occupiedDownloadSlots.size,
       0,
     );
-    const queued = getQueuedDownloads();
+    const torrentEnabled =
+      typeof settingsStorage.isTorrentEnabled === 'function'
+        ? settingsStorage.isTorrentEnabled()
+        : false;
+    const warpKillSwitchBlocked =
+      typeof settingsStorage.isTorrentWarpKillSwitchEnabled === 'function' &&
+      settingsStorage.isTorrentWarpKillSwitchEnabled() &&
+      typeof settingsStorage.isWarpEnabled === 'function' &&
+      !settingsStorage.isWarpEnabled();
+    const queued = getQueuedDownloads().filter(
+      item =>
+        (torrentEnabled && !warpKillSwitchBlocked) ||
+        item.sourceType !== 'torrent',
+    );
     queued.slice(0, availableSlots).forEach(record => {
       startOrResumeQueuedDownload(record).catch(() => undefined);
     });
@@ -341,6 +355,12 @@ export const startQueuedDownloadNow = async (
   const record = getRecord(downloadId);
   if (record.status !== 'queued' || !record.downloadLocation) {
     return;
+  }
+  if (record.sourceType === 'torrent' && !settingsStorage.isTorrentEnabled()) {
+    const allowed = await ensureTorrentEnabled('download');
+    if (!allowed) {
+      return;
+    }
   }
   useDownloadsStore.setState({storageFullHold: false});
   await startOrResumeQueuedDownload(record);
@@ -670,6 +690,12 @@ export const resumeDownload = async (downloadId: string): Promise<void> => {
   if (!backend.resume || !record.canResume || record.status !== 'paused') {
     return;
   }
+  if (record.sourceType === 'torrent' && !settingsStorage.isTorrentEnabled()) {
+    const allowed = await ensureTorrentEnabled('download');
+    if (!allowed) {
+      return;
+    }
+  }
   useDownloadsStore.setState({storageFullHold: false});
   // With no live job (for example after an app restart) the backend has
   // nothing to resume, so start the download again from the queue.
@@ -762,6 +788,12 @@ export const retryDownload = async (downloadId: string): Promise<void> => {
   const record = useDownloadsStore.getState().getDownload(downloadId);
   if (!record || !record.retryable) {
     return;
+  }
+  if (record.sourceType === 'torrent' && !settingsStorage.isTorrentEnabled()) {
+    const allowed = await ensureTorrentEnabled('download');
+    if (!allowed) {
+      return;
+    }
   }
   const location = await ensureDownloadLocationAccess(
     record.downloadLocation || settingsStorage.getDownloadLocationConfig(),

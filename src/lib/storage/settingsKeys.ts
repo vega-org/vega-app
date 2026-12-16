@@ -4,6 +4,8 @@ export enum SettingsKeys {
   IS_CUSTOM_THEME = 'isCustomTheme',
   THEME_MODE = 'themeMode',
   THEME_BACKGROUND = 'themeBackground',
+  AMBIENT_FLUID_MODE = 'ambientFluidMode',
+  AMBIENT_FLUID_INFO_ONLY = 'ambientFluidInfoOnly',
   SHOW_TAB_BAR_LABELS = 'showTabBarLabels',
   GLASS_TAB_BAR = 'glassTabBar',
   HIDE_GLASS_TAB_BAR_IN_SUBPAGES = 'hideGlassTabBarInSubpages',
@@ -116,7 +118,11 @@ export enum SettingsKeys {
   // Remote Playback
   ALWAYS_CAST_MODE = 'alwaysCastMode',
   ASK_LOCAL_FILE_FIRST = 'askLocalFileFirst',
+  TORRENT_ENABLED = 'torrentEnabled',
+  TORRENT_SEEDING_ENABLED = 'torrentSeedingEnabled',
   TORRENT_FULL_DOWNLOAD = 'torrentFullDownload',
+  TORRENT_ROUTE_VIA_WARP = 'torrentRouteViaWarp',
+  TORRENT_WARP_KILL_SWITCH = 'torrentWarpKillSwitch',
 
   // VegaSync
   SYNC_ENABLED = 'syncEnabled',

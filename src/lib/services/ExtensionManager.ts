@@ -4,6 +4,7 @@ import {
   readLocalBundledManifest,
   readLocalBundledModules,
 } from './localProviderBundle';
+import {parseManifestPayload} from '../providers/providerSources';
 import axios from 'axios';
 import {
   extensionStorage,
@@ -211,11 +212,9 @@ export class ExtensionManager {
           : authHeaders,
       });
 
-      if (!response.data || !Array.isArray(response.data)) {
-        throw new Error('Invalid manifest format');
-      }
+      const {items, name: manifestName} = parseManifestPayload(response.data);
 
-      const providers: ProviderExtension[] = response.data
+      const providers: ProviderExtension[] = items
         // A path that leaves the source folder is unsafe; skip that entry.
         .filter(
           (item: any) =>
@@ -236,6 +235,13 @@ export class ExtensionManager {
           ...(item.path ? {path: item.path} : {}),
           installed: false,
         }));
+
+      if (!this.testMode) {
+        extensionStorage.setProviderSourceName?.(
+          activeSource.author,
+          manifestName,
+        );
+      }
 
       // Cache the manifest
       extensionStorage.setManifestCache(providers, activeSource.author);
@@ -567,11 +573,19 @@ export class ExtensionManager {
    * Check if provider needs update
    */
   checkForUpdates(author?: string): ProviderExtension[] {
-    const activeAuthor = author || this.getActiveSource()?.author;
-    if (!activeAuthor) {
-      return [];
+    if (author) {
+      return extensionStorage.getProvidersNeedingUpdate(author);
     }
-    return extensionStorage.getProvidersNeedingUpdate(activeAuthor);
+    const selected = extensionStorage.getSelectedProviderSources?.();
+    if (selected !== undefined) {
+      return selected.flatMap(source =>
+        extensionStorage.getProvidersNeedingUpdate(source.author),
+      );
+    }
+    const activeAuthor = this.getActiveSource()?.author;
+    return activeAuthor
+      ? extensionStorage.getProvidersNeedingUpdate(activeAuthor)
+      : [];
   }
 
   /**
@@ -582,27 +596,42 @@ export class ExtensionManager {
       this.migrateLegacyCustomProviderSource();
 
       // Load providers from cache
-      const source = this.getActiveSource();
+      const selectedSources =
+        extensionStorage.getSelectedProviderSources?.() ??
+        (() => {
+          const fallback = this.getActiveSource();
+          return fallback ? [fallback] : [];
+        })();
       const installed = extensionStorage.getInstalledProviders();
-      const available = source
-        ? extensionStorage.getAvailableProviders(source.author)
-        : [];
+      const availableCount = selectedSources.reduce(
+        (total, source) =>
+          total + extensionStorage.getAvailableProviders(source.author).length,
+        0,
+      );
 
       console.log(`Loaded ${installed.length} installed providers`);
-      console.log(`Loaded ${available.length} available providers`);
+      console.log(`Loaded ${availableCount} available providers`);
 
-      if (!source) {
+      if (selectedSources.length === 0) {
         console.log('No provider source configured yet');
         return;
       }
 
-      // Try to fetch latest manifest if cache is expired
-      if (extensionStorage.isManifestCacheExpired(source.author)) {
-        try {
-          await this.fetchManifest(source, false);
-        } catch (error) {
-          console.warn('Failed to refresh manifest on startup:', error);
-        }
+      const expiredSources = selectedSources.filter(source =>
+        extensionStorage.isManifestCacheExpired(source.author),
+      );
+      if (expiredSources.length > 0) {
+        const results = await Promise.allSettled(
+          expiredSources.map(source => this.fetchManifest(source, false)),
+        );
+        results.forEach(result => {
+          if (result.status === 'rejected') {
+            console.warn(
+              'Failed to refresh manifest on startup:',
+              result.reason,
+            );
+          }
+        });
       }
     } catch (error) {
       console.error('Failed to initialize extension system:', error);

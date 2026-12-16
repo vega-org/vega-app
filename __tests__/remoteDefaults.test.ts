@@ -328,5 +328,18 @@ describe('remoteDefaults', () => {
       expect(mockStorage.get(VALUES_KEY)).toBe(previousValues);
       expect(mockStorage.get(FETCHED_AT_KEY)).toBe(previousFetchedAt);
     });
+
+    it('blocks remote overrides for torrent safety settings', () => {
+      expect(
+        parseRemoteDefaults({
+          defaults: {
+            [SettingsKeys.TORRENT_ENABLED]: true,
+            [SettingsKeys.TORRENT_SEEDING_ENABLED]: true,
+            [SettingsKeys.TORRENT_ROUTE_VIA_WARP]: false,
+            [SettingsKeys.TORRENT_WARP_KILL_SWITCH]: false,
+          },
+        }),
+      ).toEqual({});
+    });
   });
 });

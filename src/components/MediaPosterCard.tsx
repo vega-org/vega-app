@@ -9,7 +9,7 @@ import {
   type PressableStateCallbackType,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
-import {BlurView} from 'expo-blur';
+import {PosterCornerTag} from './PosterCornerTag';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import AppText from './ui/Text';
 import {isTV} from '../lib/tv/constants';
@@ -294,43 +294,11 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                       </AppText>
                     </View>
                   ) : activeTag != null && activeTag.trim().length > 0 ? (
-                    <View
-                      style={{
-                        position: 'absolute',
-                        top: 6,
-                        right: 6,
-                        borderRadius: Math.min(8, activeBorderRadius),
-                        overflow: 'hidden',
-                        zIndex: 5,
-                        shadowColor: '#000',
-                        shadowOffset: {width: 0, height: 2},
-                        shadowOpacity: 0.35,
-                        shadowRadius: 4,
-                        elevation: 4,
-                      }}>
-                      <BlurView
-                        intensity={45}
-                        tint="systemMaterialDark"
-                        style={{
-                          backgroundColor: 'rgba(255, 255, 255, 0.20)',
-                          paddingHorizontal: 7,
-                          paddingVertical: 2.5,
-                        }}>
-                        <AppText
-                          role="labelSmallEmphasized"
-                          style={{
-                            color: '#FFFFFF',
-                            fontWeight: '800',
-                            fontSize: 10,
-                            letterSpacing: 0.6,
-                            textShadowColor: 'rgba(0, 0, 0, 0.85)',
-                            textShadowOffset: {width: 0, height: 1},
-                            textShadowRadius: 3,
-                          }}>
-                          {activeTag.trim().toUpperCase()}
-                        </AppText>
-                      </BlurView>
-                    </View>
+                    <PosterCornerTag
+                      tag={activeTag}
+                      posterWidth={selected ? width - 8 : width}
+                      posterBorderRadius={activeBorderRadius}
+                    />
                   ) : null}
 
                   {selectionMode ? (

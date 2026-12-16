@@ -10,12 +10,20 @@ export type BackgroundPresetId =
   | 'dusk'
   | 'sage'
   | 'ember'
-  | 'velvet';
+  | 'velvet'
+  | 'ambient-fluid';
+
+export type BaseBackgroundPresetId = Exclude<
+  BackgroundPresetId,
+  'ambient-fluid'
+>;
+
+export type AmbientFluidMode = 'off' | 'info' | 'all';
 
 export type BackgroundPreset = {
   id: BackgroundPresetId;
   label: string;
-  kind: 'color' | 'gradient';
+  kind: 'color' | 'gradient' | 'ambient';
   dark: {
     base: HexColor;
     gradient?: readonly [HexColor, HexColor, HexColor];
@@ -107,7 +115,69 @@ export const THEME_BACKGROUND_PRESETS: BackgroundPreset[] = [
       gradient: ['#EFEAF6', '#F4F1F8', '#F7F5F9'],
     },
   },
+  {
+    id: 'ambient-fluid',
+    label: 'Ambient Fluid',
+    kind: 'ambient',
+    dark: {
+      base: '#0B0E11',
+      gradient: ['#2E2119', '#192226', '#0B0E11'],
+    },
+    light: {
+      base: '#F4F5F7',
+      gradient: ['#EFE4D8', '#E2ECEE', '#F4F5F7'],
+    },
+  },
 ];
+
+export const isAmbientBackground = (
+  value: unknown,
+): value is 'ambient-fluid' => value === 'ambient-fluid';
+
+export const isValidAmbientFluidMode = (
+  value: unknown,
+): value is AmbientFluidMode =>
+  value === 'off' || value === 'info' || value === 'all';
+
+export const normalizeBaseBackgroundStyle = (
+  backgroundStyle: BackgroundPresetId,
+): BaseBackgroundPresetId =>
+  isAmbientBackground(backgroundStyle) ? 'default' : backgroundStyle;
+
+export const resolveLegacyAmbientFluidMode = (
+  backgroundStyle: unknown,
+  ambientFluidInfoOnly: unknown,
+): AmbientFluidMode => {
+  if (ambientFluidInfoOnly === true) {
+    return 'info';
+  }
+  if (isAmbientBackground(backgroundStyle)) {
+    return 'all';
+  }
+  return 'off';
+};
+
+export const resolveAmbientFluidMode = (
+  ambientFluidMode: AmbientFluidMode | undefined,
+  backgroundStyle: BackgroundPresetId | undefined,
+): AmbientFluidMode =>
+  isValidAmbientFluidMode(ambientFluidMode)
+    ? ambientFluidMode
+    : isAmbientBackground(backgroundStyle)
+      ? 'all'
+      : 'off';
+
+export const resolveAppBackgroundStyle = (
+  backgroundStyle: BackgroundPresetId,
+  ambientFluidMode: AmbientFluidMode,
+): BackgroundPresetId =>
+  ambientFluidMode === 'all'
+    ? 'ambient-fluid'
+    : normalizeBaseBackgroundStyle(backgroundStyle);
+
+export const isInfoAmbientFluidEnabled = (
+  ambientFluidMode: AmbientFluidMode,
+): boolean => ambientFluidMode === 'info' || ambientFluidMode === 'all';
 
 export const isValidBackgroundPresetId = (
   value: unknown,

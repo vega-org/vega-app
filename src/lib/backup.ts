@@ -81,6 +81,8 @@ const BACKUP_SETTINGS: Record<string, SettingType> = {
   [SettingsKeys.SEEK_INTERVAL]: 'number',
   [SettingsKeys.PLAYBACK_SPEED]: 'number',
   [SettingsKeys.DEFAULT_RESIZE_MODE]: 'string',
+  [SettingsKeys.TORRENT_ENABLED]: 'bool',
+  [SettingsKeys.TORRENT_SEEDING_ENABLED]: 'bool',
   [SettingsKeys.TORRENT_FULL_DOWNLOAD]: 'bool',
   [SettingsKeys.ALWAYS_CAST_MODE]: 'bool',
   [SettingsKeys.ASK_LOCAL_FILE_FIRST]: 'bool',
@@ -107,6 +109,8 @@ const BACKUP_SETTINGS: Record<string, SettingType> = {
   [SettingsKeys.DOH_PROVIDER]: 'string',
   [SettingsKeys.DOH_CUSTOM_URL]: 'string',
   [SettingsKeys.WARP_ENABLED]: 'bool',
+  [SettingsKeys.TORRENT_ROUTE_VIA_WARP]: 'bool',
+  [SettingsKeys.TORRENT_WARP_KILL_SWITCH]: 'bool',
   [SettingsKeys.BYEDPI_ENABLED]: 'bool',
   [SettingsKeys.BYEDPI_CMD_ARGS]: 'string',
   [SettingsKeys.SKIP_IN_APP_WEBVIEW]: 'bool',
@@ -202,9 +206,15 @@ const isProviderModule = (value: unknown): value is ProviderModule =>
   !!(value as ProviderModule).modules &&
   typeof (value as ProviderModule).modules === 'object';
 
-const isProviderSource = (value: unknown): value is ProviderSource =>
-  typeof (value as ProviderSource)?.author === 'string' &&
-  typeof (value as ProviderSource)?.url === 'string';
+const isProviderSource = (value: unknown): value is ProviderSource => {
+  const source = value as ProviderSource;
+  return (
+    typeof source?.author === 'string' &&
+    typeof source?.url === 'string' &&
+    (source.name === undefined || typeof source.name === 'string') &&
+    (source.selected === undefined || typeof source.selected === 'boolean')
+  );
+};
 
 export const validateHistoryBackup = (value: unknown): void => {
   if (value === undefined) return;

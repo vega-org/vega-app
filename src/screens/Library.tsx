@@ -1,9 +1,9 @@
 import {scheduleWhenIdle} from '../lib/performance/idleWork';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {StatusBar} from 'expo-status-bar';
+import FocusedStatusBar from '../components/ui/FocusedStatusBar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
@@ -23,6 +23,7 @@ import MediaPosterCard from '../components/MediaPosterCard';
 import LibraryCollectionDialog from '../components/library/LibraryCollectionDialog';
 import LibraryIcon from '../components/library/LibraryIcon';
 import SettingsChoiceDialog from '../components/ui/SettingsChoiceDialog';
+import SearchField from '../components/ui/SearchField';
 import AppText from '../components/ui/Text';
 import {
   getItemCollectionIds,
@@ -31,11 +32,12 @@ import {
   type LibraryCollection,
   type WatchListItem,
 } from '../lib/storage';
-import {syncFromSharedFolder} from '../lib/sync/syncService';
+import {syncFromSharedFolderIfDue} from '../lib/sync/syncService';
 import {showAppDialog} from '../lib/zustand/appDialogStore';
 import useWatchListStore from '../lib/zustand/watchListStore';
 import useLocalContentStore from '../lib/zustand/localContentStore';
 import {localLibraryItem} from '../lib/localContent/library';
+import {matchesLibraryQuery, splitLibrarySearchQuery} from '../lib/library/search';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {useThemeBackdrop} from '../theme/ThemeBackdropContext';
 import {isLightHex} from '../theme/seeds';
@@ -69,7 +71,6 @@ const Library = () => {
   const insets = useSafeAreaInsets();
   const colors = useM3Colors();
   const ThemeBackdrop = useThemeBackdrop();
-  const isFocused = useIsFocused();
   const statusBarStyle = isLightHex(colors?.background) ? 'dark' : 'light';
   const floatingTabBarInset = useFloatingTabBarInset();
   const focusBorderColor = useTVFocusBorderColor();
@@ -93,6 +94,8 @@ const Library = () => {
     return librarySortChoices.find(choice => choice.value === saved)?.value ?? 'recent';
   });
   const [sortPickerVisible, setSortPickerVisible] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [editor, setEditor] = useState<EditorState>({visible: false});
   const [selectedLinks, setSelectedLinks] = useState<Set<string>>(new Set());
   const [isSelectionModeActive, setIsSelectionModeActive] = useState(false);
@@ -157,20 +160,28 @@ const Library = () => {
     }
     return result;
   }, [watchList, existingIds]);
+  const searchTokens = useMemo(
+    () => splitLibrarySearchQuery(searchQuery),
+    [searchQuery],
+  );
   const visibleItems = useMemo(() => {
     const items = activeCollection
       ? watchList.filter(item =>
           getItemCollectionIds(item, existingIds).includes(activeCollection.id),
         )
       : watchList;
-    const sorted = [...items].reverse();
+    const matched =
+      searchTokens.length > 0
+        ? items.filter(item => matchesLibraryQuery(item.title, searchTokens))
+        : items;
+    const sorted = [...matched].reverse();
     if (sort === 'recent') return sorted;
 
     const direction = sort === 'title-asc' ? 1 : -1;
     return sorted.sort(
       (a, b) => direction * titleCollator.compare(a.title, b.title),
     );
-  }, [watchList, activeCollection, existingIds, sort]);
+  }, [watchList, activeCollection, existingIds, sort, searchTokens]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -213,7 +224,7 @@ const Library = () => {
 
   useFocusEffect(
     useCallback(() => {
-      return scheduleWhenIdle(() => syncFromSharedFolder());
+      return scheduleWhenIdle(() => syncFromSharedFolderIfDue(), 1500);
     }, []),
   );
 
@@ -254,6 +265,9 @@ const Library = () => {
 
   const handleCardLongPress = (item: WatchListItem) => {
     triggerHaptic(HapticFeedbackTypes.impactMedium);
+    // Selection mode replaces the search toolbar, so close search and drop any active query.
+    setSearchOpen(false);
+    setSearchQuery('');
     setIsSelectionModeActive(true);
     toggleSelected(item.link);
   };
@@ -267,13 +281,21 @@ const Library = () => {
   // Declared after handleExitSelection: React Compiler skips components that
   // read a value before its declaration.
   useEffect(() => {
-    if (!isSelectionMode) return;
+    if (!isSelectionMode && !searchOpen) return;
     const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
-      handleExitSelection();
-      return true;
+      if (isSelectionMode) {
+        handleExitSelection();
+        return true;
+      }
+      if (searchOpen) {
+        setSearchQuery('');
+        setSearchOpen(false);
+        return true;
+      }
+      return false;
     });
     return () => backSub.remove();
-  }, [isSelectionMode]);
+  }, [isSelectionMode, searchOpen]);
 
   const selectFilter = (id: string) => {
     if (id === filter) return;
@@ -544,7 +566,7 @@ const Library = () => {
         paddingTop: isTV ? 0 : insets.top,
       }}>
       <ThemeBackdrop />
-      {isFocused && <StatusBar style={statusBarStyle} />}
+      <FocusedStatusBar style={statusBarStyle} />
 
       {/* Top Selection Header Toolbar */}
       {isSelectionMode ? (
@@ -635,6 +657,7 @@ const Library = () => {
               style={{
                 alignItems: 'center',
                 flexDirection: 'row',
+                gap: 12,
                 justifyContent: 'space-between',
                 marginBottom: 12,
                 marginTop: isTV ? 16 : 8,
@@ -643,11 +666,44 @@ const Library = () => {
               }}>
               <AppText
                 role="headlineLargeEmphasized"
+                numberOfLines={1}
+                style={{flexShrink: 1}}
                 className="text-m3-on-background">
                 Library
               </AppText>
               <View
-                style={{alignItems: 'center', flexDirection: 'row', gap: 8}}>
+                style={{
+                  alignItems: 'center',
+                  flexDirection: 'row',
+                  flexShrink: 0,
+                  gap: 6,
+                }}>
+                <TVFocusable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    searchOpen ? 'Close search' : 'Search library'
+                  }
+                  onPress={() => {
+                    triggerHaptic(HapticFeedbackTypes.effectClick);
+                    if (searchOpen) setSearchQuery('');
+                    setSearchOpen(!searchOpen);
+                  }}
+                  borderRadius={18}
+                  focusBorderColor={focusBorderColor}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: colors.surfaceContainerHigh,
+                    borderRadius: 18,
+                    height: 36,
+                    justifyContent: 'center',
+                    width: 36,
+                  }}>
+                  <MaterialCommunityIcons
+                    name={searchOpen ? 'close' : 'magnify'}
+                    size={20}
+                    color={colors.primary}
+                  />
+                </TVFocusable>
                 <TVFocusable
                   accessibilityRole="button"
                   accessibilityLabel={
@@ -658,11 +714,14 @@ const Library = () => {
                   borderRadius={18}
                   focusBorderColor={focusBorderColor}
                   style={{
-                    padding: 8,
-                    borderRadius: 18,
+                    alignItems: 'center',
                     backgroundColor: colors.surfaceContainerHigh,
+                    borderRadius: 18,
+                    height: 36,
+                    justifyContent: 'center',
+                    width: 36,
                   }}>
-                  <MaterialCommunityIcons name="sort" size={22} color={colors.primary} />
+                  <MaterialCommunityIcons name="sort" size={20} color={colors.primary} />
                 </TVFocusable>
                 <TVFocusable
                   accessibilityRole="button"
@@ -670,8 +729,15 @@ const Library = () => {
                   onPress={() => navigation.navigate('LocalContent', {collectionId: activeCollection?.id})}
                   borderRadius={18}
                   focusBorderColor={focusBorderColor}
-                  style={{padding: 8, borderRadius: 18, backgroundColor: colors.surfaceContainerHigh}}>
-                  <MaterialCommunityIcons name="folder-play-outline" size={22} color={colors.primary} />
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: colors.surfaceContainerHigh,
+                    borderRadius: 18,
+                    height: 36,
+                    justifyContent: 'center',
+                    width: 36,
+                  }}>
+                  <MaterialCommunityIcons name="folder-play-outline" size={20} color={colors.primary} />
                 </TVFocusable>
                 {editableCollection ? (
                   <TVFocusable
@@ -709,6 +775,8 @@ const Library = () => {
                     nextFocusDown={activeChipNode ?? undefined}
                     onPress={() => {
                       triggerHaptic(HapticFeedbackTypes.effectClick);
+                      setSearchOpen(false);
+                      setSearchQuery('');
                       setIsSelectionModeActive(true);
                     }}
                     borderRadius={18}
@@ -720,24 +788,43 @@ const Library = () => {
                       borderRadius: 18,
                       flexDirection: 'row',
                       gap: 6,
+                      height: 36,
                       justifyContent: 'center',
-                      minHeight: 36,
-                      paddingHorizontal: 14,
+                      paddingHorizontal: isTV ? 14 : 0,
+                      width: isTV ? undefined : 36,
                     }}>
                     <MaterialCommunityIcons
                       name="checkbox-multiple-marked-outline"
-                      size={18}
+                      size={19}
                       color={colors.primary}
                     />
-                    <AppText
-                      role="labelLargeEmphasized"
-                      style={{color: colors.primary}}>
-                      Select
-                    </AppText>
+                    {isTV ? (
+                      <AppText
+                        role="labelLargeEmphasized"
+                        style={{color: colors.primary}}>
+                        Select
+                      </AppText>
+                    ) : null}
                   </TVFocusable>
                 ) : null}
               </View>
             </View>
+            {searchOpen ? (
+              <View
+                style={{
+                  paddingLeft: isTV ? 12 : 6,
+                  paddingRight: isTV ? 48 : 6,
+                  marginBottom: 10,
+                }}>
+                <SearchField
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  onSubmit={() => {}}
+                  onClear={() => setSearchQuery('')}
+                  placeholder="Search library"
+                />
+              </View>
+            ) : null}
             {renderChips()}
           </>
         ) : null}
@@ -779,7 +866,13 @@ const Library = () => {
         )) : (
           <View className="flex-1">
             <View className="items-center justify-center mt-16 mb-12 px-6">
-              {activeCollection ? (
+              {searchTokens.length > 0 ? (
+                <MaterialCommunityIcons
+                  name="magnify-close"
+                  size={72}
+                  color={colors.onSurfaceVariant}
+                />
+              ) : activeCollection ? (
                 <LibraryIcon
                   icon={activeCollection.icon}
                   color={activeCollection.color}
@@ -797,14 +890,18 @@ const Library = () => {
                 role="titleMedium"
                 className="mt-4 text-center"
                 style={{color: colors.onSurface}}>
-                {activeCollection
-                  ? `${activeCollection.name} is empty`
-                  : 'Your library is empty'}
+                {searchTokens.length > 0
+                  ? `No matches for "${searchQuery.trim()}"`
+                  : activeCollection
+                    ? `${activeCollection.name} is empty`
+                    : 'Your library is empty'}
               </AppText>
               <AppText
                 role="bodyMedium"
                 className="mt-2 text-center text-m3-on-surface-variant">
-                Use Save on a title to add it here.
+                {searchTokens.length > 0
+                  ? 'Try a different title, or clear the search.'
+                  : 'Use Save on a title to add it here.'}
               </AppText>
             </View>
           </View>

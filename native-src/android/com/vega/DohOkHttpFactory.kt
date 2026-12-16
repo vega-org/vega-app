@@ -13,6 +13,7 @@ import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -150,10 +151,10 @@ class DohOkHttpFactory(private val cacheDir: File) : OkHttpClientFactory {
                     }
                     val warpPort = warpProxyPort
                     if (warpPort != null && warpPort > 0) {
-                        VegaLog.d(TAG, "Routing ${uri?.host} through WARP HTTP proxy on port $warpPort")
+                        VegaLog.d(TAG, "Routing ${uri?.host} through WARP SOCKS5 proxy on port $warpPort")
                         // WARP only: a direct fallback would quietly send requests past WARP,
                         // straight into the block.
-                        return listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", warpPort)))
+                        return listOf(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", warpPort)))
                     }
                     // For ByeDPI, return Proxy.NO_PROXY so OkHttp resolves DNS via DoH,
                     // and ByeDpiSocketFactory routes the TCP connection to ByeDPI with the resolved IP!
@@ -237,78 +238,13 @@ class ByeDpiSocket : Socket() {
         try {
             val input = getInputStream()
             val output = getOutputStream()
-
-            // 2. SOCKS5 greeting: VER=5, NMETHODS=1, METHOD=0 (No Authentication)
-            output.write(byteArrayOf(0x05, 0x01, 0x00))
-            output.flush()
-
-            val greetingResp = ByteArray(2)
-            readFully(input, greetingResp)
-            if (greetingResp[0] != 0x05.toByte() || greetingResp[1] != 0x00.toByte()) {
-                throw IOException("SOCKS5 greeting failed: ver=${greetingResp[0]}, auth=${greetingResp[1]}")
-            }
-
-            // 3. SOCKS5 request: VER=5, CMD=1 (CONNECT), RSV=0, ATYP
-            val targetPort = inetEndpoint.port
-            val targetIp = hostAddress?.address
-
-            if (targetIp != null) {
-                // Pass the DoH-resolved IP directly (IPv4 or IPv6) so ByeDPI skips local DNS
-                val isIpv4 = targetIp.size == 4
-                val atyp = if (isIpv4) 0x01.toByte() else 0x04.toByte()
-                val req = ByteArray(4 + targetIp.size + 2)
-                req[0] = 0x05
-                req[1] = 0x01
-                req[2] = 0x00
-                req[3] = atyp
-                System.arraycopy(targetIp, 0, req, 4, targetIp.size)
-                req[req.size - 2] = (targetPort ushr 8).toByte()
-                req[req.size - 1] = (targetPort and 0xFF).toByte()
-                output.write(req)
-                output.flush()
-            } else {
-                val domainBytes = (inetEndpoint.hostString ?: "").toByteArray(Charsets.UTF_8)
-                val req = ByteArray(4 + 1 + domainBytes.size + 2)
-                req[0] = 0x05
-                req[1] = 0x01
-                req[2] = 0x00
-                req[3] = 0x03.toByte() // DOMAIN
-                req[4] = domainBytes.size.toByte()
-                System.arraycopy(domainBytes, 0, req, 5, domainBytes.size)
-                req[req.size - 2] = (targetPort ushr 8).toByte()
-                req[req.size - 1] = (targetPort and 0xFF).toByte()
-                output.write(req)
-                output.flush()
-            }
-
-            // 4. SOCKS5 response header: VER, REP, RSV, ATYP
-            val respHeader = ByteArray(4)
-            readFully(input, respHeader)
-            val rep = respHeader[1].toInt() and 0xFF
-            if (rep != 0x00) {
-                throw IOException("SOCKS5 connect error code: $rep")
-            }
-
-            // Consume bound address
-            when (respHeader[3].toInt() and 0xFF) {
-                0x01 -> { // IPv4: 4 bytes IP + 2 bytes port
-                    val bnd = ByteArray(6)
-                    readFully(input, bnd)
-                }
-                0x03 -> { // Domain: 1 byte len + len bytes + 2 bytes port
-                    val len = input.read()
-                    if (len < 0) throw EOFException("Unexpected EOF reading SOCKS5 domain length")
-                    val bnd = ByteArray(len + 2)
-                    readFully(input, bnd)
-                }
-                0x04 -> { // IPv6: 16 bytes IP + 2 bytes port
-                    val bnd = ByteArray(18)
-                    readFully(input, bnd)
-                }
-                else -> {
-                    throw IOException("Unsupported SOCKS5 ATYP: ${respHeader[3]}")
-                }
-            }
+            performSocks5ConnectHandshake(
+                input = input,
+                output = output,
+                targetHost = inetEndpoint.hostString ?: "",
+                targetPort = inetEndpoint.port,
+                resolvedIp = hostAddress?.address,
+            )
         } catch (e: Exception) {
             // Usually one unreachable address; OkHttp tries the next one, still through ByeDPI.
             VegaLog.w(TAG, "ByeDPI handshake failed on port $byeDpiPort: ${e.message}")
@@ -317,16 +253,151 @@ class ByeDpiSocket : Socket() {
             soTimeout = oldSoTimeout
         }
     }
+}
 
-    private fun readFully(input: InputStream, buffer: ByteArray) {
-        var offset = 0
-        while (offset < buffer.size) {
-            val bytesRead = input.read(buffer, offset, buffer.size - offset)
-            if (bytesRead < 0) {
-                throw EOFException("Unexpected EOF during SOCKS5 handshake")
-            }
-            offset += bytesRead
+internal fun parseIpLiteralBytes(rawHost: String): ByteArray? {
+    var host = rawHost.trim()
+    if (host.startsWith("[") && host.endsWith("]") && host.length > 2) {
+        host = host.substring(1, host.length - 1)
+    }
+    val zoneIdx = host.indexOf('%')
+    if (zoneIdx >= 0) {
+        host = host.substring(0, zoneIdx)
+    }
+    if (host.isEmpty()) return null
+    val ipv4Parts = host.split('.')
+    if (ipv4Parts.size == 4 && ipv4Parts.all { it.isNotEmpty() && it.length <= 3 && it.all(Char::isDigit) }) {
+        val bytes = ByteArray(4)
+        for (i in 0 until 4) {
+            val num = ipv4Parts[i].toIntOrNull() ?: return null
+            if (num !in 0..255) return null
+            bytes[i] = num.toByte()
         }
+        return bytes
+    }
+    if (host.contains(':') && host.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == ':' || it == '.' }) {
+        return try {
+            InetAddress.getByName(host).address
+        } catch (_: Exception) {
+            null
+        }
+    }
+    return null
+}
+
+private fun readSocksFully(input: InputStream, buffer: ByteArray) {
+    var offset = 0
+    while (offset < buffer.size) {
+        val bytesRead = input.read(buffer, offset, buffer.size - offset)
+        if (bytesRead < 0) {
+            throw EOFException("Unexpected EOF during SOCKS5 handshake")
+        }
+        offset += bytesRead
+    }
+}
+
+internal fun performSocks5ConnectHandshake(
+    input: InputStream,
+    output: OutputStream,
+    targetHost: String,
+    targetPort: Int,
+    resolvedIp: ByteArray? = null,
+) {
+    if (targetPort !in 1..65535) {
+        throw IOException("Invalid SOCKS5 target port: $targetPort")
+    }
+
+    // 1. SOCKS5 greeting: VER=5, NMETHODS=1, METHOD=0 (No Authentication)
+    output.write(byteArrayOf(0x05, 0x01, 0x00))
+    output.flush()
+
+    val greetingResp = ByteArray(2)
+    readSocksFully(input, greetingResp)
+    if (greetingResp[0] != 0x05.toByte() || greetingResp[1] != 0x00.toByte()) {
+        throw IOException("SOCKS5 greeting failed: ver=${greetingResp[0]}, auth=${greetingResp[1]}")
+    }
+
+    // 2. SOCKS5 request: VER=5, CMD=1 (CONNECT), RSV=0, ATYP
+    val targetIp = resolvedIp ?: parseIpLiteralBytes(targetHost)
+    if (targetIp != null) {
+        if (targetIp.size != 4 && targetIp.size != 16) {
+            throw IOException("Unsupported IP address length: ${targetIp.size}")
+        }
+        val atyp = if (targetIp.size == 4) 0x01.toByte() else 0x04.toByte()
+        val req = ByteArray(4 + targetIp.size + 2)
+        req[0] = 0x05
+        req[1] = 0x01
+        req[2] = 0x00
+        req[3] = atyp
+        System.arraycopy(targetIp, 0, req, 4, targetIp.size)
+        req[req.size - 2] = (targetPort ushr 8).toByte()
+        req[req.size - 1] = (targetPort and 0xFF).toByte()
+        output.write(req)
+        output.flush()
+    } else {
+        var domain = targetHost.trim()
+        if (domain.startsWith("[") && domain.endsWith("]") && domain.length > 2) {
+            domain = domain.substring(1, domain.length - 1)
+        }
+        val domainBytes = domain.toByteArray(Charsets.UTF_8)
+        if (domainBytes.isEmpty() || domainBytes.size > 255) {
+            throw IOException("Invalid SOCKS5 domain host: $targetHost")
+        }
+        val req = ByteArray(4 + 1 + domainBytes.size + 2)
+        req[0] = 0x05
+        req[1] = 0x01
+        req[2] = 0x00
+        req[3] = 0x03.toByte() // DOMAIN
+        req[4] = domainBytes.size.toByte()
+        System.arraycopy(domainBytes, 0, req, 5, domainBytes.size)
+        req[req.size - 2] = (targetPort ushr 8).toByte()
+        req[req.size - 1] = (targetPort and 0xFF).toByte()
+        output.write(req)
+        output.flush()
+    }
+
+    // 3. SOCKS5 response header: VER, REP, RSV, ATYP
+    val respHeader = ByteArray(4)
+    readSocksFully(input, respHeader)
+    val rep = respHeader[1].toInt() and 0xFF
+    if (rep != 0x00) {
+        throw IOException("SOCKS5 connect error code: $rep")
+    }
+
+    // Consume bound address
+    when (respHeader[3].toInt() and 0xFF) {
+        0x01 -> readSocksFully(input, ByteArray(6))
+        0x03 -> {
+            val len = input.read()
+            if (len < 0) throw EOFException("Unexpected EOF reading SOCKS5 domain length")
+            readSocksFully(input, ByteArray(len + 2))
+        }
+        0x04 -> readSocksFully(input, ByteArray(18))
+        else -> throw IOException("Unsupported SOCKS5 ATYP: ${respHeader[3]}")
+    }
+}
+
+internal fun connectSocks5(
+    socket: Socket,
+    proxyHost: String,
+    proxyPort: Int,
+    targetHost: String,
+    targetPort: Int,
+    timeoutMs: Int = 15_000,
+): Socket {
+    try {
+        socket.connect(InetSocketAddress(proxyHost, proxyPort), timeoutMs)
+        socket.soTimeout = timeoutMs
+        performSocks5ConnectHandshake(
+            input = socket.getInputStream(),
+            output = socket.getOutputStream(),
+            targetHost = targetHost,
+            targetPort = targetPort,
+        )
+        return socket
+    } catch (e: Exception) {
+        try { socket.close() } catch (_: Exception) {}
+        throw e
     }
 }
 

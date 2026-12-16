@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Feather from '@expo/vector-icons/Feather';
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {BackHandler, FlatList, View} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
@@ -18,7 +18,7 @@ import {
   markLocalEpisodesWatched,
   readLocalProgress,
 } from '../../lib/localContent/progress';
-import {settingsStorage} from '../../lib/storage';
+import {settingsStorage, watchProgressStorage} from '../../lib/storage';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
@@ -31,7 +31,7 @@ import MaterialDialogSurface from '../ui/MaterialDialogSurface';
 import EpisodeDetailsDialog from '../EpisodeDetailsDialog';
 import LocalVideoThumbnail from './LocalVideoThumbnail';
 import LocalResumeCard from './LocalResumeCard';
-import {getWatchedFraction} from '../../lib/player/upNext';
+import {isWatched} from '../../lib/player/upNext';
 
 /** Browsing actions shared by Library and Continue Watching. File deletion lives in Downloads. */
 export default function LocalEpisodeList({title}: {title: LocalTitle}) {
@@ -45,11 +45,19 @@ export default function LocalEpisodeList({title}: {title: LocalTitle}) {
   const [actionUri, setActionUri] = useState<string | null>(null);
   const [detailsUri, setDetailsUri] = useState<string | null>(null);
   const [selection, setSelection] = useState<Set<string> | null>(null);
-  const [, refreshProgress] = useState(0);
+  const [progressVersion, setProgressVersion] = useState(0);
+  const bumpProgress = useCallback(
+    () => setProgressVersion(value => value + 1),
+    [],
+  );
+  useEffect(
+    () => watchProgressStorage?.subscribe?.(bumpProgress),
+    [bumpProgress],
+  );
   useFocusEffect(
     useCallback(() => {
-      refreshProgress(value => value + 1);
-    }, []),
+      bumpProgress();
+    }, [bumpProgress]),
   );
   useFocusEffect(
     useCallback(() => {
@@ -99,12 +107,14 @@ export default function LocalEpisodeList({title}: {title: LocalTitle}) {
     );
   }, [title.episodes, title.metadata?.videos]);
   const metadataFor = (uri: string) => metadataByUri.get(uri);
-  const completed = (uri: string) => {
-    const progress = readLocalProgress(uri);
-    return (
-      progress.duration > 0 && progress.position / progress.duration > getWatchedFraction()
-    );
-  };
+  const completed = useCallback(
+    (uri: string) => {
+      if (progressVersion < 0) return false;
+      const progress = readLocalProgress(uri);
+      return isWatched(progress.position, progress.duration);
+    },
+    [progressVersion],
+  );
   const play = (uri: string, cast = false) => {
     const params = getLocalPlayerParams(title, uri);
     if (params)
@@ -124,8 +134,12 @@ export default function LocalEpisodeList({title}: {title: LocalTitle}) {
     markLocalEpisodesWatched(title, uris, watched);
     setActionUri(null);
     setSelection(null);
-    refreshProgress(value => value + 1);
+    bumpProgress();
   };
+  const listExtraData = useMemo(
+    () => ({progressVersion, actionUri, selection}),
+    [progressVersion, actionUri, selection],
+  );
   const actionEpisode = episodes.find(episode => episode.uri === actionUri);
   const selectedUris = episodes
     .filter(episode => selection?.has(episode.uri))
@@ -176,7 +190,7 @@ export default function LocalEpisodeList({title}: {title: LocalTitle}) {
   );
   return (
     <View style={{gap: 16}}>
-      <LocalResumeCard title={title} />
+      <LocalResumeCard title={title} progressVersion={progressVersion} />
       <DropdownField
         options={seasons}
         value={activeSeason}
@@ -223,6 +237,7 @@ export default function LocalEpisodeList({title}: {title: LocalTitle}) {
       <FlatList
         scrollEnabled={false}
         data={shown}
+        extraData={listExtraData}
         keyExtractor={episode => episode.uri}
         ListEmptyComponent={
           <AppText style={{color: colors.onSurfaceVariant}}>

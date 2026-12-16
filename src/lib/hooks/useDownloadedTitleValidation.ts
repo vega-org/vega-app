@@ -13,7 +13,6 @@ export const useDownloadedTitleValidation = (
   useEffect(() => {latestIds.current = recordIds;}, [recordIds]);
   const [validatedScope, setValidatedScope] = useState<string | null>(null);
   useFocusEffect(useCallback(() => {
-    setValidatedScope(null);
     const ids = new Set(latestIds.current);
     return scheduleWhenIdle(async signal => {
       await reconcileCompletedDownloadOutputs(signal, ids).catch(error => {

@@ -9,6 +9,9 @@ import {
   type LocalTitle,
 } from '../../lib/localContent/model';
 import {localContentLink} from '../../lib/localContent/library';
+import {readLocalProgress} from '../../lib/localContent/progress';
+import {isWatched} from '../../lib/player/upNext';
+import {watchProgressStorage} from '../../lib/storage';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import LocalVideoThumbnail from './LocalVideoThumbnail';
 import {TVFocusable} from '../tv';
@@ -36,6 +39,20 @@ export default function LocalSeasonList({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selecting, setSelecting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [progressVersion, setProgressVersion] = useState(0);
+  const bumpProgress = useCallback(
+    () => setProgressVersion(value => value + 1),
+    [],
+  );
+  useEffect(
+    () => watchProgressStorage?.subscribe?.(bumpProgress),
+    [bumpProgress],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      bumpProgress();
+    }, [bumpProgress]),
+  );
   useFocusEffect(
     useCallback(() => {
       if (!selecting) return;
@@ -101,6 +118,18 @@ export default function LocalSeasonList({
     () => title.episodes.filter(e => e.folder === activeSeason),
     [title.episodes, activeSeason],
   );
+  const completed = useCallback(
+    (uri: string) => {
+      if (progressVersion < 0) return false;
+      const progress = readLocalProgress(uri);
+      return isWatched(progress.position, progress.duration);
+    },
+    [progressVersion],
+  );
+  const listExtraData = useMemo(
+    () => ({progressVersion, selecting, selected, deleting}),
+    [progressVersion, selecting, selected, deleting],
+  );
   const selectionMenu = useMemo(
     () =>
       selecting ? (
@@ -148,7 +177,7 @@ export default function LocalSeasonList({
   }, [setOverlay, selectionMenu]);
   return (
     <View style={{gap: 18}}>
-      <LocalResumeCard title={title} />
+      <LocalResumeCard title={title} progressVersion={progressVersion} />
       <View
         style={{
           flexDirection: 'row',
@@ -185,6 +214,7 @@ export default function LocalSeasonList({
       <FlatList
         scrollEnabled={false}
         data={episodes}
+        extraData={listExtraData}
         keyExtractor={episode => episode.uri}
         ListEmptyComponent={
           <AppText style={{color: colors.onSurfaceVariant}}>
@@ -209,6 +239,7 @@ export default function LocalSeasonList({
               selecting={selecting}
               selected={selected.has(item.uri)}
               busy={deleting}
+              isCompleted={completed(item.uri)}
               onLongPress={() => {
                 setSelecting(true);
                 toggleSelected(item.uri);

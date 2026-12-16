@@ -17,6 +17,11 @@ import useNavigationPreferencesStore from '../../../lib/zustand/navigationPrefer
 import {Toast} from '../../../platform/feedback';
 import {isDynamicColorAvailable} from '../../../platform/materialColors';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
+import {
+  normalizeBaseBackgroundStyle,
+  resolveAmbientFluidMode,
+  type BaseBackgroundPresetId,
+} from '../../../theme/backgrounds';
 import {isLightHex, M3_SEEDS, readableOnColor} from '../../../theme/seeds';
 import BackgroundStylePicker from './BackgroundStylePicker';
 import ThemeModeSelector from './ThemeModeSelector';
@@ -51,8 +56,16 @@ const AppearancePreference = () => {
   const setPrimary = useThemeStore(state => state.setPrimary);
   const mode = useThemeStore(state => state.mode);
   const setMode = useThemeStore(state => state.setMode);
-  const backgroundStyle = useThemeStore(state => state.backgroundStyle);
+  const backgroundStyle =
+    useThemeStore(state => state.backgroundStyle) ?? 'default';
   const setBackgroundStyle = useThemeStore(state => state.setBackgroundStyle);
+  const rawAmbientFluidMode = useThemeStore(state => state.ambientFluidMode);
+  const setAmbientFluidMode = useThemeStore(state => state.setAmbientFluidMode);
+  const ambientFluidMode = resolveAmbientFluidMode(
+    rawAmbientFluidMode,
+    backgroundStyle,
+  );
+  const baseBackgroundStyle = normalizeBaseBackgroundStyle(backgroundStyle);
   const colors = useM3Colors();
   const isLight = isLightHex(colors.background);
 
@@ -64,6 +77,12 @@ const AppearancePreference = () => {
   );
 
   const wallpaperActive = source === 'wallpaper';
+  const handleBackgroundStyleSelect = (nextStyle: BaseBackgroundPresetId) => {
+    setBackgroundStyle(nextStyle);
+    if (ambientFluidMode === 'all') {
+      setAmbientFluidMode('off');
+    }
+  };
   const dividerStyle = {
     height: 1,
     backgroundColor: colors.outlineVariant,
@@ -193,11 +212,13 @@ const AppearancePreference = () => {
         <AppText
           role="bodySmall"
           style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
-          Minimal neutral tones or subtle ambient gradients
+          Minimal neutral tones, subtle gradients, or dynamic ambient lighting
         </AppText>
         <BackgroundStylePicker
-          backgroundStyle={backgroundStyle}
-          onSelect={setBackgroundStyle}
+          backgroundStyle={baseBackgroundStyle}
+          ambientFluidMode={ambientFluidMode}
+          onSelectBackgroundStyle={handleBackgroundStyleSelect}
+          onSelectAmbientFluidMode={setAmbientFluidMode}
         />
       </View>
 

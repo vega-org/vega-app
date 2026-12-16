@@ -9,7 +9,7 @@ import {
 } from '@react-navigation/native-stack';
 import {StatusBar} from 'expo-status-bar';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Platform, BackHandler, FlatList, Image, Linking, RefreshControl, UIManager, View, findNodeHandle} from 'react-native';
+import {Platform, BackHandler, FlatList, Image, Linking, RefreshControl, UIManager, View, findNodeHandle, useWindowDimensions} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {HomeStackParamList, RootStackParamList, TabStackParamList} from '../../App';
@@ -39,7 +39,22 @@ import useWatchListStore from '../../lib/zustand/watchListStore';
 import {M3PaletteContext, useM3Colors} from '../../theme/M3PaletteContext';
 import type {MaterialColors} from '../../theme/colors';
 import {buildDetailPalette} from '../../theme/detailPalette';
+import {
+  isInfoAmbientFluidEnabled,
+  resolveAmbientFluidMode,
+} from '../../theme/backgrounds';
+import {
+  resolveAmbientBackdrop,
+  type AmbientArtworkColors,
+  type ResolvedAmbientBackdrop,
+} from '../../theme/ambientPalette';
+import {AmbientBackdrop, AmbientSheetBackdrop} from '../../theme/AmbientBackdrop';
 import {isLightHex} from '../../theme/seeds';
+import {
+  extractImageAmbientPalette,
+  getCachedAmbientPalette,
+} from '../../lib/imageAccent';
+import useThemeStore from '../../lib/zustand/themeStore';
 import ContentOverview, {
   shouldShowSearchInOverview,
 } from './components/ContentOverview';
@@ -59,6 +74,7 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Info'>;
 
 export default function Info({route, navigation}: Props): React.JSX.Element {
   const colors = useM3Colors();
+  const {height: viewportHeight} = useWindowDimensions();
   const floatingTabBarInset = useFloatingTabBarInset();
   const searchNavigation =
     useNavigation<NativeStackNavigationProp<TabStackParamList>>();
@@ -160,11 +176,16 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const displayLogo = meta?.logo || info?.logo;
   const synopsis =
     meta?.description || info?.synopsis || 'No synopsis available';
-  const posterImage =
+  const realPosterImage =
     info?.poster ||
     meta?.poster ||
     route.params.poster ||
-    info?.image ||
+    info?.image;
+  const realBackgroundImage = isMetaLoading
+    ? undefined
+    : meta?.background || info?.image;
+  const posterImage =
+    realPosterImage ||
     'https://placehold.jp/24/363636/ffffff/500x750.png?text=Vega';
   const backgroundImage =
     meta?.background ||
@@ -191,6 +212,79 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const detailColors = useMemo<MaterialColors>(
     () => (imageAccent ? buildDetailPalette(colors, imageAccent) : colors),
     [colors, imageAccent],
+  );
+  const backgroundStyle = useThemeStore(state => state.backgroundStyle) ?? 'default';
+  const rawAmbientFluidMode = useThemeStore(state => state.ambientFluidMode);
+  const ambientFluidMode = resolveAmbientFluidMode(
+    rawAmbientFluidMode,
+    backgroundStyle,
+  );
+  const infoAmbientFluidEnabled = isInfoAmbientFluidEnabled(ambientFluidMode);
+  const [extractedArtworkPalette, setExtractedArtworkPalette] = useState<{
+    uri: string;
+    palette: AmbientArtworkColors;
+  } | null>(null);
+  const cachedArtworkPalette = useMemo(() => {
+    if (!infoAmbientFluidEnabled) return null;
+    for (const uri of [realBackgroundImage, realPosterImage]) {
+      if (!uri) continue;
+      const cached =
+        getCachedAmbientPalette(`detail-bg-accent-v1:${uri}`) ||
+        getCachedAmbientPalette(`shared-image-accent-v3:${uri}`) ||
+        getCachedAmbientPalette(`image:${uri}`);
+      if (cached) return cached;
+    }
+    return null;
+  }, [infoAmbientFluidEnabled, imageAccent, realBackgroundImage, realPosterImage]);
+
+  useEffect(() => {
+    if (!infoAmbientFluidEnabled || cachedArtworkPalette) {
+      return;
+    }
+    const targetUri = realBackgroundImage || realPosterImage;
+    if (!targetUri) return;
+    let cancelled = false;
+    extractImageAmbientPalette(targetUri, `detail-bg-accent-v1:${targetUri}`).then(
+      palette => {
+        if (!cancelled && palette) {
+          setExtractedArtworkPalette({uri: targetUri, palette});
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    cachedArtworkPalette,
+    infoAmbientFluidEnabled,
+    realBackgroundImage,
+    realPosterImage,
+  ]);
+
+  const infoArtworkPalette =
+    cachedArtworkPalette ??
+    (extractedArtworkPalette &&
+    (extractedArtworkPalette.uri === realBackgroundImage ||
+      extractedArtworkPalette.uri === realPosterImage)
+      ? extractedArtworkPalette.palette
+      : null);
+  const infoAmbientBackdrop = useMemo<ResolvedAmbientBackdrop | null>(
+    () =>
+      infoAmbientFluidEnabled
+        ? resolveAmbientBackdrop(
+            'ambient-fluid',
+            isLightHex(detailColors.background) ? 'light' : 'dark',
+            imageAccent || detailColors.primary,
+            infoArtworkPalette,
+          )
+        : null,
+    [
+      detailColors.background,
+      detailColors.primary,
+      imageAccent,
+      infoAmbientFluidEnabled,
+      infoArtworkPalette,
+    ],
   );
 
   const webUrl = info?.webUrl?.trim();
@@ -423,7 +517,16 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   return (
     <QueryErrorBoundary>
       <M3PaletteContext.Provider value={detailColors}>
-        <View style={{backgroundColor: detailColors.background, flex: 1}}>
+        <View
+          style={{
+            backgroundColor: infoAmbientBackdrop
+              ? infoAmbientBackdrop.baseColor
+              : detailColors.background,
+            flex: 1,
+          }}>
+          {infoAmbientBackdrop ? (
+            <AmbientBackdrop backdrop={infoAmbientBackdrop} />
+          ) : null}
           <View
             pointerEvents="none"
             style={{
@@ -457,9 +560,32 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             keyExtractor={(_, index) => String(index)}
             renderItem={() => null}
             ListHeaderComponent={
-              <>
+              <View
+                style={{
+                  minHeight: infoAmbientBackdrop ? viewportHeight : undefined,
+                  paddingBottom: infoAmbientBackdrop ? 110 + floatingTabBarInset : 0,
+                  position: 'relative',
+                }}>
+                {infoAmbientBackdrop ? (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      backgroundColor: infoAmbientBackdrop.baseColor,
+                      bottom: 0,
+                      left: 0,
+                      overflow: 'hidden',
+                      position: 'absolute',
+                      right: 0,
+                      top: 336,
+                    }}>
+                    <AmbientSheetBackdrop
+                      backdrop={infoAmbientBackdrop}
+                      gradientHeight={Math.max(Math.round(viewportHeight * 0.72), 520)}
+                    />
+                  </View>
+                ) : null}
                 <ContentOverview
-                  backgroundImage={backgroundImage}
+                  ambientBackdrop={infoAmbientBackdrop}
                   headerPoster={backdropPosterLike ? backgroundImage : undefined}
                   headerPosterAspectRatio={backdropAspectRatio}
                   genres={meta?.genres}
@@ -499,7 +625,9 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                 />
                 <View
                   style={{
-                    backgroundColor: detailColors.background,
+                    backgroundColor: infoAmbientBackdrop
+                      ? 'transparent'
+                      : detailColors.background,
                     paddingHorizontal: 18,
                     paddingTop: 24,
                   }}>
@@ -531,15 +659,17 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                     />
                   )}
                 </View>
-              </>
+              </View>
             }
             ListFooterComponent={
-              <View
-                style={{
-                  backgroundColor: detailColors.background,
-                  height: 110 + floatingTabBarInset,
-                }}
-              />
+              infoAmbientBackdrop ? null : (
+                <View
+                  style={{
+                    backgroundColor: detailColors.background,
+                    height: 110 + floatingTabBarInset,
+                  }}
+                />
+              )
             }
             onScroll={handleScroll}
             scrollEventThrottle={16}

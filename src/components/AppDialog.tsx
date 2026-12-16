@@ -61,10 +61,10 @@ const AppDialogCompose = ({
   };
 
   const handleAction = (action: AppDialogAction) => {
-    action.onPress?.();
     if (action.dismissOnPress !== false) {
       handleDismiss();
     }
+    action.onPress?.();
   };
 
   const renderNativeAction = (action: AppDialogAction, isConfirm: boolean, index?: number) => {

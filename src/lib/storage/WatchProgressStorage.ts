@@ -94,9 +94,17 @@ export class WatchProgressStorage {
   setProgress(key: string, position: number, duration: number): void {
     if (key === '__keys__') return;
     if (!key) return;
-    this.storage.setString(key, JSON.stringify({position, duration}));
-    this.knownKeys.add(key);
-    this.persistKnownKeys();
+    const store = this.storage;
+    const serialized = JSON.stringify({position, duration});
+    const isKnown = this.knownKeys.has(key);
+    if (isKnown && store.getString(key) === serialized) {
+      return;
+    }
+    store.setString(key, serialized);
+    if (!isKnown) {
+      this.knownKeys.add(key);
+      this.persistKnownKeys();
+    }
     this.revision++;
     this.notifyListeners();
   }
@@ -132,15 +140,27 @@ export class WatchProgressStorage {
   }
 
   setAllProgress(entries: Record<string, WatchProgress>): void {
+    const store = this.storage;
     let changed = false;
+    let keysAdded = false;
     for (const [key, progress] of Object.entries(entries)) {
       if (!key || key === '__keys__') continue;
-      this.storage.setString(key, JSON.stringify(progress));
-      this.knownKeys.add(key);
+      const serialized = JSON.stringify(progress);
+      const isKnown = this.knownKeys.has(key);
+      if (isKnown && store.getString(key) === serialized) {
+        continue;
+      }
+      store.setString(key, serialized);
+      if (!isKnown) {
+        this.knownKeys.add(key);
+        keysAdded = true;
+      }
       changed = true;
     }
-    if (changed) {
+    if (keysAdded) {
       this.persistKnownKeys();
+    }
+    if (changed) {
       this.revision++;
       this.notifyListeners();
     }
@@ -203,13 +223,17 @@ export const migrateWatchProgressFromCacheStorage = async (): Promise<boolean> =
     return false;
   }
   const keys = await cacheStorage.getKeys();
+  const migratedEntries: Record<string, WatchProgress> = {};
   for (const key of keys) {
     const raw = cacheStorage.getString(key);
     const progress = isWatchProgressValue(raw);
     if (progress) {
-      watchProgressStorage.setProgress(key, progress.position, progress.duration);
+      migratedEntries[key] = progress;
       cacheStorage.delete(key);
     }
+  }
+  if (Object.keys(migratedEntries).length > 0) {
+    watchProgressStorage.setAllProgress(migratedEntries);
   }
   mainStorage.setBool(WATCH_PROGRESS_MIGRATED_KEY, true);
   return true;
