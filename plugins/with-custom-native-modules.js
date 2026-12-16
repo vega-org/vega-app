@@ -8,6 +8,41 @@ const {
   withAndroidManifest,
 } = require('expo/config-plugins');
 
+function injectTrimMemoryFrescoClear(contents) {
+  if (contents.includes('override fun onTrimMemory(level: Int)')) {
+    return contents;
+  }
+
+  const newline = contents.includes('\r\n') ? '\r\n' : '\n';
+  let updated = contents;
+  for (const importLine of [
+    'import android.content.ComponentCallbacks2',
+    'import com.facebook.drawee.backends.pipeline.Fresco',
+  ]) {
+    if (!updated.includes(importLine)) {
+      updated = updated.replace(
+        /^(package .+\r?\n)/m,
+        match => `${match}${newline}${importLine}${newline}`,
+      );
+    }
+  }
+
+  const methodBlock = [
+    '',
+    '  override fun onTrimMemory(level: Int) {',
+    '    super.onTrimMemory(level)',
+    '    if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && Fresco.hasBeenInitialized()) {',
+    '      try {',
+    '        Fresco.getImagePipeline().clearMemoryCaches()',
+    '      } catch (_: Exception) {',
+    '      }',
+    '    }',
+    '  }',
+  ].join(newline);
+
+  return updated.replace(/\r?\n\}\s*$/, `${methodBlock}${newline}}`);
+}
+
 function withCustomNativeModules(config) {
   config = withProjectBuildGradle(config, cfg => {
     const frescoMarker = '// Vega: Fresco image reference lifetime fix (issue #637).';
@@ -243,6 +278,12 @@ allprojects {
     return cfg;
   });
 
+  // 2c. Release Fresco in-memory bitmap caches when UI is hidden / backgrounded.
+  config = withMainApplication(config, cfg => {
+    cfg.modResults.contents = injectTrimMemoryFrescoClear(cfg.modResults.contents);
+    return cfg;
+  });
+
   // 3. Add necessary dependencies to app/build.gradle
   config = withAppBuildGradle(config, cfg => {
     let contents = cfg.modResults.contents;
@@ -365,6 +406,12 @@ tasks.configureEach { task ->
     return cfg;
   });
 
+  // 2c. Release Fresco in-memory bitmap caches when UI is hidden / backgrounded.
+  config = withMainApplication(config, cfg => {
+    cfg.modResults.contents = injectTrimMemoryFrescoClear(cfg.modResults.contents);
+    return cfg;
+  });
+
   // 4. Ensure RemoteDeliveryService is declared in AndroidManifest.xml
   config = withAndroidManifest(config, cfg => {
     const manifest = cfg.modResults.manifest;
@@ -419,4 +466,5 @@ tasks.configureEach { task ->
   return config;
 }
 
+withCustomNativeModules.injectTrimMemoryFrescoClear = injectTrimMemoryFrescoClear;
 module.exports = withCustomNativeModules;
