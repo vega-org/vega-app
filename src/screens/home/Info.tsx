@@ -45,7 +45,7 @@ import {
   type AmbientArtworkColors,
   type ResolvedAmbientBackdrop,
 } from '../../theme/ambientPalette';
-import {AmbientBackdrop} from '../../theme/AmbientBackdrop';
+import {AmbientBackdrop, AmbientSheetBackdrop} from '../../theme/AmbientBackdrop';
 import {isLightHex} from '../../theme/seeds';
 import {
   extractImageAmbientPalette,
@@ -575,7 +575,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                       right: 0,
                       top: 339,
                     }}>
-                    <AmbientBackdrop backdrop={infoAmbientBackdrop} />
+                    <AmbientSheetBackdrop
+                      backdrop={infoAmbientBackdrop}
+                      gradientHeight={Math.max(Math.round(viewportHeight * 0.72), 520)}
+                    />
                   </View>
                 ) : null}
                 <ContentOverview

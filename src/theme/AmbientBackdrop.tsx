@@ -64,3 +64,44 @@ export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
     />
   );
 });
+
+// Scrolling opaque sheet backdrop placed directly below a pinned hero header.
+// Starts at topColor to match AmbientHeroScrim's bottom edge with no seam,
+// transitions over one viewport into baseColor so tall lists still show the
+// gradient immediately, and fades the secondary glow to 0 before baseColor.
+export const AmbientSheetBackdrop = React.memo(function AmbientSheetBackdrop({
+  backdrop,
+  gradientHeight,
+}: {
+  backdrop: ResolvedAmbientBackdrop;
+  gradientHeight: number;
+}) {
+  const isLight = backdrop.scheme === 'light';
+  const [topColor, midColor, bottomColor] = backdrop.linearFallback;
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, {backgroundColor: backdrop.baseColor}]}>
+      <View style={{height: gradientHeight, width: '100%'}}>
+        <LinearGradient
+          colors={[topColor, midColor, bottomColor]}
+          locations={[0, 0.48, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <LinearGradient
+          colors={[
+            'rgba(0,0,0,0)',
+            hexToRgba(backdrop.secondaryGlow, isLight ? 0.14 : 0.22),
+            hexToRgba(backdrop.tertiaryGlow, isLight ? 0.08 : 0.14),
+            'rgba(0,0,0,0)',
+          ]}
+          locations={[0, 0.42, 0.76, 1]}
+          start={{x: 0.85, y: 0}}
+          end={{x: 0.15, y: 1}}
+          style={StyleSheet.absoluteFill}
+        />
+      </View>
+    </View>
+  );
+});
