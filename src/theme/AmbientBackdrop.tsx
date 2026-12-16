@@ -5,7 +5,7 @@ import {hexToRgba, type ResolvedAmbientBackdrop} from './ambientPalette';
 
 // Keep the upper band uniform so scrolling Hero / Info headers fade into the
 // exact same backdrop color at every scroll offset without a horizontal seam.
-const FLAT_TOP_END = 0.52;
+const FLAT_TOP_END = 0.55;
 
 export const AmbientBackdrop = React.memo(function AmbientBackdrop({
   backdrop,
@@ -31,8 +31,8 @@ export const AmbientBackdrop = React.memo(function AmbientBackdrop({
           hexToRgba(backdrop.tertiaryGlow, isLight ? 0.12 : 0.18),
         ]}
         locations={[FLAT_TOP_END, 0.8, 1]}
-        start={{x: 0.85, y: 0}}
-        end={{x: 0.15, y: 1}}
+        start={{x: 0.5, y: 0}}
+        end={{x: 0.5, y: 1}}
         style={StyleSheet.absoluteFill}
       />
     </View>
@@ -48,19 +48,24 @@ export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
 }) {
   const isLight = backdrop.scheme === 'light';
   const edgeColor = backdrop.linearFallback[0];
+  const transparentEdge = hexToRgba(edgeColor, 0);
 
   return (
     <LinearGradient
       pointerEvents="none"
       colors={[
-        isLight ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0.22)',
-        'rgba(0,0,0,0)',
-        hexToRgba(edgeColor, isLight ? 0.45 : 0.56),
-        hexToRgba(edgeColor, isLight ? 0.86 : 0.9),
+        isLight ? 'rgba(0,0,0,0.16)' : 'rgba(0,0,0,0.22)',
+        transparentEdge,
+        transparentEdge,
+        hexToRgba(edgeColor, isLight ? 0.14 : 0.16),
+        hexToRgba(edgeColor, isLight ? 0.42 : 0.46),
+        hexToRgba(edgeColor, isLight ? 0.72 : 0.76),
+        hexToRgba(edgeColor, isLight ? 0.91 : 0.93),
+        hexToRgba(edgeColor, 0.98),
         edgeColor,
         edgeColor,
       ]}
-      locations={[0, 0.28, 0.62, 0.82, 0.92, 1]}
+      locations={[0, 0.22, 0.34, 0.48, 0.62, 0.74, 0.84, 0.9, 0.94, 1]}
       style={StyleSheet.absoluteFill}
     />
   );
@@ -68,8 +73,8 @@ export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
 
 // Scrolling opaque sheet backdrop placed directly below a pinned hero header.
 // Holds topColor flat across the seam to match AmbientHeroScrim's solid bottom
-// band with no Mach-band crease, then transitions over one viewport into
-// baseColor and fades the secondary glow to 0 before baseColor.
+// band with no Mach-band crease, and keeps secondaryGlow strictly vertical so
+// diagonal projection can never leak tint into the left side of the seam.
 export const AmbientSheetBackdrop = React.memo(function AmbientSheetBackdrop({
   backdrop,
   gradientHeight,
@@ -87,7 +92,7 @@ export const AmbientSheetBackdrop = React.memo(function AmbientSheetBackdrop({
       <View style={{height: gradientHeight, width: '100%'}}>
         <LinearGradient
           colors={[topColor, topColor, midColor, bottomColor]}
-          locations={[0, 0.06, 0.52, 1]}
+          locations={[0, 0.1, 0.56, 1]}
           style={StyleSheet.absoluteFill}
         />
         <LinearGradient
@@ -97,9 +102,9 @@ export const AmbientSheetBackdrop = React.memo(function AmbientSheetBackdrop({
             hexToRgba(backdrop.tertiaryGlow, isLight ? 0.08 : 0.14),
             'rgba(0,0,0,0)',
           ]}
-          locations={[0.06, 0.44, 0.78, 1]}
-          start={{x: 0.85, y: 0}}
-          end={{x: 0.15, y: 1}}
+          locations={[0.1, 0.46, 0.78, 1]}
+          start={{x: 0.5, y: 0}}
+          end={{x: 0.5, y: 1}}
           style={StyleSheet.absoluteFill}
         />
       </View>

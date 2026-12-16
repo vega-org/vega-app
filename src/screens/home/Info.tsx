@@ -576,7 +576,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                       overflow: 'hidden',
                       position: 'absolute',
                       right: 0,
-                      top: 339,
+                      top: 336,
                     }}>
                     <AmbientSheetBackdrop
                       backdrop={infoAmbientBackdrop}
