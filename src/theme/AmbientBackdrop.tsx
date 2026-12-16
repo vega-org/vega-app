@@ -1,21 +1,11 @@
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
-import {mixHex, type HexColor} from './seeds';
 import {hexToRgba, type ResolvedAmbientBackdrop} from './ambientPalette';
 
-const STOP_MID = 0.48;
-
-const sampleLinearFallback = (
-  colors: readonly [HexColor, HexColor, HexColor],
-  fraction: number,
-): HexColor => {
-  const t = Math.max(0, Math.min(1, fraction));
-  if (t <= STOP_MID) {
-    return mixHex(colors[0], colors[1], t / STOP_MID);
-  }
-  return mixHex(colors[1], colors[2], (t - STOP_MID) / (1 - STOP_MID));
-};
+// Keep the upper band uniform so scrolling Hero / Info headers fade into the
+// exact same backdrop color at every scroll offset without a horizontal seam.
+const FLAT_TOP_END = 0.52;
 
 export const AmbientBackdrop = React.memo(function AmbientBackdrop({
   backdrop,
@@ -23,14 +13,15 @@ export const AmbientBackdrop = React.memo(function AmbientBackdrop({
   backdrop: ResolvedAmbientBackdrop;
 }) {
   const isLight = backdrop.scheme === 'light';
+  const [topColor, midColor, bottomColor] = backdrop.linearFallback;
 
   return (
     <View
       pointerEvents="none"
       style={[StyleSheet.absoluteFill, {backgroundColor: backdrop.baseColor}]}>
       <LinearGradient
-        colors={[...backdrop.linearFallback]}
-        locations={[0, STOP_MID, 1]}
+        colors={[topColor, topColor, midColor, bottomColor]}
+        locations={[0, FLAT_TOP_END, 0.78, 1]}
         style={StyleSheet.absoluteFill}
       />
       <LinearGradient
@@ -39,7 +30,7 @@ export const AmbientBackdrop = React.memo(function AmbientBackdrop({
           hexToRgba(backdrop.secondaryGlow, isLight ? 0.14 : 0.2),
           hexToRgba(backdrop.tertiaryGlow, isLight ? 0.12 : 0.18),
         ]}
-        locations={[0.46, 0.76, 1]}
+        locations={[FLAT_TOP_END, 0.8, 1]}
         start={{x: 0.85, y: 0}}
         end={{x: 0.15, y: 1}}
         style={StyleSheet.absoluteFill}
@@ -50,19 +41,13 @@ export const AmbientBackdrop = React.memo(function AmbientBackdrop({
 
 export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
   backdrop,
-  heroHeight,
-  viewportHeight,
 }: {
   backdrop: ResolvedAmbientBackdrop;
   heroHeight?: number;
   viewportHeight?: number;
 }) {
   const isLight = backdrop.scheme === 'light';
-  const fraction =
-    heroHeight && viewportHeight && viewportHeight > 0
-      ? heroHeight / viewportHeight
-      : STOP_MID;
-  const edgeColor = sampleLinearFallback(backdrop.linearFallback, fraction);
+  const edgeColor = backdrop.linearFallback[0];
 
   return (
     <LinearGradient
@@ -74,7 +59,7 @@ export const AmbientHeroScrim = React.memo(function AmbientHeroScrim({
         hexToRgba(edgeColor, isLight ? 0.88 : 0.92),
         edgeColor,
       ]}
-      locations={[0, 0.3, 0.68, 0.9, 1]}
+      locations={[0, 0.3, 0.66, 0.88, 1]}
       style={StyleSheet.absoluteFill}
     />
   );
