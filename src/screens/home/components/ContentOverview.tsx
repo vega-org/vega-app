@@ -35,9 +35,6 @@ export const shouldShowSearchInOverview = ({
 
 interface ContentOverviewProps {
   ambientBackdrop?: ResolvedAmbientBackdrop | null;
-  backdropPosterLike?: boolean;
-  backdropReady?: boolean;
-  backgroundImage?: string;
   /** Sharp artwork fitted at its original ratio over the blurred backdrop. */
   headerPoster?: string;
   headerPosterAspectRatio?: number;
@@ -186,9 +183,6 @@ const CompactChip = ({label}: {label: string}) => {
 
 const ContentOverview = ({
   ambientBackdrop,
-  backdropPosterLike,
-  backdropReady,
-  backgroundImage,
   headerPoster,
   headerPosterAspectRatio,
   genres,
@@ -252,23 +246,6 @@ const ContentOverview = ({
           overflow: 'hidden',
           width: '100%',
         }}>
-        {ambientBackdrop && backdropReady && backgroundImage ? (
-          <Image
-            source={{uri: backgroundImage}}
-            resizeMode="cover"
-            resizeMethod="resize"
-            blurRadius={backdropPosterLike ? 18 : 0}
-            style={{
-              height: 340,
-              left: 0,
-              opacity: backdropPosterLike ? 0.75 : 1,
-              position: 'absolute',
-              right: 0,
-              top: 0,
-              width: '100%',
-            }}
-          />
-        ) : null}
         {ambientBackdrop ? (
           <AmbientHeroScrim
             backdrop={ambientBackdrop}

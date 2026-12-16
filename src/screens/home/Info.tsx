@@ -9,7 +9,7 @@ import {
 } from '@react-navigation/native-stack';
 import {StatusBar} from 'expo-status-bar';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Platform, BackHandler, FlatList, Image, Linking, RefreshControl, UIManager, View, findNodeHandle} from 'react-native';
+import {Platform, BackHandler, FlatList, Image, Linking, RefreshControl, UIManager, View, findNodeHandle, useWindowDimensions} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {HomeStackParamList, RootStackParamList, TabStackParamList} from '../../App';
@@ -71,6 +71,7 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Info'>;
 
 export default function Info({route, navigation}: Props): React.JSX.Element {
   const colors = useM3Colors();
+  const {height: viewportHeight} = useWindowDimensions();
   const floatingTabBarInset = useFloatingTabBarInset();
   const searchNavigation =
     useNavigation<NativeStackNavigationProp<TabStackParamList>>();
@@ -523,31 +524,29 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           {infoAmbientBackdrop ? (
             <AmbientBackdrop backdrop={infoAmbientBackdrop} />
           ) : null}
-          {!infoAmbientBackdrop ? (
-            <View
-              pointerEvents="none"
-              style={{
-                height: 340,
-                left: 0,
-                position: 'absolute',
-                right: 0,
-                top: 0,
-              }}>
-              {backdropReady ? (
-                <Image
-                  source={{uri: backgroundImage}}
-                  resizeMode="cover"
-                  resizeMethod="resize"
-                  blurRadius={backdropPosterLike ? 18 : 0}
-                  style={{
-                    height: 340,
-                    opacity: backdropPosterLike ? 0.75 : 1,
-                    width: '100%',
-                  }}
-                />
-              ) : null}
-            </View>
-          ) : null}
+          <View
+            pointerEvents="none"
+            style={{
+              height: 340,
+              left: 0,
+              position: 'absolute',
+              right: 0,
+              top: 0,
+            }}>
+            {backdropReady ? (
+              <Image
+                source={{uri: backgroundImage}}
+                resizeMode="cover"
+                resizeMethod="resize"
+                blurRadius={backdropPosterLike ? 18 : 0}
+                style={{
+                  height: 340,
+                  opacity: backdropPosterLike ? 0.75 : 1,
+                  width: '100%',
+                }}
+              />
+            ) : null}
+          </View>
           {screenFocused && <StatusBar style={isLightHex(detailColors.background) && statusBarScrimVisible ? 'dark' : 'light'} />}
           <TVFocusGuide autoFocus={true} trapFocusDown={true} trapFocusRight={true} style={{flex: 1}}>
           <ScreenOverlayHost>
@@ -558,12 +557,29 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             keyExtractor={(_, index) => String(index)}
             renderItem={() => null}
             ListHeaderComponent={
-              <>
+              <View
+                style={{
+                  minHeight: infoAmbientBackdrop ? viewportHeight : undefined,
+                  paddingBottom: infoAmbientBackdrop ? 110 + floatingTabBarInset : 0,
+                  position: 'relative',
+                }}>
+                {infoAmbientBackdrop ? (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      backgroundColor: infoAmbientBackdrop.baseColor,
+                      bottom: 0,
+                      left: 0,
+                      overflow: 'hidden',
+                      position: 'absolute',
+                      right: 0,
+                      top: 339,
+                    }}>
+                    <AmbientBackdrop backdrop={infoAmbientBackdrop} />
+                  </View>
+                ) : null}
                 <ContentOverview
                   ambientBackdrop={infoAmbientBackdrop}
-                  backdropPosterLike={backdropPosterLike}
-                  backdropReady={backdropReady}
-                  backgroundImage={backgroundImage}
                   headerPoster={backdropPosterLike ? backgroundImage : undefined}
                   headerPosterAspectRatio={backdropAspectRatio}
                   genres={meta?.genres}
@@ -637,17 +653,17 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                     />
                   )}
                 </View>
-              </>
+              </View>
             }
             ListFooterComponent={
-              <View
-                style={{
-                  backgroundColor: infoAmbientBackdrop
-                    ? 'transparent'
-                    : detailColors.background,
-                  height: 110 + floatingTabBarInset,
-                }}
-              />
+              infoAmbientBackdrop ? null : (
+                <View
+                  style={{
+                    backgroundColor: detailColors.background,
+                    height: 110 + floatingTabBarInset,
+                  }}
+                />
+              )
             }
             onScroll={handleScroll}
             scrollEventThrottle={16}
