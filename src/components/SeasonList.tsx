@@ -45,7 +45,7 @@ import {useM3Colors} from '../theme/M3PaletteContext';
 import MaterialDialogSurface from './ui/MaterialDialogSurface';
 import LoadingIndicator from './ui/LoadingIndicator';
 import Text from './ui/Text';
-import EpisodeRowContent from './EpisodeRowContent';
+import EpisodeRowContent, {getValidImageUri} from './EpisodeRowContent';
 import EpisodeDetailsDialog from './EpisodeDetailsDialog';
 import {
   episodesUpTo,
@@ -193,6 +193,8 @@ interface EpisodeCardRowProps {
   onShowDetailsPressIn?: () => void;
   onShowDetails?: () => void;
   detailsPreferred?: boolean;
+  fallbackImage?: string;
+  compactThumbnail?: boolean;
   thumbnail?: React.ReactNode;
   downloadComponent?: React.ReactNode;
   /** Replaces the download button while selecting episodes. */
@@ -215,6 +217,8 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
   onShowDetailsPressIn,
   onShowDetails,
   detailsPreferred,
+  fallbackImage,
+  compactThumbnail,
   downloadComponent,
   thumbnail,
   selectionMark,
@@ -244,12 +248,14 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
         className="w-full my-1"
         style={{opacity: isCompleted || isSticky ? 0.6 : 1}}>
         <View
-          className="min-h-[60px] flex-row w-full items-center px-3 py-1.5"
+          className="min-h-[70px] flex-row w-full items-center px-3 py-1.5"
           style={{
             backgroundColor: colors.surfaceContainer,
             borderRadius: 14,
             borderWidth: 1,
             borderColor: colors.outlineVariant,
+            gap: 4,
+            minHeight: 70,
           }}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -267,6 +273,8 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
               title={displayTitle}
               description={item.description}
               image={item.image}
+              fallbackImage={fallbackImage}
+              compactThumbnail={compactThumbnail}
               thumbnail={thumbnail}
               accentColor={primary}
               textColor={colors.onSurface}
@@ -329,6 +337,8 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
             title={displayTitle}
             description={item.description}
             image={item.image}
+            fallbackImage={fallbackImage}
+            compactThumbnail={compactThumbnail}
             thumbnail={thumbnail}
             accentColor={primary}
             textColor={colors.onSurface}
@@ -709,7 +719,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
               groupTitle || activeSeason.title,
               manualMetadata,
             );
-            return {...withMeta, parentSeasonTitle: groupTitle};
+            return {...withMeta, parentSeasonTitle: groupTitle, originalTitle: rawTitle};
           });
       });
     }
@@ -732,6 +742,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     activeSeason.title,
     manualMetadata,
   ]);
+  const useMovieStreamsButton = isMovie && validDirectLinks.length > 1;
   const chronologicalEpisodes = useMemo(
     () => toChronologicalEpisodes(validEpisodes, activeSeason?.title),
     [validEpisodes, activeSeason?.title],
@@ -819,6 +830,16 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   // moves forward across range borders and regardless of display sort.
   const playableEpisodes = chronologicalEpisodes;
   const playableDirectLinks = chronologicalDirectLinks;
+  const fallbackThumbnail =
+    getValidImageUri(poster?.background) ?? getValidImageUri(poster?.poster);
+  const seasonHasAnyThumbnail = useMemo(
+    () => validEpisodes.some(episode => Boolean(getValidImageUri(episode?.image))),
+    [validEpisodes],
+  );
+  const directLinksHasAnyThumbnail = useMemo(
+    () => validDirectLinks.some(link => Boolean(getValidImageUri(link?.image))),
+    [validDirectLinks],
+  );
 
   // Select mode: pick episodes and copy their download links (#566).
   const selectableItems = useMemo(
@@ -1498,6 +1519,8 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           isCompleted={isCompleted(item.link)}
           isSticky={stickyMenu.link === item.link}
           detailsPreferred={isTV && restoreDetailsLink === item.link}
+          fallbackImage={fallbackThumbnail}
+          compactThumbnail={!seasonHasAnyThumbnail}
           displayTitle={item.title}
           primary={primary}
           onPress={() => {
@@ -1589,6 +1612,8 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       activeSeason.quickDownload,
       episodeList,
       playableEpisodes,
+      fallbackThumbnail,
+      seasonHasAnyThumbnail,
       onLongPressHandler,
       primary,
       providerValue,
@@ -1641,8 +1666,12 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         isDirect: true,
         isSingleMovie,
       });
+      const rawDisplayTitle = useMovieStreamsButton
+        ? (item as {originalTitle?: string}).originalTitle?.trim() ||
+          item.title?.trim()
+        : item.title?.trim();
       const displayTitle =
-        item.title?.trim() ||
+        rawDisplayTitle ||
         (activeSeason?.directLinks?.length && activeSeason.directLinks.length > 1
           ? `${activeSeason?.title || 'Episode'} ${index + 1}`
           : activeSeason?.title && activeSeason.title.toLowerCase() !== 'default'
@@ -1679,6 +1708,8 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           isCompleted={isCompleted(item.link)}
           isSticky={stickyMenu.link === item.link}
           detailsPreferred={isTV && restoreDetailsLink === item.link}
+          fallbackImage={fallbackThumbnail}
+          compactThumbnail={!directLinksHasAnyThumbnail}
           displayTitle={displayTitle}
           primary={primary}
           onPress={() => {
@@ -1778,8 +1809,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       activeSeason.directLinks,
       activeSeason.quickDownload,
       canFlattenMovieStreams,
+      useMovieStreamsButton,
       validDirectLinks,
       playableDirectLinks,
+      fallbackThumbnail,
+      directLinksHasAnyThumbnail,
       onLongPressHandler,
       primary,
       providerValue,
@@ -1993,7 +2027,6 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     playLink,
   ]);
 
-  const useMovieStreamsButton = isMovie && validDirectLinks.length > 1;
   const movieStreamOptions = useMemo(
     () =>
       validDirectLinks.map((item, idx) => {

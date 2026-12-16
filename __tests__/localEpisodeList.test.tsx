@@ -2,9 +2,18 @@ jest.mock('@expo/vector-icons/Ionicons', () => 'Ionicons');
 jest.mock('@expo/vector-icons/Feather', () => 'Feather');
 jest.mock('../src/lib/externalApps', () => ({openExternalApp: jest.fn().mockResolvedValue(null)}));
 import React from 'react';
+import {FlatList} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 const mockNavigate = jest.fn();
-const mockMark = jest.fn();
+const mockProgress = new Map<string, {position: number; duration: number}>();
+const mockProgressListeners = new Set<() => void>();
+const mockMark = jest.fn(
+  (_title: unknown, uris: string[], watched: boolean) => {
+    for (const uri of uris) {
+      mockProgress.set(uri, {position: watched ? 1 : 0, duration: 1});
+    }
+  },
+);
 const mockExternal = jest.fn().mockResolvedValue({});
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: mockNavigate}),
@@ -25,11 +34,28 @@ jest.mock('../src/components/season/SeasonSearchSortBar', () => ({
   SeasonSearchSortBar: 'SeasonSearchSortBar',
 }));
 jest.mock('../src/lib/storage', () => ({
-  settingsStorage: {isAlwaysCastMode: () => false},
+  settingsStorage: {
+    isAlwaysCastMode: () => false,
+    getWatchedPercent: () => 85,
+  },
+  watchProgressStorage: {
+    getProgress: (uri: string) => mockProgress.get(uri) ?? null,
+    subscribe: (listener: () => void) => {
+      mockProgressListeners.add(listener);
+      return () => {
+        mockProgressListeners.delete(listener);
+      };
+    },
+  },
 }));
 jest.mock('../src/lib/localContent/progress', () => ({
-  markLocalEpisodesWatched: (...args: any[]) => mockMark(...args),
-  readLocalProgress: () => ({position: 0, duration: 0}),
+  markLocalEpisodesWatched: (
+    titleArg: unknown,
+    uris: string[],
+    watched: boolean,
+  ) => mockMark(titleArg, uris, watched),
+  readLocalProgress: (uri: string) =>
+    mockProgress.get(uri) ?? {position: 0, duration: 0},
 }));
 jest.mock('../src/components/SeasonList', () => ({
   EpisodeCardRow: 'EpisodeCardRow',
@@ -75,6 +101,8 @@ const press = (label: string) =>
   );
 beforeEach(() => {
   jest.clearAllMocks();
+  mockProgress.clear();
+  mockProgressListeners.clear();
   act(() => {
     tree = renderer.create(<LocalEpisodeList title={title} />);
   });
@@ -137,4 +165,76 @@ it('keeps episode action icons beside their labels in horizontal rows', () => {
   for (const action of actions) {
     expect(action.props.style).toMatchObject({flexDirection: 'row', alignItems: 'center', gap: 12});
   }
+});
+
+it('updates row isCompleted and FlatList extraData when marking watched and unwatched', () => {
+  const flatList = () => tree.root.findByType(FlatList);
+  const initialExtraData = flatList().props.extraData;
+  expect([0, 1, 2].map(i => row(i).props.isCompleted)).toEqual([
+    false,
+    false,
+    false,
+  ]);
+
+  act(() => row(0).props.onLongPress());
+  press('Mark as watched');
+  expect([0, 1, 2].map(i => row(i).props.isCompleted)).toEqual([
+    true,
+    false,
+    false,
+  ]);
+  expect(flatList().props.extraData).not.toBe(initialExtraData);
+
+  const afterWatchExtraData = flatList().props.extraData;
+  act(() => row(0).props.onLongPress());
+  press('Mark as unwatched');
+  expect([0, 1, 2].map(i => row(i).props.isCompleted)).toEqual([
+    false,
+    false,
+    false,
+  ]);
+  expect(flatList().props.extraData).not.toBe(afterWatchExtraData);
+});
+
+it('marks previous, selected, and all episodes as completed on only targeted rows', () => {
+  act(() => row(1).props.onLongPress());
+  press('Mark previous as watched');
+  expect([0, 1, 2].map(i => row(i).props.isCompleted)).toEqual([
+    true,
+    true,
+    false,
+  ]);
+
+  act(() => row(2).props.onLongPress());
+  press('Select episodes');
+  act(() => row(0).props.onPress());
+  press('Mark selected as unwatched');
+  expect([0, 1, 2].map(i => row(i).props.isCompleted)).toEqual([
+    false,
+    true,
+    false,
+  ]);
+
+  act(() => row(0).props.onLongPress());
+  press('Mark all as watched');
+  expect([0, 1, 2].map(i => row(i).props.isCompleted)).toEqual([
+    true,
+    true,
+    true,
+  ]);
+});
+
+it('updates row isCompleted and FlatList extraData when watchProgressStorage notifies listeners', () => {
+  const flatList = () => tree.root.findByType(FlatList);
+  const beforeExtraData = flatList().props.extraData;
+  expect(row(1).props.isCompleted).toBe(false);
+
+  mockProgress.set(title.episodes[1].uri, {position: 90, duration: 100});
+  act(() => {
+    mockProgressListeners.forEach(listener => listener());
+  });
+
+  expect(row(1).props.isCompleted).toBe(true);
+  expect(row(0).props.isCompleted).toBe(false);
+  expect(flatList().props.extraData).not.toBe(beforeExtraData);
 });

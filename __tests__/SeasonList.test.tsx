@@ -2,6 +2,7 @@ jest.mock('../src/lib/externalApps', () => ({usesExternalApp: () => false, openE
 jest.mock('../src/lib/torrentOwnership', () => ({releaseTorrent: jest.fn().mockResolvedValue(undefined)}));
 jest.mock('../src/lib/storage/StorageService', () => ({createZustandStorage: () => ({getItem: () => null, setItem: jest.fn(), removeItem: jest.fn()})}));
 import React from 'react';
+import {View} from 'react-native';
 jest.mock('../src/lib/quickDownload', () => ({queueQuickDownload: jest.fn()}));
 jest.mock('../src/lib/downloadLocation', () => ({ensureDownloadLocationAccess: jest.fn()}));
 import renderer, {act} from 'react-test-renderer';
@@ -528,4 +529,70 @@ describe('SeasonList', () => {
       });
     },
   );
+
+  it('uses quality title in movie stream picker while preserving provider directLinks title on the card', async () => {
+    let tree: renderer.ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <SeasonList
+            {...props}
+            type="movie"
+            metaTitle="Bad Day"
+            LinkList={[
+              {
+                title: 'Bad Day (2026) {Hindi-English} 480p NF WEB-DL',
+                directLinks: [{title: 'Movie', link: 'https://example.com/480p', type: 'movie'}],
+              },
+              {
+                title: 'Bad Day (2026) {Hindi-English} 1080p NF WEB-DL',
+                directLinks: [{title: 'Movie', link: 'https://example.com/1080p', type: 'movie'}],
+              },
+            ]}
+          />,
+        );
+      });
+
+      const row = tree!.root.findByType(EpisodeCardRow);
+      expect(row.props.displayTitle).toBe('Movie');
+      expect(row.props.compactThumbnail).toBe(true);
+      const cardView = row.findAllByType(View).find(
+        node => node.props.style?.borderRadius === 14 && node.props.style?.borderWidth === 1,
+      );
+      expect(cardView?.props.style?.minHeight).toBe(70);
+      expect(JSON.stringify(tree!.toJSON())).toContain(
+        'Bad Day (2026) {Hindi-English} 480p NF WEB-DL',
+      );
+    } finally {
+      await act(async () => tree?.unmount());
+    }
+  });
+
+  it('keeps full 70px card minHeight for a no-image season when compactThumbnail is enabled', async () => {
+    let tree: renderer.ReactTestRenderer | null = null;
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <EpisodeCardRow
+            item={{title: 'Episode 1', link: 'https://example.com/ep1'}}
+            index={0}
+            isCompleted={false}
+            isSticky={false}
+            onPress={jest.fn()}
+            onLongPress={jest.fn()}
+            displayTitle="Episode 1"
+            primary="#8AB4F8"
+            compactThumbnail
+          />,
+        );
+      });
+
+      const cardView = tree!.root.findAllByType(View).find(
+        node => node.props.style?.borderRadius === 14 && node.props.style?.borderWidth === 1,
+      );
+      expect(cardView?.props.style?.minHeight).toBe(70);
+    } finally {
+      await act(async () => tree?.unmount());
+    }
+  });
 });

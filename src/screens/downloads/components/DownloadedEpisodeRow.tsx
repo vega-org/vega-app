@@ -8,6 +8,7 @@ import type {DownloadItem} from '../../../lib/zustand/downloadsStore';
 interface DownloadedEpisodeRowProps {
   item: DownloadItem;
   isDeleting: boolean;
+  isCompleted?: boolean;
   onPlay: (item: DownloadItem) => void;
   onBeforePlay?: (control: View | null) => void;
   onDelete: (item: DownloadItem) => void;
@@ -20,6 +21,7 @@ interface DownloadedEpisodeRowProps {
 export const DownloadedEpisodeRow: React.FC<DownloadedEpisodeRowProps> = ({
   item,
   isDeleting,
+  isCompleted = false,
   onPlay,
   onBeforePlay,
   onDelete,
@@ -38,6 +40,7 @@ export const DownloadedEpisodeRow: React.FC<DownloadedEpisodeRowProps> = ({
       selecting={selecting}
       selected={selected}
       busy={isDeleting}
+      isCompleted={isCompleted}
       onPress={() => {
         if (selecting) onToggleSelection?.(item);
         else {

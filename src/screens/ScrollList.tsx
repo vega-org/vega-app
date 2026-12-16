@@ -10,7 +10,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {useBrowsingProvider} from '../lib/hooks/useVisibleProviders';
 import { settingsStorage } from '../lib/storage';
 import { FlashList } from '@shopify/flash-list';
-import { BlurView } from 'expo-blur';
+import { PosterCornerTag } from '../components/PosterCornerTag';
 import SkeletonLoader from '../components/Skeleton';
 import { providerManager } from '../lib/services/ProviderManager';
 import IconButton from '../components/ui/IconButton';
@@ -106,6 +106,7 @@ const ScrollListCard = memo(({
 
   const listWidth = itemRatio > 1.2 ? 110 : LIST_POSTER_WIDTH;
   const listHeight = Math.round(listWidth / itemRatio);
+  const posterWidth = viewType === 1 ? gridPosterWidth : listWidth;
 
   return (
     <Pressable
@@ -135,7 +136,7 @@ const ScrollListCard = memo(({
       <View
         style={{
           position: 'relative',
-          width: viewType === 1 ? gridPosterWidth : listWidth,
+          width: posterWidth,
           height: viewType === 1 ? cardHeight : listHeight,
           borderRadius: activeBorderRadius,
           overflow: 'hidden',
@@ -158,44 +159,12 @@ const ScrollListCard = memo(({
           }}
         />
         {activeTag.length > 0 ? (
-          <View
-            style={{
-              position: 'absolute',
-              top: 5,
-              right: 5,
-              borderRadius: 5,
-              overflow: 'hidden',
-              zIndex: 10,
-              elevation: 6,
-              backgroundColor: 'rgba(0, 0, 0, 0.65)',
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.35,
-              shadowRadius: 4,
-            }}>
-            <BlurView
-              intensity={45}
-              tint="systemMaterialDark"
-              style={{
-                backgroundColor: 'rgba(0, 0, 0, 0.20)',
-                paddingHorizontal: 6,
-                paddingVertical: 2,
-              }}>
-              <AppText
-                role="labelSmallEmphasized"
-                style={{
-                  color: '#FFFFFF',
-                  fontWeight: '800',
-                  fontSize: 9.5,
-                  letterSpacing: 0.5,
-                  textShadowColor: 'rgba(0, 0, 0, 0.85)',
-                  textShadowOffset: { width: 0, height: 1 },
-                  textShadowRadius: 3,
-                }}>
-                {activeTag.toUpperCase()}
-              </AppText>
-            </BlurView>
-          </View>
+          <PosterCornerTag
+            tag={activeTag}
+            posterWidth={posterWidth}
+            posterBorderRadius={activeBorderRadius}
+            zIndex={10}
+          />
         ) : null}
       </View>
       <AppText

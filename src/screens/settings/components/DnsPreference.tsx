@@ -40,6 +40,17 @@ import useTVNavigationStore from '../../../lib/zustand/tvNavigationStore';
 import {isTV} from '../../../lib/tv';
 import {scheduleWhenIdle} from '../../../lib/performance/idleWork';
 
+/** Hairline divider separating Network setting rows and subsections. */
+const NetworkSectionDivider = ({color}: {color: string}) => (
+  <View
+    style={{
+      borderBottomColor: color,
+      borderBottomWidth: 1,
+      marginVertical: 16,
+    }}
+  />
+);
+
 const DnsPreference = () => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
@@ -371,7 +382,6 @@ const DnsPreference = () => {
         focusScale={1.02}
         borderRadius={16}
         style={{
-          marginBottom: 16,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -424,6 +434,8 @@ const DnsPreference = () => {
         </View>
       </TVFocusable>
 
+      <NetworkSectionDivider color={colors.outlineVariant} />
+
       <SettingsSearchAnchor label="Route torrents via WARP">
         <TVFocusable
           ref={isTV ? torrentViaWarpRef : undefined}
@@ -454,7 +466,6 @@ const DnsPreference = () => {
           focusScale={1.02}
           borderRadius={16}
           style={{
-            marginBottom: 16,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -495,6 +506,8 @@ const DnsPreference = () => {
         </TVFocusable>
       </SettingsSearchAnchor>
 
+      <NetworkSectionDivider color={colors.outlineVariant} />
+
       <SettingsSearchAnchor label="Torrent WARP kill switch">
         <TVFocusable
           ref={isTV ? torrentKillSwitchRef : undefined}
@@ -525,7 +538,6 @@ const DnsPreference = () => {
           focusScale={1.02}
           borderRadius={16}
           style={{
-            marginBottom: 16,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -567,13 +579,7 @@ const DnsPreference = () => {
       </SettingsSearchAnchor>
 
       {/* Divider */}
-      <View
-        style={{
-          borderBottomColor: colors.outlineVariant,
-          borderBottomWidth: 1,
-          marginBottom: 16,
-        }}
-      />
+      <NetworkSectionDivider color={colors.outlineVariant} />
 
       {/* ByeDPI Section */}
       <View className="mb-4">
@@ -790,13 +796,7 @@ const DnsPreference = () => {
       </View>
 
       {/* Divider */}
-      <View
-        style={{
-          borderBottomColor: colors.outlineVariant,
-          borderBottomWidth: 1,
-          marginBottom: 16,
-        }}
-      />
+      <NetworkSectionDivider color={colors.outlineVariant} />
 
       {/* DNS over HTTPS Section */}
       <View style={{ opacity: warpEnabled ? 0.45 : 1 }}>
@@ -909,13 +909,7 @@ const DnsPreference = () => {
       </View>
 
       {/* Divider */}
-      <View
-        style={{
-          borderBottomColor: colors.outlineVariant,
-          borderBottomWidth: 1,
-          marginVertical: 16,
-        }}
-      />
+      <NetworkSectionDivider color={colors.outlineVariant} />
 
       {/* WebView & External Player Proxy Toggles */}
       {[
@@ -944,13 +938,7 @@ const DnsPreference = () => {
       ].map((item, index) => (
         <React.Fragment key={item.key}>
           {index > 0 ? (
-            <View
-              style={{
-                borderBottomColor: colors.outlineVariant,
-                borderBottomWidth: 1,
-                marginVertical: 16,
-              }}
-            />
+            <NetworkSectionDivider color={colors.outlineVariant} />
           ) : null}
           <TVFocusable
             ref={isTV ? item.ref : undefined}
