@@ -8,6 +8,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import {Swipeable} from 'react-native-gesture-handler';
 import {TVFocusable} from '../../../components/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {
@@ -39,6 +40,41 @@ const statusLabels: Record<DownloadStatus, string> = {
   missing: 'Missing',
   canceling: 'Canceling',
 };
+
+const SWIPE_ACTION_WIDTH = 84;
+
+const renderSwipeAction = (
+  icon: string,
+  label: string,
+  color: string,
+  backgroundColor: string,
+  onPress: () => void,
+  testID?: string,
+): React.ReactElement => (
+  <TVFocusable
+    testID={testID}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    onPress={onPress}
+    borderRadius={0}
+    style={{
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor,
+      minWidth: SWIPE_ACTION_WIDTH,
+      paddingVertical: 16,
+      paddingHorizontal: 8,
+    }}>
+    <MaterialCommunityIcons name={icon as any} size={24} color={color} />
+    <Text
+      className="mt-1 text-xs font-medium"
+      numberOfLines={1}
+      style={{color}}>
+      {label}
+    </Text>
+  </TVFocusable>
+);
 
 const getSubtitle = (item: DownloadItem): string => {
   if (item.type === 'movie') {
@@ -111,15 +147,98 @@ const CurrentDownloadRow = ({
     setExpanded(value => !value);
   };
 
+  // Build right swipe actions (primary actions - swipe left to reveal)
+  const rightActions = React.useMemo(() => {
+    const actions = [];
+    if (item.canPause && item.status === 'downloading') {
+      actions.push(
+        renderSwipeAction(
+          'pause',
+          'Pause',
+          colors.onErrorContainer,
+          colors.errorContainer,
+          onPause,
+          `swipe-pause-${item.id}`,
+        ),
+      );
+    } else if (item.canResume && item.status === 'paused') {
+      actions.push(
+        renderSwipeAction(
+          'play',
+          'Resume',
+          colors.onSecondaryContainer,
+          colors.secondaryContainer,
+          onResume,
+          `swipe-resume-${item.id}`,
+        ),
+      );
+    }
+    if (canCancel) {
+      actions.push(
+        renderSwipeAction(
+          'close',
+          'Cancel',
+          colors.onErrorContainer,
+          colors.errorContainer,
+          onCancel,
+          `swipe-cancel-${item.id}`,
+        ),
+      );
+    }
+    return actions;
+  }, [item, canCancel, colors, onPause, onResume, onCancel]);
+
+  // Build left swipe actions (secondary actions - swipe right to reveal)
+  const leftActions = React.useMemo(() => {
+    const actions = [];
+    if (item.status === 'queued') {
+      actions.push(
+        renderSwipeAction(
+          'play-circle-outline',
+          'Start',
+          colors.onSecondaryContainer,
+          colors.secondaryContainer,
+          onStartNow,
+          `swipe-start-${item.id}`,
+        ),
+      );
+    } else if (failed && item.retryable) {
+      actions.push(
+        renderSwipeAction(
+          'refresh',
+          'Retry',
+          colors.onSecondaryContainer,
+          colors.secondaryContainer,
+          onRetry,
+          `swipe-retry-${item.id}`,
+        ),
+      );
+    }
+    return actions;
+  }, [item, failed, colors, onStartNow, onRetry]);
+
   return (
-    <View
-      className="mb-3 p-3"
-      style={{
-        backgroundColor: colors.surfaceContainerHigh,
-        borderColor: colors.outlineVariant,
-        borderRadius: 20,
-        borderWidth: 1,
-      }}>
+    <Swipeable
+      renderRightActions={() => (
+        <View style={{flexDirection: 'row', flex: 1}}>{rightActions}</View>
+      )}
+      renderLeftActions={leftActions.length > 0 ? () => (
+        <View style={{flexDirection: 'row-reverse', flex: 1}}>{leftActions.reverse()}</View>
+      ) : undefined}
+      leftThreshold={SWIPE_ACTION_WIDTH}
+      rightThreshold={SWIPE_ACTION_WIDTH * rightActions.length}
+      overshootFriction={2}
+      friction={3}
+      containerStyle={{marginBottom: 12, borderRadius: 20, overflow: 'hidden'}}
+    >
+      <View
+        className="mb-3 p-3"
+        style={{
+          backgroundColor: colors.surfaceContainerHigh,
+          borderColor: colors.outlineVariant,
+          borderRadius: 20,
+          borderWidth: 1,
+        }}>
       <View style={{flexDirection: 'row'}}>
         <View
           className="h-24 w-16 overflow-hidden"
@@ -393,7 +512,8 @@ const CurrentDownloadRow = ({
         )}
       </View>
     </View>
-  );
+  </Swipeable>
+);
 };
 
 export default CurrentDownloadRow;
