@@ -6,6 +6,7 @@ import {
   endUIInteraction,
   flushInteractionCommits,
   scheduleWhenIdle,
+  scheduleWhenIdleWithDeadline,
 } from './lib/performance/idleWork';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import './global.css';
@@ -35,7 +36,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import WebView from './screens/WebView';
 import SearchResults from './screens/SearchResults';
 // import DisableProviders from './screens/settings/DisableProviders';
-import About, {checkForUpdate} from './screens/settings/About';
+import About, {checkForUpdate, startMandatoryGithubUpdate} from './screens/settings/About';
 import {hideBootSplash, SPLASH_FALLBACK_HIDE_MS} from './lib/utils/bootSplash';
 import {SystemBars} from 'react-native-edge-to-edge';
 import {StatusBar} from 'expo-status-bar';
@@ -61,6 +62,7 @@ import Extensions from './screens/settings/Extensions';
 import {
   getAppConfigVersion,
   getEmbeddedAppExtra,
+  getStartupNoticeBuild,
   isPlayStoreBuild,
 } from './lib/appBuildConfig';
 import {settingsStorage, migrateWatchProgressFromCacheStorage} from './lib/storage';
@@ -68,6 +70,7 @@ import {SettingsKeys} from './lib/storage/settingsKeys';
 import {syncParallelStreaming} from './lib/parallelStreaming';
 import {updateProvidersService} from './lib/services/UpdateProviders';
 import {checkStartupNotice} from './lib/services/startupNotice';
+import {checkAndEnforceMandatoryUpdate} from './lib/services/mandatoryUpdate';
 import {
   refreshRemoteDefaults,
   shouldRefreshRemoteDefaults,
@@ -76,6 +79,13 @@ import {
   checkFollowedShowsIfDue,
   syncEpisodeCheckSchedule,
 } from './lib/services/episodeCheckService';
+import {
+  cancelPendingMigrationRetry,
+  cancelScheduledMigrationSnapshotSync,
+  checkLegacyPackageMigration,
+  scheduleMigrationSnapshotSync,
+  syncMigrationSnapshot,
+} from './lib/packageMigration';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {queryClient} from './lib/client';
 import GlobalErrorBoundary from './components/GlobalErrorBoundary';
@@ -900,6 +910,7 @@ const App = () => {
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
         endUIInteraction('app-background');
+        cancelScheduledMigrationSnapshotSync();
         reconcileCompletedDownloadOutputs().catch(error =>
           console.warn('Download foreground reconciliation failed:', error),
         );
@@ -916,6 +927,7 @@ const App = () => {
             console.warn('[VegaSync] Background publish failed:', error),
           );
         }
+        scheduleMigrationSnapshotSync(300);
       }
     });
     const interval = setInterval(() => {
@@ -926,6 +938,7 @@ const App = () => {
     return () => {
       subscription.remove();
       clearInterval(interval);
+      cancelScheduledMigrationSnapshotSync();
     };
   }, []);
 
@@ -1038,6 +1051,7 @@ const App = () => {
   useEffect(() => {
     let cancelled = false;
     let cancelIdle: (() => void) | undefined;
+    const controller = new AbortController();
     const isPlayStore = isPlayStoreBuild();
     const runOtaCheck = () => {
       if (cancelled || !settingsStorage.isOtaUpdatesEnabled()) return;
@@ -1048,25 +1062,50 @@ const App = () => {
       }, 1500);
     };
 
-    if (
-      Platform.OS === 'android' &&
-      !isPlayStore &&
-      settingsStorage.isAutoCheckUpdateEnabled()
-    ) {
-      void checkForUpdate(() => {}, settingsStorage.isAutoDownloadEnabled(), false).then(
-        apkUpdateShown => {
-          if (!apkUpdateShown) {
-            runOtaCheck();
-          }
-        },
-      );
-    } else {
-      runOtaCheck();
-    }
+    void checkAndEnforceMandatoryUpdate({
+      signal: controller.signal,
+      onStartGithubUpdate: startMandatoryGithubUpdate,
+    })
+      .then(mandatoryActive => {
+        if (cancelled || mandatoryActive) {
+          return;
+        }
+        if (
+          Platform.OS === 'android' &&
+          !isPlayStore &&
+          settingsStorage.isAutoCheckUpdateEnabled()
+        ) {
+          void checkForUpdate(() => {}, settingsStorage.isAutoDownloadEnabled(), false).then(
+            apkUpdateShown => {
+              if (!apkUpdateShown) {
+                runOtaCheck();
+              }
+            },
+          );
+        } else {
+          runOtaCheck();
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          runOtaCheck();
+        }
+      });
+
+    const appStateSub = AppState.addEventListener('change', state => {
+      if (state === 'active' && !cancelled) {
+        void checkAndEnforceMandatoryUpdate({
+          resumeOnly: true,
+          onStartGithubUpdate: startMandatoryGithubUpdate,
+        });
+      }
+    });
 
     return () => {
       cancelled = true;
+      controller.abort();
       cancelIdle?.();
+      appStateSub.remove();
     };
   }, []);
 
@@ -1102,8 +1141,28 @@ const App = () => {
   useEffect(() => {
     const version = getAppConfigVersion();
     if (!version) return;
-    const build = getEmbeddedAppExtra().startupNoticeBuild ?? 'standalone';
+    const build = getStartupNoticeBuild();
     return scheduleWhenIdle(signal => checkStartupNotice(version, build, signal), 1800);
+  }, []);
+
+  useEffect(() => {
+    const cancelScheduled = scheduleWhenIdleWithDeadline(
+      signal => {
+        if (signal.aborted) return;
+        syncMigrationSnapshot().catch(error =>
+          console.warn('[Migration] Startup snapshot sync failed:', error),
+        );
+        checkLegacyPackageMigration().catch(error =>
+          console.warn('[Migration] Legacy migration check failed:', error),
+        );
+      },
+      2200,
+      3000,
+    );
+    return () => {
+      cancelScheduled();
+      cancelPendingMigrationRetry();
+    };
   }, []);
 
   useEffect(() => subscribeSourceIntent(openAddSourceScreen), []);

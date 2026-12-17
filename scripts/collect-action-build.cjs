@@ -1,12 +1,24 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const EXPECTED_PACKAGES = {apk: 'com.vega', aab: 'vega.app'};
+const EXPECTED_PLAYSTORE_FLAG = {apk: 'false', aab: 'true'};
+
 const collectAndroidArtifact = (kind, destination) => {
-  const expectedPackage = kind === 'apk' ? 'com.vega' : 'vega.app';
+  const expectedPackage = EXPECTED_PACKAGES[kind];
+  const expectedPlayStore = EXPECTED_PLAYSTORE_FLAG[kind];
   const gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
   const packageMatch = gradle.match(/^\s*applicationId\s*(?:=\s*)?(["'])([^"']+)\1\s*;?\s*$/m);
   if (packageMatch?.[2] !== expectedPackage) {
     throw new Error(`Wrong package: expected ${expectedPackage}, found ${packageMatch?.[2] || 'no applicationId'}`);
+  }
+  const playStoreMatch = gradle.match(
+    /^\s*buildConfigField\s*(?:\(\s*)?["']boolean["'],\s*["']IS_PLAYSTORE_BUILD["'],\s*["'](true|false)["']\s*\)?\s*$/m,
+  );
+  if (playStoreMatch?.[1] !== expectedPlayStore) {
+    throw new Error(
+      `Wrong distribution flag: expected IS_PLAYSTORE_BUILD=${expectedPlayStore}, found ${playStoreMatch?.[1] || 'missing'}`,
+    );
   }
   const folder = kind === 'apk' ? 'android/app/build/outputs/apk/release' : 'android/app/build/outputs/bundle/release';
   const files = fs.readdirSync(folder).filter(name => name.endsWith(`.${kind}`) && !name.includes('unsigned'));

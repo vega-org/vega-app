@@ -24,6 +24,8 @@ jest.mock('../src/lib/storage/StorageService', () => ({
     setString: (key: string, value: string) => mockValues.set(key, value),
     getNumber: (key: string) => mockValues.get(key),
     setNumber: (key: string, value: number) => mockValues.set(key, value),
+    getObject: (key: string) => mockValues.get(key),
+    setObject: (key: string, value: unknown) => mockValues.set(key, value),
     getArray: (key: string) => mockValues.get(key),
     setArray: (key: string, value: unknown[]) => mockValues.set(key, value),
     delete: (key: string) => mockValues.delete(key),
@@ -65,6 +67,16 @@ jest.mock('../src/lib/zustand/continueWatchingStore', () => ({
       mockHistoryState.items = state.items;
     },
   },
+}));
+
+const mockReloadFollowedShows = jest.fn();
+const mockSyncEpisodeCheckSchedule = jest.fn(async () => {});
+jest.mock('../src/lib/zustand/followedShowsStore', () => ({
+  __esModule: true,
+  default: {
+    getState: () => ({reloadFromStorage: mockReloadFollowedShows}),
+  },
+  syncEpisodeCheckSchedule: () => mockSyncEpisodeCheckSchedule(),
 }));
 
 jest.mock('expo-document-picker', () => ({getDocumentAsync: jest.fn()}));
@@ -464,5 +476,482 @@ describe('backup', () => {
     expect(mockValues.get('torrentSeedingEnabled')).toBe(false);
     expect(mockValues.get('torrentRouteViaWarp')).toBe(false);
     expect(mockValues.get('torrentWarpKillSwitch')).toBe(true);
+  });
+
+  const followedShow = (id: string, updatedAt: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    link: `https://example.com/${id}`,
+    provider: 'demo',
+    providerName: 'Demo',
+    title: `Followed ${id}`,
+    poster: 'https://example.com/poster.jpg',
+    seasonTitle: 'Season 1',
+    seasonIndex: 0,
+    episodesLink: `https://example.com/${id}/eps`,
+    knownEpisodeKeys: ['ep1'],
+    knownEpisodeTitles: ['Episode 1'],
+    knownEpisodeCount: 1,
+    createdAt: 100,
+    updatedAt,
+    lastCheckedAt: updatedAt,
+    ...extra,
+  });
+
+  const onlySection = (section: 'followedShows' | 'settings') => ({
+    settings: section === 'settings',
+    library: false,
+    providers: false,
+    history: false,
+    progress: false,
+    followedShows: section === 'followedShows',
+  });
+
+  it('exports followed shows only when selected and omits transient errors and nextAt', () => {
+    mockValues.set('followed-shows', [
+      followedShow('demo::a', 500, {lastError: 'Temporary timeout'}),
+    ]);
+    mockValues.set('followed-shows-update-interval', 'custom');
+    mockValues.set('followed-shows-custom-schedule', {
+      days: [1, 4],
+      hour: 20,
+      minute: 30,
+      nextAt: 999999999999,
+    });
+    mockValues.set('followed-shows-wifi-only', true);
+    mockValues.set('followed-shows-unfollow-on-library-removal', true);
+    mockValues.set('followed-shows-unfollow-on-continue-watching-removal', false);
+
+    const full = parseBackup(JSON.stringify(createBackup()));
+    expect(full.followedShows).toEqual({
+      shows: [followedShow('demo::a', 500)],
+      updateInterval: 'custom',
+      customSchedule: {days: [1, 4], hour: 20, minute: 30},
+      wifiOnly: true,
+      unfollowOnLibraryRemoval: true,
+      unfollowOnContinueWatchingRemoval: false,
+    });
+    expect(
+      Object.prototype.hasOwnProperty.call(full.followedShows!.shows[0], 'lastError'),
+    ).toBe(false);
+
+    const settingsOnly = createBackup(onlySection('settings'));
+    expect(Object.prototype.hasOwnProperty.call(settingsOnly, 'followedShows')).toBe(false);
+
+    const followedOnly = createBackup(onlySection('followedShows'));
+    expect(followedOnly.followedShows?.shows).toHaveLength(1);
+    expect(Object.prototype.hasOwnProperty.call(followedOnly, 'settings')).toBe(false);
+  });
+
+  it('merges followed shows by id keeping newer updatedAt, restores schedule, and syncs store', () => {
+    mockValues.set('followed-shows', [
+      followedShow('demo::local-newer', 900, {knownEpisodeCount: 5}),
+      followedShow('demo::local-older', 100, {knownEpisodeCount: 1}),
+      followedShow('demo::local-only', 300),
+    ]);
+
+    restoreBackup({
+      app: 'vega',
+      version: BACKUP_VERSION,
+      createdAt: '',
+      followedShows: {
+        shows: [
+          followedShow('demo::local-newer', 200, {knownEpisodeCount: 2}),
+          followedShow('demo::local-older', 800, {
+            knownEpisodeCount: 4,
+            lastError: 'stale',
+          }),
+          followedShow('demo::imported-only', 600),
+        ],
+        updateInterval: 'custom',
+        customSchedule: {days: [2, 2, 5], hour: 9, minute: 15},
+        wifiOnly: true,
+        unfollowOnLibraryRemoval: true,
+        unfollowOnContinueWatchingRemoval: true,
+      },
+    });
+
+    const savedShows = mockValues.get('followed-shows') as any[];
+    expect(savedShows.map(item => [item.id, item.updatedAt])).toEqual([
+      ['demo::local-newer', 900],
+      ['demo::local-older', 800],
+      ['demo::imported-only', 600],
+      ['demo::local-only', 300],
+    ]);
+    expect(savedShows.find(item => item.id === 'demo::local-older').knownEpisodeCount).toBe(4);
+    expect(savedShows.find(item => item.id === 'demo::local-older').lastError).toBeUndefined();
+    expect(mockValues.get('followed-shows-update-interval')).toBe('custom');
+    const restoredSchedule = mockValues.get('followed-shows-custom-schedule') as any;
+    expect(restoredSchedule.days).toEqual([2, 5]);
+    expect(restoredSchedule.nextAt).toBeGreaterThan(Date.now());
+    expect(mockValues.get('followed-shows-wifi-only')).toBe(true);
+    expect(mockValues.get('followed-shows-unfollow-on-library-removal')).toBe(true);
+    expect(
+      mockValues.get('followed-shows-unfollow-on-continue-watching-removal'),
+    ).toBe(true);
+    expect(mockReloadFollowedShows).toHaveBeenCalledTimes(1);
+    expect(mockSyncEpisodeCheckSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back custom interval without schedule to off and keeps followed shows untouched when section absent', () => {
+    mockValues.set('followed-shows', [followedShow('demo::keep', 400)]);
+    restoreBackup({
+      app: 'vega',
+      version: BACKUP_VERSION,
+      createdAt: '',
+      followedShows: {
+        shows: [],
+        updateInterval: 'custom',
+      },
+    });
+    expect(mockValues.get('followed-shows-update-interval')).toBe('off');
+    expect(mockValues.get('followed-shows')).toHaveLength(1);
+
+    mockReloadFollowedShows.mockClear();
+    restoreBackup({
+      app: 'vega',
+      version: BACKUP_VERSION,
+      createdAt: '',
+      settings: {hapticFeedback: true},
+    });
+    expect(mockReloadFollowedShows).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed followed shows before mutating any section', () => {
+    const header = {app: 'vega', version: BACKUP_VERSION, createdAt: ''};
+    const badPayloads = [
+      {shows: 'not-an-array'},
+      {shows: [{id: '', link: 'x', provider: 'p', title: 'T'}]},
+      {shows: [], updateInterval: 'every-5-seconds'},
+      {shows: [], customSchedule: {days: [], hour: 12, minute: 0}},
+      {shows: [], customSchedule: {days: [1], hour: 25, minute: 0}},
+      {shows: [], wifiOnly: 'yes'},
+    ];
+    for (const followedShows of badPayloads) {
+      expect(() =>
+        parseBackup(JSON.stringify({...header, followedShows})),
+      ).toThrow('invalid followed shows');
+      expect(() =>
+        restoreBackup({
+          ...header,
+          settings: {hapticFeedback: true},
+          followedShows: followedShows as any,
+        }),
+      ).toThrow('invalid followed shows');
+    }
+    expect(mockValues.has('hapticFeedback')).toBe(false);
+    expect(mockReloadFollowedShows).not.toHaveBeenCalled();
+  });
+});
+
+describe('restoreBackup merge mode', () => {
+  beforeEach(() => {
+    mockValues.clear();
+    mockProgress.clear();
+    mockHistoryState.items = [];
+    mockContentState.provider = {value: ''};
+    jest.clearAllMocks();
+  });
+
+  it('keeps locally changed settings, merges providerOrder, and avoids mixed theme accent state', () => {
+    mockValues.set('hapticFeedback', true);
+    mockValues.set('providerOrder', ['localA', 'shared']);
+    mockValues.set('primaryColor', '#112233');
+
+    restoreBackup(
+      {
+        app: 'vega',
+        version: BACKUP_VERSION,
+        createdAt: '',
+        settings: {
+          hapticFeedback: false,
+          subtitleFontSize: 22,
+          providerOrder: ['importedFirst', 'shared', 'importedLast'],
+          primaryColor: '#ff0000',
+          isCustomTheme: true,
+          accentSource: 'custom',
+          customColor: '#ff0000',
+        },
+      },
+      {mode: 'merge'},
+    );
+
+    expect(mockValues.get('hapticFeedback')).toBe(true);
+    expect(mockValues.get('subtitleFontSize')).toBe(22);
+    expect(mockValues.get('providerOrder')).toEqual([
+      'localA',
+      'shared',
+      'importedFirst',
+      'importedLast',
+    ]);
+    expect(mockValues.get('primaryColor')).toBe('#112233');
+    expect(mockValues.has('isCustomTheme')).toBe(false);
+    expect(mockValues.has('accentSource')).toBe(false);
+    expect(mockValues.has('customColor')).toBe(false);
+    expect(mockSetThemeState).not.toHaveBeenCalled();
+
+    // When no accent keys exist locally, imported theme accent bundle is applied cleanly.
+    mockValues.delete('primaryColor');
+    restoreBackup(
+      {
+        app: 'vega',
+        version: BACKUP_VERSION,
+        createdAt: '',
+        settings: {
+          primaryColor: '#abcdef',
+          isCustomTheme: true,
+          accentSource: 'custom',
+          customColor: '#abcdef',
+        },
+      },
+      {mode: 'merge'},
+    );
+    expect(mockValues.get('primaryColor')).toBe('#abcdef');
+    expect(mockValues.get('isCustomTheme')).toBe(true);
+    expect(mockValues.get('accentSource')).toBe('custom');
+    expect(mockValues.get('customColor')).toBe('#abcdef');
+    expect(mockSetThemeState).toHaveBeenCalledTimes(1);
+  });
+
+  it('merges library items and collections without overwriting local edits or deleting on empty import', () => {
+    mockValues.set('library-default-collection-added', true);
+    mockValues.set('library-collections', [
+      {id: 'watchlist', name: 'Watchlist', icon: 'bookmark', createdAt: 0, updatedAt: 0},
+      {id: 'local-col', name: 'Local List', icon: 'heart', createdAt: 50, updatedAt: 50},
+    ]);
+    mockValues.set('watchlist', [
+      {
+        title: 'Local Edited Title',
+        poster: 'local-poster',
+        link: 'https://example.com/shared',
+        provider: 'vega',
+        updatedAt: 100,
+        collections: ['local-col'],
+      },
+      {
+        title: 'Local Only',
+        poster: 'p1',
+        link: 'https://example.com/local-only',
+        provider: 'vega',
+        collections: ['local-col'],
+      },
+    ]);
+
+    restoreBackup(
+      {
+        app: 'vega',
+        version: BACKUP_VERSION,
+        createdAt: '',
+        library: {
+          collections: [
+            {id: 'watchlist', name: 'Renamed Legacy', icon: 'star', createdAt: 0, updatedAt: 120},
+            {id: 'local-col', name: 'Old Col Name', icon: 'film', createdAt: 10, updatedAt: 20},
+            {id: 'imported-col', name: 'Anime', icon: 'tv', createdAt: 25, updatedAt: 25},
+          ],
+          items: [
+            {
+              title: 'Legacy Title',
+              poster: 'old-poster',
+              link: 'https://example.com/shared',
+              provider: 'other',
+              updatedAt: 999,
+              collections: ['imported-col'],
+            },
+            {
+              title: 'Imported Only',
+              poster: 'p2',
+              link: 'https://example.com/imported-only',
+              provider: 'vega',
+              collections: ['imported-col'],
+            },
+          ],
+        },
+      },
+      {mode: 'merge'},
+    );
+
+    expect(mockValues.get('library-collections')).toEqual([
+      {id: 'watchlist', name: 'Renamed Legacy', icon: 'star', createdAt: 0, updatedAt: 120},
+      {id: 'imported-col', name: 'Anime', icon: 'tv', createdAt: 25, updatedAt: 25},
+      {id: 'local-col', name: 'Local List', icon: 'heart', createdAt: 50, updatedAt: 50},
+    ]);
+
+    const items = mockValues.get('watchlist') as any[];
+    expect(items).toHaveLength(3);
+    expect(items.find(i => i.link === 'https://example.com/shared')).toEqual({
+      title: 'Local Edited Title',
+      poster: 'local-poster',
+      link: 'https://example.com/shared',
+      provider: 'vega',
+      updatedAt: 100,
+      collections: ['local-col', 'imported-col'],
+    });
+    expect(items.find(i => i.link === 'https://example.com/local-only')?.title).toBe(
+      'Local Only',
+    );
+    expect(items.find(i => i.link === 'https://example.com/imported-only')?.title).toBe(
+      'Imported Only',
+    );
+
+    // Empty import must never erase local library items or collections.
+    restoreBackup(
+      {
+        app: 'vega',
+        version: BACKUP_VERSION,
+        createdAt: '',
+        library: {items: [], collections: []},
+      },
+      {mode: 'merge'},
+    );
+    expect((mockValues.get('watchlist') as any[]).length).toBe(3);
+    expect((mockValues.get('library-collections') as any[]).length).toBe(3);
+  });
+
+  it('merges providers, sources, modules, and disabled list while preserving active local state', () => {
+    const localProvider = {...provider, version: '2.0.0'};
+    const importedProvider = {
+      ...provider,
+      value: 'imported',
+      display_name: 'Imported',
+      source: {author: 'legacyAuthor', url: 'https://legacy.test'},
+    };
+    const disabledImportedProvider = {
+      ...provider,
+      value: 'importedDisabled',
+      display_name: 'Imported Disabled',
+    };
+
+    mockValues.set('installedProviders', [localProvider]);
+    mockValues.set('providerSources', [
+      {
+        author: 'localAuthor',
+        url: 'https://local.test',
+        name: 'Local Source',
+        selected: true,
+        isDefault: true,
+      },
+    ]);
+    mockValues.set('providerModules', [
+      {value: 'vega', sourceAuthor: 'vega', version: '2.0.0', modules: {posts: 'local'}, cachedAt: 20},
+    ]);
+    mockValues.set('disabledProviders', ['localDisabled']);
+    mockContentState.provider = localProvider;
+
+    restoreBackup(
+      {
+        app: 'vega',
+        version: BACKUP_VERSION,
+        createdAt: '',
+        providers: {
+          installed: [
+            {...provider, version: '1.0.0'},
+            importedProvider,
+            disabledImportedProvider,
+          ],
+          sources: [
+            {author: 'localAuthor', url: 'https://old-url.test', name: 'Old', isDefault: false},
+            {author: 'legacyAuthor', url: 'https://legacy.test', isDefault: true},
+          ],
+          modules: [
+            {value: 'vega', sourceAuthor: 'vega', version: '1.0.0', modules: {posts: 'old'}, cachedAt: 10},
+            {value: 'imported', sourceAuthor: 'legacyAuthor', version: '1.0.0', modules: {posts: 'new'}, cachedAt: 5},
+          ],
+          disabled: ['vega', 'importedDisabled', 'localDisabled'],
+          selected: importedProvider,
+        },
+      },
+      {mode: 'merge'},
+    );
+
+    expect(mockValues.get('installedProviders')).toEqual([
+      localProvider,
+      importedProvider,
+      disabledImportedProvider,
+    ]);
+    expect(mockValues.get('providerSources')).toEqual([
+      {
+        author: 'localAuthor',
+        url: 'https://local.test',
+        name: 'Local Source',
+        selected: true,
+        isDefault: true,
+      },
+      {
+        author: 'legacyAuthor',
+        url: 'https://legacy.test',
+        selected: true,
+        isDefault: false,
+      },
+    ]);
+    expect(mockValues.get('providerModules')).toEqual([
+      {value: 'vega', sourceAuthor: 'vega', version: '2.0.0', modules: {posts: 'local'}, cachedAt: 20},
+      {value: 'imported', sourceAuthor: 'legacyAuthor', version: '1.0.0', modules: {posts: 'new'}, cachedAt: 5},
+    ]);
+    // 'vega' was already installed locally before merge so it is NOT disabled,
+    // while 'importedDisabled' keeps its disabled state from the legacy app.
+    expect(mockValues.get('disabledProviders')).toEqual([
+      'localDisabled',
+      'importedDisabled',
+    ]);
+    expect(mockContentState.provider).toEqual(localProvider);
+
+    // Empty providers import does not wipe local providers or sources.
+    restoreBackup(
+      {
+        app: 'vega',
+        version: BACKUP_VERSION,
+        createdAt: '',
+        providers: {installed: [], sources: [], modules: []},
+      },
+      {mode: 'merge'},
+    );
+    expect((mockValues.get('installedProviders') as any[]).length).toBe(3);
+    expect((mockValues.get('providerSources') as any[]).length).toBe(2);
+  });
+
+  it('keeps local followed-show preferences and local show on equal timestamps', () => {
+    const show = (id: string, updatedAt: number, seasonTitle: string) => ({
+      id,
+      link: `https://example.com/${id}`,
+      provider: 'demo',
+      providerName: 'Demo',
+      title: `Show ${id}`,
+      poster: '',
+      seasonTitle,
+      seasonIndex: 0,
+      knownEpisodeKeys: ['e1'],
+      knownEpisodeTitles: ['E1'],
+      knownEpisodeCount: 1,
+      createdAt: 100,
+      updatedAt,
+    });
+
+    mockValues.set('followed-shows', [show('demo::tie', 500, 'Local Tie Season')]);
+    mockValues.set('followed-shows-update-interval', '24h');
+    mockValues.set('followed-shows-wifi-only', false);
+
+    restoreBackup(
+      {
+        app: 'vega',
+        version: BACKUP_VERSION,
+        createdAt: '',
+        followedShows: {
+          shows: [
+            show('demo::tie', 500, 'Imported Tie Season'),
+            show('demo::new', 300, 'Imported New'),
+          ],
+          updateInterval: '72h',
+          wifiOnly: true,
+          unfollowOnLibraryRemoval: true,
+        },
+      },
+      {mode: 'merge'},
+    );
+
+    const mergedShows = mockValues.get('followed-shows') as any[];
+    expect(mergedShows.find(s => s.id === 'demo::tie')?.seasonTitle).toBe('Local Tie Season');
+    expect(mergedShows.find(s => s.id === 'demo::new')?.seasonTitle).toBe('Imported New');
+    expect(mockValues.get('followed-shows-update-interval')).toBe('24h');
+    expect(mockValues.get('followed-shows-wifi-only')).toBe(false);
+    expect(mockValues.get('followed-shows-unfollow-on-library-removal')).toBe(true);
   });
 });

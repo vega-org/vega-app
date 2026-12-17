@@ -13,11 +13,17 @@ import {
 import useContentStore from './zustand/contentStore';
 import useThemeStore from './zustand/themeStore';
 import {createLibraryBackup, restoreLibraryBackup, validateLibraryBackup, type LibraryBackup} from './libraryBackup';
+import {
+  createFollowedShowsBackup,
+  restoreFollowedShowsBackup,
+  validateFollowedShowsBackup,
+  type FollowedShowsBackup,
+} from './followedShowsBackup';
 import useContinueWatchingStore, {type ContinueWatchingItem} from './zustand/continueWatchingStore';
 import {watchProgressStorage, type WatchProgress} from './storage/WatchProgressStorage';
 
 // Bump only when older apps would misread the file. New optional sections
-// (history, progress) keep version 2 so older apps still import the rest.
+// (history, progress, followedShows) keep version 2 so older apps still import the rest.
 export const BACKUP_VERSION = 2;
 
 export type BackupSelection = {
@@ -26,6 +32,7 @@ export type BackupSelection = {
   providers: boolean;
   history: boolean;
   progress: boolean;
+  followedShows: boolean;
 };
 const ALL_SECTIONS: BackupSelection = {
   settings: true,
@@ -33,9 +40,18 @@ const ALL_SECTIONS: BackupSelection = {
   providers: true,
   history: true,
   progress: true,
+  followedShows: true,
 };
 
 type SettingType = 'bool' | 'string' | 'number' | 'array';
+export type BackupRestoreMode = 'replace' | 'merge';
+
+const THEME_ACCENT_KEYS = new Set<string>([
+  SettingsKeys.PRIMARY_COLOR,
+  SettingsKeys.IS_CUSTOM_THEME,
+  SettingsKeys.ACCENT_SOURCE,
+  SettingsKeys.CUSTOM_COLOR,
+]);
 
 // Download location and launcher icon are left out because they point to
 // device state (a folder permission and an activity alias) that a restore
@@ -124,6 +140,8 @@ const BACKUP_SETTINGS: Record<string, SettingType> = {
   externalDownloaderApp: 'string',
 };
 
+export const BACKUP_SETTING_KEYS: readonly string[] = Object.keys(BACKUP_SETTINGS);
+
 type SettingValue = boolean | string | number | string[];
 
 export interface VegaBackup {
@@ -141,7 +159,18 @@ export interface VegaBackup {
   };
   history?: ContinueWatchingItem[];
   progress?: Record<string, WatchProgress>;
+  followedShows?: FollowedShowsBackup;
 }
+
+export const getBackupSectionLabels = (backup: VegaBackup): string[] =>
+  [
+    backup.settings !== undefined && 'settings',
+    backup.library !== undefined && 'library',
+    backup.providers !== undefined && 'providers',
+    backup.history !== undefined && 'watch history',
+    backup.progress !== undefined && 'watch progress',
+    backup.followedShows !== undefined && 'followed shows',
+  ].filter((label): label is string => Boolean(label));
 
 const readSetting = (key: string, type: SettingType) => {
   switch (type) {
@@ -320,14 +349,15 @@ export const restoreProgressBackup = (progress?: Record<string, WatchProgress>):
 };
 
 export function createBackup(): VegaBackup & {settings: Record<string, SettingValue>};
-export function createBackup(selection: BackupSelection): VegaBackup;
-export function createBackup(selection: BackupSelection = ALL_SECTIONS): VegaBackup {
+export function createBackup(selection: Partial<BackupSelection>): VegaBackup;
+export function createBackup(selection: Partial<BackupSelection> = ALL_SECTIONS): VegaBackup {
   if (
     !selection.settings &&
     !selection.library &&
     !selection.providers &&
     !selection.history &&
-    !selection.progress
+    !selection.progress &&
+    !selection.followedShows
   ) {
     throw new Error('Select at least one section to back up');
   }
@@ -367,6 +397,7 @@ export function createBackup(selection: BackupSelection = ALL_SECTIONS): VegaBac
     }} : {}),
     ...(selection.history ? {history: useContinueWatchingStore.getState().items} : {}),
     ...(selection.progress ? {progress: watchProgressStorage.getAllProgress()} : {}),
+    ...(selection.followedShows ? {followedShows: createFollowedShowsBackup()} : {}),
   };
 }
 
@@ -383,7 +414,7 @@ export const parseBackup = (text: string): VegaBackup => {
   if (data.version > BACKUP_VERSION) {
     throw new Error('This backup was made by a newer version of Vega');
   }
-  const {settings, providers, library, history, progress} = data;
+  const {settings, providers, library, history, progress, followedShows} = data;
   const settingsValid = settings !== undefined && settings !== null &&
     typeof settings === 'object' && !Array.isArray(settings);
   const providersValid = providers !== undefined && providers !== null &&
@@ -393,63 +424,225 @@ export const parseBackup = (text: string): VegaBackup => {
   if ((settings !== undefined && !settingsValid) ||
     (providers !== undefined && !providersValid) ||
     (data.version < 2 && (!settingsValid || !providersValid)) ||
-    (settings === undefined && providers === undefined && library === undefined && history === undefined && progress === undefined)) {
+    (settings === undefined && providers === undefined && library === undefined && history === undefined && progress === undefined && followedShows === undefined)) {
     throw new Error('This backup file is incomplete');
   }
   validateLibraryBackup(data.library);
   validateHistoryBackup(data.history);
   validateProgressBackup(data.progress);
+  validateFollowedShowsBackup(data.followedShows);
   return data;
 };
 
-export const restoreBackup = (backup: VegaBackup): void => {
-  validateLibraryBackup(backup.library);
-  validateHistoryBackup(backup.history);
-  validateProgressBackup(backup.progress);
-  restoreLibraryBackup(backup.library);
-  restoreHistoryBackup(backup.history);
-  restoreProgressBackup(backup.progress);
-  const settings = backup.settings || {};
-  for (const [key, type] of Object.entries(BACKUP_SETTINGS)) {
-    const value = settings[key];
-    if (isValidSetting(value, type)) {
-      writeSetting(key, type, value);
-    }
-  }
-
+const syncThemeStoreFromStorage = (): void => {
   // The theme store keeps its own persisted copy, so update it too. Do this
   // before selecting the provider so it cannot overwrite it (see #526).
-  if (backup.settings !== undefined) useThemeStore.setState({
+  useThemeStore.setState({
     primary: settingsStorage.getPrimaryColor(),
     isCustom: settingsStorage.isCustomTheme(),
     source: settingsStorage.getAccentSource(),
   });
+};
 
-  const {installed, sources, modules, disabled, selected} =
-    backup.providers || {};
+const restoreSettingsSection = (
+  settings: Record<string, SettingValue> | undefined,
+  mode: BackupRestoreMode,
+): void => {
+  if (settings === undefined) return;
+  if (mode !== 'merge') {
+    for (const [key, type] of Object.entries(BACKUP_SETTINGS)) {
+      const value = settings[key];
+      if (isValidSetting(value, type)) {
+        writeSetting(key, type, value);
+      }
+    }
+    syncThemeStoreFromStorage();
+    return;
+  }
+
+  const localHasThemeAccent = Array.from(THEME_ACCENT_KEYS).some(key =>
+    mainStorage.hasKey(key),
+  );
+  let wroteThemeAccent = false;
+
+  for (const [key, type] of Object.entries(BACKUP_SETTINGS)) {
+    const value = settings[key];
+    if (!isValidSetting(value, type)) {
+      continue;
+    }
+    if (key === SettingsKeys.PROVIDER_ORDER) {
+      if (mainStorage.hasKey(key)) {
+        const localOrder = mainStorage.getArray<string>(key) || [];
+        const seen = new Set(localOrder);
+        const unseen = (value as string[]).filter(item => !seen.has(item));
+        if (unseen.length > 0) {
+          writeSetting(key, type, [...localOrder, ...unseen]);
+        }
+      } else {
+        writeSetting(key, type, value);
+      }
+      continue;
+    }
+    if (THEME_ACCENT_KEYS.has(key)) {
+      if (!localHasThemeAccent) {
+        writeSetting(key, type, value);
+        wroteThemeAccent = true;
+      }
+      continue;
+    }
+    if (!mainStorage.hasKey(key)) {
+      writeSetting(key, type, value);
+    }
+  }
+
+  if (wroteThemeAccent) {
+    syncThemeStoreFromStorage();
+  }
+};
+
+const restoreProvidersSection = (
+  providers: VegaBackup['providers'],
+  mode: BackupRestoreMode,
+): void => {
+  if (!providers) return;
+  const {installed, sources, modules, disabled, selected} = providers;
+
+  if (mode !== 'merge') {
+    if (Array.isArray(installed)) {
+      const validProviders = installed.filter(isProvider);
+      mainStorage.setArray(ExtensionKeys.INSTALLED_PROVIDERS, validProviders);
+      useContentStore.getState().setInstalledProviders(validProviders);
+    }
+    if (Array.isArray(sources)) {
+      mainStorage.setArray(
+        ExtensionKeys.PROVIDER_SOURCES,
+        sources.filter(isProviderSource),
+      );
+    }
+    if (Array.isArray(modules)) {
+      mainStorage.setArray(
+        ExtensionKeys.PROVIDER_MODULES,
+        modules.filter(isProviderModule),
+      );
+    }
+    if (isStringArray(disabled)) {
+      mainStorage.setArray(ProvidersKeys.DISABLED_PROVIDERS, disabled);
+    }
+    if (isProvider(selected)) {
+      useContentStore.getState().setProvider(selected);
+    }
+    return;
+  }
+
+  // Capture locally installed providers before merging so imported entries in
+  // `disabled` never disable a provider that was already active here.
+  const localInstalled =
+    mainStorage.getArray<ProviderExtension>(ExtensionKeys.INSTALLED_PROVIDERS) ||
+    [];
+  const localInstalledValues = new Set(localInstalled.map(p => p.value));
+
   if (Array.isArray(installed)) {
-    const providers = installed.filter(isProvider);
-    mainStorage.setArray(ExtensionKeys.INSTALLED_PROVIDERS, providers);
-    useContentStore.getState().setInstalledProviders(providers);
+    const mergedInstalled = [...localInstalled];
+    const seenProviders = new Set(
+      localInstalled.map(p => `${p.value}::${p.source?.author || ''}`),
+    );
+    for (const provider of installed) {
+      if (!isProvider(provider)) continue;
+      const key = `${provider.value}::${provider.source?.author || ''}`;
+      if (!seenProviders.has(key)) {
+        seenProviders.add(key);
+        mergedInstalled.push(provider);
+      }
+    }
+    mainStorage.setArray(ExtensionKeys.INSTALLED_PROVIDERS, mergedInstalled);
+    useContentStore.getState().setInstalledProviders(mergedInstalled);
   }
+
   if (Array.isArray(sources)) {
-    mainStorage.setArray(
-      ExtensionKeys.PROVIDER_SOURCES,
-      sources.filter(isProviderSource),
+    const localSources =
+      mainStorage.getArray<ProviderSource>(ExtensionKeys.PROVIDER_SOURCES) ||
+      [];
+    const mergedSources = localSources.map(source => ({...source}));
+    const seenAuthors = new Set(localSources.map(source => source.author));
+    let hasDefault = localSources.some(source => source.isDefault);
+    const localUsesSelected = localSources.some(
+      source => typeof source.selected === 'boolean',
     );
+    for (const source of sources) {
+      if (!isProviderSource(source) || seenAuthors.has(source.author)) {
+        continue;
+      }
+      seenAuthors.add(source.author);
+      const importedSource: ProviderSource = {...source};
+      if (hasDefault) {
+        importedSource.isDefault = false;
+      } else if (importedSource.isDefault) {
+        hasDefault = true;
+      }
+      if (localUsesSelected && typeof importedSource.selected !== 'boolean') {
+        importedSource.selected = true;
+      }
+      mergedSources.push(importedSource);
+    }
+    if (mergedSources.length > 0 && !mergedSources.some(s => s.isDefault)) {
+      mergedSources[0] = {...mergedSources[0], isDefault: true};
+    }
+    mainStorage.setArray(ExtensionKeys.PROVIDER_SOURCES, mergedSources);
   }
+
   if (Array.isArray(modules)) {
-    mainStorage.setArray(
-      ExtensionKeys.PROVIDER_MODULES,
-      modules.filter(isProviderModule),
+    const localModules =
+      mainStorage.getArray<ProviderModule>(ExtensionKeys.PROVIDER_MODULES) ||
+      [];
+    const mergedModules = [...localModules];
+    const seenModules = new Set(
+      localModules.map(mod => `${mod.value}::${mod.sourceAuthor || ''}`),
     );
+    for (const mod of modules) {
+      if (!isProviderModule(mod)) continue;
+      const key = `${mod.value}::${mod.sourceAuthor || ''}`;
+      if (!seenModules.has(key)) {
+        seenModules.add(key);
+        mergedModules.push(mod);
+      }
+    }
+    mainStorage.setArray(ExtensionKeys.PROVIDER_MODULES, mergedModules);
   }
+
   if (isStringArray(disabled)) {
-    mainStorage.setArray(ProvidersKeys.DISABLED_PROVIDERS, disabled);
+    const localDisabled =
+      mainStorage.getArray<string>(ProvidersKeys.DISABLED_PROVIDERS) || [];
+    const seenDisabled = new Set(localDisabled);
+    const mergedDisabled = [...localDisabled];
+    for (const value of disabled) {
+      if (!seenDisabled.has(value) && !localInstalledValues.has(value)) {
+        seenDisabled.add(value);
+        mergedDisabled.push(value);
+      }
+    }
+    mainStorage.setArray(ProvidersKeys.DISABLED_PROVIDERS, mergedDisabled);
   }
-  if (isProvider(selected)) {
+
+  if (isProvider(selected) && !useContentStore.getState().provider?.value) {
     useContentStore.getState().setProvider(selected);
   }
+};
+
+export const restoreBackup = (
+  backup: VegaBackup,
+  options?: {mode?: BackupRestoreMode},
+): void => {
+  const mode: BackupRestoreMode = options?.mode ?? 'replace';
+  validateLibraryBackup(backup.library);
+  validateHistoryBackup(backup.history);
+  validateProgressBackup(backup.progress);
+  validateFollowedShowsBackup(backup.followedShows);
+  restoreLibraryBackup(backup.library, {mode});
+  restoreHistoryBackup(backup.history);
+  restoreProgressBackup(backup.progress);
+  restoreFollowedShowsBackup(backup.followedShows, {mode});
+  restoreSettingsSection(backup.settings, mode);
+  restoreProvidersSection(backup.providers, mode);
 };
 
 const getBackupFileName = () =>
@@ -459,7 +652,7 @@ const getBackupFileName = () =>
  * Saves a single backup document without requesting access to its whole folder.
  * Returns false when the user cancels the picker.
  */
-export const exportBackup = async (selection: BackupSelection = ALL_SECTIONS): Promise<boolean> => {
+export const exportBackup = async (selection: Partial<BackupSelection> = ALL_SECTIONS): Promise<boolean> => {
   const contents = JSON.stringify(createBackup(selection), null, 2);
   if (Platform.OS === 'ios') {
     const {iosFiles} = require('../platform/iosFiles') as typeof import('../platform/iosFiles');

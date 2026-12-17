@@ -22,8 +22,12 @@ const AppDialogHost = () => {
       variant={dialog.variant}
       actions={dialog.actions}
       dismissOption={dialog.dismissOption}
+      dismissible={dialog.dismissible}
       progress={dialog.progress}
       onDismiss={() => {
+        if (dialog.dismissible === false) {
+          return;
+        }
         dismissDialog();
         dialog.onDismiss?.();
       }}

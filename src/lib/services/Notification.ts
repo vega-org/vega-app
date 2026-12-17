@@ -11,7 +11,20 @@ import notifee, {
 import {settingsStorage} from '../storage';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 import {Platform} from 'react-native';
-const RNApkInstaller = Platform.OS === 'android' ? require('@himanshu8443/react-native-apk-installer').default : null;
+import * as Application from 'expo-application';
+import {isPlayStoreBuild} from '../appBuildConfig';
+let RNApkInstaller: {
+  packageName?: string;
+  haveUnknownAppSourcesPermission?: () => Promise<boolean | number>;
+} | null = null;
+if (Platform.OS === 'android') {
+  try {
+    RNApkInstaller =
+      require('@himanshu8443/react-native-apk-installer').default ?? null;
+  } catch {
+    RNApkInstaller = null;
+  }
+}
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as FileSystem from 'expo-file-system/legacy';
 import type {DownloadSourceType} from '../zustand/downloadsStore';
@@ -70,13 +83,18 @@ class NotificationService {
   private pendingApkInstall?: Promise<void>;
   private readonly notificationOperations = new Map<string, Promise<void>>();
 
+  private getAndroidPackageName(): string | undefined {
+    return RNApkInstaller?.packageName || Application.applicationId || undefined;
+  }
+
   private getAppLaunchPressAction(id = 'default') {
     if (Platform.OS === 'ios') return {id};
+    const packageName = this.getAndroidPackageName();
     return {
       id,
       // The app launcher is an activity alias, so Notifee's `default`
       // resolution is not reliable. Launch the real activity explicitly.
-      launchActivity: `${RNApkInstaller.packageName}.MainActivity`,
+      ...(packageName ? {launchActivity: `${packageName}.MainActivity`} : {}),
       launchActivityFlags: [
         AndroidLaunchActivityFlag.NEW_TASK,
         AndroidLaunchActivityFlag.CLEAR_TOP,
@@ -523,7 +541,13 @@ class NotificationService {
   }
 
   async hasUnknownAppSourcesPermission(): Promise<boolean> {
-    if (Platform.OS !== 'android') return false;
+    if (
+      Platform.OS !== 'android' ||
+      isPlayStoreBuild() ||
+      typeof RNApkInstaller?.haveUnknownAppSourcesPermission !== 'function'
+    ) {
+      return false;
+    }
     const permission =
       (await RNApkInstaller.haveUnknownAppSourcesPermission()) as unknown;
     if (typeof permission === 'boolean') {
@@ -533,8 +557,10 @@ class NotificationService {
   }
 
   async requestUnknownAppSourcesPermission(): Promise<boolean> {
-    if (Platform.OS !== 'android') return false;
-    const packageName = RNApkInstaller.packageName;
+    if (Platform.OS !== 'android' || isPlayStoreBuild() || !RNApkInstaller) {
+      return false;
+    }
+    const packageName = this.getAndroidPackageName();
     if (!packageName) {
       throw new Error('Unable to determine the Vega Android package name');
     }
@@ -548,6 +574,9 @@ class NotificationService {
 
   async launchApkInstaller(apkPath: string): Promise<void> {
     if (Platform.OS !== 'android') throw new Error('Install iOS updates through your signing service or TestFlight.');
+    if (isPlayStoreBuild()) {
+      throw new Error('In-app APK installation is disabled on Play Store builds.');
+    }
     const fileUri = apkPath.startsWith('file://')
       ? apkPath
       : `file://${apkPath}`;
@@ -676,6 +705,9 @@ class NotificationService {
       (detail.pressAction?.id === 'install' ||
         detail.notification?.data?.action === 'install')
     ) {
+      if (isPlayStoreBuild()) {
+        return;
+      }
       console.log('Install action pressed');
       const filePath = detail.notification?.data?.filePath;
       const apkPath = typeof filePath === 'string' ? filePath : undefined;
