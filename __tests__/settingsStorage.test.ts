@@ -195,12 +195,53 @@ describe('settings defaults', () => {
 
   it('persists player styling, validates saved values, and defaults corrupt JSON', () => {
     const defaults = settingsStorage.getPlayerControlStyle();
-    expect(defaults).toEqual({labels: 'full', rightLabels: 'full', alignment: 'distributed', scale: 1, backgroundOpacity: 0, titleBackground: false, seekbarScale: 1});
-    const style = {...defaults, titleBackground: true, labels: 'hidden' as const, alignment: 'right' as const, scale: 1.2, backgroundOpacity: 0.4, seekbarScale: 1.5};
+    expect(defaults).toEqual({
+      labels: 'full',
+      rightLabels: 'full',
+      alignment: 'distributed',
+      controlOpacity: 1,
+      scale: 1,
+      backgroundOpacity: 0,
+      titleBackground: false,
+      seekbarScale: 1,
+    });
+    const style = {
+      ...defaults,
+      titleBackground: true,
+      labels: 'hidden' as const,
+      alignment: 'right' as const,
+      controlOpacity: 0.65,
+      scale: 1.2,
+      backgroundOpacity: 0.4,
+      seekbarScale: 1.5,
+    };
     settingsStorage.setPlayerControlStyle(style);
     expect(settingsStorage.getPlayerControlStyle()).toEqual(style);
-    mockStringValues.set(SettingsKeys.PLAYER_CONTROL_STYLE, JSON.stringify({labels: 'bad', alignment: 'bad', scale: 100, backgroundOpacity: -1, seekbarScale: 999}));
-    expect(settingsStorage.getPlayerControlStyle()).toEqual({...defaults, scale: 1.4, seekbarScale: 2});
+    mockStringValues.set(
+      SettingsKeys.PLAYER_CONTROL_STYLE,
+      JSON.stringify({
+        labels: 'bad',
+        alignment: 'bad',
+        controlOpacity: 0,
+        scale: 100,
+        backgroundOpacity: -1,
+        seekbarScale: 999,
+      }),
+    );
+    expect(settingsStorage.getPlayerControlStyle()).toEqual({
+      ...defaults,
+      controlOpacity: 0.2,
+      scale: 1.4,
+      seekbarScale: 2,
+    });
+    mockStringValues.set(
+      SettingsKeys.PLAYER_CONTROL_STYLE,
+      JSON.stringify({controlOpacity: 5}),
+    );
+    expect(settingsStorage.getPlayerControlStyle()).toEqual({
+      ...defaults,
+      controlOpacity: 1,
+    });
     mockStringValues.set(SettingsKeys.PLAYER_CONTROL_STYLE, '{broken');
     expect(settingsStorage.getPlayerControlStyle()).toEqual(defaults);
   });

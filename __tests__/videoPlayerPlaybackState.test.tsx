@@ -211,7 +211,7 @@ describe('PlayPause button appearance', () => {
     const icon = tree.root.findByType('MaterialIcon' as any);
     expect(icon.props.name).toBe('play-arrow');
     expect(icon.props.size).toBe(70);
-    expect(icon.props.color).toBe('rgba(255,255,255,0.94)');
+    expect(icon.props.color).toBe('rgba(255,255,255,1)');
 
     const viewsInsideControl = tree.root
       .findAllByType(View)

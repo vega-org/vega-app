@@ -8,7 +8,7 @@ import {getStreamDrm} from '../../lib/player/streamDrm';
 import {localContentId} from '../../lib/localContent/library';
 import useLocalContentStore from '../../lib/zustand/localContentStore';
 import PlayerMoreMenu from '../../components/PlayerMoreMenu';
-import {PlayerControlStyle} from '../../lib/player/controlStyle';
+import {controlForegroundColor, PlayerControlStyle} from '../../lib/player/controlStyle';
 import {preferredSubtitleIndex, subtitleLanguagePreference, subtitlePreferenceKey} from '../../lib/player/subtitlePreference';
 import {languageLabel, shortLanguageLabel} from '../../lib/player/languageLabel';
 import {usePlayerControlAnimations} from '../../components/media-console/hooks/usePlayerControlAnimations';
@@ -266,7 +266,6 @@ const formatTVTimelineTime = (time: number): string => {
     : `${minuteText}:${secondText}`;
 };
 
-const BOTTOM_CONTROL_ICON_COLOR = 'rgba(255,255,255,0.92)';
 const EditControlsButton = isTV ? TVFocusPressable : TouchableOpacity;
 /** "#RGB" / "#RRGGBB" / "#AARRGGBB" to Android "#AARRGGBB" with the given alpha. */
 const withAlpha = (hex: string, opacity: number) => {
@@ -1125,6 +1124,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     }).catch(() => {});
   }, [setToast]);
   const [controlStyle, setControlStyle] = useState(() => settingsStorage.getPlayerControlStyle());
+  const controlIconColor = controlForegroundColor(controlStyle.controlOpacity);
   const [editorControls, setEditorControls] = useState<PlayerControl[]>([]);
   const toolbarControlsRef = useRef<PlayerControl[]>([]);
   const [controlLayout, setControlLayout] = useState(() =>
@@ -4180,6 +4180,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                 borderWidth: 3,
                 borderColor: 'transparent',
                 backgroundColor: 'rgba(0,0,0,0.45)',
+                opacity: controlStyle.controlOpacity,
                 zIndex: 65,
               }}>
               <MaterialIcons
@@ -4221,6 +4222,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                 borderWidth: 2,
                 borderColor: 'transparent',
                 backgroundColor: 'rgba(20,20,20,0.65)',
+                opacity: controlStyle.controlOpacity,
                 zIndex: 65,
               }}>
               <View
@@ -4285,7 +4287,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           pointerEvents={!streamLoading && !editingControls && (isPlayerLocked ? showUnlockButton : showControls) && !showSettings && !showEpisodeSidebar ? 'box-none' : 'none'}>
           {isPlayerLocked && (
             <TouchableOpacity onPress={togglePlayerLock} accessibilityRole="button" accessibilityLabel="Unlock player" className="p-2 items-center justify-center rounded-full">
-              <MaterialCommunityIcons name="lock-outline" color={BOTTOM_CONTROL_ICON_COLOR} size={24 * controlStyle.scale} />
+              <MaterialCommunityIcons name="lock-outline" color={controlIconColor} size={24 * controlStyle.scale} />
             </TouchableOpacity>
           )}
             <View style={{flexDirection: 'row', alignItems: 'center', display: isPlayerLocked ? 'none' : 'flex'}}>
@@ -4308,13 +4310,16 @@ const Player = ({route}: Props): React.JSX.Element => {
                     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
                     backgroundColor: `rgba(0,0,0,${controlStyle.backgroundOpacity})`}}>
                   <View style={{width: 6 * controlStyle.scale, height: 6 * controlStyle.scale,
-                    borderRadius: 3 * controlStyle.scale, backgroundColor: '#ef4444', marginRight: 5 * controlStyle.scale}} />
+                    borderRadius: 3 * controlStyle.scale, backgroundColor: '#ef4444', marginRight: 5 * controlStyle.scale,
+                    opacity: controlStyle.controlOpacity}} />
                   <Text allowFontScaling={false} style={{color: '#fff', fontSize: 12 * controlStyle.scale,
-                    lineHeight: 16 * controlStyle.scale, includeFontPadding: false, fontWeight: '700'}}>LIVE</Text>
+                    lineHeight: 16 * controlStyle.scale, includeFontPadding: false, fontWeight: '700',
+                    opacity: controlStyle.controlOpacity}}>LIVE</Text>
                 </TVFocusPressable>
               )}
               <HdrBadge videoView={nativeVideoViewRef} source={String(videoPlayerProps.source?.uri || '')}
-                suspended={streamLoading || editingControls || isPlayerLocked} scale={controlStyle.scale} backgroundOpacity={controlStyle.backgroundOpacity}
+                suspended={streamLoading || editingControls || isPlayerLocked} scale={controlStyle.scale}
+                backgroundOpacity={controlStyle.backgroundOpacity} controlOpacity={controlStyle.controlOpacity}
                 onOpenDetails={Platform.OS === 'ios' ? showPlaybackDetails : undefined} onWidthChange={setHdrWidth} onInteract={() => setShowControls(true)} />
             {toolbarControls.some(control => control.visible) ? (
                 <PlayerControlBar ids={fittedControlLayout.top} controls={toolbarControls} top
@@ -4324,7 +4329,7 @@ const Player = ({route}: Props): React.JSX.Element => {
             ) : (
               <EditControlsButton {...getTVFocusProps('edit_controls')} accessibilityRole="button" accessibilityLabel="Edit player controls" onPress={openControlEditor}
                 className="p-2 items-center justify-center rounded-full">
-                <MaterialCommunityIcons name="tune" size={24 * controlStyle.scale} color={BOTTOM_CONTROL_ICON_COLOR} />
+                <MaterialCommunityIcons name="tune" size={24 * controlStyle.scale} color={controlIconColor} />
               </EditControlsButton>
             )}
             </View>
@@ -4371,6 +4376,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                 : 'Skip Intro'
             }
             focusColor={colors.primary}
+            opacity={controlStyle.controlOpacity}
             // The button fades out with the controls. On TV it must not
             // stay focusable while invisible.
             focusable={!isTV || showControls}
@@ -5078,11 +5084,13 @@ const Player = ({route}: Props): React.JSX.Element => {
 const SkipButton = ({
   label,
   focusColor,
+  opacity = 1,
   focusable,
   onPress,
 }: {
   label: string;
   focusColor: string;
+  opacity?: number;
   focusable: boolean;
   onPress: () => void;
 }) => {
@@ -5114,6 +5122,7 @@ const SkipButton = ({
           paddingVertical: 8,
           paddingHorizontal: 16,
           gap: 6,
+          opacity,
           transform: [{scale: isTV ? 1 : focused ? 1.08 : pressed ? 0.95 : 1}],
         }}>
         <Text

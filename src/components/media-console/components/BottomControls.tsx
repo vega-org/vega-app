@@ -16,6 +16,7 @@ interface BottomControlsProps {
   showControls: boolean;
   controlScale?: number;
   seekbarScale?: number;
+  controlOpacity?: number;
   animations: VideoAnimations;
   panHandlers: GestureResponderHandlers;
   disableTimer: boolean;
@@ -49,6 +50,7 @@ export const BottomControls = ({
   showControls,
   controlScale = 1,
   seekbarScale = 1,
+  controlOpacity = 1,
   animations: {AnimatedView, ...animations},
   panHandlers,
   disableSeekbar,
@@ -78,6 +80,7 @@ export const BottomControls = ({
     <Seekbar
       controlScale={controlScale}
       seekbarScale={seekbarScale}
+      controlOpacity={controlOpacity}
       seekerFillWidth={seekerFillWidth}
       seekerPosition={seekerPosition}
       seekColor={seekColor}

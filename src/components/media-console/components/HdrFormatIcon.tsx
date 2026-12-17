@@ -5,11 +5,19 @@ export function hdrIconWidth(type: string, height: number) {
   return height * (type === 'Dolby Vision' ? 298 / 80 : type === 'HLG' ? 152 / 62 : 162 / 60);
 }
 
-export default memo(function HdrFormatIcon({type, height}: {type: string; height: number}) {
+export default memo(function HdrFormatIcon({
+  type,
+  height,
+  opacity = 1,
+}: {
+  type: string;
+  height: number;
+  opacity?: number;
+}) {
   const dolby = type === 'Dolby Vision';
   const hlg = type === 'HLG';
   return <Svg width={hdrIconWidth(type, height)} height={height}
-    viewBox={dolby ? '24 24 298 80' : hlg ? '44 24 152 62' : '39 25 162 60'} opacity={0.6} accessible={false}>
+    viewBox={dolby ? '24 24 298 80' : hlg ? '44 24 152 62' : '39 25 162 60'} opacity={opacity} accessible={false}>
     {dolby ? <>
       <G fill="#fff" fillRule="evenodd" transform="translate(24.37 -59.14) scale(1.28)">
         <Path d="M28.4 96.375c0-4.259-1.277-8.094-3.835-11.076-2.556-2.982-5.54-4.265-8.948-4.265H9.226v30.683h6.391c3.409 0 6.393-1.277 8.948-4.26 2.558-2.982 3.835-6.816 3.835-11.082zm32.385 15.342V81.034h-6.393c-3.409 0-6.391 1.283-8.946 4.265-2.558 2.982-3.836 6.817-3.836 11.076 0 4.266 1.278 8.1 3.836 11.082 2.556 2.982 5.538 4.26 8.946 4.26h6.393zM2.834 75.5H33.94v41.758H2.834V75.5zm33.664 0h30.678v41.758H36.498V75.5z" />

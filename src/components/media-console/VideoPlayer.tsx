@@ -1044,6 +1044,7 @@ const AnimatedVideoPlayer = (
     }
   }, [sourceUri, setSeekerPosition, clearPendingRatePause]);
 
+  const controlOpacity = props.controlAppearance?.controlOpacity ?? 1;
   return (
     <PlatformSupport
       showControls={showControls}
@@ -1121,6 +1122,7 @@ const AnimatedVideoPlayer = (
                   <Loader color={seekColor} />
                 ) : (
                   <PlayPause
+                    controlOpacity={controlOpacity}
                     controlScale={controlScale}
                     animations={animations}
                     disablePlayPause={disablePlayPause}
@@ -1159,6 +1161,7 @@ const AnimatedVideoPlayer = (
                   onSkipFeedback={handleSkipFeedback}
                 />
                 <BottomControls
+                  controlOpacity={controlOpacity}
                   controlScale={controlScale}
                   seekbarScale={seekbarScale}
                   animations={animations}
@@ -1196,6 +1199,7 @@ const AnimatedVideoPlayer = (
         }
         {!hideAllControlls && !disablePlayPause && !disableSeekButtons && timeline.canSeek ? (
           <SeekControls
+            controlOpacity={controlOpacity}
             size={54 * controlScale}
             seekSeconds={rewindTime}
             onPressRewind={rewind}

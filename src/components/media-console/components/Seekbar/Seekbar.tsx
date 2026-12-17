@@ -17,12 +17,14 @@ import {
   Text,
 } from 'react-native';
 import {styles} from './styles';
+import {controlForegroundColor} from '../../../../lib/player/controlStyle';
 import {formatTime} from '../../utils';
 import type {SkipInterval} from '../../../../lib/providers/types';
 
 interface SeekbarProps {
   controlScale?: number;
   seekbarScale?: number;
+  controlOpacity?: number;
   seekerFillWidth: number;
   seekerPosition: number;
   seekColor: string;
@@ -51,6 +53,7 @@ export const Seekbar = ({
   seekColor,
   controlScale = 1,
   seekbarScale = 1,
+  controlOpacity = 1,
   seekerFillWidth,
   seekerPosition,
   cachedPosition,
@@ -93,7 +96,7 @@ export const Seekbar = ({
   const live = timeline?.isLive === true;
   const canSeek = timeline?.canSeek ?? duration > 0;
   const timestampStyle = {
-    color: 'rgba(255, 255, 255, 0.92)',
+    color: controlForegroundColor(controlOpacity),
     fontSize: 12 * controlScale,
     lineHeight: 16 * controlScale,
     includeFontPadding: false,
@@ -206,7 +209,12 @@ export const Seekbar = ({
         <View
           style={[
             styles.track,
-            {height: 2 * size, top: 9 * size, borderRadius: size},
+            {
+              height: 2 * size,
+              top: 9 * size,
+              borderRadius: size,
+              opacity: controlOpacity,
+            },
           ]}
           onLayout={event => {
             const width = event.nativeEvent.layout.width;
@@ -292,6 +300,7 @@ export const Seekbar = ({
                 width: 2 * size,
                 height: 12 * size,
                 borderRadius: size,
+                opacity: controlOpacity,
               },
             ]}
             pointerEvents="none"
@@ -306,6 +315,7 @@ export const Seekbar = ({
               marginLeft: -12 * size,
               width: 24 * size,
               height: 24 * size,
+              opacity: controlOpacity,
             },
           ]}
           pointerEvents="none">

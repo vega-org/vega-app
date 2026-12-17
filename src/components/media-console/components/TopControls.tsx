@@ -51,11 +51,13 @@ export const TopControls = memo(
     onBack,
     resetControlTimeout,
   }: TopControlProps) => {
+    const controlOpacity = controlAppearance?.controlOpacity ?? 1;
     const backControl = disableBack ? (
       <NullControl />
     ) : (
       <Back
         scale={controlScale}
+        opacity={controlOpacity}
         showControls={showControls}
         onBack={onBack}
         resetControlTimeout={resetControlTimeout}
@@ -107,10 +109,17 @@ export const TopControls = memo(
                 },
               ]}>
               {backControl}
-              <Title {...title} status={headerStatus} scale={controlScale} />
+              <Title
+                {...title}
+                status={headerStatus}
+                scale={controlScale}
+                opacity={controlOpacity}
+              />
             </View>
           </View>
-          <View style={_styles.pullRight}>{volumeControl}</View>
+          <View style={[_styles.pullRight, {opacity: controlOpacity}]}>
+            {volumeControl}
+          </View>
         </SafeAreaView>
       </AnimatedView>
     );

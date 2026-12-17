@@ -112,6 +112,7 @@ const entries: SearchEntry[] = [
     (label): SearchEntry => ({label, page: 'Player settings', route: 'PlayerSettings', phoneOnly: true}),
   ),
   {label: 'Control layout', page: 'Player settings', route: 'PlayerControlSettings', keywords: 'rearrange buttons player controls'},
+  {label: 'Controls opacity', page: 'Player settings', route: 'PlayerSettings', keywords: 'player controls transparency alpha hdr dv buttons'},
   ...['Subtitle style', 'Font size', 'Font style', 'Text color', 'Edge & shadow effect',
     'Outline & shadow color', 'Outline & shadow size', 'Text opacity', 'Background opacity',
     'Bottom elevation', 'Reset to defaults'].map(

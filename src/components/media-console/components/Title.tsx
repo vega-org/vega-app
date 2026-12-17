@@ -1,5 +1,6 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
+import {controlForegroundColor} from '../../../lib/player/controlStyle';
 import {styles} from './styles';
 
 interface TitleProps {
@@ -7,11 +8,13 @@ interface TitleProps {
   secondary?: string;
   status?: string;
   scale?: number;
+  opacity?: number;
 }
 
 export const Title = (title: TitleProps) => {
   if (title) {
     const scale = title.scale ?? 1;
+    const opacity = title.opacity ?? 1;
     return (
       <View
         style={[
@@ -27,6 +30,7 @@ export const Title = (title: TitleProps) => {
             styles.text,
             _styles.titleText,
             {
+              color: controlForegroundColor(opacity),
               fontSize: 17 * scale,
               lineHeight: 22 * scale,
               fontWeight: '700',
@@ -42,7 +46,7 @@ export const Title = (title: TitleProps) => {
             style={[
               _styles.secondaryText,
               {
-                color: 'rgba(255, 255, 255, 0.78)',
+                color: controlForegroundColor(opacity, 0.78),
                 fontSize: 12.5 * scale,
                 lineHeight: 16 * scale,
                 fontWeight: '500',
@@ -58,6 +62,7 @@ export const Title = (title: TitleProps) => {
             style={[
               _styles.statusText,
               {
+                color: controlForegroundColor(opacity, 0.78),
                 fontSize: 10.5 * scale,
                 fontWeight: '600',
                 includeFontPadding: false,
@@ -89,7 +94,6 @@ const _styles = StyleSheet.create({
     textAlign: 'left',
   },
   statusText: {
-    color: 'rgba(255, 255, 255, 0.78)',
     marginTop: 2,
   },
   secondaryText: {

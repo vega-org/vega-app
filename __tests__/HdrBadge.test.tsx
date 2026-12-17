@@ -4,6 +4,7 @@ import * as RN from 'react-native';
 import HdrBadge from '../src/components/media-console/components/HdrBadge';
 import {hdrIconWidth} from '../src/components/media-console/components/HdrFormatIcon';
 
+jest.mock('@expo/vector-icons/MaterialIcons', () => 'MaterialIcon');
 jest.mock('../src/components/tv', () => ({TVFocusable: 'FocusButton', TVFocusGuide: 'FocusGuide'}));
 let query: jest.Mock;
 const props = {videoView: {current: {} as RN.View}, source: 'movie', suspended: false, scale: 1, onInteract: jest.fn()};
@@ -25,11 +26,11 @@ it('shows no badge without confirmed HDR output and opens details when confirmed
   query.mockResolvedValue({type: 'HDR10 / PQ', codec: 'video/hevc', resolution: '3840 × 2160', transfer: 'PQ', colorSpace: 'BT.2020', headroom: 3, displayTypes: 'HDR10', maxCllNits: 1000});
   await act(async () => {jest.advanceTimersByTime(2500); await Promise.resolve();});
   expect(tree.root.findAllByProps({type: 'HDR10 / PQ', height: 32 / hdrIconWidth('HDR10 / PQ', 1)}).length).toBeGreaterThan(0);
-  expect(tree.root.findByProps({accessibilityLabel: 'HDR playback details'}).props.style).toEqual(expect.objectContaining({width: 56, height: 40}));
+  expect(tree.root.findByProps({accessibilityLabel: 'HDR playback details'}).props.style).toEqual(expect.objectContaining({width: 64, height: 40}));
   act(() => tree.root.findByProps({accessibilityLabel: 'HDR playback details'}).props.onPress());
   expect(tree.root.findAllByType(RN.Modal)).toHaveLength(1);
-  expect(JSON.stringify(tree.toJSON())).toContain('Video peak: ');
-  expect(JSON.stringify(tree.toJSON())).toContain('metadata, MaxCLL');
+  expect(JSON.stringify(tree.toJSON())).toContain('Peak brightness');
+  expect(JSON.stringify(tree.toJSON())).toContain('1000 nits');
   act(() => tree.root.findByProps({accessibilityLabel: 'Close HDR details'}).props.onPress());
   expect(tree.root.findAllByType(RN.Modal)).toHaveLength(0);
   act(() => tree.unmount());
@@ -40,7 +41,7 @@ it.each([undefined, 0, -1, NaN, Infinity, 65535])('hides missing or invalid vide
   let tree!: renderer.ReactTestRenderer;
   await act(async () => {tree = renderer.create(<HdrBadge {...props} />);});
   act(() => tree.root.findByProps({accessibilityLabel: 'HDR playback details'}).props.onPress());
-  expect(JSON.stringify(tree.toJSON())).not.toContain('Video peak: ');
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Peak brightness');
   act(() => tree.unmount());
 });
 
@@ -58,8 +59,8 @@ it('gives Dolby Vision enough width while keeping the control row height', async
   expect(tree.root.findAllByProps({type: 'Dolby Vision', height: 14}).length).toBeGreaterThan(0);
   const style = tree.root.findByProps({accessibilityLabel: 'HDR playback details'}).props.style;
   expect(style.height).toBe(40);
-  expect(style.width).toBeCloseTo(hdrIconWidth('Dolby Vision', 16) + 16);
-  expect(onWidthChange).toHaveBeenLastCalledWith(style.width + 12);
+  expect(style.width).toBeCloseTo(hdrIconWidth('Dolby Vision', 16) + 32);
+  expect(onWidthChange).toHaveBeenLastCalledWith(style.width + 20);
   act(() => tree.unmount());
 });
 
@@ -144,8 +145,13 @@ it.each([1, undefined])('shows Dolby details without brightness commentary when 
   await act(async () => {tree = renderer.create(<HdrBadge {...props} />);});
   act(() => tree.root.findByProps({accessibilityLabel: 'HDR playback details'}).props.onPress());
   expect(JSON.stringify(tree.toJSON())).not.toContain('does not confirm its display headroom');
-  expect(JSON.stringify(tree.toJSON())).toContain('HDR/SDR brightness ratio');
-  if (headroom === undefined) expect(JSON.stringify(tree.toJSON())).toContain('Not reported');
+  const json = JSON.stringify(tree.toJSON());
+  if (headroom === undefined) {
+    expect(json).not.toContain('HDR/SDR ratio');
+  } else {
+    expect(json).toContain('HDR/SDR ratio');
+    expect(json).toContain('1.00×');
+  }
   act(() => tree.unmount());
 });
 it.each(['HDR', 'HLG'])('keeps the %s badge with a reported ratio of one', async type => {
@@ -169,6 +175,6 @@ it.each(['HDR', 'HLG', 'Dolby Vision'])('scales the entire %s pill and its title
   const small = tree.root.findByProps({accessibilityLabel: 'HDR playback details'}).props.style;
   expect(small.width).toBeCloseTo(normal.width * 0.75);
   expect(small.height).toBeCloseTo(normal.height * 0.75);
-  expect(inset).toHaveBeenLastCalledWith(small.width + 12 * 0.75);
+  expect(inset).toHaveBeenLastCalledWith(small.width + 20 * 0.75);
   act(() => tree.unmount());
 });
