@@ -99,6 +99,12 @@ https://reactnative.dev/docs/signed-apk-android
 > [!IMPORTANT]
 > Vega App does not host, store, or provide any media content. It is not affiliated with or connected to any external providers or extensions. All content accessed through the app is managed and sourced directly by the user via third-party tools or integrations. Vega App has no control over it.
 
+***
+
+## Trakt Integration
+Vega uses Trakt but is not endorsed or certified by Trakt
+
+
 ## Leave a star if this was helpful
 
 <a href="https://www.star-history.com/?repos=vega-org%2Fvega-app&type=date&legend=top-left">
