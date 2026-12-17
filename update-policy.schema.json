@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vega mandatory update policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mandatoryUpdate"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "mandatoryUpdate": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "minVersion"
+      ],
+      "properties": {
+        "minVersion": {
+          "type": "string",
+          "pattern": "^v?[0-9]+\\.[0-9]+\\.[0-9]+(?:-[\\w.-]+)?(?:\\+[\\w.-]+)?$",
+          "description": "Minimum allowed app version; strictly older versions must update."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "builds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "playstore",
+              "github",
+              "standalone",
+              "ios"
+            ]
+          }
+        },
+        "playStoreUrl": {
+          "type": "string",
+          "maxLength": 2048,
+          "format": "uri",
+          "pattern": "^https://[^\\s/\\\\?#@]+(?:[/?#]|$)"
+        },
+        "githubUrl": {
+          "type": "string",
+          "maxLength": 2048,
+          "format": "uri",
+          "pattern": "^https://[^\\s/\\\\?#@]+(?:[/?#]|$)"
+        },
+        "iosUrl": {
+          "description": "Required to enforce an update on iOS.",
+          "type": "string",
+          "maxLength": 2048,
+          "format": "uri",
+          "pattern": "^https://[^\\s/\\\\?#@]+(?:[/?#]|$)"
+        }
+      }
+    }
+  }
+}

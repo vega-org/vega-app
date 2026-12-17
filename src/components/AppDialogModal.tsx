@@ -33,6 +33,7 @@ export interface AppDialogProps {
   variant?: AppDialogVariant;
   actions?: AppDialogAction[];
   dismissOption?: AppDialogDismissOption;
+  dismissible?: boolean;
   onDismiss: () => void;
 }
 
@@ -58,6 +59,7 @@ const AppDialogModal = ({
   variant = 'info',
   actions = [{label: 'OK', variant: 'primary'}],
   dismissOption,
+  dismissible = true,
   onDismiss,
 }: AppDialogProps) => {
   const appearance = variantStyles[variant];
@@ -69,6 +71,9 @@ const AppDialogModal = ({
   const checked = dismissOption !== undefined && checkedOption === dismissOption;
 
   const handleDismiss = () => {
+    if (!dismissible) {
+      return;
+    }
     if (checked) {
       dismissOption.onCheckedDismiss();
       setCheckedOption(undefined);
@@ -77,7 +82,7 @@ const AppDialogModal = ({
   };
 
   const handleAction = (action: AppDialogAction) => {
-    if (action.dismissOnPress !== false) {
+    if (dismissible && action.dismissOnPress !== false) {
       handleDismiss();
     }
     action.onPress?.();
@@ -134,7 +139,7 @@ const AppDialogModal = ({
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={handleDismiss}>
+      onRequestClose={dismissible ? handleDismiss : () => {}}>
       <View
         style={{
           alignItems: 'center',

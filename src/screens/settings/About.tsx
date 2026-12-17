@@ -31,7 +31,7 @@ import {
   shareLogs,
   clearLogs,
 } from '../../lib/logging/vegaLog';
-import {selectUpdate, type AppRelease} from '../../lib/services/appUpdateReleases';
+import {compareAppVersions, selectUpdate, type AppRelease} from '../../lib/services/appUpdateReleases';
 import {
   checkForOtaUpdate,
   getInstalledOtaMetadata,
@@ -47,10 +47,43 @@ const deletePartialFile = async (filePath: string) => {
   } catch {}
 };
 
-const downloadUpdate = async (url: string, name: string) => {
+const selectApkAsset = (release?: AppRelease) => {
+  const targetKeyword = isTV ? 'tv' : 'mobile';
+  const apkAssets = release?.assets?.filter(
+    asset => asset.name?.endsWith('.apk') && asset.browser_download_url,
+  );
+  return (
+    apkAssets?.find(asset => asset.name.toLowerCase().includes(targetKeyword)) ??
+    apkAssets?.find(asset => asset.name.toLowerCase().includes('universal')) ??
+    apkAssets?.[0]
+  );
+};
+
+interface DownloadUpdateOptions {
+  mandatory?: boolean;
+  fallbackUrl?: string;
+}
+
+const downloadUpdate = async (
+  url: string,
+  name: string,
+  options?: DownloadUpdateOptions,
+) => {
   if (Platform.OS === 'ios' || isPlayStoreBuild()) {
     return;
   }
+  const mandatory = Boolean(options?.mandatory);
+  const openGithubAction = options?.fallbackUrl
+    ? {
+        label: 'Open GitHub',
+        dismissOnPress: false,
+        onPress: () => {
+          void Linking.openURL(options.fallbackUrl!).catch(() => {
+            Toast.show('Could not open the GitHub release', Toast.SHORT);
+          });
+        },
+      }
+    : undefined;
   let currentDialog: GlobalAppDialog | undefined;
   let cancelDownload: (() => void) | undefined;
 
@@ -58,21 +91,27 @@ const downloadUpdate = async (url: string, name: string) => {
     if (currentDialog && useAppDialogStore.getState().dialog !== currentDialog) {
       return;
     }
-    currentDialog = dialog;
-    showAppDialog(dialog);
+    const nextDialog = mandatory ? {...dialog, dismissible: false} : dialog;
+    currentDialog = nextDialog;
+    showAppDialog(nextDialog);
   };
 
   const updateId = `update-${Date.now()}`;
   const filePath = `${RNFS.CachesDirectoryPath}/${updateId}-${name}`;
   const showInstall = (allowed: boolean, error?: string) => {
     let opening = false;
+    const secondaryActions = mandatory
+      ? openGithubAction
+        ? [openGithubAction]
+        : []
+      : [{label: 'Close'}];
     show({
       title: 'Update downloaded',
       message: error ?? (allowed
         ? 'The update is ready to install.'
         : 'Allow Vega to install unknown apps in Android settings, then return here to install the update.'),
       actions: [
-        {label: 'Close'},
+        ...secondaryActions,
         {
           label: allowed ? 'Install' : 'Allow permission',
           variant: 'primary',
@@ -85,7 +124,7 @@ const downloadUpdate = async (url: string, name: string) => {
             show({
               title: 'Update downloaded',
               message: allowed ? 'Opening installer…' : 'Opening Android settings…',
-              actions: [{label: 'Close'}],
+              actions: secondaryActions,
             });
             try {
               const hasPermission = await notificationService.hasUnknownAppSourcesPermission();
@@ -128,11 +167,19 @@ const downloadUpdate = async (url: string, name: string) => {
       title: 'Downloading update',
       message,
       progress,
-      onDismiss: () => {
-        cancelled = true;
-        cancelDownload?.();
-      },
-      actions: [{label: 'Cancel'}],
+      ...(mandatory
+        ? {}
+        : {
+            onDismiss: () => {
+              cancelled = true;
+              cancelDownload?.();
+            },
+          }),
+      actions: mandatory
+        ? openGithubAction
+          ? [openGithubAction]
+          : []
+        : [{label: 'Cancel'}],
     });
 
     const now = Date.now();
@@ -182,17 +229,22 @@ const downloadUpdate = async (url: string, name: string) => {
     await deletePartialFile(filePath);
     if (!cancelled) {
       console.warn('[update] Download failed:', error);
+      const failureActions = mandatory
+        ? openGithubAction
+          ? [openGithubAction]
+          : []
+        : [{label: 'Close'}];
       show({
         title: 'Update download failed',
         message: 'Check your connection and try again.',
         variant: 'error',
         actions: [
-          {label: 'Close'},
+          ...failureActions,
           {
             label: 'Retry',
             variant: 'primary',
             dismissOnPress: false,
-            onPress: () => void downloadUpdate(url, name),
+            onPress: () => void downloadUpdate(url, name, options),
           },
         ],
       });
@@ -220,6 +272,40 @@ const downloadUpdate = async (url: string, name: string) => {
     return false;
   });
   showInstall(allowed);
+};
+
+export const startMandatoryGithubUpdate = async (
+  fallbackUrl: string,
+  minVersion: string,
+): Promise<void> => {
+  if (Platform.OS === 'ios' || isPlayStoreBuild()) {
+    return;
+  }
+  try {
+    const res = await fetch(
+      'https://api.github.com/repos/vega-org/vega-app/releases/latest',
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const release = (await res.json()) as AppRelease;
+    const comparison = compareAppVersions(release.tag_name, minVersion);
+    if (comparison === undefined || comparison < 0) {
+      await Linking.openURL(fallbackUrl);
+      return;
+    }
+    const apkAsset = selectApkAsset(release);
+    if (apkAsset) {
+      await downloadUpdate(apkAsset.browser_download_url, apkAsset.name, {
+        mandatory: true,
+        fallbackUrl: release.html_url || fallbackUrl,
+      });
+      return;
+    }
+    await Linking.openURL(release?.html_url || fallbackUrl).catch(() => {});
+  } catch {
+    await Linking.openURL(fallbackUrl).catch(() => {});
+  }
 };
 
 // handle check for update
@@ -261,14 +347,7 @@ export const checkForUpdate = async (
     const data = selectUpdate(releases, localVersion ?? '', beta, isTV);
     if (data) {
       Toast.show('New update available', Toast.SHORT);
-      const targetKeyword = isTV ? 'tv' : 'mobile';
-      const apkAssets = data.assets?.filter((asset: any) =>
-        asset.name?.endsWith('.apk') && asset.browser_download_url,
-      );
-      const apkAsset =
-        apkAssets?.find((asset: any) => asset.name.toLowerCase().includes(targetKeyword)) ??
-        apkAssets?.find((asset: any) => asset.name.toLowerCase().includes('universal')) ??
-        apkAssets?.[0];
+      const apkAsset = selectApkAsset(data);
       const githubAction = {
         label: 'Open GitHub release',
         onPress: () => {

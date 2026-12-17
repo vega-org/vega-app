@@ -495,6 +495,14 @@ tasks.configureEach { task ->
       );
     }
 
+    if (!contents.includes('com.google.android.play:app-update:')) {
+      contents = contents.replace(
+        /dependencies\s*\{/,
+        match =>
+          `${match}\n    implementation 'com.google.android.play:app-update:2.1.0'\n`,
+      );
+    }
+
     cfg.modResults.contents = contents;
     return cfg;
   });

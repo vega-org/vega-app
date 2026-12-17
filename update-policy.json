@@ -1,0 +1,4 @@
+{
+  "$schema": "./update-policy.schema.json",
+  "mandatoryUpdate": null
+}

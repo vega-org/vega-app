@@ -36,7 +36,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import WebView from './screens/WebView';
 import SearchResults from './screens/SearchResults';
 // import DisableProviders from './screens/settings/DisableProviders';
-import About, {checkForUpdate} from './screens/settings/About';
+import About, {checkForUpdate, startMandatoryGithubUpdate} from './screens/settings/About';
 import {hideBootSplash, SPLASH_FALLBACK_HIDE_MS} from './lib/utils/bootSplash';
 import {SystemBars} from 'react-native-edge-to-edge';
 import {StatusBar} from 'expo-status-bar';
@@ -70,6 +70,7 @@ import {SettingsKeys} from './lib/storage/settingsKeys';
 import {syncParallelStreaming} from './lib/parallelStreaming';
 import {updateProvidersService} from './lib/services/UpdateProviders';
 import {checkStartupNotice} from './lib/services/startupNotice';
+import {checkAndEnforceMandatoryUpdate} from './lib/services/mandatoryUpdate';
 import {
   refreshRemoteDefaults,
   shouldRefreshRemoteDefaults,
@@ -1050,6 +1051,7 @@ const App = () => {
   useEffect(() => {
     let cancelled = false;
     let cancelIdle: (() => void) | undefined;
+    const controller = new AbortController();
     const isPlayStore = isPlayStoreBuild();
     const runOtaCheck = () => {
       if (cancelled || !settingsStorage.isOtaUpdatesEnabled()) return;
@@ -1060,25 +1062,50 @@ const App = () => {
       }, 1500);
     };
 
-    if (
-      Platform.OS === 'android' &&
-      !isPlayStore &&
-      settingsStorage.isAutoCheckUpdateEnabled()
-    ) {
-      void checkForUpdate(() => {}, settingsStorage.isAutoDownloadEnabled(), false).then(
-        apkUpdateShown => {
-          if (!apkUpdateShown) {
-            runOtaCheck();
-          }
-        },
-      );
-    } else {
-      runOtaCheck();
-    }
+    void checkAndEnforceMandatoryUpdate({
+      signal: controller.signal,
+      onStartGithubUpdate: startMandatoryGithubUpdate,
+    })
+      .then(mandatoryActive => {
+        if (cancelled || mandatoryActive) {
+          return;
+        }
+        if (
+          Platform.OS === 'android' &&
+          !isPlayStore &&
+          settingsStorage.isAutoCheckUpdateEnabled()
+        ) {
+          void checkForUpdate(() => {}, settingsStorage.isAutoDownloadEnabled(), false).then(
+            apkUpdateShown => {
+              if (!apkUpdateShown) {
+                runOtaCheck();
+              }
+            },
+          );
+        } else {
+          runOtaCheck();
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          runOtaCheck();
+        }
+      });
+
+    const appStateSub = AppState.addEventListener('change', state => {
+      if (state === 'active' && !cancelled) {
+        void checkAndEnforceMandatoryUpdate({
+          resumeOnly: true,
+          onStartGithubUpdate: startMandatoryGithubUpdate,
+        });
+      }
+    });
 
     return () => {
       cancelled = true;
+      controller.abort();
       cancelIdle?.();
+      appStateSub.remove();
     };
   }, []);
 

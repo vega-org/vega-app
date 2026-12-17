@@ -41,6 +41,7 @@ const AppDialogCompose = ({
   variant = 'info',
   actions = [{label: 'OK', variant: 'primary'}],
   dismissOption,
+  dismissible = true,
   onDismiss,
 }: AppDialogProps) => {
   const appearance = variantStyles[variant];
@@ -53,6 +54,9 @@ const AppDialogCompose = ({
   const checked = dismissOption !== undefined && checkedOption === dismissOption;
 
   const handleDismiss = () => {
+    if (!dismissible) {
+      return;
+    }
     if (checked) {
       dismissOption.onCheckedDismiss();
       setCheckedOption(undefined);
@@ -61,7 +65,7 @@ const AppDialogCompose = ({
   };
 
   const handleAction = (action: AppDialogAction) => {
-    if (action.dismissOnPress !== false) {
+    if (dismissible && action.dismissOnPress !== false) {
       handleDismiss();
     }
     action.onPress?.();
@@ -125,7 +129,11 @@ const AppDialogCompose = ({
             titleContentColor: colors.onSurface,
             textContentColor: colors.onSurfaceVariant,
           }}
-          onDismissRequest={handleDismiss}>
+          properties={{
+            dismissOnBackPress: dismissible,
+            dismissOnClickOutside: dismissible,
+          }}
+          onDismissRequest={dismissible ? handleDismiss : () => {}}>
           <AlertDialog.Title>
             <RNHostView matchContents>
               <View

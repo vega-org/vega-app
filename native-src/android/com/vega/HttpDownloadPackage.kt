@@ -14,6 +14,7 @@ class HttpDownloadPackage : ReactPackage {
             WebViewDataModule(reactContext),
             DataMigrationModule(reactContext),
             BuildConfigModule(reactContext),
+            PlayUpdateModule(reactContext),
         )
     }
 
