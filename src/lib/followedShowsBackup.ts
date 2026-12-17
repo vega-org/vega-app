@@ -16,6 +16,7 @@ import useFollowedShowsStore, {syncEpisodeCheckSchedule} from './zustand/followe
 
 export interface FollowedShowsBackup {
   shows: FollowedShow[];
+  autoDownloadIds?: string[];
   updateInterval?: EpisodeUpdateInterval;
   customSchedule?: EpisodeCheckSchedule;
   wifiOnly?: boolean;
@@ -91,8 +92,13 @@ export const createFollowedShowsBackup = (): FollowedShowsBackup => {
     return cleanShow;
   });
   const storedSchedule = followedShowsStorage.getCustomSchedule();
+  const showIds = new Set(shows.map(item => item.id));
+  const autoDownloadIds = followedShowsStorage
+    .getAutoDownloadIds()
+    .filter(id => showIds.has(id));
   return {
     shows,
+    ...(autoDownloadIds.length > 0 ? {autoDownloadIds} : {}),
     updateInterval: followedShowsStorage.getUpdateInterval(),
     ...(storedSchedule
       ? {
@@ -117,6 +123,12 @@ export const validateFollowedShowsBackup = (value: unknown): void => {
   }
   const backup = value as FollowedShowsBackup;
   if (!Array.isArray(backup.shows) || !backup.shows.every(isValidFollowedShow)) {
+    throw new Error('This backup contains invalid followed shows');
+  }
+  if (
+    backup.autoDownloadIds !== undefined &&
+    !isStringArray(backup.autoDownloadIds)
+  ) {
     throw new Error('This backup contains invalid followed shows');
   }
   if (
@@ -168,6 +180,17 @@ export const restoreFollowedShowsBackup = (
   const merged = Array.from(mergedById.values()).sort((a, b) => b.updatedAt - a.updatedAt);
   followedShowsStorage.saveFollowedShows(merged);
 
+  if (backup.autoDownloadIds !== undefined) {
+    const mergedShowIds = new Set(merged.map(show => show.id));
+    const existingAutoIds = followedShowsStorage.getAutoDownloadIds();
+    const nextAutoIds = isMerge
+      ? [...existingAutoIds, ...backup.autoDownloadIds]
+      : backup.autoDownloadIds;
+    followedShowsStorage.setAutoDownloadIds(
+      nextAutoIds.filter(id => mergedShowIds.has(id)),
+    );
+  }
+
   if (
     backup.customSchedule !== undefined &&
     (!isMerge || !mainStorage.hasKey(FollowedShowsKeys.CUSTOM_SCHEDULE))
@@ -180,6 +203,12 @@ export const restoreFollowedShowsBackup = (
     }
   }
 
+  if (
+    backup.autoDownloadIds !== undefined &&
+    !isStringArray(backup.autoDownloadIds)
+  ) {
+    throw new Error('This backup contains invalid followed shows');
+  }
   if (
     backup.updateInterval !== undefined &&
     (!isMerge || !mainStorage.hasKey(FollowedShowsKeys.UPDATE_INTERVAL))

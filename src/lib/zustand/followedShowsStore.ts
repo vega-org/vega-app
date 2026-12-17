@@ -115,10 +115,15 @@ const useFollowedShowsStore = create<FollowedShowsStore>()((set, get) => ({
 
   unfollowShow: id => {
     const shows = followedShowsStorage.removeFollowedShow(id);
-    set({shows});
+    const autoDownloadIds = followedShowsStorage.removeAutoDownloadIds([id]);
+    set({shows, autoDownloadIds});
   },
 
-  unfollowAllShows: () => set({shows: followedShowsStorage.saveFollowedShows([])}),
+  unfollowAllShows: () =>
+    set({
+      shows: followedShowsStorage.saveFollowedShows([]),
+      autoDownloadIds: followedShowsStorage.setAutoDownloadIds([]),
+    }),
 
   unfollowRemovedShows: (source, removed) => {
     const state = get();
@@ -132,7 +137,8 @@ const useFollowedShowsStore = create<FollowedShowsStore>()((set, get) => ({
     const shows = current.filter(show => !ids.has(show.id));
     if (shows.length === current.length) return;
 
-    set({shows: followedShowsStorage.saveFollowedShows(shows)});
+    const autoDownloadIds = followedShowsStorage.removeAutoDownloadIds(ids);
+    set({shows: followedShowsStorage.saveFollowedShows(shows), autoDownloadIds});
     if (shows.length === 0) void syncEpisodeCheckSchedule();
   },
 
@@ -243,12 +249,8 @@ const useFollowedShowsStore = create<FollowedShowsStore>()((set, get) => ({
   },
 
   setAutoDownload: (id, enabled) => {
-    followedShowsStorage.setAutoDownload(id, enabled);
-    set(state => ({
-      autoDownloadIds: enabled
-        ? [...new Set([...state.autoDownloadIds, id])]
-        : state.autoDownloadIds.filter(item => item !== id),
-    }));
+    const autoDownloadIds = followedShowsStorage.setAutoDownload(id, enabled);
+    set({autoDownloadIds});
   },
 
   isAutoDownloadEnabled: id => get().autoDownloadIds.includes(id),

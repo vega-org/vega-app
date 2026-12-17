@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Image, Text, View} from 'react-native';
 import Animated, {
   Easing,
@@ -10,6 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import {Swipeable} from 'react-native-gesture-handler';
 import {TVFocusable} from '../../../components/tv';
+import {isTV} from '../../../lib/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {
   formatDownloadBytes,
@@ -43,8 +44,10 @@ const statusLabels: Record<DownloadStatus, string> = {
 
 const SWIPE_ACTION_WIDTH = 84;
 
+type SwipeActionIcon = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+
 const renderSwipeAction = (
-  icon: string,
+  icon: SwipeActionIcon,
   label: string,
   color: string,
   backgroundColor: string,
@@ -52,21 +55,22 @@ const renderSwipeAction = (
   testID?: string,
 ): React.ReactElement => (
   <TVFocusable
+    key={testID ?? label}
     testID={testID}
+    registerScreenFocus={false}
     accessibilityRole="button"
     accessibilityLabel={label}
     onPress={onPress}
     borderRadius={0}
     style={{
-      flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor,
-      minWidth: SWIPE_ACTION_WIDTH,
+      width: SWIPE_ACTION_WIDTH,
       paddingVertical: 16,
       paddingHorizontal: 8,
     }}>
-    <MaterialCommunityIcons name={icon as any} size={24} color={color} />
+    <MaterialCommunityIcons name={icon} size={24} color={color} />
     <Text
       className="mt-1 text-xs font-medium"
       numberOfLines={1}
@@ -147,17 +151,30 @@ const CurrentDownloadRow = ({
     setExpanded(value => !value);
   };
 
+  const swipeableRef = useRef<Swipeable>(null);
+
+  const runAndClose = useCallback(
+    (action: () => void) => () => {
+      swipeableRef.current?.close();
+      action();
+    },
+    [],
+  );
+
   // Build right swipe actions (primary actions - swipe left to reveal)
-  const rightActions = React.useMemo(() => {
-    const actions = [];
-    if (item.canPause && item.status === 'downloading') {
+  const rightActions = useMemo(() => {
+    const actions: React.ReactElement[] = [];
+    if (
+      item.canPause &&
+      (item.status === 'downloading' || item.status === 'starting')
+    ) {
       actions.push(
         renderSwipeAction(
           'pause',
           'Pause',
-          colors.onErrorContainer,
-          colors.errorContainer,
-          onPause,
+          colors.onSecondaryContainer,
+          colors.secondaryContainer,
+          runAndClose(onPause),
           `swipe-pause-${item.id}`,
         ),
       );
@@ -168,7 +185,7 @@ const CurrentDownloadRow = ({
           'Resume',
           colors.onSecondaryContainer,
           colors.secondaryContainer,
-          onResume,
+          runAndClose(onResume),
           `swipe-resume-${item.id}`,
         ),
       );
@@ -180,17 +197,17 @@ const CurrentDownloadRow = ({
           'Cancel',
           colors.onErrorContainer,
           colors.errorContainer,
-          onCancel,
+          runAndClose(onCancel),
           `swipe-cancel-${item.id}`,
         ),
       );
     }
     return actions;
-  }, [item, canCancel, colors, onPause, onResume, onCancel]);
+  }, [item.canPause, item.canResume, item.id, item.status, canCancel, colors, onPause, onResume, onCancel, runAndClose]);
 
   // Build left swipe actions (secondary actions - swipe right to reveal)
-  const leftActions = React.useMemo(() => {
-    const actions = [];
+  const leftActions = useMemo(() => {
+    const actions: React.ReactElement[] = [];
     if (item.status === 'queued') {
       actions.push(
         renderSwipeAction(
@@ -198,7 +215,7 @@ const CurrentDownloadRow = ({
           'Start',
           colors.onSecondaryContainer,
           colors.secondaryContainer,
-          onStartNow,
+          runAndClose(onStartNow),
           `swipe-start-${item.id}`,
         ),
       );
@@ -209,36 +226,23 @@ const CurrentDownloadRow = ({
           'Retry',
           colors.onSecondaryContainer,
           colors.secondaryContainer,
-          onRetry,
+          runAndClose(onRetry),
           `swipe-retry-${item.id}`,
         ),
       );
     }
     return actions;
-  }, [item, failed, colors, onStartNow, onRetry]);
+  }, [item.id, item.retryable, item.status, failed, colors, onStartNow, onRetry, runAndClose]);
 
-  return (
-    <Swipeable
-      renderRightActions={() => (
-        <View style={{flexDirection: 'row', flex: 1}}>{rightActions}</View>
-      )}
-      renderLeftActions={leftActions.length > 0 ? () => (
-        <View style={{flexDirection: 'row-reverse', flex: 1}}>{leftActions.reverse()}</View>
-      ) : undefined}
-      leftThreshold={SWIPE_ACTION_WIDTH}
-      rightThreshold={SWIPE_ACTION_WIDTH * rightActions.length}
-      overshootFriction={2}
-      friction={3}
-      containerStyle={{marginBottom: 12, borderRadius: 20, overflow: 'hidden'}}
-    >
-      <View
-        className="mb-3 p-3"
-        style={{
-          backgroundColor: colors.surfaceContainerHigh,
-          borderColor: colors.outlineVariant,
-          borderRadius: 20,
-          borderWidth: 1,
-        }}>
+  const card = (
+    <View
+      className={isTV ? 'mb-3 p-3' : 'p-3'}
+      style={{
+        backgroundColor: colors.surfaceContainerHigh,
+        borderColor: colors.outlineVariant,
+        borderRadius: 20,
+        borderWidth: 1,
+      }}>
       <View style={{flexDirection: 'row'}}>
         <View
           className="h-24 w-16 overflow-hidden"
@@ -512,8 +516,34 @@ const CurrentDownloadRow = ({
         )}
       </View>
     </View>
-  </Swipeable>
-);
+  );
+
+  if (isTV || (rightActions.length === 0 && leftActions.length === 0)) {
+    return isTV ? card : <View className="mb-3">{card}</View>;
+  }
+
+  return (
+    <Swipeable
+      ref={swipeableRef}
+      renderRightActions={
+        rightActions.length > 0
+          ? () => <View style={{flexDirection: 'row'}}>{rightActions}</View>
+          : undefined
+      }
+      renderLeftActions={
+        leftActions.length > 0
+          ? () => <View style={{flexDirection: 'row'}}>{leftActions}</View>
+          : undefined
+      }
+      leftThreshold={SWIPE_ACTION_WIDTH}
+      rightThreshold={SWIPE_ACTION_WIDTH}
+      overshootLeft={false}
+      overshootRight={false}
+      friction={2}
+      containerStyle={{marginBottom: 12, borderRadius: 20, overflow: 'hidden'}}>
+      {card}
+    </Swipeable>
+  );
 };
 
 export default CurrentDownloadRow;

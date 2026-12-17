@@ -1,4 +1,4 @@
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {ActivityIndicator, BackHandler, Image, Platform, View} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import {useFocusEffect} from '@react-navigation/native';
@@ -270,7 +270,11 @@ export default function FollowedShows({navigation}: Props) {
     state => state.reloadFromStorage,
   );
   const setAutoDownload = useFollowedShowsStore(state => state.setAutoDownload);
-  const isAutoDownloadEnabled = useFollowedShowsStore(state => state.isAutoDownloadEnabled);
+  const autoDownloadIds = useFollowedShowsStore(state => state.autoDownloadIds);
+  const autoDownloadSet = useMemo(
+    () => new Set(autoDownloadIds),
+    [autoDownloadIds],
+  );
 
   const [showIntervalDialog, setShowIntervalDialog] = useState(false);
   const [showScheduleDialog, setShowScheduleDialog] = useState(false);
@@ -367,7 +371,7 @@ export default function FollowedShows({navigation}: Props) {
 
   const handleAutoDownloadToggle = useCallback(
     (show: FollowedShow) => {
-      const enabled = !isAutoDownloadEnabled(show.id);
+      const enabled = !autoDownloadSet.has(show.id);
       setAutoDownload(show.id, enabled);
       if (Platform.OS === 'android') {
         Toast.show(
@@ -376,7 +380,7 @@ export default function FollowedShows({navigation}: Props) {
         );
       }
     },
-    [isAutoDownloadEnabled, setAutoDownload],
+    [autoDownloadSet, setAutoDownload],
   );
 
   const handleClearAll = () => {
@@ -543,7 +547,7 @@ export default function FollowedShows({navigation}: Props) {
             </View>
           ) : (
             shows.map((show, index) => {
-              const autoDownloadEnabled = isAutoDownloadEnabled(show.id);
+              const autoDownloadEnabled = autoDownloadSet.has(show.id);
               const row = (
                 <FollowedShowRow
                   key={show.id}

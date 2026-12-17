@@ -103,7 +103,6 @@ export interface FollowedShow {
   lastCheckedAt?: number;
   lastNotifiedAt?: number;
   lastError?: string;
-  autoDownload?: boolean;
 }
 
 export const createFollowedShowId = (provider: string, link: string): string =>
@@ -278,21 +277,39 @@ export class FollowedShowsStorage {
 
   getAutoDownloadIds(): string[] {
     const raw = mainStorage.getArray<string>(FollowedShowsKeys.AUTO_DOWNLOAD) || [];
-    return raw.filter((id): id is string => typeof id === 'string' && id.length > 0);
+    return [
+      ...new Set(
+        raw.filter((id): id is string => typeof id === 'string' && id.length > 0),
+      ),
+    ];
   }
 
-  setAutoDownload(id: string, enabled: boolean): void {
+  setAutoDownloadIds(ids: string[]): string[] {
+    const normalized = [
+      ...new Set(
+        ids.filter((id): id is string => typeof id === 'string' && id.length > 0),
+      ),
+    ];
+    mainStorage.setArray(FollowedShowsKeys.AUTO_DOWNLOAD, normalized);
+    return normalized;
+  }
+
+  setAutoDownload(id: string, enabled: boolean): string[] {
     const ids = this.getAutoDownloadIds();
     if (enabled) {
-      if (!ids.includes(id)) {
-        mainStorage.setArray(FollowedShowsKeys.AUTO_DOWNLOAD, [...ids, id]);
-      }
-    } else {
-      mainStorage.setArray(
-        FollowedShowsKeys.AUTO_DOWNLOAD,
-        ids.filter(item => item !== id),
-      );
+      return this.setAutoDownloadIds([...ids, id]);
     }
+    return this.setAutoDownloadIds(ids.filter(item => item !== id));
+  }
+
+  removeAutoDownloadIds(idsToRemove: Iterable<string>): string[] {
+    const removeSet = new Set(idsToRemove);
+    if (removeSet.size === 0) {
+      return this.getAutoDownloadIds();
+    }
+    return this.setAutoDownloadIds(
+      this.getAutoDownloadIds().filter(item => !removeSet.has(item)),
+    );
   }
 }
 
