@@ -224,4 +224,61 @@ describe('downloaded library grouping', () => {
       'Show_custom_b',
     ]);
   });
+
+  it('prioritizes parsed episode numbers over reversed provider episodeIndex', () => {
+    const sorted = sortDownloadedEpisodes([
+      createItem({
+        id: 'Dexter_SSeason 2_E5',
+        seasonTitle: 'Season 2',
+        episodeName: 'S2 E5 · Panick Attack',
+        episodeIndex: 0,
+        createdAt: 100,
+      }),
+      createItem({
+        id: 'Dexter_SSeason 2_E4',
+        seasonTitle: 'Season 2',
+        episodeName: 'S2 E4 · Live Free and Die',
+        episodeIndex: 1,
+        createdAt: 200,
+      }),
+    ]);
+
+    expect(sorted.map(item => item.episodeName)).toEqual([
+      'S2 E4 · Live Free and Die',
+      'S2 E5 · Panick Attack',
+    ]);
+  });
+
+  it('keeps a stable order when reversed numbers and unnumbered specials mix', () => {
+    const first = createItem({id: 'first', episodeName: 'Episode 1', episodeIndex: 2});
+    const special = createItem({id: 'special', episodeName: 'Bonus', episodeIndex: 1});
+    const third = createItem({id: 'third', episodeName: 'Episode 3', episodeIndex: 0});
+    for (const items of [[third, special, first], [special, first, third]]) {
+      expect(sortDownloadedEpisodes(items)).toEqual([first, special, third]);
+    }
+  });
+
+  it('falls through to fallback episode number and createdAt when episodeIndex is equal', () => {
+    const sorted = sortDownloadedEpisodes([
+      createItem({
+        id: 'Show_custom_b',
+        title: 'Special Episode 2',
+        episodeIndex: 0,
+        seasonTitle: 'Season 1',
+        createdAt: 200,
+      }),
+      createItem({
+        id: 'Show_custom_a',
+        title: 'Special Episode 1',
+        episodeIndex: 0,
+        seasonTitle: 'Season 1',
+        createdAt: 100,
+      }),
+    ]);
+
+    expect(sorted.map(item => item.id)).toEqual([
+      'Show_custom_a',
+      'Show_custom_b',
+    ]);
+  });
 });
