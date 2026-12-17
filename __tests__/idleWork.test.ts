@@ -132,4 +132,56 @@ describe('idle work admission', () => {
     await flush();
     expect(job).toHaveBeenCalledTimes(1);
   });
+
+  it('runs bounded idle work on idle with a non-aborted signal and clears its deadline', async () => {
+    const work = require('../src/lib/performance/idleWork');
+    let observedAborted = true;
+    const job = jest.fn((signal: AbortSignal) => {
+      observedAborted = signal.aborted;
+    });
+    work.scheduleWhenIdleWithDeadline(job, 100, 1000);
+    jest.advanceTimersByTime(100);
+    jest.runOnlyPendingTimers();
+    await flush();
+    expect(job).toHaveBeenCalledTimes(1);
+    expect(observedAborted).toBe(false);
+
+    jest.advanceTimersByTime(2000);
+    await flush();
+    expect(job).toHaveBeenCalledTimes(1);
+  });
+
+  it('forces bounded idle work once the deadline expires even if an interaction is active', async () => {
+    const work = require('../src/lib/performance/idleWork');
+    work.beginUIInteraction('held-gesture');
+    let observedAborted = true;
+    const job = jest.fn((signal: AbortSignal) => {
+      observedAborted = signal.aborted;
+    });
+    work.scheduleWhenIdleWithDeadline(job, 200, 500);
+    jest.advanceTimersByTime(699);
+    await flush();
+    expect(job).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(1);
+    await flush();
+    expect(job).toHaveBeenCalledTimes(1);
+    expect(observedAborted).toBe(false);
+
+    work.endUIInteraction('held-gesture');
+    jest.runOnlyPendingTimers();
+    await flush();
+    expect(job).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run bounded idle work when cancelled before idle or deadline', async () => {
+    const work = require('../src/lib/performance/idleWork');
+    const job = jest.fn();
+    const cancel = work.scheduleWhenIdleWithDeadline(job, 200, 500);
+    cancel();
+    jest.advanceTimersByTime(1000);
+    jest.runOnlyPendingTimers();
+    await flush();
+    expect(job).not.toHaveBeenCalled();
+  });
 });

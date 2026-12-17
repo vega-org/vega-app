@@ -6,6 +6,7 @@ import {
   endUIInteraction,
   flushInteractionCommits,
   scheduleWhenIdle,
+  scheduleWhenIdleWithDeadline,
 } from './lib/performance/idleWork';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import './global.css';
@@ -61,6 +62,7 @@ import Extensions from './screens/settings/Extensions';
 import {
   getAppConfigVersion,
   getEmbeddedAppExtra,
+  getStartupNoticeBuild,
   isPlayStoreBuild,
 } from './lib/appBuildConfig';
 import {settingsStorage, migrateWatchProgressFromCacheStorage} from './lib/storage';
@@ -76,6 +78,13 @@ import {
   checkFollowedShowsIfDue,
   syncEpisodeCheckSchedule,
 } from './lib/services/episodeCheckService';
+import {
+  cancelPendingMigrationRetry,
+  cancelScheduledMigrationSnapshotSync,
+  checkLegacyPackageMigration,
+  scheduleMigrationSnapshotSync,
+  syncMigrationSnapshot,
+} from './lib/packageMigration';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {queryClient} from './lib/client';
 import GlobalErrorBoundary from './components/GlobalErrorBoundary';
@@ -900,6 +909,7 @@ const App = () => {
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
         endUIInteraction('app-background');
+        cancelScheduledMigrationSnapshotSync();
         reconcileCompletedDownloadOutputs().catch(error =>
           console.warn('Download foreground reconciliation failed:', error),
         );
@@ -916,6 +926,7 @@ const App = () => {
             console.warn('[VegaSync] Background publish failed:', error),
           );
         }
+        scheduleMigrationSnapshotSync(300);
       }
     });
     const interval = setInterval(() => {
@@ -926,6 +937,7 @@ const App = () => {
     return () => {
       subscription.remove();
       clearInterval(interval);
+      cancelScheduledMigrationSnapshotSync();
     };
   }, []);
 
@@ -1102,8 +1114,28 @@ const App = () => {
   useEffect(() => {
     const version = getAppConfigVersion();
     if (!version) return;
-    const build = getEmbeddedAppExtra().startupNoticeBuild ?? 'standalone';
+    const build = getStartupNoticeBuild();
     return scheduleWhenIdle(signal => checkStartupNotice(version, build, signal), 1800);
+  }, []);
+
+  useEffect(() => {
+    const cancelScheduled = scheduleWhenIdleWithDeadline(
+      signal => {
+        if (signal.aborted) return;
+        syncMigrationSnapshot().catch(error =>
+          console.warn('[Migration] Startup snapshot sync failed:', error),
+        );
+        checkLegacyPackageMigration().catch(error =>
+          console.warn('[Migration] Legacy migration check failed:', error),
+        );
+      },
+      2200,
+      3000,
+    );
+    return () => {
+      cancelScheduled();
+      cancelPendingMigrationRetry();
+    };
   }, []);
 
   useEffect(() => subscribeSourceIntent(openAddSourceScreen), []);

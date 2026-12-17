@@ -1,5 +1,10 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const withProguardRules = require('../plugins/with-proguard-rules');
 const withCustomNativeModules = require('../plugins/with-custom-native-modules');
+const withDistributionChannel = require('../plugins/with-distribution-channel');
+const distributionChannel = require('../plugins/distributionChannel');
 
 describe('withProguardRules.enableOptimizedProguardFile', () => {
   it('rewrites double-quoted proguard-android.txt while preserving proguard-rules.pro', () => {
@@ -74,5 +79,140 @@ describe('withCustomNativeModules.injectTrimMemoryFrescoClear', () => {
     expect(output.replace(/\r\n/g, '')).not.toContain('\n');
     expect(output).toContain('override fun onTrimMemory(level: Int)');
     expect(withCustomNativeModules.injectTrimMemoryFrescoClear(output)).toBe(output);
+  });
+});
+
+describe('distributionChannel and withDistributionChannel', () => {
+  const sampleGradle = `android {
+    namespace 'com.vega'
+    defaultConfig {
+        applicationId 'com.vega'
+        versionCode 226
+        versionName "5.7.0"
+
+        buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\\"stable\\""
+    }
+}
+`;
+
+  it('resolves distribution channels from environment variables', () => {
+    expect(distributionChannel.resolveDistributionChannel({APP_VARIANT: 'playstore', GITHUB_ACTIONS: 'true'})).toEqual({
+      isPlayStore: true,
+      channel: 'playstore',
+    });
+    expect(distributionChannel.resolveDistributionChannel({APP_VARIANT: 'standalone', GITHUB_ACTIONS: 'true'})).toEqual({
+      isPlayStore: false,
+      channel: 'github',
+    });
+    expect(distributionChannel.resolveDistributionChannel({})).toEqual({
+      isPlayStore: false,
+      channel: 'standalone',
+    });
+  });
+
+  it('uses APP_VARIANT override or persisted android/.vega-distribution.json for autolinking', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vega-dist-'));
+    try {
+      expect(distributionChannel.resolveAutolinkIsPlayStore(tmpRoot, {})).toBe(false);
+
+      const markerPath = path.join(tmpRoot, distributionChannel.DISTRIBUTION_MARKER_RELATIVE_PATH);
+      fs.mkdirSync(path.dirname(markerPath), {recursive: true});
+      fs.writeFileSync(markerPath, JSON.stringify({isPlayStore: true, channel: 'playstore'}), 'utf8');
+
+      expect(distributionChannel.resolveAutolinkIsPlayStore(tmpRoot, {})).toBe(true);
+      expect(distributionChannel.resolveAutolinkIsPlayStore(tmpRoot, {APP_VARIANT: 'standalone'})).toBe(false);
+    } finally {
+      fs.rmSync(tmpRoot, {recursive: true, force: true});
+    }
+  });
+
+  it('injects buildConfigFields and policy tasks idempotently and updates cleanly across variants', () => {
+    const standalone = withDistributionChannel.injectDistributionConfig(sampleGradle, {
+      isPlayStore: false,
+      channel: 'standalone',
+    });
+    expect(withDistributionChannel.injectDistributionConfig(standalone, {
+      isPlayStore: false,
+      channel: 'standalone',
+    })).toBe(standalone);
+    expect(standalone).toContain('buildConfigField "boolean", "IS_PLAYSTORE_BUILD", "false"');
+    expect(standalone).toContain('buildConfigField "String", "DISTRIBUTION_CHANNEL", "\\"standalone\\""');
+    expect(standalone).toContain("tasks.register('verifyDistributionPolicy')");
+    expect(standalone).toContain("tasks.register('verifyBundleVariant')");
+    expect(standalone).toContain('layout.buildDirectory');
+    expect(standalone).not.toContain('project.buildDir');
+
+    const playstore = withDistributionChannel.injectDistributionConfig(standalone, {
+      isPlayStore: true,
+      channel: 'playstore',
+    });
+    expect(playstore.match(/buildConfigField "boolean", "IS_PLAYSTORE_BUILD"/g)).toHaveLength(1);
+    expect(playstore).toContain('buildConfigField "boolean", "IS_PLAYSTORE_BUILD", "true"');
+    expect(playstore).toContain('buildConfigField "String", "DISTRIBUTION_CHANNEL", "\\"playstore\\""');
+  });
+
+  it('injects Play Store autolink --exclude flags in settings.gradle idempotently and clears on standalone', () => {
+    const baseSettings = `extensions.configure(com.facebook.react.ReactSettingsExtension) { ex ->
+  if (System.getenv('EXPO_USE_COMMUNITY_AUTOLINKING') == '1') {
+    ex.autolinkLibrariesFromCommand()
+  } else {
+    ex.autolinkLibrariesFromCommand(expoAutolinking.rnConfigCommand)
+  }
+}
+`;
+    const play = withDistributionChannel.injectSettingsGradleAutolinkExclusions(
+      baseSettings,
+      {isPlayStore: true},
+    );
+    expect(
+      withDistributionChannel.injectSettingsGradleAutolinkExclusions(play, {
+        isPlayStore: true,
+      }),
+    ).toBe(play);
+    expect(play).toContain(
+      "expoAutolinking.rnConfigCommand + ['--exclude', '@himanshu8443/react-native-apk-installer', '--exclude', '@react-native-firebase/app', '--exclude', '@react-native-firebase/analytics', '--exclude', '@react-native-firebase/crashlytics']",
+    );
+
+    const standalone =
+      withDistributionChannel.injectSettingsGradleAutolinkExclusions(play, {
+        isPlayStore: false,
+      });
+    expect(standalone).toBe(baseSettings);
+  });
+});
+
+describe('withCustomNativeModules.configureMigrationManifest', () => {
+  it('configures producer permission/provider on com.vega and consumer queries/uses-permission on vega.app', () => {
+    const manifest: any = {
+      $: {'xmlns:android': 'http://schemas.android.com/apk/res/android'},
+      application: [{$: {'android:name': '.MainApplication'}}],
+    };
+
+    withCustomNativeModules.configureMigrationManifest(manifest, 'com.vega');
+    withCustomNativeModules.configureMigrationManifest(manifest, 'com.vega');
+    expect(manifest.permission).toEqual([
+      {$: {'android:name': 'com.vega.permission.MIGRATE_DATA', 'android:protectionLevel': 'signature'}},
+    ]);
+    expect(manifest.application[0].provider).toEqual([
+      {
+        $: {
+          'android:name': '.MigrationContentProvider',
+          'android:authorities': 'com.vega.migration',
+          'android:exported': 'true',
+          'android:readPermission': 'com.vega.permission.MIGRATE_DATA',
+        },
+      },
+    ]);
+    expect(manifest['uses-permission']).toBeUndefined();
+
+    withCustomNativeModules.configureMigrationManifest(manifest, 'vega.app');
+    withCustomNativeModules.configureMigrationManifest(manifest, 'vega.app');
+    expect(manifest.permission).toEqual([]);
+    expect(manifest['uses-permission']).toEqual([
+      {$: {'android:name': 'com.vega.permission.MIGRATE_DATA'}},
+    ]);
+    expect(manifest.queries[0].package).toEqual([{$: {'android:name': 'com.vega'}}]);
+    expect(manifest.queries[0].provider).toEqual([{$: {'android:authorities': 'com.vega.migration'}}]);
+    expect(manifest.application[0].provider).toEqual([]);
   });
 });

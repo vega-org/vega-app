@@ -64,6 +64,12 @@ jest.mock('../src/lib/zustand/continueWatchingStore', () => ({
   default: {getState: () => ({items: []}), setState: jest.fn()},
 }));
 
+jest.mock('../src/lib/zustand/followedShowsStore', () => ({
+  __esModule: true,
+  default: {getState: () => ({reloadFromStorage: jest.fn()})},
+  syncEpisodeCheckSchedule: jest.fn(async () => {}),
+}));
+
 jest.mock('../src/lib/storage/WatchProgressStorage', () => ({
   watchProgressStorage: {
     getProgress: () => null,

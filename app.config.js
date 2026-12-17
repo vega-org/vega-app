@@ -1,6 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const {version: appVersion} = require('./package.json');
+const {
+  PLAYSTORE_BLOCKED_PERMISSIONS,
+  UNIVERSAL_BLOCKED_PERMISSIONS,
+  resolveDistributionChannel,
+} = require('./plugins/distributionChannel');
 
 const androidGoogleServicesFile = './google-services.json';
 const iosGoogleServicesFile = './GoogleService-Info.plist';
@@ -19,7 +24,8 @@ const proxyApiUrl =
   '';
 
 module.exports = () => {
-  const IS_PLAYSTORE = process.env.APP_VARIANT === 'playstore';
+  const {isPlayStore: IS_PLAYSTORE, channel: DISTRIBUTION_CHANNEL} =
+    resolveDistributionChannel();
   const IS_TV = process.env.EXPO_TV === '1' || process.env.APP_VARIANT === 'tv';
   const HAS_FIREBASE =
     !IS_PLAYSTORE && (hasAndroidGoogleServices || hasIosGooglePlist);
@@ -27,6 +33,7 @@ module.exports = () => {
   const APP_SCHEME = IS_PLAYSTORE ? 'vegaapp' : 'com.vega';
   const plugins = [
     './plugins/with-custom-native-modules.js',
+    './plugins/with-distribution-channel.js',
     './plugins/with-ios-port.js',
       [
         'expo-camera',
@@ -158,7 +165,7 @@ module.exports = () => {
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : appVersion,
-      runtimeVersion: '5.6.1-native.1',
+      runtimeVersion: '5.7.0-native.1',
       updates: {
         enabled: true,
         url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
@@ -191,24 +198,15 @@ module.exports = () => {
           'ACCESS_WIFI_STATE',
           'CHANGE_WIFI_MULTICAST_STATE',
           'INTERNET',
-          'WRITE_SETTINGS',
           'WAKE_LOCK',
           'POST_NOTIFICATIONS',
-          ...(!IS_PLAYSTORE ? ['REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'] : []),
+          ...(!IS_PLAYSTORE
+            ? ['WRITE_SETTINGS', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
+            : []),
         ],
         blockedPermissions: [
-          // Casting uses WebRTC data channels, not microphone capture.
-          'android.permission.RECORD_AUDIO',
-          'android.permission.MANAGE_EXTERNAL_STORAGE',
-          'android.permission.READ_EXTERNAL_STORAGE',
-          'android.permission.READ_MEDIA_VIDEO',
-          'android.permission.WRITE_EXTERNAL_STORAGE',
-          ...(IS_PLAYSTORE
-            ? [
-                'android.permission.REQUEST_INSTALL_PACKAGES',
-                'com.google.android.gms.permission.AD_ID',
-              ]
-            : []),
+          ...UNIVERSAL_BLOCKED_PERMISSIONS,
+          ...(IS_PLAYSTORE ? PLAYSTORE_BLOCKED_PERMISSIONS : []),
         ],
         queries: [
           {action: 'VIEW', data: {scheme: 'http'}},
@@ -249,9 +247,8 @@ module.exports = () => {
         },
         hasFirebase: HAS_FIREBASE,
         isPlayStore: IS_PLAYSTORE,
-        startupNoticeBuild: IS_PLAYSTORE
-          ? 'playstore'
-          : process.env.GITHUB_ACTIONS === 'true' ? 'github' : 'standalone',
+        distributionChannel: DISTRIBUTION_CHANNEL,
+        startupNoticeBuild: DISTRIBUTION_CHANNEL,
         isTV: IS_TV,
         tmdbApiKey,
         proxyApiUrl,

@@ -97,20 +97,25 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew :app:processReleaseMainManifest
+          ./gradlew :app:verifyDistributionPolicy
           MANIFEST="app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
-          if grep -Eq 'MANAGE_EXTERNAL_STORAGE|READ_EXTERNAL_STORAGE|READ_MEDIA_VIDEO|WRITE_EXTERNAL_STORAGE' "$MANIFEST"; then
-            echo "Forbidden broad storage permission found in ${{ matrix.variant }} manifest"
+          if grep -Eq 'android\.permission\.(MANAGE_EXTERNAL_STORAGE|READ_EXTERNAL_STORAGE|READ_MEDIA_VIDEO|WRITE_EXTERNAL_STORAGE|QUERY_ALL_PACKAGES)' "$MANIFEST"; then
+            echo "Forbidden universal permission found in ${{ matrix.variant }} manifest"
             exit 1
           fi
           if [ "${{ matrix.variant }}" = "playstore" ]; then
             grep -q 'package="vega.app"' "$MANIFEST"
-            if grep -q 'REQUEST_INSTALL_PACKAGES' "$MANIFEST"; then
-              echo "Installer permission found in Play Store manifest"
+            grep -q 'com.vega.permission.MIGRATE_DATA' "$MANIFEST"
+            grep -q 'android:authorities="com.vega.migration"' "$MANIFEST"
+            if grep -Eq 'android\.permission\.(REQUEST_INSTALL_PACKAGES|REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|SYSTEM_ALERT_WINDOW|WRITE_SETTINGS|SCHEDULE_EXACT_ALARM|ACCESS_ADSERVICES_)|com\.google\.android\.gms\.permission\.AD_ID|RNApkInstallerNFileProvider|FirebaseInitProvider|ReactNativeFirebaseAppInitProvider|ReactNativeFirebaseCrashlyticsInitProvider' "$MANIFEST"; then
+              echo "Forbidden Play Store permission or provider found in manifest"
               exit 1
             fi
           else
             grep -q 'package="com.vega"' "$MANIFEST"
+            grep -q 'android:protectionLevel="signature"' "$MANIFEST"
+            grep -q '.MigrationContentProvider' "$MANIFEST"
+            grep -q 'android:authorities="com.vega.migration"' "$MANIFEST"
           fi
 
   build-android:

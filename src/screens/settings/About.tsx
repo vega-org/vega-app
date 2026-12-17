@@ -48,6 +48,9 @@ const deletePartialFile = async (filePath: string) => {
 };
 
 const downloadUpdate = async (url: string, name: string) => {
+  if (Platform.OS === 'ios' || isPlayStoreBuild()) {
+    return;
+  }
   let currentDialog: GlobalAppDialog | undefined;
   let cancelDownload: (() => void) | undefined;
 
@@ -228,6 +231,10 @@ export const checkForUpdate = async (
   if (Platform.OS === 'ios') {
     if (showToast) showAppDialog({title: 'iOS updates', message: 'Install a newer signed Vega iOS build using the same signing service or TestFlight you used to install this version.', actions: [{label: 'OK'}]});
     setUpdateLoading(false); return false;
+  }
+  if (isPlayStoreBuild()) {
+    setUpdateLoading(false);
+    return false;
   }
   setUpdateLoading(true);
   try {

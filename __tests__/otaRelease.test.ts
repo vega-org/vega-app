@@ -33,6 +33,7 @@ jest.mock('../src/platform/feedback', () => ({
 import {
   getBuildCommitSha,
   getEmbeddedAppExtra,
+  getStartupNoticeBuild,
   isPlayStoreBuild,
 } from '../src/lib/appBuildConfig';
 import {selectUpdate} from '../src/lib/services/appUpdateReleases';
@@ -59,13 +60,16 @@ afterEach(() => {
   const Updates = require('expo-updates');
   const Constants = require('expo-constants').default;
   const Application = require('expo-application');
+  const {NativeModules, Platform} = require('react-native');
   const {requireOptionalNativeModule} = require('expo-modules-core');
 
   Updates.isEnabled = false;
   Updates.isEmbeddedLaunch = true;
   Updates.manifest = {};
   Constants.expoConfig = {version: '5.5.2', extra: {}};
+  Platform.OS = 'android';
   Application.applicationId = 'com.vega';
+  delete (NativeModules as {VegaBuildConfig?: unknown}).VegaBuildConfig;
   requireOptionalNativeModule.mockReset();
   requireOptionalNativeModule.mockReturnValue(null);
   useAppDialogStore.getState().dismissDialog();
@@ -291,6 +295,36 @@ describe('OTA release helpers', () => {
     expect(extra.startupNoticeBuild).toBe('playstore');
     expect(isPlayStoreBuild()).toBe(true);
     expect(getBuildCommitSha()).toBe('abcdef1234567890abcdef1234567890abcdef12');
+  });
+
+  it('determines isPlayStoreBuild and channel from native VegaBuildConfig even when applicationId is vega.app', () => {
+    const Constants = require('expo-constants').default;
+    const Application = require('expo-application');
+    const {NativeModules} = require('react-native');
+
+    Application.applicationId = 'vega.app';
+    Constants.expoConfig = {
+      name: 'Vega',
+      slug: 'vega',
+      version: '5.7.0',
+      extra: {isPlayStore: false, distributionChannel: 'github', startupNoticeBuild: 'github'},
+    };
+    NativeModules.VegaBuildConfig = {
+      isPlayStore: false,
+      distributionChannel: 'github',
+      packageName: 'vega.app',
+    };
+    expect(isPlayStoreBuild()).toBe(false);
+    expect(getStartupNoticeBuild()).toBe('github');
+
+    // OTA extra cannot flip a Play Store native build to standalone
+    NativeModules.VegaBuildConfig = {
+      isPlayStore: true,
+      distributionChannel: 'playstore',
+      packageName: 'vega.app',
+    };
+    expect(isPlayStoreBuild()).toBe(true);
+    expect(getStartupNoticeBuild()).toBe('playstore');
   });
 
   it('uses Expo extra params without header override and dismisses downloading dialog when not new', async () => {

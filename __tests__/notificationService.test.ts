@@ -5,6 +5,13 @@ const mockStartQueuedDownloadNow = jest.fn(async () => undefined);
 const mockWaitForDownloadsHydration = jest.fn(async () => undefined);
 const mockOpenDownloadsScreen = jest.fn();
 const mockOpenInfoScreen = jest.fn();
+let mockApplicationId = 'com.vega';
+
+jest.mock('expo-application', () => ({
+  get applicationId() {
+    return mockApplicationId;
+  },
+}));
 
 jest.mock('../src/App', () => ({
   openDownloadsScreen: mockOpenDownloadsScreen,
@@ -120,6 +127,11 @@ it('lists each new episode from a newest-first provider in the expanded alert', 
 describe('notification service download lifecycle', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
+    const RN = require('react-native');
+    RN.Platform.OS = 'android';
+    delete (RN.NativeModules as {VegaBuildConfig?: unknown}).VegaBuildConfig;
+    mockApplicationId = 'com.vega';
+    RNApkInstaller.packageName = 'com.vega.test';
     mockFileExists.mockResolvedValue(false);
     mockHaveUnknownAppSourcesPermission.mockResolvedValue(true);
     await notificationService.resetDownloadForegroundState();
@@ -563,5 +575,48 @@ describe('notification service download lifecycle', () => {
     });
 
     expect(mockCancelDownload).toHaveBeenCalledWith('legacy-file');
+  });
+
+  it('blocks unknown-app permission checks and APK installation on Play Store builds', async () => {
+    const RN = require('react-native');
+    RN.NativeModules.VegaBuildConfig = {isPlayStore: true, distributionChannel: 'playstore'};
+    mockFileExists.mockResolvedValueOnce(true);
+
+    expect(await notificationService.hasUnknownAppSourcesPermission()).toBe(false);
+    expect(await notificationService.requestUnknownAppSourcesPermission()).toBe(false);
+    await expect(notificationService.launchApkInstaller('/cache/vega-update.apk')).rejects.toThrow(
+      'Play Store',
+    );
+
+    await notificationService.actionHandler({
+      type: EventType.PRESS,
+      detail: {
+        pressAction: {id: 'default'},
+        notification: {
+          data: {action: 'install', filePath: '/cache/vega-update.apk'},
+        },
+      } as never,
+    });
+
+    expect(mockHaveUnknownAppSourcesPermission).not.toHaveBeenCalled();
+    expect(mockStartActivityAsync).not.toHaveBeenCalled();
+    expect(mockGetContentUriAsync).not.toHaveBeenCalled();
+  });
+
+  it('falls back to Application.applicationId for notification launchActivity when RNApkInstaller lacks packageName', async () => {
+    RNApkInstaller.packageName = '';
+    mockApplicationId = 'vega.app';
+
+    await notificationService.showDownloadQueued('Movie', 'movie_direct_0', 'http');
+
+    expect(mockDisplayNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        android: expect.objectContaining({
+          pressAction: expect.objectContaining({
+            launchActivity: 'vega.app.MainActivity',
+          }),
+        }),
+      }),
+    );
   });
 });
