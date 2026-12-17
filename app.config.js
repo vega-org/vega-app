@@ -165,7 +165,7 @@ module.exports = () => {
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : appVersion,
-      runtimeVersion: '5.8.0-native.2',
+      runtimeVersion: '5.8.0-native.3',
       updates: {
         enabled: true,
         url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
@@ -202,7 +202,7 @@ module.exports = () => {
           'POST_NOTIFICATIONS',
           ...(!IS_PLAYSTORE
             ? ['WRITE_SETTINGS', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
-            : []),
+            : ['com.android.vending.BILLING']),
         ],
         blockedPermissions: [
           ...UNIVERSAL_BLOCKED_PERMISSIONS,

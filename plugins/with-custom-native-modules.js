@@ -204,14 +204,28 @@ allprojects {
       );
 
       if (fs.existsSync(sourceDir)) {
+        const isPlayStore = cfg.extra?.isPlayStore === true;
         const files = fs.readdirSync(sourceDir);
         for (const file of files) {
           if (file.endsWith('.kt') || file.endsWith('.java')) {
             const sourceFile = path.join(sourceDir, file);
             const targetFile = path.join(targetDir, file);
+            if (file === 'PlayBillingModule.kt' && !isPlayStore) {
+              fs.rmSync(targetFile, {force: true});
+              continue;
+            }
 
             // Read the file and update the package name
             let content = fs.readFileSync(sourceFile, 'utf8');
+            if (file === 'HttpDownloadPackage.kt' && isPlayStore) {
+              content = content.replace(
+                /^([ \t]*)PlayUpdateModule\(reactContext\),/m,
+                '$&\n$1PlayBillingModule(reactContext),',
+              );
+              if (!content.includes('PlayBillingModule(reactContext),')) {
+                throw new Error('Could not register Google Play Billing');
+              }
+            }
             content = content.replace(
               /^package com\.vega(;?)$/m,
               (_, terminator) => `package ${packageName}${terminator}`,
@@ -500,6 +514,17 @@ tasks.configureEach { task ->
         /dependencies\s*\{/,
         match =>
           `${match}\n    implementation 'com.google.android.play:app-update:2.1.0'\n`,
+      );
+    }
+
+    contents = contents.replace(
+      /^[ \t]*implementation 'com\.android\.billingclient:billing:[^']+'\r?\n/gm,
+      '',
+    );
+    if (cfg.extra?.isPlayStore === true) {
+      contents = contents.replace(
+        /dependencies\s*\{/,
+        "$&\n    implementation 'com.android.billingclient:billing:9.2.1'",
       );
     }
 
