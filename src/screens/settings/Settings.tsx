@@ -179,6 +179,7 @@ import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
 import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStorage';
 import GitHubStarButton from './components/GitHubStarButton';
 import DnsPreference from './components/DnsPreference';
+import {isDiscordPresenceSupported} from '../../lib/discord/discordPresence';
 import Button from '../../components/ui/Button';
 import SearchField, {type SearchFieldRef} from '../../components/ui/SearchField';
 import SettingsRow from '../../components/ui/SettingsRow';
@@ -228,9 +229,24 @@ const Settings = ({navigation}: Props) => {
   const isIOS = Platform.OS === 'ios';
   const isPlayStore = isIOS || isPlayStoreBuild();
   const searching = searchQuery.trim().length > 0;
+  const discordSupported = isDiscordPresenceSupported();
+  const [discordEnabled, setDiscordEnabled] = React.useState(() =>
+    settingsStorage.isDiscordPresenceEnabled(),
+  );
+  useFocusEffect(
+    useCallback(() => {
+      if (!discordSupported) return;
+      setDiscordEnabled(settingsStorage.isDiscordPresenceEnabled());
+    }, [discordSupported]),
+  );
   const results = useMemo(
-    () => (searching ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS}) : []),
-    [isIOS, isPlayStore, searchQuery, searching],
+    () =>
+      searching
+        ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS}).filter(
+            entry => discordSupported || entry.route !== 'DiscordPresence',
+          )
+        : [],
+    [discordSupported, isIOS, isPlayStore, searchQuery, searching],
   );
   const providerManagerRowRef = React.useRef<View>(null);
   const tabNavigation =
@@ -522,13 +538,33 @@ const Settings = ({navigation}: Props) => {
                   />
                 </SettingsSection>
 
-                <SettingsSection title="Network">
-                  {networkReady ? (
-                    <DnsPreference />
-                  ) : (
-                    <View style={{height: 520}} />
-                  )}
-                </SettingsSection>
+                {hideDownloadsTab && (
+                  <SettingsSection title="Downloads">
+                    <SettingsRow
+                      title="Downloads"
+                      description="Manage saved videos and active downloads"
+                      icon="download-circle-outline"
+                      divider={false}
+                      onPress={() => navigation.navigate('DownloadsStack')}
+                    />
+                  </SettingsSection>
+                )}
+
+                {discordSupported && (
+                  <SettingsSection title="Discord">
+                    <SettingsRow
+                      title="Discord Presence"
+                      description={
+                        discordEnabled
+                          ? 'On • Sharing activity on Discord'
+                          : 'Share what you are watching on Discord'
+                      }
+                      icon="broadcast"
+                      divider={false}
+                      onPress={() => navigation.navigate('DiscordPresence')}
+                    />
+                  </SettingsSection>
+                )}
 
                 <SettingsSection title="Updates">
                   <SettingsRow
@@ -538,6 +574,14 @@ const Settings = ({navigation}: Props) => {
                     divider={false}
                     onPress={() => navigation.navigate('FollowedShows')}
                   />
+                </SettingsSection>
+
+                <SettingsSection title="Network">
+                  {networkReady ? (
+                    <DnsPreference />
+                  ) : (
+                    <View style={{height: 520}} />
+                  )}
                 </SettingsSection>
 
                 <SettingsSection title="Options">
@@ -553,14 +597,6 @@ const Settings = ({navigation}: Props) => {
                     icon="play-circle-outline"
                     onPress={() => navigation.navigate('PlayerSettings')}
                   />
-                  {hideDownloadsTab && (
-                    <SettingsRow
-                      title="Downloads"
-                      description="Manage saved videos and active downloads"
-                      icon="download-circle-outline"
-                      onPress={() => navigation.navigate('DownloadsStack')}
-                    />
-                  )}
                   <SettingsRow
                     title="Preferences"
                     description="Downloads, search, and app behavior"

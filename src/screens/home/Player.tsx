@@ -4,6 +4,7 @@ import {playbackTimeline, liveTimeLabel, type LiveTimelineEvent} from '../../lib
 import {findSavedSubtitle, savedSubtitleLabel} from '../../lib/subtitles/savedSubtitles';
 import RemovableSubtitleRow from '../../components/RemovableSubtitleRow';
 import {getPlaybackQuality} from '../../lib/player/playbackQuality';
+import {leavePlayerPresence, setWatchingPresence} from '../../lib/discord/discordPresence';
 import {getStreamDrm} from '../../lib/player/streamDrm';
 import {localContentId} from '../../lib/localContent/library';
 import useLocalContentStore from '../../lib/zustand/localContentStore';
@@ -1219,6 +1220,82 @@ const Player = ({route}: Props): React.JSX.Element => {
     });
 
   const [isPaused, setIsPaused] = useState(false);
+  const playbackPausedRef = useRef(isPaused);
+  useEffect(() => {
+    playbackPausedRef.current = isPaused;
+  }, [isPaused]);
+  const hasPlaybackDuration = playbackWindow.duration > 0;
+  const syncDiscordPresence = useCallback(
+    (override?: {
+      paused?: boolean;
+      position?: number;
+      duration?: number;
+      isLive?: boolean;
+    }) => {
+      const current = videoPositionRef.current;
+      const windowState = playbackWindowRef.current;
+      const durationSeconds =
+        override?.duration ??
+        (hasPlaybackDuration ? windowState.duration || current.duration : current.duration);
+      void setWatchingPresence({
+        providerValue: route.params.providerValue,
+        title: route.params.primaryTitle,
+        seasonTitle: route.params.secondaryTitle,
+        episodeTitle: activeEpisode?.title,
+        posterUrl:
+          route.params?.poster?.metaPoster ||
+          route.params?.poster?.poster ||
+          route.params?.poster?.background,
+        mediaType: route.params?.type,
+        isLive: override?.isLive ?? (playbackWindow.isLive || windowState.isLive),
+        paused: override?.paused ?? (isTV ? isPaused : playbackPausedRef.current),
+        positionSeconds: override?.position ?? current.position,
+        durationSeconds,
+        playbackRate,
+      });
+    },
+    [
+      route.params.providerValue,
+      route.params.primaryTitle,
+      route.params.secondaryTitle,
+      route.params?.poster?.metaPoster,
+      route.params?.poster?.poster,
+      route.params?.poster?.background,
+      route.params?.type,
+      activeEpisode?.title,
+      activeEpisode?.link,
+      hasPlaybackDuration,
+      playbackWindow.isLive,
+      playbackRate,
+      isPaused,
+      videoPositionRef,
+    ],
+  );
+  const syncDiscordPresenceRef = useRef(syncDiscordPresence);
+  useEffect(() => {
+    syncDiscordPresenceRef.current = syncDiscordPresence;
+  }, [syncDiscordPresence]);
+  useEffect(() => {
+    syncDiscordPresence();
+  }, [syncDiscordPresence]);
+  useEffect(() => {
+    const leave = () => {
+      void leavePlayerPresence(AppState.currentState === 'active');
+    };
+    const unsubscribe = navigation.addListener('beforeRemove', leave);
+    return () => {
+      unsubscribe();
+      leave();
+    };
+  }, [navigation]);
+  const handleVideoPause = useCallback(() => {
+    playbackPausedRef.current = true;
+    syncDiscordPresenceRef.current({paused: true});
+  }, []);
+  const handleVideoPlay = useCallback(() => {
+    playbackPausedRef.current = false;
+    syncDiscordPresenceRef.current({paused: false});
+  }, []);
   const [autoNextVisible, setAutoNextVisible] = useState(false);
   const showSleepTimer = !hiddenControls.includes('sleep');
   const {
@@ -2024,6 +2101,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       if (isSeekAwayFromEnd(target, videoPositionRef.current.duration)) {
         setAutoNextVisible(false);
       }
+      syncDiscordPresenceRef.current({position: target});
     },
     [videoPositionRef],
   );
@@ -2925,6 +3003,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       (nextAppState: AppStateStatus) => {
         if (nextAppState === 'active') {
           applyPlayerSystemBars();
+          syncDiscordPresenceRef.current();
         }
       },
     );
@@ -3306,6 +3385,18 @@ const Player = ({route}: Props): React.JSX.Element => {
         resumeAppliedRef.current = true;
       }
       if (!decoderRestart) playerRef?.current?.resume();
+      const effectivePosition =
+        nextWindow.isLive && nextWindow.canSeek && !decoderRestart
+          ? nextWindow.duration
+          : !decoderRestart && wd > 5 && Math.abs(loadedAt - wd) > 2
+            ? wd
+            : loadedAt;
+      syncDiscordPresenceRef.current({
+        paused: isTV ? playbackPausedRef.current : false,
+        position: effectivePosition,
+        duration: nextWindow.duration,
+        isLive: nextWindow.isLive,
+      });
     },
     [
       refreshDecoderStatus,
@@ -3413,6 +3504,8 @@ const Player = ({route}: Props): React.JSX.Element => {
       onSeekSnap: handleSeekSnap,
       onEnd: handleVideoEnd,
       onSeek: handleVideoSeek,
+      onPause: handleVideoPause,
+      onPlay: handleVideoPlay,
       ...(isTV
         ? {
             paused: isPaused,
@@ -3454,6 +3547,8 @@ const Player = ({route}: Props): React.JSX.Element => {
       handleSeekSnap,
       handleVideoEnd,
       handleVideoSeek,
+      handleVideoPause,
+      handleVideoPlay,
       processedStreamUrl,
       torrentStartMs,
       reloadStartMs,

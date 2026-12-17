@@ -648,6 +648,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                         logo: displayLogo,
                         poster: posterImage,
                         background: backgroundImage,
+                        metaPoster: meta?.poster,
                       }}
                       type={info?.type || 'series'}
                       metaTitle={displayTitle}

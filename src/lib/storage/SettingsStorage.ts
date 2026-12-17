@@ -269,6 +269,24 @@ export class SettingsStorage {
     mainStorage.setString(SettingsKeys.ACCENT_SOURCE, source);
   }
 
+  /** Discord Rich Presence. Off by default. */
+  isDiscordPresenceEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.DISCORD_PRESENCE, false);
+  }
+
+  setDiscordPresenceEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.DISCORD_PRESENCE, enabled);
+  }
+
+  /** Show title, episode, poster, and progress on Discord when enabled. */
+  isDiscordPresenceDetailsEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.DISCORD_PRESENCE_DETAILS, true);
+  }
+
+  setDiscordPresenceDetailsEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.DISCORD_PRESENCE_DETAILS, enabled);
+  }
+
   isDynamicInfoAccentEnabled(): boolean {
     return mainStorage.getBool(SettingsKeys.DYNAMIC_INFO_ACCENT, true);
   }

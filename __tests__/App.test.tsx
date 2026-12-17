@@ -23,6 +23,7 @@ jest.mock('../src/screens/settings/PlayerControlSettings', () => 'PlayerControlS
 jest.mock('../src/screens/settings/Appearance', () => 'Appearance');
 jest.mock('../src/screens/settings/DataManagement', () => 'DataManagement');
 jest.mock('../src/screens/settings/FollowedShows', () => 'FollowedShows');
+jest.mock('../src/screens/settings/DiscordPresence', () => 'DiscordPresence');
 jest.mock('../src/screens/downloads/Downloads', () => 'Downloads');
 jest.mock('../src/screens/downloads/DownloadedDetails', () => 'DownloadedDetails');
 jest.mock('../src/screens/settings/SubtitleSettings', () => 'SubtitleSettings');

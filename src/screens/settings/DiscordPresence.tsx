@@ -1,0 +1,126 @@
+import React, {useCallback, useState} from 'react';
+import {BackHandler, View} from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import type {SettingsStackParamList} from '../../App';
+import {TVFocusable, TVFocusGuide} from '../../components/tv';
+import SettingsPage from '../../components/ui/SettingsPage';
+import SettingsSection from '../../components/ui/SettingsSection';
+import SettingsSwitchRow from '../../components/ui/SettingsSwitchRow';
+import AppText from '../../components/ui/Text';
+import {
+  clearDiscordPresence,
+  setExploringPresence,
+} from '../../lib/discord/discordPresence';
+import {settingsStorage} from '../../lib/storage';
+import {isTV} from '../../lib/tv';
+import {useM3Colors} from '../../theme/M3PaletteContext';
+
+type Props = NativeStackScreenProps<SettingsStackParamList, 'DiscordPresence'>;
+
+export default function DiscordPresence({navigation}: Props) {
+  const colors = useM3Colors();
+  const [enabled, setEnabled] = useState(() =>
+    settingsStorage.isDiscordPresenceEnabled(),
+  );
+  const [details, setDetails] = useState(() =>
+    settingsStorage.isDiscordPresenceDetailsEnabled(),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      setEnabled(settingsStorage.isDiscordPresenceEnabled());
+      setDetails(settingsStorage.isDiscordPresenceDetailsEnabled());
+      if (!isTV) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (navigation.canGoBack()) {
+          navigation.goBack();
+          return true;
+        }
+        return false;
+      });
+      return () => sub.remove();
+    }, [navigation]),
+  );
+
+  return (
+    <TVFocusGuide
+      autoFocus={true}
+      trapFocusRight={true}
+      trapFocusDown={true}
+      style={{flex: 1}}>
+      <SettingsPage
+        searchFallback={
+          enabled ? undefined : {"Show what I'm watching": 'Discord activity'}
+        }>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            marginBottom: 12,
+          }}>
+          <TVFocusable
+            hasTVPreferredFocus={isTV}
+            accessibilityLabel="Go back"
+            accessibilityRole="button"
+            onPress={() => navigation.goBack()}
+            borderRadius={22}
+            style={{
+              alignItems: 'center',
+              height: 44,
+              justifyContent: 'center',
+              marginRight: 10,
+              width: 44,
+            }}>
+            <MaterialCommunityIcons
+              name="arrow-left"
+              size={28}
+              color={colors.onBackground}
+            />
+          </TVFocusable>
+          <AppText
+            role="headlineLargeEmphasized"
+            className="text-m3-on-background">
+            Discord Presence
+          </AppText>
+        </View>
+        <AppText
+          role="bodyLarge"
+          className="mb-7 mt-1 text-m3-on-surface-variant">
+          Share your Vega activity on Discord
+        </AppText>
+
+        <SettingsSection title="Activity">
+          <SettingsSwitchRow
+            title="Discord activity"
+            description="Show Exploring or what you are watching on Discord. Titles from NSFW providers are never shared."
+            value={enabled}
+            divider={enabled}
+            onValueChange={value => {
+              setEnabled(value);
+              settingsStorage.setDiscordPresenceEnabled(value);
+              if (value) {
+                void setExploringPresence();
+              } else {
+                void clearDiscordPresence();
+              }
+            }}
+          />
+          {enabled ? (
+            <SettingsSwitchRow
+              title="Show what I'm watching"
+              description="Share the title, episode, poster, and playback progress"
+              value={details}
+              divider={false}
+              onValueChange={value => {
+                setDetails(value);
+                settingsStorage.setDiscordPresenceDetailsEnabled(value);
+              }}
+            />
+          ) : null}
+        </SettingsSection>
+      </SettingsPage>
+    </TVFocusGuide>
+  );
+}

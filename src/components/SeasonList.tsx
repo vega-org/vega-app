@@ -96,6 +96,7 @@ interface SeasonListProps {
     logo?: string;
     poster?: string;
     background?: string;
+    metaPoster?: string;
   };
   type: string;
   metaTitle: string;

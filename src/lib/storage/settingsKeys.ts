@@ -20,6 +20,8 @@ export enum SettingsKeys {
   ACCENT_SOURCE = 'accentSource',
   LAUNCHER_ICON = 'launcherIcon',
   DYNAMIC_INFO_ACCENT = 'dynamicInfoAccent',
+  DISCORD_PRESENCE = 'discordPresence',
+  DISCORD_PRESENCE_DETAILS = 'discordPresenceDetails',
   // Feedback settings
   HAPTIC_FEEDBACK = 'hapticFeedback',
   NOTIFICATIONS_ENABLED = 'notificationsEnabled',

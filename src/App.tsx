@@ -47,6 +47,7 @@ import PlayerControlSettings from './screens/settings/PlayerControlSettings';
 import Appearance from './screens/settings/Appearance';
 import DataManagement from './screens/settings/DataManagement';
 import FollowedShows from './screens/settings/FollowedShows';
+import DiscordPresence from './screens/settings/DiscordPresence';
 import {M3ThemeProvider, useM3Colors, useM3HostTheme} from './theme/M3ThemeProvider';
 import {AppState, Linking, LogBox, Platform, useWindowDimensions, View} from 'react-native';
 import {vegaCastService} from './lib/remote/vegaCastService';
@@ -68,6 +69,7 @@ import {
 import {settingsStorage, migrateWatchProgressFromCacheStorage} from './lib/storage';
 import {SettingsKeys} from './lib/storage/settingsKeys';
 import {syncParallelStreaming} from './lib/parallelStreaming';
+import {clearDiscordPresence, setExploringPresence} from './lib/discord/discordPresence';
 import {updateProvidersService} from './lib/services/UpdateProviders';
 import {checkStartupNotice} from './lib/services/startupNotice';
 import {checkAndEnforceMandatoryUpdate} from './lib/services/mandatoryUpdate';
@@ -258,6 +260,7 @@ export type RootStackParamList = {
       logo?: string;
       poster?: string;
       background?: string;
+      metaPoster?: string;
     };
     file?: string;
     providerValue?: string;
@@ -299,6 +302,7 @@ export type SettingsStackParamList = {
   DownloadsStack: undefined;
   DataManagement: SettingsSearchParams;
   FollowedShows: SettingsSearchParams;
+  DiscordPresence: SettingsSearchParams;
   Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
 };
 
@@ -634,6 +638,11 @@ function SettingsStackScreen() {
         options={subpageOptions}
       />
       <SettingsStack.Screen
+        name="DiscordPresence"
+        component={DiscordPresence}
+        options={subpageOptions}
+      />
+      <SettingsStack.Screen
         name="Info"
         component={Info}
         options={Platform.OS === 'ios' ? undefined : subpageOptions}
@@ -907,8 +916,12 @@ const App = () => {
   // One AppState listener and one timer. They were registered twice, so every
   // foreground, background and 30 s tick ran the sync twice.
   useEffect(() => {
+    if (AppState.currentState === 'active') {
+      void setExploringPresence();
+    }
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
+        void setExploringPresence();
         endUIInteraction('app-background');
         cancelScheduledMigrationSnapshotSync();
         reconcileCompletedDownloadOutputs().catch(error =>
@@ -920,6 +933,7 @@ const App = () => {
           );
         }
       } else {
+        void clearDiscordPresence();
         beginUIInteraction('app-background');
         flushInteractionCommits();
         if (settingsStorage.isSyncEnabled()) {
@@ -939,6 +953,7 @@ const App = () => {
       subscription.remove();
       clearInterval(interval);
       cancelScheduledMigrationSnapshotSync();
+      void clearDiscordPresence();
     };
   }, []);
 
@@ -1183,6 +1198,9 @@ const App = () => {
     }
     // Hide bootsplash
     await hideBootSplash({fade: true});
+    if (AppState.currentState === 'active') {
+      void setExploringPresence();
+    }
     const initialSource = pendingAddSource ?? (await getInitialSourceIntent());
     if (initialSource) {
       openAddSourceScreen(initialSource);
