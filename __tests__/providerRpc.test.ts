@@ -22,34 +22,39 @@ jest.mock('../src/lib/sandbox/providerFetch', () => ({
   providerFetch: jest.fn(),
 }));
 
-const mockStorageMap = new Map<string, string>();
+jest.mock('react-native-mmkv-storage', () => {
+  const mockStorageMap = new Map<string, string>();
+  return {
+    mockStorageMap,
+    MMKVLoader: class {
+      private instanceId = 'default';
 
-jest.mock('react-native-mmkv-storage', () => ({
-  MMKVLoader: class {
-    private instanceId = 'default';
+      withInstanceID(instanceId: string) {
+        this.instanceId = instanceId;
+        return this;
+      }
 
-    withInstanceID(instanceId: string) {
-      this.instanceId = instanceId;
-      return this;
-    }
-
-    initialize() {
-      return {
-        clearStore: () => mockStorageMap.clear(),
-        getString: (key: string) => mockStorageMap.get(key),
-        setString: (key: string, value: string) => mockStorageMap.set(key, value),
-        removeItem: (key: string) => mockStorageMap.delete(key),
-        getBool: jest.fn(),
-        getInt: jest.fn(),
-        setBool: jest.fn(),
-        setInt: jest.fn(),
-        indexer: {
-          getKeys: async () => Array.from(mockStorageMap.keys()),
-        },
-      };
-    }
-  },
-}));
+      initialize() {
+        return {
+          clearStore: () => mockStorageMap.clear(),
+          getString: (key: string) => mockStorageMap.get(key),
+          setString: (key: string, value: string) => mockStorageMap.set(key, value),
+          removeItem: (key: string) => mockStorageMap.delete(key),
+          getBool: jest.fn(),
+          getInt: jest.fn(),
+          setBool: jest.fn(),
+          setInt: jest.fn(),
+          indexer: {
+            getKeys: async () => Array.from(mockStorageMap.keys()),
+          },
+        };
+      }
+    },
+  };
+});
+const {mockStorageMap} = jest.requireMock('react-native-mmkv-storage') as {
+  mockStorageMap: Map<string, string>;
+};
 
 import {handleProviderRpc} from '../src/lib/sandbox/providerRpc';
 import {openWebView} from '../src/lib/services/wafResolver';

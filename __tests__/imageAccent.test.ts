@@ -1,30 +1,35 @@
-const mockStorage = new Map<string, string>();
-
-jest.mock('react-native-mmkv-storage', () => ({
-  MMKVLoader: class {
-    private instanceId = 'default';
-    withInstanceID(instanceId: string) {
-      this.instanceId = instanceId;
-      return this;
-    }
-    initialize() {
-      return {
-        getString: (key: string) => mockStorage.get(key) ?? null,
-        setString: (key: string, value: string) => {
-          mockStorage.set(key, value);
-          return true;
-        },
-        removeItem: (key: string) => {
-          mockStorage.delete(key);
-          return true;
-        },
-        clearStore: () => {
-          mockStorage.clear();
-        },
-      };
-    }
-  },
-}));
+jest.mock('react-native-mmkv-storage', () => {
+  const mockStorage = new Map<string, string>();
+  return {
+    mockStorage,
+    MMKVLoader: class {
+      private instanceId = 'default';
+      withInstanceID(instanceId: string) {
+        this.instanceId = instanceId;
+        return this;
+      }
+      initialize() {
+        return {
+          getString: (key: string) => mockStorage.get(key) ?? null,
+          setString: (key: string, value: string) => {
+            mockStorage.set(key, value);
+            return true;
+          },
+          removeItem: (key: string) => {
+            mockStorage.delete(key);
+            return true;
+          },
+          clearStore: () => {
+            mockStorage.clear();
+          },
+        };
+      }
+    },
+  };
+});
+const {mockStorage} = jest.requireMock('react-native-mmkv-storage') as {
+  mockStorage: Map<string, string>;
+};
 
 import {cache, getColors} from 'react-native-image-colors';
 import {extractImageAccent, getCachedImageAccent, clearImageAccentCache} from '../src/lib/imageAccent';
