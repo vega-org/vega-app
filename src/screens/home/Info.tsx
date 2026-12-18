@@ -17,6 +17,7 @@ import ExternalTitleAttachModal from '../../components/library/ExternalTitleAtta
 import {
   canonicalAttachmentKeys,
   externalServiceLabel,
+  importedForProvider,
   resolveExternalAttachment,
 } from '../../lib/library/externalListTypes';
 import useExternalListStore, {
@@ -111,6 +112,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     state.collections.length === 1 ? state.collections[0].id : undefined,
   );
   const providerValue = route.params.provider || provider.value;
+  const attachments = useExternalListStore(state => state.attachments);
+  const externalItem = useMemo(() => route.params.externalItem ??
+    importedForProvider(attachments, providerValue, route.params.link),
+  [attachments, providerValue, route.params.externalItem, route.params.link]);
   const {
     info,
     meta,
@@ -120,7 +125,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     error,
     refetch,
     localTitle,
-  } = useContentDetails(route.params.link, providerValue);
+  } = useContentDetails(route.params.link, providerValue, externalItem);
   const remoteInLibrary = useWatchListStore(state =>
     state.watchList.some(item => item.link === route.params.link),
   );
@@ -138,7 +143,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const [tracking, setTracking] = useState<TrackerChoice | 'choose'>();
   const [metadataMenuVisible, setMetadataMenuVisible] = useState(false);
   const [externalAttachVisible, setExternalAttachVisible] = useState(false);
-  const externalItem = route.params.externalItem;
   const externalAttachment = useExternalListStore(state =>
     externalItem ? resolveExternalAttachment(state.attachments, externalItem) : undefined,
   );
@@ -902,7 +906,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               onAttach={draft => {
                 useExternalListStore.getState().attachItem(
                   externalItem.key,
-                  draft,
+                  {...draft, imported: externalItem},
                   canonicalAttachmentKeys(externalItem),
                 );
                 linkExternalItemToTracker(externalItem, draft);

@@ -344,7 +344,7 @@ const ExternalLibraryView = ({
         }}
         onAttach={draft => {
           if (!attachTarget) return;
-          attachItem(attachTarget.key, draft, canonicalAttachmentKeys(attachTarget));
+          attachItem(attachTarget.key, {...draft, imported: attachTarget}, canonicalAttachmentKeys(attachTarget));
           linkExternalItemToTracker(attachTarget, draft);
           const nextTarget = attachTarget;
           setAttachTarget(undefined);

@@ -198,7 +198,7 @@ export function useFeedTitleActions(navigation: FeedNavigator) {
       },
       onAttach: (draft: Omit<ExternalItemAttachment, 'attachedAt'>) => {
         if (!attachTarget) return;
-        attachItem(attachTarget.key, draft, canonicalAttachmentKeys(attachTarget));
+        attachItem(attachTarget.key, {...draft, imported: attachTarget}, canonicalAttachmentKeys(attachTarget));
         linkExternalItemToTracker(attachTarget, draft);
         const nextTarget = attachTarget;
         setAttachTarget(undefined);

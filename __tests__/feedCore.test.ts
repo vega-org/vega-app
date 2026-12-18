@@ -960,6 +960,8 @@ describe('feed store, fetchers, cache, attachments & backup', () => {
 
     const external = (searchPage.items[0] as Extract<(typeof searchPage.items)[0], {kind: 'external'}>).item;
     const meta = await fetchFeedHeroMetadata(external);
+    fetchMock.mockRejectedValueOnce(new Error('Offline'));
+    await expect(fetchFeedHeroMetadata(external, undefined, true)).resolves.toEqual(meta);
     expect(meta).toEqual({
       key: external.key,
       title: 'Inception',

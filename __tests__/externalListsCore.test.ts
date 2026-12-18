@@ -77,7 +77,7 @@ import {
   fetchLazyExternalTab,
   previewAndResolveImport,
 } from '../src/lib/library/externalListApi';
-import {externalItemKey} from '../src/lib/library/externalListTypes';
+import {externalItemKey, importedForProvider} from '../src/lib/library/externalListTypes';
 import {aniList, myAnimeList} from '../src/lib/tracking/anime';
 import {trakt} from '../src/lib/tracking/trakt';
 import {__resetTraktAuthForTests} from '../src/lib/tracking/trakt/auth';
@@ -490,6 +490,15 @@ describe('externalListStore & tracker linking', () => {
 
     useExternalListStore.getState().removeImportedList(first.id);
     expect(useExternalListStore.getState().activeSource).toEqual({type: 'local'});
+  });
+
+  it('recovers IDs from older provider attachments regardless of alias order', () => {
+    const record = {provider: 'p', link: 'show', title: 'Show', attachedAt: 1};
+    const records = {'imdb:series:tt123': record, 'tmdb:series:42': record, 'trakt:series:77': record};
+    expect(importedForProvider(records, 'p', 'show')).toMatchObject({
+      service: 'trakt', kind: 'series', remoteId: '77', imdbId: 'tt123', tmdbId: 42,
+    });
+    expect(importedForProvider(records, 'other', 'show')).toBeUndefined();
   });
 
   it('attaches items and seeds tracker match without bypassing per-title opt-in', () => {

@@ -9,6 +9,11 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 const mockStorage = new Map<string, string>();
 const mockCache = new Map<string, string>();
 const mockGetMetaData = jest.fn();
+const mockImported = jest.fn();
+jest.mock('../src/lib/feed/feedHeroApi', () => ({
+  readStoredFeedHeroMetadata: () => undefined,
+  fetchFeedHeroMetadata: (...args: unknown[]) => mockImported(...args),
+}));
 jest.mock('../src/lib/storage/StorageService', () => ({
   createZustandStorage: () => ({
     getItem: (key: string) => mockStorage.get(key) || null,
@@ -94,8 +99,10 @@ const metadata: LocalMetadata = {
 let details: ReturnType<typeof useContentDetails>;
 let tree: renderer.ReactTestRenderer;
 let client: QueryClient;
-const Probe = () => {
-  details = useContentDetails(link, 'provider');
+const Probe = ({imported = false}: {imported?: boolean}) => {
+  details = useContentDetails(link, 'provider', imported ? {
+    key: 'tmdb:series:42', service: 'tmdb', remoteId: '42', kind: 'series', title: 'Series',
+  } : undefined);
   return null;
 };
 const flush = async () =>
@@ -249,4 +256,22 @@ it('opts into provider episode metadata and can disable it without choosing the 
   expect(useMetadataOverrideStore.getState().overrides[metadataOverrideKey('provider', link)].useEpisodeMetadata).toBe(false);
   expect(useMetadataOverrideStore.getState().overrides[metadataOverrideKey('other', link)]).toBeUndefined();
   act(() => dialog.unmount());
+});
+
+it('uses imported IDs and artwork without changing provider episodes or overriding manual corrections', async () => {
+  mockImported.mockResolvedValue({...metadata, tmdbId: 42, logo: 'logo.png'});
+  await act(async () => {
+    tree.update(<QueryClientProvider client={client}><Probe imported/></QueryClientProvider>);
+  });
+  await flush();
+  expect(mockImported).toHaveBeenCalledWith(expect.objectContaining({tmdbId: 42}), expect.anything(), true);
+  expect(details.info).toMatchObject({
+    imdbId: 'tt123', tmdbId: 42, poster: metadata.poster, image: metadata.background,
+    logo: 'logo.png', linkList: providerInfo.linkList, quickDownload: true,
+  });
+  await act(async () => {
+    useMetadataOverrideStore.getState().setMetadata('provider', link, {...metadata, imdbId: 'tt456'});
+  });
+  expect(details.info?.imdbId).toBe('tt456');
+  expect(details.info?.tmdbId).toBeUndefined();
 });

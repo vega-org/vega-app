@@ -36,8 +36,8 @@ import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBar
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import FocusedStatusBar from '../../components/ui/FocusedStatusBar';
 import SearchField from '../../components/ui/SearchField';
-import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import AppText from '../../components/ui/Text';
+import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {
   clearFeedHeroCache,
   useFeedHeroItems,
@@ -113,7 +113,6 @@ const Feed = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [heroVisible, setHeroVisible] = useState(true);
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
-  const [isAtTop, setIsAtTop] = useState(true);
 
   const flatListRef = useRef<FlatList<FeedListRow>>(null);
   const titleActions = useFeedTitleActions(navigation);
@@ -289,7 +288,6 @@ const Feed = () => {
       if (!showHero) return;
       const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
       setStatusBarScrimVisible(offsetY > 12);
-      setIsAtTop(offsetY <= 0);
       setHeroVisible(offsetY < 410);
     },
     [showHero],
@@ -304,54 +302,47 @@ const Feed = () => {
     Boolean(titleActions.modalProps.saveDialogItem);
 
   const headerTopPadding = isTV ? 20 : heroOverlayMode ? insets.top + 8 : 12;
-  const floatingHeaderSpacer = (isTV ? 20 : insets.top + 12) + 46;
 
-  const overHeroControls = heroOverlayMode && (!lightSurface || isAtTop);
-  const headerTitleColor = overHeroControls ? '#FFFFFF' : colors.onBackground;
-  const headerButtonBg = overHeroControls
+  const headerButtonBg = heroOverlayMode
     ? 'rgba(0, 0, 0, 0.42)'
     : colors.surfaceContainerHigh;
-  const headerIconColor = overHeroControls ? '#FFFFFF' : colors.primary;
+  const headerIconColor = heroOverlayMode ? '#FFFFFF' : colors.primary;
 
-  const headerBar = (
-    <View
-      pointerEvents="box-none"
-      style={[
-        {
-          alignItems: 'center',
+  const listHeader = (
+    <View>
+      <View
+        pointerEvents="box-none"
+        style={{
           flexDirection: 'row',
-          justifyContent: 'space-between',
-          paddingBottom: 6,
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          gap: 12,
           paddingHorizontal: headerHorizontal,
           paddingTop: headerTopPadding,
-        },
-        showHero
-          ? {
-              left: 0,
-              position: 'absolute',
-              right: 0,
-              top: 0,
-              zIndex: 30,
-              backgroundColor: heroOverlayMode ? 'transparent' : colors.background,
-            }
-          : undefined,
-      ]}>
-      <AppText
-        role="headlineLargeEmphasized"
-        numberOfLines={1}
-        style={{
-          color: headerTitleColor,
-          ...(overHeroControls
-            ? {
-                textShadowColor: 'rgba(0, 0, 0, 0.55)',
-                textShadowOffset: {width: 0, height: 1},
-                textShadowRadius: 6,
-              }
+          paddingBottom: 6,
+          ...(heroOverlayMode
+            ? {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1}
             : {}),
         }}>
-        Feed
-      </AppText>
-      <View style={{alignItems: 'center', flexDirection: 'row', gap: 8}}>
+        {!showHero && !showSearch && (
+          <AppText
+            role="headlineLargeEmphasized"
+            numberOfLines={1}
+            style={{flex: 1, color: colors.onBackground}}>
+            Feed
+          </AppText>
+        )}
+        {showSearch && (
+          <View style={{flex: 1}}>
+            <SearchField
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmit={() => {}}
+              onClear={() => setSearchQuery('')}
+              placeholder="Search TMDB"
+            />
+          </View>
+        )}
         <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Manage catalogs"
@@ -376,76 +367,17 @@ const Feed = () => {
             color={headerIconColor}
           />
         </TVFocusable>
-        <TVFocusable
-          accessibilityRole="button"
-          accessibilityLabel="Add catalog"
-          onPress={() => {
-            triggerClick();
-            setAddVisible(true);
-          }}
-          borderRadius={18}
-          focusScale={1.06}
-          focusBorderColor={focusBorderColor}
-          style={{
-            alignItems: 'center',
-            backgroundColor: headerButtonBg,
-            borderRadius: 18,
-            height: 36,
-            justifyContent: 'center',
-            width: 36,
-          }}>
-          <MaterialCommunityIcons name="plus" size={22} color={headerIconColor} />
-        </TVFocusable>
       </View>
+      {heroOverlayMode && (
+        <FeedHero
+          items={heroItems}
+          loadingPool={loadingHeroPool}
+          isVisible={heroVisible}
+          paused={modalPaused}
+          onPressItem={titleActions.handleItemPress}
+        />
+      )}
     </View>
-  );
-
-  const searchBarElement = showSearch ? (
-    <View
-      style={{
-        paddingHorizontal: headerHorizontal,
-        paddingTop: heroOverlayMode ? 12 : 6,
-        paddingBottom: 6,
-      }}>
-      <SearchField
-        value={searchQuery}
-        onChangeText={setSearchQuery}
-        onSubmit={() => {}}
-        onClear={() => setSearchQuery('')}
-        placeholder="Search TMDB"
-      />
-    </View>
-  ) : null;
-
-  const listHeader = useMemo(
-    () =>
-      showHero ? (
-        <View>
-          {!isSearching ? (
-            <FeedHero
-              items={heroItems}
-              loadingPool={loadingHeroPool}
-              isVisible={heroVisible}
-              paused={modalPaused}
-              onPressItem={titleActions.handleItemPress}
-            />
-          ) : (
-            <View style={{height: floatingHeaderSpacer}} />
-          )}
-          {searchBarElement}
-        </View>
-      ) : null,
-    [
-      floatingHeaderSpacer,
-      heroItems,
-      heroVisible,
-      isSearching,
-      loadingHeroPool,
-      modalPaused,
-      searchBarElement,
-      showHero,
-      titleActions.handleItemPress,
-    ],
   );
 
   const listFooter = useMemo(() => {
@@ -507,9 +439,6 @@ const Feed = () => {
         }
       />
 
-      {!showHero && headerBar}
-      {!showHero && searchBarElement}
-
       <FlatList
         ref={flatListRef}
         data={listData}
@@ -548,7 +477,6 @@ const Feed = () => {
         }
       />
 
-      {showHero && headerBar}
       {heroOverlayMode && Platform.OS !== 'ios' && (
         <StatusBarScrim visible={statusBarScrimVisible} />
       )}

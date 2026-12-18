@@ -574,6 +574,7 @@ describe('Feed UI flows', () => {
     });
 
     expect(useExternalListStore.getState().attachments[duneKey]).toMatchObject({
+      imported: {key: duneKey},
       provider: 'cinema',
       link: 'https://cinema.test/dune',
     });
@@ -674,7 +675,11 @@ describe('Feed UI flows', () => {
     });
     await flush();
 
-    // Open Add catalog (+)
+    // Add catalogs through the scrolling settings control.
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Add catalog'})).toHaveLength(0);
+    await act(async () => {
+      tree!.root.findAllByProps({accessibilityLabel: 'Manage catalogs'})[0].props.onPress();
+    });
     await act(async () => {
       tree!.root.findAllByProps({accessibilityLabel: 'Add catalog'})[0].props.onPress();
     });
@@ -822,7 +827,11 @@ describe('Feed UI flows', () => {
     });
     await flush();
 
-    // Open Add Catalog (+) -> Providers tab -> pick CinemaProvider
+    // Add catalogs through the scrolling settings control.
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Add catalog'})).toHaveLength(0);
+    await act(async () => {
+      tree!.root.findAllByProps({accessibilityLabel: 'Manage catalogs'})[0].props.onPress();
+    });
     await act(async () => {
       tree!.root.findAllByProps({accessibilityLabel: 'Add catalog'})[0].props.onPress();
     });
@@ -1075,6 +1084,8 @@ describe('Feed UI flows', () => {
     await flush();
 
     // Off by default
+    const feedTitles = () => tree!.root.findAllByProps({children: 'Feed', role: 'headlineLargeEmphasized'});
+    expect(feedTitles().length).toBeGreaterThan(0);
     expect(tree!.root.findAllByProps({testID: 'feed-hero'})).toHaveLength(0);
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Search TMDB'})).toHaveLength(0);
 
@@ -1088,6 +1099,7 @@ describe('Feed UI flows', () => {
     });
     expect(useFeedStore.getState().showHero).toBe(true);
     expect(useFeedStore.getState().showSearch).toBe(true);
+    expect(feedTitles()).toHaveLength(0);
 
     await act(async () => {
       tree!.root.findAllByProps({accessibilityLabel: 'Close manage catalogs'})[0].props.onPress();
@@ -1096,6 +1108,11 @@ describe('Feed UI flows', () => {
 
     expect(tree!.root.findAllByProps({testID: 'feed-hero'}).length).toBeGreaterThan(0);
     const search = tree!.root.findByType(NativeTextInput);
+    const feedList = tree!.root.findAllByType(FlatList).find(list => list.props.ListHeaderComponent);
+    expect(feedList).toBeDefined();
+    expect(feedList!.findByType(NativeTextInput)).toBe(search);
+    expect(feedList!.findAllByProps({accessibilityLabel: 'Manage catalogs'}).length).toBeGreaterThan(0);
+    expect(feedList!.props.stickyHeaderIndices).toBeUndefined();
     expect(search.props.accessibilityLabel).toBe('Search TMDB');
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Watch now'}).length).toBeGreaterThan(0);
 

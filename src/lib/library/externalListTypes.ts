@@ -64,6 +64,7 @@ export type LibrarySourceSelection =
   | {type: 'imported'; id: string};
 
 export interface ExternalItemAttachment {
+  imported?: ExternalListRouteContext;
   provider: string;
   link: string;
   title: string;
@@ -145,6 +146,32 @@ export function resolveExternalAttachment(
     if (attachments[key]) return attachments[key];
   }
   return undefined;
+}
+
+// Older attachments only stored the IDs in their canonical alias keys.
+export function importedForProvider(
+  attachments: Record<string, ExternalItemAttachment>,
+  provider: string,
+  link: string,
+): ExternalListRouteContext | undefined {
+  if (provider === 'local') return;
+  const matches = Object.entries(attachments).filter(([, record]) =>
+    record?.provider === provider && record.link === link);
+  if (!matches.length) return;
+  const latest = matches.reduce((a, b) => a[1].attachedAt >= b[1].attachedAt ? a : b)[1];
+  if (latest.imported) return latest.imported;
+  const keys = matches.filter(([, value]) => value.attachedAt === latest.attachedAt)
+    .map(([key]) => key);
+  const key = keys.find(value => /^(trakt|anilist|myanimelist):(series|movie):(tt)?\d+$/.test(value))
+    ?? keys.find(value => /^tmdb:(series|movie):\d+$/.test(value));
+  if (!key) return;
+  const [service, kind, remoteId] = key.split(':');
+  const id = (db: string) => keys.find(value => value.startsWith(db + ':' + kind + ':'))?.split(':')[2];
+  return {
+    key, service: service as ExternalItemSource, kind: kind as 'movie' | 'series',
+    remoteId, title: latest.title, poster: latest.poster,
+    tmdbId: Number(id('tmdb')) || undefined, imdbId: id('imdb'),
+  };
 }
 
 export function librarySourceKey(source: LibrarySourceSelection): string {

@@ -23,6 +23,9 @@ const FEED_HERO_PREFETCH_DELAY_MS = 1000;
 const FEED_HERO_STALE_MS = 10 * 60 * 1000;
 
 export interface FeedHeroMetadata {
+  description?: string;
+  year?: number;
+  rating?: number;
   key: string;
   title: string;
   background?: string;
@@ -39,6 +42,10 @@ interface TmdbImageAsset {
 }
 
 interface TmdbDetailResponse {
+  overview?: string;
+  first_air_date?: string;
+  release_date?: string;
+  vote_average?: number;
   title?: string;
   name?: string;
   backdrop_path?: string | null;
@@ -57,6 +64,9 @@ interface TmdbSearchResponse {
 
 interface CinemetaMetaResponse {
   meta?: {
+    description?: string;
+    year?: number;
+    imdbRating?: string;
     id?: string;
     imdb_id?: string;
     name?: string;
@@ -195,6 +205,13 @@ async function resolveTmdbId(
   if (item.service === 'tmdb' && /^\d+$/.test(item.remoteId)) {
     return Number(item.remoteId);
   }
+  if (item.imdbId && /^tt\d+$/.test(item.imdbId)) {
+    const response = await fetch(`${TMDB_BASE}/find/${item.imdbId}?external_source=imdb_id&api_key=${encodeURIComponent(apiKey)}`, {signal});
+    if (!response.ok) return;
+    const result = await response.json();
+    const matches = item.kind === 'series' ? result.tv_results : result.movie_results;
+    return matches?.length === 1 ? matches[0].id : undefined;
+  }
   const mediaType = item.kind === 'series' ? 'tv' : 'movie';
   const yearParam = item.year
     ? `&${mediaType === 'tv' ? 'first_air_date_year' : 'year'}=${item.year}`
@@ -248,10 +265,15 @@ export function readStoredFeedHeroMetadata(
 export async function fetchFeedHeroMetadata(
   item: ExternalListItem,
   signal?: AbortSignal,
+  preserveCached = false,
 ): Promise<FeedHeroMetadata> {
-  let title = item.title;
+  const cached = preserveCached ? readStoredFeedHeroMetadata(item.key) : undefined;
+  let description: string | undefined;
+  let year: number | undefined;
+  let rating: number | undefined;
+  let title = cached?.title || item.title;
   let background: string | undefined;
-  let poster = item.poster;
+  let poster = cached?.poster || item.poster;
   let logo: string | undefined;
   let genres: string[] = [];
   let imdbId = item.imdbId;
@@ -270,6 +292,9 @@ export async function fetchFeedHeroMetadata(
         const response = await fetch(url, {signal});
         if (response.ok) {
           const details = (await response.json()) as TmdbDetailResponse;
+          description = details.overview || undefined;
+          year = Number((details.first_air_date || details.release_date)?.slice(0, 4)) || undefined;
+          rating = details.vote_average || undefined;
           title = details.title || details.name || title;
           const backdropPath =
             details.backdrop_path || details.images?.backdrops?.[0]?.file_path;
@@ -299,6 +324,9 @@ export async function fetchFeedHeroMetadata(
   if (imdbId && (!background || !logo || genres.length === 0)) {
     const meta = await fetchCinemetaMeta(item.kind, imdbId, signal);
     if (meta) {
+      description ||= meta.description;
+      year ||= Number(meta.year) || undefined;
+      rating ||= Number(meta.imdbRating) || undefined;
       title = meta.name?.trim() || title;
       background = background || meta.background;
       poster = poster || meta.poster;
@@ -312,13 +340,16 @@ export async function fetchFeedHeroMetadata(
   throwIfProviderAborted(signal);
   const result: FeedHeroMetadata = {
     key: item.key,
+    description: description || cached?.description,
+    rating: rating || cached?.rating,
+    year: year || cached?.year,
     title,
-    background,
+    background: background || cached?.background,
     poster,
-    logo,
-    genres,
-    imdbId,
-    tmdbId,
+    logo: logo || cached?.logo,
+    genres: genres.length ? genres : cached?.genres ?? [],
+    imdbId: imdbId || cached?.imdbId,
+    tmdbId: tmdbId || cached?.tmdbId,
   };
   cacheStorage.setString(feedHeroStorageKey(item.key), JSON.stringify(result));
   return result;
