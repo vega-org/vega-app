@@ -151,8 +151,11 @@ const CatalogFilterControls = ({
             Season
           </AppText>
           <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
+            {renderChip('sn-current', 'Current', !filters.season, () =>
+              onChange({...filters, season: undefined, seasonYear: undefined}),
+            )}
             {SEASON_OPTIONS.map(opt => {
-              const selected = (filters.season || currentSeason.season) === opt.value;
+              const selected = filters.season === opt.value;
               return renderChip(`sn-${opt.value}`, opt.label, selected, () =>
                 onChange({...filters, season: opt.value}),
               );
