@@ -17,6 +17,14 @@ import {providerManager} from './ProviderManager';
 import notificationService from './Notification';
 import {queueQuickDownload} from '../quickDownload';
 import {createEpisodeDownloadId} from '../downloadId';
+import {
+  findEpisodeDownload,
+  resolveEpisodeDownloadId,
+} from '../downloadLibrary';
+import {
+  CURRENT_DOWNLOAD_STATUSES,
+  useDownloadsStore,
+} from '../zustand/downloadsStore';
 import {settingsStorage} from '../storage/SettingsStorage';
 import {isTorrentStream} from '../torrentStream';
 import {syncDohSettings} from './dohService';
@@ -339,6 +347,35 @@ export const pickBestStream = (
   })[0];
 };
 
+// Same rule as the download buttons on the Info page: an episode that already
+// has a download (finished, running, paused or failed) is left alone. Returns
+// the id to queue under, or null to skip.
+const resolveAutoDownloadId = (
+  show: FollowedShow,
+  episode: EpisodeLink,
+  baseDownloadId: string,
+): string | null => {
+  const downloads = useDownloadsStore.getState().downloads;
+  const target = {
+    downloadId: baseDownloadId,
+    infoUrl: show.link,
+    link: episode.link,
+    seasonTitle: show.seasonTitle,
+    episodeName: episode.title,
+  };
+  const existing = findEpisodeDownload(Object.values(downloads), target);
+  if (
+    existing &&
+    (existing.status === 'completed' ||
+      CURRENT_DOWNLOAD_STATUSES.has(existing.status))
+  ) {
+    return null;
+  }
+  return (
+    existing?.id || resolveEpisodeDownloadId(baseDownloadId, downloads, target)
+  );
+};
+
 export const queueAutoDownloads = async (
   show: FollowedShow,
   newEpisodes: EpisodeLink[],
@@ -357,6 +394,18 @@ export const queueAutoDownloads = async (
       break;
     }
     const episode = newEpisodes[index];
+    const matchedIndex = allEpisodes.indexOf(episode);
+    const itemIndex = matchedIndex >= 0 ? matchedIndex : index;
+    const baseDownloadId = createEpisodeDownloadId({
+      baseTitle: show.title,
+      groupTitle: show.seasonTitle,
+      itemIndex,
+      episodeName: episode.title,
+      link: episode.link,
+    });
+    if (resolveAutoDownloadId(show, episode, baseDownloadId) === null) {
+      continue;
+    }
     try {
       const streams = await providerManager.getStream({
         link: episode.link,
@@ -375,15 +424,11 @@ export const queueAutoDownloads = async (
         continue;
       }
 
-      const matchedIndex = allEpisodes.indexOf(episode);
-      const itemIndex = matchedIndex >= 0 ? matchedIndex : index;
-      const downloadId = createEpisodeDownloadId({
-        baseTitle: show.title,
-        groupTitle: show.seasonTitle,
-        itemIndex,
-        episodeName: episode.title,
-        link: episode.link,
-      });
+      // The user may have started this episode while the links loaded.
+      const downloadId = resolveAutoDownloadId(show, episode, baseDownloadId);
+      if (downloadId === null) {
+        continue;
+      }
 
       await queueQuickDownload(
         {

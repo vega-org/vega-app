@@ -138,7 +138,13 @@ import {
   saveDownloadSort,
   sortDownloads,
 } from '../src/lib/downloadSort';
-import {pickBestStream} from '../src/lib/services/episodeCheckService';
+import {
+  pickBestStream,
+  queueAutoDownloads,
+} from '../src/lib/services/episodeCheckService';
+import {providerManager} from '../src/lib/services/ProviderManager';
+import {queueQuickDownload} from '../src/lib/quickDownload';
+import {useDownloadsStore} from '../src/lib/zustand/downloadsStore';
 import {followedShowsStorage} from '../src/lib/storage/FollowedShowsStorage';
 import useFollowedShowsStore from '../src/lib/zustand/followedShowsStore';
 import {
@@ -292,5 +298,95 @@ describe('followed shows auto-download state and backup', () => {
     const autoIds = useFollowedShowsStore.getState().autoDownloadIds;
     expect(autoIds).toContain(showA.id);
     expect(autoIds).toContain(showB.id);
+  });
+});
+
+describe('queueAutoDownloads', () => {
+  const episode = {title: 'Episode 2', link: 'https://example.com/show-a/ep-2'};
+  const stream: Stream = {
+    server: 'hd',
+    link: 'https://a.com/1080.mp4',
+    type: 'mp4',
+    quality: '1080p',
+  };
+  const getStream = providerManager.getStream as jest.Mock;
+  const queue = queueQuickDownload as jest.Mock;
+
+  const followShowA = () =>
+    useFollowedShowsStore.getState().followShow({
+      provider: 'p1',
+      providerName: 'Provider 1',
+      link: 'https://example.com/show-a',
+      title: 'Show A',
+      poster: '',
+      seasonTitle: 'Season 1',
+      seasonIndex: 0,
+      knownEpisodeKeys: ['ep-1'],
+      knownEpisodeTitles: ['episode 1'],
+      knownEpisodeCount: 1,
+    });
+
+  const existingEpisodeDownload = (status: DownloadItem['status']) =>
+    makeDownload({
+      id: 'manual-ep-2',
+      title: 'Show A Episode 2',
+      status,
+      infoUrl: 'https://example.com/show-a',
+      sourceLink: episode.link,
+      seasonTitle: 'Season 1',
+      episodeName: 'Episode 2',
+    });
+
+  beforeEach(() => {
+    getMockStore().clear();
+    useFollowedShowsStore.getState().reloadFromStorage();
+    useDownloadsStore.setState({downloads: {}});
+    getStream.mockReset();
+    getStream.mockResolvedValue([stream]);
+    queue.mockReset();
+  });
+
+  it('queues a new episode that has no download yet', async () => {
+    const show = followShowA();
+
+    await queueAutoDownloads(show, [episode]);
+
+    expect(queue).toHaveBeenCalledTimes(1);
+    expect(queue.mock.calls[0][0]).toMatchObject({
+      infoUrl: show.link,
+      sourceLink: episode.link,
+      episodeName: 'Episode 2',
+    });
+  });
+
+  it.each(['downloading', 'paused', 'error', 'completed'] as const)(
+    'leaves an episode alone when its download is already %s',
+    async status => {
+      const show = followShowA();
+      const existing = existingEpisodeDownload(status);
+      useDownloadsStore.setState({downloads: {[existing.id]: existing}});
+
+      await queueAutoDownloads(show, [episode]);
+
+      expect(getStream).not.toHaveBeenCalled();
+      expect(queue).not.toHaveBeenCalled();
+      expect(useDownloadsStore.getState().downloads[existing.id]).toBe(
+        existing,
+      );
+    },
+  );
+
+  it('skips an episode the user started while its links were loading', async () => {
+    const show = followShowA();
+    const existing = existingEpisodeDownload('starting');
+    getStream.mockImplementation(async () => {
+      useDownloadsStore.setState({downloads: {[existing.id]: existing}});
+      return [stream];
+    });
+
+    await queueAutoDownloads(show, [episode]);
+
+    expect(getStream).toHaveBeenCalledTimes(1);
+    expect(queue).not.toHaveBeenCalled();
   });
 });
