@@ -136,8 +136,13 @@ export function createPlayback(trackers: readonly Tracker[], content: Content, i
       completed = isWatched(position, duration);
       if (completed) report('watched');
       else if (!started) report('start');
-      playing = true;
-      if (!started) resolve();
+      // After the first tick only pause() and resume() change this. The player
+      // keeps reporting the position after a pause, and treating that as playing
+      // made the next resume() skip its start scrobble.
+      if (!started) {
+        playing = true;
+        resolve();
+      }
       started = true;
       return completed;
     },
