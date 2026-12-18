@@ -18,7 +18,7 @@
     "prebuild": "npm run build:sandbox && expo prebuild",
     "prebuild:clean": "npm run build:sandbox && expo prebuild --clean",
     "prebuild:tv": "npm run build:sandbox && cross-env EXPO_TV=1 expo prebuild",
-    "postinstall": "patch-package",
+    "postinstall": "patch-package && npm run build:sandbox",
     "ios:prebuild": "npm run build:sandbox && expo prebuild --platform ios --clean",
     "ios:export": "npm run build:sandbox && expo export --platform ios --output-dir dist-ios",
     "ios:check": "node scripts/ios/audit.cjs && node --experimental-vm-modules scripts/ios/adapter-tests.mjs",
