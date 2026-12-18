@@ -44,6 +44,9 @@ interface ContentOverviewProps {
   isLoading: boolean;
   logo?: string;
   onBack: () => void;
+  onTrack?: () => void;
+  trackingLabel?: string;
+  isTracked?: boolean;
   onFollowShow?: () => void;
   onOpenMenu?: () => void;
   backButtonRef?: React.RefObject<View | null>;
@@ -81,7 +84,6 @@ const HeaderIconButton = ({
   onLayout?: () => void;
   preferredFocus?: boolean;
 }) => {
-  const colors = useM3Colors();
 
   return (
     <TVFocusable
@@ -191,6 +193,9 @@ const ContentOverview = ({
   isLoading,
   logo,
   onBack,
+  onTrack,
+  trackingLabel,
+  isTracked = false,
   onFollowShow,
   onOpenMenu,
   backButtonRef,
@@ -429,6 +434,7 @@ const ContentOverview = ({
             marginHorizontal: -4,
             marginTop: 18,
           }}>
+          {onTrack && <InfoAction icon={isTracked ? 'check-circle' : 'chart-timeline-variant'} label={trackingLabel || 'Track'} onPress={onTrack}/>}
           {onFollowShow ? (
             <InfoAction
               icon={isFollowing ? 'bell-ring' : 'bell-plus-outline'}

@@ -347,6 +347,8 @@ const Settings = ({navigation}: Props) => {
               </SettingsSection>
 
               <SettingsSection title="Options">
+                <SettingsRow title="Social & Tracking" description="Trakt, MyAnimeList and AniList" icon="broadcast"
+                  onPress={() => navigation.navigate('DiscordPresence')} />
                 <SettingsRow
                   title="Followed shows"
                   description={followedShowsDescription}

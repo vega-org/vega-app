@@ -61,6 +61,14 @@ import ContentOverview, {
 import InfoStoryModal from './components/InfoStoryModal';
 import LibraryCollectionDialog from '../../components/library/LibraryCollectionDialog';
 import FollowShowDialog from '../../components/FollowShowDialog';
+import {automaticEnabled, titleEnabled, subscribeTrackingStorage} from '../../lib/tracking/storage';
+import {TrackingDialog} from '../../components/tracking/TrackingDialog';
+import {Button as TrackingButton, Panel} from '../../components/tracking/Controls';
+import {visibleFor} from '../../lib/tracking/storage';
+import {TrackerLogo} from '../../components/tracking/TrackerLogo';
+import {trackers} from '../../lib/tracking/registry';
+import type {Content, Tracker} from '../../lib/tracking/types';
+import {isAdultProvider} from '../../lib/providers/adultProvider';
 import ProviderMetadataDialog from '../../components/metadata/ProviderMetadataDialog';
 import LocalMetadataDialog from '../../components/metadata/LocalMetadataDialog';
 import InfoSkeleton from './components/InfoSkeleton';
@@ -113,6 +121,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const [activeSeasonEpisodes, setActiveSeasonEpisodes] = useState<
     EpisodeLink[]
   >([]);
+  const [tracking, setTracking] = useState<Tracker | 'choose'>();
   const [metadataMenuVisible, setMetadataMenuVisible] = useState(false);
   const [readMore, setReadMore] = useState(false);
   const [storyVisible, setStoryVisible] = useState(false);
@@ -420,6 +429,37 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     }
   }, [navigation, webUrl]);
 
+  const trackingContent = useMemo<Content | undefined>(
+    () =>
+      info
+        ? {
+            provider: localTitle ? 'local' : providerValue,
+            link: route.params.link,
+            title: displayTitle || info.title,
+            kind: info.type === 'movie' ? 'movie' : 'series',
+            isAnime: info.isAnime,
+            imdbId: info.imdbId,
+            tmdbId: info.tmdbId,
+          }
+        : undefined,
+    [displayTitle, info, localTitle, providerValue, route.params.link],
+  );
+  const [trackingRevision, setTrackingRevision] = useState(0);
+  useEffect(
+    () => subscribeTrackingStorage(() => setTrackingRevision(value => value + 1)),
+    [],
+  );
+  const visibleTrackers = trackers.filter(t => trackingContent && visibleFor(t, trackingContent));
+  const isTracked = useMemo(
+    () =>
+      Boolean(
+        trackingRevision >= 0 &&
+          trackingContent &&
+          trackers.some(t => visibleFor(t, trackingContent) && automaticEnabled(t) && titleEnabled(t, trackingContent)),
+      ),
+    [trackingContent, trackingRevision],
+  );
+
   if (error && !info) {
     const downloads = useDownloadsStore.getState().downloads;
     const offlineDownload = findCompletedDownloadForInfo(
@@ -599,6 +639,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                       ? () => setFollowDialogVisible(true)
                       : undefined
                   }
+                  trackingLabel={visibleTrackers.length === 1 ? trackers[0].name : 'Track'}
+                  isTracked={isTracked}
+                  onTrack={trackingContent && (localTitle || !isAdultProvider(providerValue))
+                    ? () => setTracking(visibleTrackers.length === 1 ? trackers[0] : 'choose') : undefined}
                   onOpenMenu={() => setMetadataMenuVisible(true)}
                   backButtonRef={backButtonRef}
                   onBackButtonLayout={registerBackFocus}
@@ -652,7 +696,9 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                       }}
                       type={info?.type || 'series'}
                       metaTitle={displayTitle}
+                      isAnime={info?.isAnime}
                       imdbId={info?.imdbId}
+                      tmdbId={info?.tmdbId}
                       synopsis={synopsis}
                       routeParams={route.params}
                       quickDownload={info?.quickDownload}
@@ -716,6 +762,14 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               provider: providerValue,
             }}
           />
+          {tracking === 'choose' ? (
+            <Panel title="Tracking" onClose={() => setTracking(undefined)}>
+              {visibleTrackers.map(service => <TrackingButton leading={<TrackerLogo id={service.id}/>} preferredFocus={service.id === "trakt"} key={service.id} label={service.name} onPress={() => setTracking(service)}/>)}
+            </Panel>
+          ) : tracking && trackingContent ? (
+            <TrackingDialog tracker={tracking} onClose={() => setTracking(undefined)}
+              content={trackingContent}/>
+          ) : null}
           {localTitle && <LocalMetadataDialog
             visible={metadataMenuVisible}
             onClose={() => setMetadataMenuVisible(false)}

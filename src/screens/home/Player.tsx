@@ -165,6 +165,7 @@ import {
 import PlayerErrorOverlay from '../../components/player/PlayerErrorOverlay';
 import PlaybackDetailsModal from '../../components/player/PlaybackDetailsModal';
 import {openExternalApp} from '../../lib/externalApps';
+import {usePlaybackTracking} from '../../components/tracking/usePlaybackTracking';
 import {isAdultProvider} from '../../lib/providers/adultProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
@@ -1288,14 +1289,28 @@ const Player = ({route}: Props): React.JSX.Element => {
       leave();
     };
   }, [navigation]);
+  const {session: trackingSession, progress: trackProgress, leave: leaveEpisode, dialog: trackingDialog} =
+    usePlaybackTracking(route.params, activeEpisode, isAdultContent || !!route.params.externalVideo, () => {
+      setAutoNextVisible(false);
+      if (isRemoteActiveRef.current) remotePlaybackManager.pause().catch(() => {});
+      else if (isTV) setIsPaused(true);
+      else playerRef.current?.pause();
+    });
+  useEffect(() => {
+    if (!isTV) return;
+    if (isPaused) trackingSession?.pause();
+    else trackingSession?.resume();
+  }, [isPaused, trackingSession]);
   const handleVideoPause = useCallback(() => {
+    trackingSession?.pause();
     playbackPausedRef.current = true;
     syncDiscordPresenceRef.current({paused: true});
-  }, []);
+  }, [trackingSession]);
   const handleVideoPlay = useCallback(() => {
+    trackingSession?.resume();
     playbackPausedRef.current = false;
     syncDiscordPresenceRef.current({paused: false});
-  }, []);
+  }, [trackingSession]);
   const [autoNextVisible, setAutoNextVisible] = useState(false);
   const showSleepTimer = !hiddenControls.includes('sleep');
   const {
@@ -1356,7 +1371,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     primaryColor: primary,
     onTogglePlayPause: handleTogglePlayPause,
     onSeekNotification: handleSeekNotification,
-    remoteSuspended: autoNextVisible || editingControls || showMoreControls,
+    remoteSuspended: !!trackingDialog || autoNextVisible || editingControls || showMoreControls,
   });
 
   const [showTimeRemaining, setShowTimeRemaining] = useState<boolean>(() =>
@@ -1427,6 +1442,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         return;
       }
       handleProgress(e);
+      trackProgress(e.currentTime, e.seekableDuration);
       checkSleepTimer();
       prefetchNextEpisode(e.currentTime, e.seekableDuration);
       playbackTimeRef.current = e.currentTime;
@@ -1444,7 +1460,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         setCurrentPlaybackTime(e.currentTime);
       }
     },
-    [handleProgress, videoPositionRef, checkSleepTimer, prefetchNextEpisode, isPaused,
+    [handleProgress, trackProgress, videoPositionRef, checkSleepTimer, prefetchNextEpisode, isPaused,
       route.params.localContent, isAdultContent, continueWatchingId, activeEpisode, recordLivePlayback],
   );
 
@@ -2038,7 +2054,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   }, [loadedVideoSize, selectedStream?.quality, videoTracks]);
 
   // Memoized next episode handler
-  const handleNextEpisode = useCallback(() => {
+  const advanceEpisode = useCallback(() => {
     if (!route.params?.episodeList?.length || !activeEpisode) {
       Toast.show('No more episodes', Toast.SHORT);
       return;
@@ -2083,7 +2099,17 @@ const Player = ({route}: Props): React.JSX.Element => {
     route.params?.providerValue,
   ]);
 
+  const handleNextEpisode = useCallback(() => {
+    leaveEpisode(() => {
+      if (isTV) setIsPaused(false);
+      advanceEpisode();
+    });
+  }, [advanceEpisode, leaveEpisode]);
+
   const handleVideoEnd = useCallback(() => {
+    if (!playbackWindowRef.current.isLive && videoPositionRef.current.duration > 0) {
+      trackProgress(videoPositionRef.current.duration, videoPositionRef.current.duration);
+    }
     if (consumeEpisodeEnd()) return;
     const allowed = shouldAutoPlayNext({
       enabled: settingsStorage.isAutoPlayNextEpisodeEnabled(),
@@ -2092,7 +2118,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       isMovie: route.params?.type === 'movie',
     });
     if (allowed) setAutoNextVisible(true);
-  }, [hasNextEpisode, isCasting, route.params?.type, consumeEpisodeEnd]);
+  }, [hasNextEpisode, isCasting, route.params?.type, consumeEpisodeEnd, trackProgress, videoPositionRef]);
 
   // Going back in the video means the viewer is not done with it yet.
   const handleVideoSeek = useCallback(
@@ -2490,6 +2516,8 @@ const Player = ({route}: Props): React.JSX.Element => {
         state.status === previous.status
       )
         return;
+      if (state.status === 'playing') trackingSession?.resume();
+      else trackingSession?.pause();
       remoteCastPositionRef.current = state.currentTime;
       handleProgressWithTime({
         currentTime: state.currentTime,
@@ -2504,6 +2532,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     };
   }, [
     activeEpisode,
+    trackingSession,
     processedStreamUrl,
     isRemoteActive,
     handleProgressWithTime,
@@ -4037,6 +4066,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const compactSettingsTab = activeTab === 'speed' || activeTab === 'sleep';
   return wrapPlayerTheme(
     <PlayerViewport portrait={portraitPlayback}>
+      {trackingDialog}
       <SystemBars hidden={{statusBar: !isRemoteActive, navigationBar: !isRemoteActive && isFullScreen}} />
 
       {/* Local or Remote player */}
@@ -4079,10 +4109,13 @@ const Player = ({route}: Props): React.JSX.Element => {
           onSelectEpisode={index => {
             const ep = route.params?.episodeList?.[index];
             if (ep && ep !== activeEpisode) {
-              setActiveEpisode(ep);
-              hasSetInitialAudioRef.current = false;
-              hasSetInitialTextRef.current = false;
-              setShowControls(true);
+              leaveEpisode(() => {
+                if (isTV) setIsPaused(false);
+                setActiveEpisode(ep);
+                hasSetInitialAudioRef.current = false;
+                hasSetInitialTextRef.current = false;
+                setShowControls(true);
+              });
             }
           }}
           onSelectServer={async server => {
@@ -5104,10 +5137,13 @@ const Player = ({route}: Props): React.JSX.Element => {
                         primaryColor={primary}
                         onSelect={() => {
                           if (!isActive) {
-                            setActiveEpisode(ep);
-                            hasSetInitialAudioRef.current = false;
-                            hasSetInitialTextRef.current = false;
-                            setShowControls(true);
+                            leaveEpisode(() => {
+                              if (isTV) setIsPaused(false);
+                              setActiveEpisode(ep);
+                              hasSetInitialAudioRef.current = false;
+                              hasSetInitialTextRef.current = false;
+                              setShowControls(true);
+                            });
                           }
                           setShowEpisodeSidebar(false);
                         }}

@@ -9,6 +9,9 @@ export interface AppBuildExtra {
   startupNoticeBuild?: 'playstore' | 'github' | 'standalone' | string;
   isTV?: boolean;
   tmdbApiKey?: string;
+  malClientId?: string;
+  anilistClientId?: string;
+  traktClientId?: string;
   proxyApiUrl?: string;
   vegaCastServiceUrl?: string;
   vegaCastIceServers?: unknown[];
@@ -38,6 +41,9 @@ const BUILD_INVARIANT_EXTRA_KEYS: ReadonlyArray<keyof AppBuildExtra> = [
   'startupNoticeBuild',
   'isTV',
   'tmdbApiKey',
+  'malClientId',
+  'anilistClientId',
+  'traktClientId',
   'proxyApiUrl',
   'vegaCastServiceUrl',
   'vegaCastIceServers',

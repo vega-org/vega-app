@@ -34,6 +34,7 @@ import {
   clearAllMMKVStorage,
   settingsStorage,
 } from '../../lib/storage';
+import {clearTrackingStorage} from '../../lib/tracking/storage';
 import {
   clearSyncedWatchProgress,
   syncFromSharedFolder,
@@ -158,6 +159,7 @@ export default function DataManagement({navigation}: Props) {
 
   const eraseAllLocalData = useCallback(async () => {
     clearAllMMKVStorage();
+    clearTrackingStorage();
     await clearMigrationSnapshot().catch(() => {});
     await reloadApp('All MMKV storage erased');
   }, [reloadApp]);

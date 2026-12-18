@@ -230,20 +230,11 @@ const Settings = ({navigation}: Props) => {
   const isPlayStore = isIOS || isPlayStoreBuild();
   const searching = searchQuery.trim().length > 0;
   const discordSupported = isDiscordPresenceSupported();
-  const [discordEnabled, setDiscordEnabled] = React.useState(() =>
-    settingsStorage.isDiscordPresenceEnabled(),
-  );
-  useFocusEffect(
-    useCallback(() => {
-      if (!discordSupported) return;
-      setDiscordEnabled(settingsStorage.isDiscordPresenceEnabled());
-    }, [discordSupported]),
-  );
   const results = useMemo(
     () =>
       searching
         ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS}).filter(
-            entry => discordSupported || entry.route !== 'DiscordPresence',
+            entry => discordSupported || entry.route !== 'DiscordPresence' || !entry.androidOnly,
           )
         : [],
     [discordSupported, isIOS, isPlayStore, searchQuery, searching],
@@ -550,21 +541,15 @@ const Settings = ({navigation}: Props) => {
                   </SettingsSection>
                 )}
 
-                {discordSupported && (
-                  <SettingsSection title="Discord">
-                    <SettingsRow
-                      title="Discord Presence"
-                      description={
-                        discordEnabled
-                          ? 'On • Sharing activity on Discord'
-                          : 'Share what you are watching on Discord'
-                      }
-                      icon="broadcast"
-                      divider={false}
-                      onPress={() => navigation.navigate('DiscordPresence')}
-                    />
-                  </SettingsSection>
-                )}
+                <SettingsSection title="Accounts">
+                  <SettingsRow
+                    title="Social & Tracking"
+                    description={discordSupported ? "Trakt, MyAnimeList, AniList and Discord Rich Presence" : "Trakt, MyAnimeList and AniList"}
+                    icon="broadcast"
+                    divider={false}
+                    onPress={() => navigation.navigate('DiscordPresence')}
+                  />
+                </SettingsSection>
 
                 <SettingsSection title="Updates">
                   <SettingsRow

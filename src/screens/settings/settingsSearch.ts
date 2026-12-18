@@ -31,9 +31,13 @@ const entries: SearchEntry[] = [
   {label: 'Route torrents via WARP', page: 'Network', route: 'Settings', keywords: 'warp torrent p2p socks5 vpn proxy network', androidOnly: true},
   {label: 'Torrent WARP kill switch', page: 'Network', route: 'Settings', keywords: 'warp torrent kill switch leak ip vpn p2p block pause network', androidOnly: true},
   {label: 'Provider Manager', page: 'Provider tools', route: 'Extensions', keywords: 'extensions install sources repositories'},
+  ...['Automatic tracking', 'Require per-title opt-in', 'Confirm guessed episodes'].map(
+    (label): SearchEntry => ({label, page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking'}),
+  ),
+  {label: 'Social & Tracking', page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking scrobble account login ratings history'},
   {
     label: 'Discord Presence',
-    page: 'Discord Presence',
+    page: 'Social & Tracking',
     route: 'DiscordPresence',
     keywords: 'discord rich presence rpc activity status watching',
     androidOnly: true,
@@ -41,7 +45,7 @@ const entries: SearchEntry[] = [
   ...['Discord activity', "Show what I'm watching"].map(
     (label): SearchEntry => ({
       label,
-      page: 'Discord Presence',
+      page: 'Social & Tracking',
       route: 'DiscordPresence',
       keywords: 'discord rich presence rpc activity status watching nsfw',
       androidOnly: true,

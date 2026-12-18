@@ -250,11 +250,16 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
       candidate => candidate.status === 'completed',
     );
     navigation.navigate('Player', {
+      isAnime: item.isAnime,
+      imdbId: item.imdbId,
+      tmdbId: item.tmdbId,
       episodeList: playableItems.map(candidate => ({
         id: candidate.id,
         title: candidate.episodeName || candidate.title,
         link: candidate.filePath,
         sourceLink: candidate.sourceLink,
+        seasonNumber: candidate.seasonNumber,
+        episodeNumber: candidate.episodeNumber,
         skip: candidate.skip,
       })),
       linkIndex: playableItems.findIndex(candidate => candidate.id === item.id),

@@ -10,9 +10,12 @@ import SettingsSection from '../../components/ui/SettingsSection';
 import SettingsSwitchRow from '../../components/ui/SettingsSwitchRow';
 import AppText from '../../components/ui/Text';
 import {
+  isDiscordPresenceSupported,
   clearDiscordPresence,
   setExploringPresence,
 } from '../../lib/discord/discordPresence';
+import {TrackingAccount} from '../../components/tracking/Account';
+import {trackers} from '../../lib/tracking/registry';
 import {settingsStorage} from '../../lib/storage';
 import {isTV} from '../../lib/tv';
 import {useM3Colors} from '../../theme/M3PaletteContext';
@@ -82,16 +85,11 @@ export default function DiscordPresence({navigation}: Props) {
           <AppText
             role="headlineLargeEmphasized"
             className="text-m3-on-background">
-            Discord Presence
+            Social & Tracking
           </AppText>
         </View>
-        <AppText
-          role="bodyLarge"
-          className="mb-7 mt-1 text-m3-on-surface-variant">
-          Share your Vega activity on Discord
-        </AppText>
-
-        <SettingsSection title="Activity">
+        {trackers.map(tracker => <TrackingAccount key={tracker.id} tracker={tracker}/>)}
+        {isDiscordPresenceSupported() && <SettingsSection title="Discord Rich Presence">
           <SettingsSwitchRow
             title="Discord activity"
             description="Show Exploring or what you are watching on Discord. Titles from NSFW providers are never shared."
@@ -119,7 +117,7 @@ export default function DiscordPresence({navigation}: Props) {
               }}
             />
           ) : null}
-        </SettingsSection>
+        </SettingsSection>}
       </SettingsPage>
     </TVFocusGuide>
   );

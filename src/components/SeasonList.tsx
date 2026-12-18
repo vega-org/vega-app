@@ -108,7 +108,9 @@ interface SeasonListProps {
     poster?: string;
     refreshToken?: number;
   }>;
+  isAnime?: boolean;
   imdbId?: string;
+  tmdbId?: number | string;
   synopsis?: string;
   refreshVersion?: number;
   quickDownload?: boolean;
@@ -490,7 +492,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   providerValue,
   refreshing,
   routeParams,
+  isAnime,
   imdbId,
+  tmdbId,
   synopsis,
   refreshVersion,
   quickDownload,
@@ -918,7 +922,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           seasonTitle: activeSeason.title,
           episodeIndex: index,
           mediaType: type === 'movie' ? 'movie' : 'series',
+          isAnime,
           imdbId,
+          tmdbId,
+          seasonNumber: list?.[index]?.seasonNumber ?? activeSeason.seasonNumber,
+          episodeNumber: list?.[index]?.episodeNumber,
           poster: poster.poster,
           background: poster.background,
           synopsis,
@@ -949,7 +957,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       type,
       metaTitle,
       routeParams.link,
+      isAnime,
       imdbId,
+      tmdbId,
+      activeSeason.seasonNumber,
       poster,
       synopsis,
       providerValue,
@@ -1283,7 +1294,13 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
 
       navigation.navigate('Player', {
         linkIndex,
-        episodeList: episodeData,
+        episodeList: episodeData.map(episode => ({
+          ...episode,
+          seasonNumber: episode.seasonNumber ?? activeSeason.seasonNumber,
+        })),
+        isAnime,
+        imdbId,
+        tmdbId,
         type: playbackType,
         primaryTitle: primaryTitle,
         secondaryTitle: seasonTitle,
@@ -1299,6 +1316,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       providerValue,
       metaTitle,
       handleExternalPlayer,
+      isAnime,
+      imdbId,
+      tmdbId,
+      activeSeason.seasonNumber,
       navigation,
       lastPlayedKey,
       episodeList,
@@ -1578,7 +1599,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
               showName={metaTitle}
               seasonTitle={activeSeason.title}
               episodeName={item.title}
+              isAnime={isAnime}
               imdbId={imdbId}
+              tmdbId={tmdbId}
+              seasonNumber={item.seasonNumber ?? activeSeason.seasonNumber}
+              episodeNumber={item.episodeNumber}
               poster={poster.poster}
               background={poster.background}
               synopsis={synopsis}
@@ -1619,7 +1644,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       primary,
       providerValue,
       routeParams.link,
+      isAnime,
       imdbId,
+      tmdbId,
+      activeSeason.seasonNumber,
       poster.poster,
       poster.background,
       type,
@@ -1767,7 +1795,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
               showName={metaTitle}
               seasonTitle={itemSeasonTitle}
               episodeName={item.title}
+              isAnime={isAnime}
               imdbId={imdbId}
+              tmdbId={tmdbId}
+              seasonNumber={item.seasonNumber ?? activeSeason.seasonNumber}
+              episodeNumber={item.episodeNumber}
               poster={poster.poster}
               background={poster.background}
               synopsis={synopsis}
@@ -1819,7 +1851,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       primary,
       providerValue,
       routeParams.link,
+      isAnime,
       imdbId,
+      tmdbId,
+      activeSeason.seasonNumber,
       poster.poster,
       poster.background,
       type,

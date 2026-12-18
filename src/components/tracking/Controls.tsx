@@ -1,0 +1,144 @@
+import React, {createContext, useContext, useState} from 'react';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import {useWindowDimensions, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View} from 'react-native';
+import {isTV} from '../../lib/tv';
+import {useM3Colors} from '../../theme/M3PaletteContext';
+import {TVFocusGuide, TVFocusable} from '../tv';
+import LoadingIndicator from '../ui/LoadingIndicator';
+import AppText from '../ui/Text';
+
+export function Button({leading, label, onPress, primary, disabled, preferredFocus}: {
+  leading?: React.ReactNode; label: string; onPress: () => void; primary?: boolean; disabled?: boolean; preferredFocus?: boolean;
+}) {
+  const colors = useM3Colors();
+  return <TVFocusable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    disabled={disabled} hasTVPreferredFocus={isTV && preferredFocus} borderRadius={24}
+    style={{backgroundColor: primary ? colors.primary : colors.surfaceContainerHighest,
+      borderRadius: 24, opacity: disabled ? 0.5 : 1, paddingHorizontal: 16,
+      minHeight: 44, flexDirection: "row", gap: 10, alignItems: 'center', justifyContent: 'center'}}>
+    {leading}
+    <AppText role="labelLarge" style={{color: primary ? colors.onPrimary : colors.onSurface}}>{label}</AppText>
+  </TVFocusable>;
+}
+
+export function Label({children, bold, error}: {children: React.ReactNode; bold?: boolean; error?: boolean}) {
+  const colors = useM3Colors();
+  return <AppText role={bold ? 'titleMedium' : 'bodyMedium'}
+    style={{color: error ? colors.error : bold ? colors.onSurface : colors.onSurfaceVariant}}>{children}</AppText>;
+}
+
+export function Loading({label, compact}: {label?: string; compact?: boolean}) {
+  return (
+    <View
+      style={
+        compact
+          ? {flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2}
+          : {alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 16}
+      }>
+      <LoadingIndicator size={compact ? 22 : 40} />
+      {!!label && <Label>{label}</Label>}
+    </View>
+  );
+}
+
+type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+export function IconAction({icon, label, onPress, danger, disabled}: {
+  icon: IconName; label: string; onPress: () => void; danger?: boolean; disabled?: boolean;
+}) {
+  const colors = useM3Colors();
+  return <TVFocusable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    disabled={disabled} borderRadius={20}
+    style={{width: 40, height: 40, justifyContent: 'center', alignItems: 'center', opacity: disabled ? 0.4 : 1}}>
+    <MaterialCommunityIcons name={icon} size={22} color={danger ? colors.error : colors.onSurfaceVariant}/>
+  </TVFocusable>;
+}
+
+const PanelPreview = createContext<(preview: React.ReactNode) => void>(() => {});
+export const usePanelPreview = () => useContext(PanelPreview);
+
+export function Panel({title, onClose, children, closeLabel = 'Close', height, footer, actions}: {
+  title: string; onClose: () => void; children: React.ReactNode; closeLabel?: string;
+  height?: number; footer?: React.ReactNode; actions?: React.ReactNode;
+}) {
+  const colors = useM3Colors();
+  const [preview, setPreview] = useState<React.ReactNode>(null);
+  const window = useWindowDimensions();
+  const compact = window.height < 440;
+  return <Modal transparent visible animationType="fade" onRequestClose={onClose}
+    supportedOrientations={['portrait', 'landscape-left', 'landscape-right']}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={{flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12,
+        paddingVertical: compact ? 8 : 24, backgroundColor: '#000a'}}>
+      <TVFocusGuide autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight
+        style={{width: '100%', maxWidth: 488, maxHeight: '100%', height,
+          paddingHorizontal: window.width < 375 ? 14 : 20, paddingVertical: compact ? 8 : 16,
+          backgroundColor: colors.surfaceContainerHigh, borderRadius: 28}}>
+        <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: compact ? 4 : 10}}>
+          <AppText role="titleLargeEmphasized" numberOfLines={1} style={{color: colors.onSurface, flex: 1}}>{title}</AppText>
+          {actions}
+          <IconAction icon={closeLabel === 'Back' ? 'arrow-left' : 'close'} label={closeLabel} onPress={onClose}/>
+        </View>
+        <ScrollView scrollEnabled={!preview} keyboardShouldPersistTaps="handled" style={height ? {flex: 1} : {flexGrow: 0, flexShrink: 1}}
+          showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal: 2, gap: compact ? 8 : 14}}>
+          <PanelPreview.Provider value={setPreview}>{children}</PanelPreview.Provider>
+        </ScrollView>
+        {footer && <View testID="tracking-footer" style={{paddingTop: compact ? 10 : 12}}>{footer}</View>}
+      </TVFocusGuide>
+      {preview}
+    </KeyboardAvoidingView>
+  </Modal>;
+}
+
+export function Field({label, value, onChange, numeric, clearable}: {
+  label: string; value: string; onChange: (value: string) => void; numeric?: boolean; clearable?: boolean;
+}) {
+  const colors = useM3Colors();
+  const [focused, setFocused] = useState(false);
+  const input = <TextInput accessibilityLabel={label} placeholder={label} value={value}
+    onChangeText={onChange} keyboardType={numeric ? 'number-pad' : 'default'}
+    autoCapitalize={numeric ? 'none' : clearable ? 'sentences' : 'none'}
+    autoCorrect={clearable}
+    maxLength={numeric ? 5 : 160} placeholderTextColor={colors.onSurfaceVariant}
+    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    style={{
+      flex: clearable ? 1 : undefined,
+      backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface,
+      borderRadius: 14, padding: 12, fontSize: 16, minWidth: 68,
+      textAlign: numeric ? 'center' : 'left',
+      borderWidth: isTV ? 2 : 0,
+      borderColor: isTV && focused ? colors.primary : 'transparent',
+    }}/>;
+  if (!clearable) return input;
+  return <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+    {input}
+    {!!value && <Button label="×" onPress={() => onChange('')}/>}
+  </View>;
+}
+
+export function Stepper({label, value, onChange, minimum, options}: {
+  label: string; value?: number; onChange: (value?: number) => void; minimum: number;
+  options?: number[];
+}) {
+  const colors = useM3Colors();
+  const previous = options?.filter(n => n < (value ?? minimum)).at(-1);
+  const next = options?.find(n => value === undefined || n > value);
+  return <View style={{flex: 1, gap: 4}}>
+    <AppText role="labelMediumEmphasized" numberOfLines={1} style={{color: colors.onSurfaceVariant, paddingLeft: 6}}>
+      {label}{options?.length ? '  ·  ' + options.length + ' total' : ''}
+    </AppText>
+    <View style={{flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceContainerHighest, borderRadius: 15}}>
+      <IconAction icon="minus" label={'Previous ' + label.toLowerCase()}
+        disabled={options ? previous === undefined : value === undefined || value <= minimum}
+        onPress={() => onChange(previous ?? (value ?? minimum) - 1)}/>
+      <TextInput accessibilityLabel={label} keyboardType="number-pad" maxLength={5}
+        value={value?.toString() ?? ''} placeholder="–" placeholderTextColor={colors.onSurfaceVariant}
+        selectTextOnFocus onChangeText={text => onChange(/^\d+$/.test(text) ? Number(text) : undefined)}
+        style={{flex: 1, minWidth: 0, padding: 0, textAlign: 'center', color: colors.onSurface, height: 42,
+          fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums']}}/>
+      <IconAction icon="plus" label={'Next ' + label.toLowerCase()}
+        disabled={!!options && next === undefined}
+        onPress={() => onChange(next ?? (value === undefined ? minimum : value + 1))}/>
+    </View>
+  </View>;
+}
