@@ -1,87 +1,114 @@
-Required Notice: Copyright (c) 2026 [LICENSOR NAME] (https://github.com/vega-org/vega-app)
+Vega Noncommercial Share-Alike License 1.0
 
-Vega is licensed under the PolyForm Noncommercial License 1.0.0 below.
-Personal and other noncommercial use is free. Any commercial use, including
-selling the app or its code, charging for access, showing ads, or using it in
-a commercial product, needs a separate commercial license. To request one,
-contact [CONTACT EMAIL OR URL].
+1. Scope and permission
 
-Versions of Vega released before this license took effect, up to and
-including commit 9ccc0c8, were released under the Apache License 2.0 and
-remain available under those terms. See NOTICE.
+"Vega" means the original material that its copyright holders expressly
+offer under this license. "You" means the person or organization exercising
+these permissions. A "covered work" is Vega or a work based on Vega that
+requires permission from Vega's copyright holders under copyright law.
+This includes a modified or renamed app and an app incorporating covered
+code. Merely distributing an independent program alongside Vega does not
+make that program a covered work.
 
----
+Each copyright holder grants you a worldwide, royalty-free, nonexclusive
+license, for the duration of copyright, to use, copy, study, modify, run,
+display and distribute their covered material for noncommercial purposes,
+subject to the conditions below. Each recipient receives these permissions
+directly from the relevant copyright holders. You need not publish changes
+you keep private.
 
-# PolyForm Noncommercial License 1.0.0
+2. No commercial use or monetization
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+You may not use a covered work for commercial advantage, business operations
+or financial gain, directly or indirectly, for yourself or another party.
+You may not monetize a covered work, even if users can download it for free
+or you earn no profit. These restrictions include the following activities.
 
-## Acceptance
+- Selling, renting or licensing access to the app, its code or its features.
+- Charging for downloads, subscriptions, upgrades, support or hosted access.
+- Earning advertising, sponsorship, referral or affiliate revenue from it.
+- Using it to solicit donations, tips or other payments.
+- Bundling it with a paid product or using it to provide, promote or operate
+  a commercial product or service, including internal business use.
 
-In order to get any license under these terms, you must agree to them as both strict obligations and conditions to all your licenses.
+Commercial use requires separate prior written permission from all relevant
+rights holders or their authorized representatives. This license grants no
+such permission.
 
-## Copyright License
+3. Public source and same-license distribution
 
-The licensor grants you a copyright license for the software to do everything you might do with the software that would otherwise infringe the licensor's copyright in it for any permitted purpose.  However, you may only distribute the software according to [Distribution License](#distribution-license) and make changes or new works based on the software according to [Changes and New Works License](#changes-and-new-works-license).
+Distribution includes sharing source or binaries with another person or
+organization, whether publicly or privately, including through an app store,
+a website or a direct download. If you distribute a covered work, you must
+meet all of the following conditions.
 
-## Distribution License
+- Offer the entire covered work, including your modifications, under this
+  same license, version 1.0. Include this license and the applicable NOTICE.
+  Do not add legal or technical restrictions on the rights granted here.
+- By the time you distribute a version, publish its complete corresponding
+  source at a working public URL. Anyone must be able to download it without
+  payment, registration or a request for access. Keep it available while
+  you distribute that version and for three years after you last distribute
+  it. Each distributed version must have an identifiable matching revision.
+- Provide the preferred form for modifying the work, including your changes,
+  build and installation instructions, scripts, dependency versions, patches
+  and configuration templates needed to build and run that version. Link
+  to the exact versions of separately available dependencies. Do not publish
+  private keys, credentials or user data. Explain how to supply replacements.
+- Put the source URL and matching version or revision in the distribution
+  documentation and on the download or listing page you control. A link to
+  unmodified upstream code is insufficient for a modified version.
 
-The licensor grants you an additional copyright license to distribute copies of the software.  Your license to distribute covers distributing the software with changes and new works permitted by [Changes and New Works License](#changes-and-new-works-license).
+If you let others interact remotely with a modified covered work on a
+server, the same licensing, source and credit requirements apply even if
+you never distribute a copy. Display a prominent source link in the user
+interface. Keep each version's source publicly available throughout its
+operation and for three years after you last make it available to users.
 
-## Notices
+4. Credit and changes
 
-You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software.  For example:
+Keep all applicable copyright, attribution and license notices. Include the
+following credit and the original project URL from NOTICE in the source
+distribution, documentation and any app listing you control.
 
-> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+    Based on Vega, developed by Vega Org and its contributors.
 
-## Changes and New Works License
+Every distributed app must also display this credit, the original project
+URL and a working link to its own corresponding source in a readily
+accessible About, Credits or Legal screen. The credit must be legible and
+available without signing in. For software without a graphical interface,
+include the same information in its help or equivalent user-facing output.
 
-The licensor grants you an additional copyright license to make changes and new works based on the software for any permitted purpose.
+If you distribute a modified version, identify who maintains it, describe
+the significant changes and date them. Unless authorized by Vega Org, label
+the modified version "Unofficial modification of Vega" alongside the credit.
+Do not imply that Vega Org or its contributors endorse your version.
 
-## Patent License
+5. Other rights and earlier versions
 
-The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
+This license grants no trademark rights. You may refer to Vega by name to
+give the required credit and accurately describe origin. See TRADEMARK.md.
 
-## Noncommercial Purposes
+Separately licensed material remains subject to its own terms. Nothing here
+limits permissions granted independently, rights in earlier versions or
+exceptions and limitations under applicable law. Preserve third-party
+notices and comply with applicable source, modification, reverse engineering
+and relinking rights. If you cannot meet all applicable distribution terms
+together, do not distribute the combination.
 
-Any noncommercial purpose is a permitted purpose.
+6. Termination
 
-## Personal Uses
+Your permissions terminate automatically if you violate these conditions.
+They are reinstated when you fully correct the violation within 30 days
+after first receiving written notice of it from a copyright holder, provided
+this is your first notice from that holder. Otherwise, reinstatement requires
+that holder's written consent. Termination does not end the rights of other
+recipients who comply. Obligations for copies already distributed survive.
 
-Personal use for research, experiment, and testing for the benefit of public knowledge, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application, is use for a permitted purpose.
+7. Warranty and liability
 
-## Noncommercial Organizations
-
-Use by any charitable organization, educational institution, public research organization, public safety or health organization, environmental protection organization, or government institution is use for a permitted purpose regardless of the source of funding or obligations resulting from the funding.
-
-## Fair Use
-
-You may have "fair use" rights for the software under the law. These terms do not limit them.
-
-## No Other Rights
-
-These terms do not allow you to sublicense or transfer any of your licenses to anyone else, or prevent the licensor from granting licenses to anyone else.  These terms do not imply any other licenses.
-
-## Patent Defense
-
-If you make any written claim that the software infringes or contributes to infringement of any patent, your patent license for the software granted under these terms ends immediately. If your company makes such a claim, your patent license ends immediately for work on behalf of your company.
-
-## Violations
-
-The first time you are notified in writing that you have violated any of these terms, or done anything with the software not covered by your licenses, your licenses can nonetheless continue if you come into full compliance with these terms, and take practical steps to correct past violations, within 32 days of receiving notice.  Otherwise, all your licenses end immediately.
-
-## No Liability
-
-***As far as the law allows, the software comes as is, without any warranty or condition, and the licensor will not be liable to you for any damages arising out of these terms or the use or nature of the software, under any kind of legal claim.***
-
-## Definitions
-
-The **licensor** is the individual or entity offering these terms, and the **software** is the software the licensor makes available under these terms.
-
-**You** refers to the individual or entity agreeing to these terms.
-
-**Your company** is any legal entity, sole proprietorship, or other kind of organization that you work for, plus all organizations that have control over, are under the control of, or are under common control with that organization.  **Control** means ownership of substantially all the assets of an entity, or the power to direct its management and policies by vote, contract, or otherwise.  Control can be direct or indirect.
-
-**Your licenses** are all the licenses granted to you for the software under these terms.
-
-**Use** means anything you do with the software requiring one of your licenses.
+To the fullest extent permitted by law, the work is provided as is, without
+warranties of any kind, including merchantability, fitness for a particular
+purpose and noninfringement. No copyright holder or contributor is liable
+for damages arising from the work or its use except where the law requires
+otherwise.
