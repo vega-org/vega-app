@@ -135,7 +135,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     p.LSSupportsOpeningDocumentsInPlace = true;
     p.NSLocalNetworkUsageDescription = 'Find and connect to media receivers on your Wi-Fi network.';
     p.NSBonjourServices = [...new Set([...(p.NSBonjourServices || []), '_googlecast._tcp', '_CC1AD845._googlecast._tcp'])];
-    p.LSApplicationQueriesSchemes = [...new Set([...(p.LSApplicationQueriesSchemes || []), 'vlc-x-callback', 'infuse'])];
+    p.LSApplicationQueriesSchemes = [...new Set([...(p.LSApplicationQueriesSchemes || []), 'vlc-x-callback', 'infuse', 'movento'])];
     p.UIBackgroundModes = [...new Set([...(p.UIBackgroundModes || []), 'audio'])];
     // User-configured providers and local receivers can serve plain HTTP streams
     // and downloads via URLSession/AVPlayer (matching Android's usesCleartextTraffic).
