@@ -259,6 +259,10 @@ jest.mock('react-native-svg', () => {
     __esModule: true,
     default: ({children}: any) => ReactMock.createElement('Svg', null, children),
     Path: (props: any) => ReactMock.createElement('Path', props),
+    Defs: ({children}: any) => ReactMock.createElement('Defs', null, children),
+    LinearGradient: ({children, ...props}: any) =>
+      ReactMock.createElement('LinearGradient', props, children),
+    Stop: (props: any) => ReactMock.createElement('Stop', props),
   };
 });
 jest.mock('../src/theme/M3PaletteContext', () => ({

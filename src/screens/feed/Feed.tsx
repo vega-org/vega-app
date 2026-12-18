@@ -312,7 +312,7 @@ const Feed = () => {
   const headerIconColor = heroOverlayMode ? '#FFFFFF' : colors.primary;
 
   const headerAction = (
-    icon: 'magnify' | 'cog-outline',
+    icon: 'magnify' | 'pencil-outline',
     label: string,
     onPress: () => void,
   ) => (
@@ -379,7 +379,7 @@ const Feed = () => {
             )}
           </View>
         )}
-        {headerAction('cog-outline', 'Manage catalogs', () => setManageVisible(true))}
+        {headerAction('pencil-outline', 'Manage catalogs', () => setManageVisible(true))}
       </View>
       {heroOverlayMode && (
         <FeedHero
