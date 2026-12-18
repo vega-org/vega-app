@@ -11,13 +11,28 @@ test('runtime video recovery excludes failed decoders and remains bounded', () =
   const end = patch.indexOf('+        WritableMap event', start);
   let method = patch.slice(start, end).split(/\r?\n/).filter(line => line.startsWith('+')).map(line => line.slice(1)).join('\n');
   method = method.replaceAll('androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException', 'CodecFailure')
+    .replaceAll('androidx.media3.exoplayer.mediacodec.MediaCodecRenderer.DecoderInitializationException', 'InitFailure')
+    .replaceAll('android.media.MediaCodec.CodecException', 'PlatformError')
     .replaceAll('androidx.media3.exoplayer.ExoPlaybackException', 'ExoError') + '\nreturn true;\n}';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vega-decoder-test-'));
   try {
     fs.writeFileSync(path.join(dir, 'DecoderRecoveryTest.java'), `
 import java.util.*;
 public class DecoderRecoveryTest {
-  Object player = new Object(); Set<String> failedVideoDecoders = new HashSet<>();
+  static class Player { Format getVideoFormat() {return null;} }
+  Player player = new Player(); Set<String> failedVideoDecoders = new HashSet<>();
+  boolean useFfmpegVideoDecoder, retriedRecoverableHardwareError;
+  static class DelayRenderersFactory {
+    static boolean ffmpeg;
+    static boolean supportsSoftwareVideoDecoder(Format format) {return ffmpeg;}
+  }
+  static class InitFailure extends Exception {MediaCodecInfo codecInfo;}
+  static class PlatformError extends Exception {
+    boolean isRecoverable() {return true;}
+  }
+  static List<MediaCodecInfo> getVideoDecoderInfos(Format format, boolean secure) throws MediaCodecUtil.DecoderQueryException {
+    return MediaCodecUtil.available;
+  }
   String activeVideoDecoderName = "bad"; Format decoderSwitchFormat; Boolean recoveryVideoDecoderSoftware;
   static class Format {String sampleMimeType = "video/hevc"; Object drmInitData;}
   static class PlaybackException extends Exception {
@@ -26,11 +41,12 @@ public class DecoderRecoveryTest {
     int errorCode; PlaybackException(int code, Throwable cause) {super(cause);errorCode=code;}
   }
   static class ExoError extends PlaybackException {
+    String rendererName = "MediaCodecVideoRenderer";
     Format rendererFormat = new Format(); ExoError(int code, Throwable cause) {super(code,cause);}
   }
   static class MediaCodecInfo {
-    String name; boolean softwareOnly, supported;
-    MediaCodecInfo(String n, boolean sw, boolean support) {name=n;softwareOnly=sw;supported=support;}
+    String name; boolean softwareOnly, hardwareAccelerated, supported;
+    MediaCodecInfo(String n, boolean sw, boolean support) {name=n;softwareOnly=sw;hardwareAccelerated=!sw;supported=support;}
     boolean isFormatSupported(Format f) {return supported;}
   }
   static class CodecFailure extends Exception {MediaCodecInfo codecInfo;
@@ -53,11 +69,23 @@ public class DecoderRecoveryTest {
     ExoError audio = new ExoError(2,new CodecFailure("bad")); audio.rendererFormat.sampleMimeType="audio/aac";
     check(!network.recoverFromVideoDecoderFailure(audio));
     check(network.failedVideoDecoders.isEmpty());
-    t.failedVideoDecoders.add("two");t.failedVideoDecoders.add("three");
-    check(!t.recoverFromVideoDecoderFailure(new ExoError(2,new CodecFailure("four"))));
+    t.failedVideoDecoders.add("two");t.failedVideoDecoders.add("three");t.failedVideoDecoders.add("four");
+    check(!t.recoverFromVideoDecoderFailure(new ExoError(2,new CodecFailure("five"))));
     DecoderRecoveryTest noFallback = new DecoderRecoveryTest();
     MediaCodecUtil.available=Arrays.asList(new MediaCodecInfo("bad",true,true),new MediaCodecInfo("unsupported",false,false));
     check(!noFallback.recoverFromVideoDecoderFailure(new ExoError(2,new CodecFailure("bad"))));
+    DelayRenderersFactory.ffmpeg=true;
+    MediaCodecUtil.available=Collections.singletonList(new MediaCodecInfo("bad",false,true));
+    DecoderRecoveryTest retry = new DecoderRecoveryTest();
+    CodecFailure recoverable = new CodecFailure("bad");
+    recoverable.initCause(new PlatformError());
+    check(retry.recoverFromVideoDecoderFailure(new ExoError(2,recoverable)));
+    check(retry.failedVideoDecoders.isEmpty() && !retry.recoveryVideoDecoderSoftware);
+    check(retry.recoverFromVideoDecoderFailure(new ExoError(2,recoverable)));
+    check(retry.failedVideoDecoders.contains("bad") && retry.useFfmpegVideoDecoder);
+    DecoderRecoveryTest unsupported = new DecoderRecoveryTest();
+    check(unsupported.recoverFromVideoDecoderFailure(new ExoError(4,recoverable)));
+    check(unsupported.useFfmpegVideoDecoder && !unsupported.retriedRecoverableHardwareError);
     System.out.println("Decoder recovery cases passed");
   }
 }`);

@@ -2532,7 +2532,7 @@ index e16ac96..cce5900 100644
      private DefaultTrackSelector trackSelector;
      private boolean playerNeedsSource;
      private ServiceConnection playbackServiceConnection;
-@@ -203,6 +219,78 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -203,6 +219,80 @@ public class ReactExoplayerView extends FrameLayout implements
  
      private int resumeWindow;
      private long resumePosition;
@@ -2546,6 +2546,7 @@ index e16ac96..cce5900 100644
 +    private Format decoderSwitchFormat;
 +    @Nullable private Boolean recoveryVideoDecoderSoftware;
 +    private final java.util.Set<String> failedVideoDecoders = new java.util.HashSet<>();
++    private boolean retriedRecoverableHardwareError;
 +
 +    public void setVideoZoom(float zoom) {
 +        exoPlayerView.setVideoZoom(zoom);
@@ -2598,6 +2599,7 @@ index e16ac96..cce5900 100644
 +        decoderSwitchFormat = format;
 +        recoveryVideoDecoderSoftware = software;
 +        failedVideoDecoders.clear();
++        retriedRecoverableHardwareError = false;
 +        useFfmpegVideoDecoder = ffmpegSupported;
 +        float gain = playbackDelays.volumeGain;
 +        releasePlayer(); // Saves the current playback position before releasing the decoder.
@@ -2611,7 +2613,7 @@ index e16ac96..cce5900 100644
      private boolean loadVideoStarted;
      private boolean isFullscreen;
      private boolean isInBackground;
-@@ -213,6 +301,8 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -213,6 +303,8 @@ public class ReactExoplayerView extends FrameLayout implements
      private PictureInPictureParams.Builder pictureInPictureParamsBuilder;
      private boolean hasAudioFocus = false;
      private float rate = 1f;
@@ -2620,7 +2622,7 @@ index e16ac96..cce5900 100644
      private AudioOutput audioOutput = AudioOutput.SPEAKER;
      private float audioVolume = 1f;
      private int maxBitRate = 0;
-@@ -234,6 +324,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -234,6 +326,7 @@ public class ReactExoplayerView extends FrameLayout implements
      private boolean isSeeking = false;
      private long seekPosition = -1;
      private boolean hasVideoEnded = false;
@@ -2628,7 +2630,7 @@ index e16ac96..cce5900 100644
  
      // Props from React
      private Source source = new Source();
-@@ -285,20 +376,29 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -285,20 +378,29 @@ public class ReactExoplayerView extends FrameLayout implements
              if (exoPlayerView != null && isPlayingAd() && controls) {
                  exoPlayerView.hideController();
              }
@@ -2662,7 +2664,7 @@ index e16ac96..cce5900 100644
              }
          }
      }
-@@ -562,8 +662,19 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -562,8 +664,19 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      private class RNVLoadControl extends DefaultLoadControl {
@@ -2682,7 +2684,7 @@ index e16ac96..cce5900 100644
          public RNVLoadControl(DefaultAllocator allocator, BufferConfig config) {
              super(allocator,
                      config.getMinBufferMs() != BufferConfig.Companion.getBufferConfigPropUnsetInt()
-@@ -583,17 +694,92 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -583,17 +696,92 @@ public class ReactExoplayerView extends FrameLayout implements
                      config.getBackBufferDurationMs() != BufferConfig.Companion.getBufferConfigPropUnsetInt()
                              ? config.getBackBufferDurationMs()
                              : DefaultLoadControl.DEFAULT_BACK_BUFFER_DURATION_MS,
@@ -2778,7 +2780,7 @@ index e16ac96..cce5900 100644
              if (bufferingStrategy == BufferingStrategy.BufferingStrategyEnum.DisableBuffering) {
                  return false;
              } else if (bufferingStrategy == BufferingStrategy.BufferingStrategyEnum.DependingOnMemory) {
-@@ -601,7 +787,9 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -601,7 +789,9 @@ public class ReactExoplayerView extends FrameLayout implements
                  // when available memory on device become low.
                  int loadedBytes = getAllocator().getTotalBytesAllocated();
                  boolean isHeapReached = availableHeapInBytes > 0 && loadedBytes >= availableHeapInBytes;
@@ -2789,7 +2791,7 @@ index e16ac96..cce5900 100644
                      return false;
                  }
                  long usedMemory = runtime.totalMemory() - runtime.freeMemory();
-@@ -609,7 +797,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -609,7 +799,7 @@ public class ReactExoplayerView extends FrameLayout implements
                  double minBufferMemoryReservePercent = source.getBufferConfig().getMinBufferMemoryReservePercent() != BufferConfig.Companion.getBufferConfigPropUnsetDouble()
                          ? source.getBufferConfig().getMinBufferMemoryReservePercent()
                          : ReactExoplayerView.DEFAULT_MIN_BUFFER_MEMORY_RESERVE;
@@ -2798,7 +2800,7 @@ index e16ac96..cce5900 100644
                  long bufferedMs = bufferedDurationUs / (long) 1000;
                  if (reserveMemory > freeMemory && bufferedMs > 2000) {
                      // We don't have enough memory in reserve so we stop buffering to allow other components to use it instead
-@@ -622,7 +810,128 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -622,7 +812,128 @@ public class ReactExoplayerView extends FrameLayout implements
                  }
              }
              // "default" case or normal case for "DependingOnMemory"
@@ -2928,7 +2930,7 @@ index e16ac96..cce5900 100644
          }
      }
  
-@@ -715,11 +1024,12 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -715,11 +1026,12 @@ public class ReactExoplayerView extends FrameLayout implements
      private void initializePlayerCore(ReactExoplayerView self) {
          ExoTrackSelection.Factory videoTrackSelectionFactory = new AdaptiveTrackSelection.Factory();
          self.trackSelector = new DefaultTrackSelector(getContext(), videoTrackSelectionFactory);
@@ -2942,7 +2944,7 @@ index e16ac96..cce5900 100644
                  allocator,
                  source.getBufferConfig()
          );
-@@ -730,11 +1040,48 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -730,11 +1042,48 @@ public class ReactExoplayerView extends FrameLayout implements
              this.bandwidthMeter = config.getBandwidthMeter();
          }
  
@@ -2993,7 +2995,7 @@ index e16ac96..cce5900 100644
  
          DefaultMediaSourceFactory mediaSourceFactory;
          
-@@ -759,7 +1106,29 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -759,7 +1108,29 @@ public class ReactExoplayerView extends FrameLayout implements
          ReactNativeVideoManager.Companion.getInstance().onInstanceCreated(instanceId, player);
          refreshDebugState();
          player.addListener(self);
@@ -3024,7 +3026,7 @@ index e16ac96..cce5900 100644
          exoPlayerView.setPlayer(player);
  
          audioBecomingNoisyReceiver.setListener(self);
-@@ -877,6 +1246,10 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -877,6 +1248,10 @@ public class ReactExoplayerView extends FrameLayout implements
              }
          }
  
@@ -3035,7 +3037,7 @@ index e16ac96..cce5900 100644
          boolean haveResumePosition = resumeWindow != C.INDEX_UNSET;
          if (haveResumePosition) {
              player.seekTo(resumeWindow, resumePosition);
-@@ -968,11 +1341,23 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -968,11 +1343,23 @@ public class ReactExoplayerView extends FrameLayout implements
  
          Intent intent = new Intent(themedReactContext, VideoPlaybackService.class);
          intent.setAction(MediaSessionService.SERVICE_INTERFACE);
@@ -3063,7 +3065,7 @@ index e16ac96..cce5900 100644
          }
  
          int flags;
-@@ -995,6 +1380,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -995,6 +1382,7 @@ public class ReactExoplayerView extends FrameLayout implements
  
              if(playbackServiceConnection != null) {
                  themedReactContext.unbindService(playbackServiceConnection);
@@ -3071,7 +3073,7 @@ index e16ac96..cce5900 100644
              }
          } catch(Exception e) {
              DebugLog.w(TAG, "Cloud not cleanup playback service");
-@@ -1088,7 +1474,8 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1088,7 +1476,8 @@ public class ReactExoplayerView extends FrameLayout implements
  
                  mediaSourceFactory = new HlsMediaSource.Factory(
                          dataSourceFactory
@@ -3081,7 +3083,7 @@ index e16ac96..cce5900 100644
                  break;
              case CONTENT_TYPE_OTHER:
                  if ("asset".equals(uri.getScheme())) {
-@@ -1100,12 +1487,18 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1100,12 +1489,18 @@ public class ReactExoplayerView extends FrameLayout implements
                      }
                  } else if ("file".equals(uri.getScheme()) ||
                          !useCache) {
@@ -3102,7 +3104,7 @@ index e16ac96..cce5900 100644
                      );
  
                  }
-@@ -1144,12 +1537,63 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1144,12 +1539,63 @@ public class ReactExoplayerView extends FrameLayout implements
                  ? overridenMediaItemBuilder.build()
                  : mediaItemBuilder.build();
  
@@ -3167,7 +3169,7 @@ index e16ac96..cce5900 100644
  
          if (cropStartMs >= 0 && cropEndMs >= 0) {
              return new ClippingMediaSource(mediaSource, cropStartMs * 1000, cropEndMs * 1000);
-@@ -1162,6 +1606,109 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1162,6 +1608,109 @@ public class ReactExoplayerView extends FrameLayout implements
          return mediaSource;
      }
  
@@ -3277,7 +3279,7 @@ index e16ac96..cce5900 100644
      @Nullable
      private List<MediaItem.SubtitleConfiguration> buildSubtitleConfigurations() {
          if (source.getSideLoadedTextTracks() == null || source.getSideLoadedTextTracks().getTracks().isEmpty()) {
-@@ -1183,9 +1730,23 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1183,9 +1732,23 @@ public class ReactExoplayerView extends FrameLayout implements
                      }
                  }
                  
@@ -3302,7 +3304,7 @@ index e16ac96..cce5900 100644
                          .setLabel(label)
                          .setRoleFlags(C.ROLE_FLAG_SUBTITLE);
                  
-@@ -1219,13 +1780,12 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1219,13 +1782,12 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      private void releasePlayer() {
@@ -3319,7 +3321,7 @@ index e16ac96..cce5900 100644
              player.release();
              player.removeListener(this);
              PictureInPictureUtil.applyAutoEnterEnabled(themedReactContext, pictureInPictureParamsBuilder, false);
-@@ -1236,6 +1796,10 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1236,6 +1798,10 @@ public class ReactExoplayerView extends FrameLayout implements
  
              ReactNativeVideoManager.Companion.getInstance().onInstanceRemoved(instanceId, player);
              player = null;
@@ -3330,7 +3332,7 @@ index e16ac96..cce5900 100644
          }
  
          if (adsLoader != null) {
-@@ -1298,14 +1862,14 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1298,14 +1864,14 @@ public class ReactExoplayerView extends FrameLayout implements
                      // Lower the volume
                      if (!view.muted) {
                          activity.runOnUiThread(() ->
@@ -3347,7 +3349,7 @@ index e16ac96..cce5900 100644
                          );
                      }
                  }
-@@ -1515,7 +2079,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1515,7 +2081,7 @@ public class ReactExoplayerView extends FrameLayout implements
                          isUsingContentResolution = true;
                      }
                      eventEmitter.onVideoLoad.invoke(duration, currentPosition, width, height,
@@ -3356,7 +3358,7 @@ index e16ac96..cce5900 100644
                      
                      updateSubtitleButtonVisibility();
                  });
-@@ -1525,7 +2089,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1525,7 +2091,7 @@ public class ReactExoplayerView extends FrameLayout implements
              ArrayList<VideoTrack> videoTracks = getVideoTrackInfo();
  
              eventEmitter.onVideoLoad.invoke(duration, currentPosition, width, height,
@@ -3365,7 +3367,7 @@ index e16ac96..cce5900 100644
  
              updateSubtitleButtonVisibility();
              refreshControlsStyles();
-@@ -1586,7 +2150,17 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1586,7 +2152,17 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      private ArrayList<VideoTrack> getVideoTrackInfo() {
@@ -3384,7 +3386,7 @@ index e16ac96..cce5900 100644
          if (trackSelector == null) {
              // Likely player is unmounting so no video tracks are available anymore
              return videoTracks;
-@@ -1612,6 +2186,72 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1612,6 +2188,72 @@ public class ReactExoplayerView extends FrameLayout implements
          return videoTracks;
      }
  
@@ -3457,7 +3459,7 @@ index e16ac96..cce5900 100644
      private ArrayList<VideoTrack> getVideoTrackInfoFromManifest() {
          return this.getVideoTrackInfoFromManifest(0);
      }
-@@ -1703,7 +2343,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1703,7 +2345,7 @@ public class ReactExoplayerView extends FrameLayout implements
          }
          
          TrackSelectionArray selectionArray = player.getCurrentTrackSelections();
@@ -3466,7 +3468,7 @@ index e16ac96..cce5900 100644
          TrackGroupArray groups = info.getTrackGroups(index);
  
          for (int groupIndex = 0; groupIndex < groups.length; ++groupIndex) {
-@@ -1861,6 +2501,9 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1861,6 +2503,9 @@ public class ReactExoplayerView extends FrameLayout implements
  
      @Override
      public void onTracksChanged(@NonNull Tracks tracks) {
@@ -3476,7 +3478,7 @@ index e16ac96..cce5900 100644
          DebugLog.d(TAG, "onTracksChanged called - updating track information, controls=" + controls);
          
          if (controls) {
-@@ -1890,6 +2533,13 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1890,6 +2535,13 @@ public class ReactExoplayerView extends FrameLayout implements
          updateSubtitleButtonVisibility();
      }
  
@@ -3490,7 +3492,7 @@ index e16ac96..cce5900 100644
      
      private boolean hasBuiltInTextTracks() {
          if (player == null || trackSelector == null) return false;
-@@ -1950,10 +2600,131 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -1950,10 +2602,174 @@ public class ReactExoplayerView extends FrameLayout implements
          }
      }
  
@@ -3542,15 +3544,32 @@ index e16ac96..cce5900 100644
 +        } else {
 +            failedName = "MediaCodec:" + format.sampleMimeType;
 +        }
-+        // Never return to a decoder which already failed for this video.
-+        if (!failedVideoDecoders.add(failedName)) return false;
++        MediaCodecInfo failedInfo = codecFailure != null ? codecFailure.codecInfo
++                : initFailure != null ? initFailure.codecInfo : null;
++        android.media.MediaCodec.CodecException platformError = null;
++        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
++            if (cause instanceof android.media.MediaCodec.CodecException) {
++                platformError = (android.media.MediaCodec.CodecException) cause;
++                break;
++            }
++        }
++        // A recoverable codec error allows reconfiguration. Recreate once per source
++        // or explicit switch, then exclude the failing decoder as usual.
++        boolean retryHardware = !retriedRecoverableHardwareError && !useFfmpegVideoDecoder
++                && failedInfo != null && failedInfo.hardwareAccelerated
++                && !failedVideoDecoders.contains(failedName)
++                && platformError != null && platformError.isRecoverable()
++                && (error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED
++                    || error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED);
++        if (retryHardware) retriedRecoverableHardwareError = true;
++        else if (!failedVideoDecoders.add(failedName)) return false;
 +
 +        boolean nextUseFfmpeg = false;
 +        boolean fallbackSoftware = false;
-+        boolean foundFallback = false;
++        boolean foundFallback = retryHardware;
 +        try {
 +            // 1. Try another hardware MediaCodec first (if one exists and has not failed).
-+            if (!useFfmpegVideoDecoder) {
++            if (!foundFallback && !useFfmpegVideoDecoder) {
 +                for (MediaCodecInfo info : getVideoDecoderInfos(format, format.drmInitData != null)) {
 +                    if (info.hardwareAccelerated && !failedVideoDecoders.contains(info.name) && info.isFormatSupported(format)) {
 +                        nextUseFfmpeg = false;
@@ -3595,6 +3614,32 @@ index e16ac96..cce5900 100644
 +        }
 +        event.putArray("viewTags", tags);
 +        event.putString("mode", fallbackSoftware ? "software" : "hardware");
++        event.putBoolean("retryHardware", retryHardware);
++        // Only codec metadata belongs in exported logs. Never include a source URL or title.
++        StringBuilder details = new StringBuilder(failedName)
++                .append(" error=").append(error.getErrorCodeName())
++                .append(" format=").append(format.sampleMimeType).append(" ").append(format.codecs)
++                .append(" ").append(format.width).append("x").append(format.height)
++                .append(" fps=").append(format.frameRate)
++                .append(" support=").append(exoError.rendererFormatSupport);
++        if (failedInfo != null) {
++            details.append(" hw=").append(failedInfo.hardwareAccelerated);
++            if ("video/hevc".equals(format.sampleMimeType)) {
++                details.append(" advertisedProfileLevels=");
++                for (android.media.MediaCodecInfo.CodecProfileLevel level : failedInfo.getProfileLevels()) {
++                    details.append(level.profile).append("/").append(level.level).append(",");
++                }
++            }
++        }
++        if (platformError != null) {
++            details.append(" diagnostic=").append(platformError.getDiagnosticInfo())
++                    .append(" recoverable=").append(platformError.isRecoverable())
++                    .append(" transient=").append(platformError.isTransient());
++        } else if (error.getCause() != null) {
++            details.append(" cause=").append(error.getCause().getClass().getSimpleName());
++        }
++        details.append(" next=").append(retryHardware ? "HW retry" : nextUseFfmpeg ? "FFmpeg" : fallbackSoftware ? "SW" : "HW");
++        event.putString("details", details.toString());
 +        themedReactContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class)
 +                .emit("VegaVideoDecoderFallback", event);
 +        android.util.Log.d("VegaDecoder", "Recovering video decoder failure (" + failedName + ") with "
@@ -3622,7 +3667,7 @@ index e16ac96..cce5900 100644
          switch(e.errorCode) {
              case PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED:
              case PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED:
-@@ -2031,6 +2802,9 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2031,6 +2847,9 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void onCues(CueGroup cueGroup) {
@@ -3632,18 +3677,19 @@ index e16ac96..cce5900 100644
          if (!cueGroup.cues.isEmpty() && cueGroup.cues.get(0).text != null) {
              String subtitleText = cueGroup.cues.get(0).text.toString();
              eventEmitter.onTextTrackDataChanged.invoke(subtitleText);
-@@ -2061,6 +2835,10 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2061,6 +2880,11 @@ public class ReactExoplayerView extends FrameLayout implements
              }
  
              if (!isSourceEqual) {
 +                useFfmpegVideoDecoder = softwareVideoDecoder;
 +                recoveryVideoDecoderSoftware = null;
 +                failedVideoDecoders.clear();
++                retriedRecoverableHardwareError = false;
 +                decoderSwitchFormat = null;
                  hasVideoEnded = false;
                  playerNeedsSource = true;
                  initializePlayer();
-@@ -2147,6 +2925,12 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2147,6 +2971,12 @@ public class ReactExoplayerView extends FrameLayout implements
                      TrackGroupArray groups = info.getTrackGroups(textRendererIndex);
                      boolean trackFound = false;
                      
@@ -3656,7 +3702,7 @@ index e16ac96..cce5900 100644
                      for (int groupIndex = 0; groupIndex < groups.length; groupIndex++) {
                          TrackGroup group = groups.get(groupIndex);
                          for (int trackIndex = 0; trackIndex < group.length; trackIndex++) {
-@@ -2159,18 +2943,21 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2159,18 +2989,21 @@ public class ReactExoplayerView extends FrameLayout implements
                                  isMatch = true;
                              } else if ("index".equals(type)) {
                                  int targetIndex = ReactBridgeUtils.safeParseInt(value, -1);
@@ -3679,7 +3725,7 @@ index e16ac96..cce5900 100644
                          }
                          if (trackFound) break;
                      }
-@@ -2178,13 +2965,17 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2178,13 +3011,17 @@ public class ReactExoplayerView extends FrameLayout implements
                      if (!trackFound) {
                          DebugLog.w(TAG, "Text track not found for type=" + type + ", value=" + value + 
                              ". Keeping current selection.");
@@ -3698,7 +3744,7 @@ index e16ac96..cce5900 100644
              
              // Give PlayerView time to update its controls
              mainHandler.postDelayed(() -> {
-@@ -2197,6 +2988,101 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2197,6 +3034,101 @@ public class ReactExoplayerView extends FrameLayout implements
          }
      }
  
@@ -3800,7 +3846,7 @@ index e16ac96..cce5900 100644
      public void setSelectedTrack(int trackType, String type, String value) {
          if (player == null || trackSelector == null) return;
  
-@@ -2209,6 +3095,14 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2209,6 +3141,14 @@ public class ReactExoplayerView extends FrameLayout implements
              return;
          }
  
@@ -3815,7 +3861,7 @@ index e16ac96..cce5900 100644
          MappingTrackSelector.MappedTrackInfo info = trackSelector.getCurrentMappedTrackInfo();
          if (info == null) {
              return;
-@@ -2317,6 +3211,15 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2317,6 +3257,15 @@ public class ReactExoplayerView extends FrameLayout implements
              groupIndex = getGroupIndexForDefaultLocale(groups);
          }
  
@@ -3831,7 +3877,7 @@ index e16ac96..cce5900 100644
          if (groupIndex == C.INDEX_UNSET && trackType == C.TRACK_TYPE_VIDEO && groups.length != 0) { // Video auto
              // Add all tracks as valid options for ABR to choose from
              TrackGroup group = groups.get(0);
-@@ -2359,7 +3262,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2359,7 +3308,7 @@ public class ReactExoplayerView extends FrameLayout implements
              DefaultTrackSelector.Parameters.Builder selectionParameters = trackSelector.getParameters()
                      .buildUpon()
                      .setExceedAudioConstraintsIfNecessary(true)
@@ -3840,7 +3886,7 @@ index e16ac96..cce5900 100644
                      .setExceedVideoConstraintsIfNecessary(true)
                      .setRendererDisabled(rendererIndex, false);
  
-@@ -2429,10 +3332,225 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2429,10 +3378,225 @@ public class ReactExoplayerView extends FrameLayout implements
          return groupIndex;
      }
  
@@ -4067,7 +4113,7 @@ index e16ac96..cce5900 100644
      }
  
      public void setSelectedAudioTrack(String type, String value) {
-@@ -2546,9 +3664,7 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2546,9 +3710,7 @@ public class ReactExoplayerView extends FrameLayout implements
  
      public void setMutedModifier(boolean muted) {
          this.muted = muted;
@@ -4078,7 +4124,7 @@ index e16ac96..cce5900 100644
      }
  
      private void changeAudioOutput(AudioOutput output) {
-@@ -2577,18 +3693,77 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2577,18 +3739,77 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void setVolumeModifier(float volume) {

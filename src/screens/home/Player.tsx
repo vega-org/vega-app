@@ -1094,20 +1094,22 @@ const Player = ({route}: Props): React.JSX.Element => {
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
       'VegaVideoDecoderFallback',
-      (event: {viewTags?: number[]; mode?: string}) => {
+      (event: {viewTags?: number[]; mode?: string; retryHardware?: boolean; details?: string}) => {
         const tag = findNodeHandle(nativeVideoViewRef.current);
         if (tag && event.viewTags?.includes(tag)) {
+          if (event.details) console.warn('[VegaDecoder]', event.details);
           decoderRestartRef.current = true;
           setPlaybackError(null);
           if (event.mode === 'software' || event.mode === 'hardware') {
             setDecoderMode(event.mode);
           }
-          if (manualDecoderModeRef.current) {
-            setToast('Decoder failed. Using the fallback decoder.', 2500);
-            manualDecoderModeRef.current = null;
-          } else if (event.mode === 'software') {
-            setToast('Hardware decoder failed. Switched to software decoder.', 2500);
+          if (event.retryHardware) return;
+          if (event.mode === 'software') {
+            setToast('Using software decoding (SW) for this video.', 2500);
+          } else if (manualDecoderModeRef.current) {
+            setToast('Using hardware decoding (HW) for this video.', 2500);
           }
+          manualDecoderModeRef.current = null;
         }
       },
     );
@@ -1121,8 +1123,8 @@ const Player = ({route}: Props): React.JSX.Element => {
         setDecoderMode(status.mode);
         if (manualDecoderModeRef.current && status.mode !== manualDecoderModeRef.current) {
           setToast('Selected decoder unavailable. Using the fallback decoder.', 2500);
-          manualDecoderModeRef.current = null;
         }
+        manualDecoderModeRef.current = null;
       }
     }).catch(() => {});
   }, [setToast]);
