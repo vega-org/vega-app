@@ -218,9 +218,9 @@ describe('trakt client, credentials, oauth, and api', () => {
     const showCode = jest.fn(() => controller.abort());
     await trakt.connect(showCode, controller.signal);
 
-    expect(showCode).toHaveBeenCalledWith('ABCD', 'https://trakt.tv/activate');
+    expect(showCode).toHaveBeenCalledWith('ABCD', 'https://auth.trakt.tv/activate');
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://api.trakt.tv/oauth/device/code',
+      'https://auth.trakt.tv/oauth/device/code',
       expect.objectContaining({
         headers: expect.objectContaining({'trakt-api-key': 'custom-id'}),
       }),
@@ -352,7 +352,7 @@ describe('trakt client, credentials, oauth, and api', () => {
     await trakt.disconnect();
     expect(trakt.account()).toBeUndefined();
     expect(fetchMock).toHaveBeenLastCalledWith(
-      'https://api.trakt.tv/oauth/revoke',
+      'https://auth.trakt.tv/oauth/revoke',
       expect.objectContaining({
         body: JSON.stringify({client_id: 'build-id', client_secret: 'build-secret', token: 'newer-tok'}),
       }),
@@ -378,6 +378,11 @@ describe('trakt client, credentials, oauth, and api', () => {
     await jest.advanceTimersByTimeAsync(1000);
     await connectPromise;
 
+    expect(fetchMock.mock.calls.slice(0, 3).map(([url]) => url)).toEqual([
+      'https://auth.trakt.tv/oauth/device/code',
+      'https://auth.trakt.tv/oauth/device/token',
+      'https://api.trakt.tv/users/settings',
+    ]);
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
       client_id: 'pkce-client-id',
       code: 'dev-pkce',
@@ -389,6 +394,7 @@ describe('trakt client, credentials, oauth, and api', () => {
       )
       .mockResolvedValueOnce(jsonResponse({title: 'Pilot'}));
     await trakt.episodeTitle({kind: 'series', id: '1', episode: {season: 1, episode: 1}});
+    expect(fetchMock.mock.calls[3][0]).toBe('https://auth.trakt.tv/oauth/token');
     expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({
       client_id: 'pkce-client-id',
       grant_type: 'refresh_token',

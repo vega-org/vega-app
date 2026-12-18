@@ -111,7 +111,8 @@ async function send<T>(path: string, body?: object, token?: string, signal?: Abo
   signal?.addEventListener('abort', abort);
   const timeout = setTimeout(abort, 20000);
   try {
-    const response = await fetch('https://api.trakt.tv/' + path, {
+    const baseUrl = path.startsWith('oauth/') ? 'https://auth.trakt.tv/' : 'https://api.trakt.tv/';
+    const response = await fetch(baseUrl + path, {
       method: body ? 'POST' : 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -191,7 +192,7 @@ export const connect: Tracker['connect'] = async (showCode, signal) => {
   const expires = Date.now() + device.expires_in * 1000;
   let delay = Math.max(1, device.interval) * 1000;
   if (signal.aborted) return;
-  showCode(device.user_code, device.verification_url || 'https://trakt.tv/activate');
+  showCode(device.user_code, device.verification_url || 'https://auth.trakt.tv/activate');
   while (Date.now() < expires) {
     await wait(delay, signal);
     if (signal.aborted) return;
