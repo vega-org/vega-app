@@ -152,6 +152,19 @@ export class ProviderManager {
     }
     return value as T[];
   }
+  private sanitizeCatalogList(value: unknown): Catalog[] {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+    return value.filter(
+      (entry): entry is Catalog =>
+        Boolean(entry) &&
+        typeof entry === 'object' &&
+        typeof (entry as Catalog).title === 'string' &&
+        (entry as Catalog).title.trim().length > 0 &&
+        typeof (entry as Catalog).filter === 'string',
+    );
+  }
   getCatalog = async ({
     providerValue,
     signal,
@@ -192,9 +205,12 @@ export class ProviderManager {
   };
   getGenres = async ({
     providerValue,
+    signal,
   }: {
     providerValue: string;
+    signal?: AbortSignal;
   }): Promise<Catalog[]> => {
+    throwIfProviderAborted(signal);
     const catalogModule = this.getModule(providerValue, 'catalog');
     if (!catalogModule) {
       return [];
@@ -202,14 +218,59 @@ export class ProviderManager {
     try {
       const moduleExports = await this.executeModule<{
         genres?: Catalog[] | (() => Promise<Catalog[]> | Catalog[]);
-      }>(catalogModule, providerValue);
+      }>(catalogModule, providerValue, undefined, {}, signal);
       let genres = moduleExports?.genres;
       if (typeof genres === 'function') {
         genres = await (genres as any)();
       }
       return this.requireArray<Catalog>(genres ?? [], providerValue, 'genres');
     } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
       console.error('Error loading genres:', error);
+      throw new Error(
+        getErrorMessage(
+          error,
+          `Invalid catalog module for provider: ${providerValue}`,
+        ),
+      );
+    }
+  };
+  getCatalogAndGenres = async ({
+    providerValue,
+    signal,
+  }: {
+    providerValue: string;
+    signal?: AbortSignal;
+  }): Promise<{catalog: Catalog[]; genres: Catalog[]}> => {
+    throwIfProviderAborted(signal);
+    const catalogModule = this.getModule(providerValue, 'catalog');
+    if (!catalogModule) {
+      return {catalog: [], genres: []};
+    }
+    try {
+      const moduleExports = await this.executeModule<{
+        catalog?: Catalog[] | (() => Promise<Catalog[]> | Catalog[]);
+        genres?: Catalog[] | (() => Promise<Catalog[]> | Catalog[]);
+      }>(catalogModule, providerValue, undefined, {}, signal);
+      let catalog = moduleExports?.catalog;
+      if (typeof catalog === 'function') {
+        catalog = await (catalog as any)();
+      }
+      let genres = moduleExports?.genres;
+      if (typeof genres === 'function') {
+        genres = await (genres as any)();
+      }
+      return {
+        catalog: this.sanitizeCatalogList(catalog),
+        genres: this.sanitizeCatalogList(genres),
+      };
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+      console.error('Error loading catalog and genres:', error);
       throw new Error(
         getErrorMessage(
           error,

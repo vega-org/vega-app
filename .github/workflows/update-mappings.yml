@@ -1,0 +1,41 @@
+name: Update anime mappings
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: anime-mappings
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Build and validate the SQLite index
+        run: python mappings/generate.py
+      - name: Publish changed data and pin its download to the database commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- mappings/anime.sqlite.gz; then
+            echo "Dataset unchanged."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add mappings/anime.sqlite.gz
+          git commit -m 'Refresh anime episode mappings'
+          jq --arg commit "$(git rev-parse HEAD)" '.commit = $commit' mappings/manifest.json > "$RUNNER_TEMP/manifest.json"
+          cp "$RUNNER_TEMP/manifest.json" mappings/manifest.json
+          git add mappings/manifest.json
+          git commit -m 'Pin anime mapping manifest to verified database'
+          git push origin HEAD:main
+          curl -fsS --retry 2 https://purge.jsdelivr.net/gh/vega-org/vega-app@main/mappings/manifest.json || echo "::warning::Manifest will refresh at CDN expiry"

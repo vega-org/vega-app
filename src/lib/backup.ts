@@ -12,6 +12,10 @@ import {
 } from './storage/extensionStorage';
 import useContentStore from './zustand/contentStore';
 import useThemeStore from './zustand/themeStore';
+import {
+  normalizeHiddenNavigationTabs,
+  normalizeNavigationTabOrder,
+} from './navigation/navigationTabs';
 import {createLibraryBackup, restoreLibraryBackup, validateLibraryBackup, type LibraryBackup} from './libraryBackup';
 import {
   createFollowedShowsBackup,
@@ -19,6 +23,12 @@ import {
   validateFollowedShowsBackup,
   type FollowedShowsBackup,
 } from './followedShowsBackup';
+import {
+  createFeedBackup,
+  restoreFeedBackup,
+  validateFeedBackup,
+  type FeedBackup,
+} from './feed/feedBackup';
 import useContinueWatchingStore, {type ContinueWatchingItem} from './zustand/continueWatchingStore';
 import {watchProgressStorage, type WatchProgress} from './storage/WatchProgressStorage';
 
@@ -33,6 +43,7 @@ export type BackupSelection = {
   history: boolean;
   progress: boolean;
   followedShows: boolean;
+  feed: boolean;
 };
 const ALL_SECTIONS: BackupSelection = {
   settings: true,
@@ -41,6 +52,7 @@ const ALL_SECTIONS: BackupSelection = {
   history: true,
   progress: true,
   followedShows: true,
+  feed: true,
 };
 
 type SettingType = 'bool' | 'string' | 'number' | 'array';
@@ -64,6 +76,8 @@ const BACKUP_SETTINGS: Record<string, SettingType> = {
   [SettingsKeys.GLASS_TAB_BAR]: 'bool',
   [SettingsKeys.HIDE_GLASS_TAB_BAR_IN_SUBPAGES]: 'bool',
   [SettingsKeys.HIDE_DOWNLOADS_TAB]: 'bool',
+  [SettingsKeys.NAVIGATION_TAB_ORDER]: 'array',
+  [SettingsKeys.HIDDEN_NAVIGATION_TABS]: 'array',
   [SettingsKeys.SHOW_CONTINUE_WATCHING]: 'bool',
   [SettingsKeys.HIDE_ADULT_PROVIDERS]: 'bool',
   [SettingsKeys.HIDE_ADULT_FROM_CONTINUE_WATCHING]: 'bool',
@@ -160,6 +174,7 @@ export interface VegaBackup {
   history?: ContinueWatchingItem[];
   progress?: Record<string, WatchProgress>;
   followedShows?: FollowedShowsBackup;
+  feed?: FeedBackup;
 }
 
 export const getBackupSectionLabels = (backup: VegaBackup): string[] =>
@@ -170,6 +185,7 @@ export const getBackupSectionLabels = (backup: VegaBackup): string[] =>
     backup.history !== undefined && 'watch history',
     backup.progress !== undefined && 'watch progress',
     backup.followedShows !== undefined && 'followed shows',
+    backup.feed !== undefined && 'feed',
   ].filter((label): label is string => Boolean(label));
 
 const readSetting = (key: string, type: SettingType) => {
@@ -357,7 +373,8 @@ export function createBackup(selection: Partial<BackupSelection> = ALL_SECTIONS)
     !selection.providers &&
     !selection.history &&
     !selection.progress &&
-    !selection.followedShows
+    !selection.followedShows &&
+    !selection.feed
   ) {
     throw new Error('Select at least one section to back up');
   }
@@ -398,6 +415,7 @@ export function createBackup(selection: Partial<BackupSelection> = ALL_SECTIONS)
     ...(selection.history ? {history: useContinueWatchingStore.getState().items} : {}),
     ...(selection.progress ? {progress: watchProgressStorage.getAllProgress()} : {}),
     ...(selection.followedShows ? {followedShows: createFollowedShowsBackup()} : {}),
+    ...(selection.feed ? {feed: createFeedBackup()} : {}),
   };
 }
 
@@ -414,7 +432,7 @@ export const parseBackup = (text: string): VegaBackup => {
   if (data.version > BACKUP_VERSION) {
     throw new Error('This backup was made by a newer version of Vega');
   }
-  const {settings, providers, library, history, progress, followedShows} = data;
+  const {settings, providers, library, history, progress, followedShows, feed} = data;
   const settingsValid = settings !== undefined && settings !== null &&
     typeof settings === 'object' && !Array.isArray(settings);
   const providersValid = providers !== undefined && providers !== null &&
@@ -424,13 +442,14 @@ export const parseBackup = (text: string): VegaBackup => {
   if ((settings !== undefined && !settingsValid) ||
     (providers !== undefined && !providersValid) ||
     (data.version < 2 && (!settingsValid || !providersValid)) ||
-    (settings === undefined && providers === undefined && library === undefined && history === undefined && progress === undefined && followedShows === undefined)) {
+    (settings === undefined && providers === undefined && library === undefined && history === undefined && progress === undefined && followedShows === undefined && feed === undefined)) {
     throw new Error('This backup file is incomplete');
   }
   validateLibraryBackup(data.library);
   validateHistoryBackup(data.history);
   validateProgressBackup(data.progress);
   validateFollowedShowsBackup(data.followedShows);
+  validateFeedBackup(data.feed);
   return data;
 };
 
@@ -452,11 +471,34 @@ const restoreSettingsSection = (
   if (mode !== 'merge') {
     for (const [key, type] of Object.entries(BACKUP_SETTINGS)) {
       const value = settings[key];
-      if (isValidSetting(value, type)) {
+      if (!isValidSetting(value, type)) {
+        continue;
+      }
+      if (key === SettingsKeys.NAVIGATION_TAB_ORDER) {
+        writeSetting(key, type, normalizeNavigationTabOrder(value as string[]));
+      } else if (key === SettingsKeys.HIDDEN_NAVIGATION_TABS) {
+        const normalizedHidden = normalizeHiddenNavigationTabs(value as string[]);
+        writeSetting(key, type, normalizedHidden);
+        mainStorage.setBool(
+          SettingsKeys.HIDE_DOWNLOADS_TAB,
+          normalizedHidden.includes('DownloadsStack'),
+        );
+      } else if (key === SettingsKeys.HIDE_DOWNLOADS_TAB) {
+        writeSetting(key, type, value);
+        if (!isValidSetting(settings[SettingsKeys.HIDDEN_NAVIGATION_TABS], 'array')) {
+          mainStorage.setArray(
+            SettingsKeys.HIDDEN_NAVIGATION_TABS,
+            value ? ['DownloadsStack'] : [],
+          );
+        }
+      } else {
         writeSetting(key, type, value);
       }
     }
     syncThemeStoreFromStorage();
+    const {default: navigationPreferencesStore} =
+      require('./zustand/navigationPreferencesStore') as typeof import('./zustand/navigationPreferencesStore');
+    navigationPreferencesStore?.getState?.()?.syncFromStorage?.();
     return;
   }
 
@@ -491,13 +533,38 @@ const restoreSettingsSection = (
       continue;
     }
     if (!mainStorage.hasKey(key)) {
-      writeSetting(key, type, value);
+      if (key === SettingsKeys.NAVIGATION_TAB_ORDER) {
+        writeSetting(key, type, normalizeNavigationTabOrder(value as string[]));
+      } else if (key === SettingsKeys.HIDDEN_NAVIGATION_TABS) {
+        const normalizedHidden = normalizeHiddenNavigationTabs(value as string[]);
+        writeSetting(key, type, normalizedHidden);
+        mainStorage.setBool(
+          SettingsKeys.HIDE_DOWNLOADS_TAB,
+          normalizedHidden.includes('DownloadsStack'),
+        );
+      } else if (key === SettingsKeys.HIDE_DOWNLOADS_TAB) {
+        writeSetting(key, type, value);
+        if (
+          !mainStorage.hasKey(SettingsKeys.HIDDEN_NAVIGATION_TABS) &&
+          !isValidSetting(settings[SettingsKeys.HIDDEN_NAVIGATION_TABS], 'array')
+        ) {
+          mainStorage.setArray(
+            SettingsKeys.HIDDEN_NAVIGATION_TABS,
+            value ? ['DownloadsStack'] : [],
+          );
+        }
+      } else {
+        writeSetting(key, type, value);
+      }
     }
   }
 
   if (wroteThemeAccent) {
     syncThemeStoreFromStorage();
   }
+  const {default: navigationPreferencesStore} =
+    require('./zustand/navigationPreferencesStore') as typeof import('./zustand/navigationPreferencesStore');
+  navigationPreferencesStore?.getState?.()?.syncFromStorage?.();
 };
 
 const restoreProvidersSection = (
@@ -637,10 +704,12 @@ export const restoreBackup = (
   validateHistoryBackup(backup.history);
   validateProgressBackup(backup.progress);
   validateFollowedShowsBackup(backup.followedShows);
+  validateFeedBackup(backup.feed);
   restoreLibraryBackup(backup.library, {mode});
   restoreHistoryBackup(backup.history);
   restoreProgressBackup(backup.progress);
   restoreFollowedShowsBackup(backup.followedShows, {mode});
+  restoreFeedBackup(backup.feed, {mode});
   restoreSettingsSection(backup.settings, mode);
   restoreProvidersSection(backup.providers, mode);
 };

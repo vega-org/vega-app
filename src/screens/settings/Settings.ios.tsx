@@ -3,7 +3,6 @@ import {
   Keyboard,
   Pressable,
   ScrollView,
-  StyleSheet,
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -29,6 +28,11 @@ import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStor
 import {ProviderExtension, settingsStorage} from '../../lib/storage';
 import useContentStore from '../../lib/zustand/contentStore';
 import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
+import {
+  getHiddenNavigationTabsInOrder,
+  isNavigationTabHidden,
+  NAVIGATION_TAB_META,
+} from '../../lib/navigation/navigationTabs';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import useThemeStore from '../../lib/zustand/themeStore';
 import {useM3Colors} from '../../theme/M3PaletteContext';
@@ -64,8 +68,16 @@ const Settings = ({navigation}: Props) => {
   const provider = useBrowsingProvider();
   const setProvider = useContentStore(state => state.setProvider);
   const installedProviders = useVisibleInstalledProviders();
-  const hideDownloadsTab = useNavigationPreferencesStore(
-    state => state.hideDownloadsTab,
+  const navigationTabOrder = useNavigationPreferencesStore(
+    state => state.navigationTabOrder,
+  );
+  const hiddenNavigationTabs = useNavigationPreferencesStore(
+    state => state.hiddenNavigationTabs,
+  );
+  const hiddenTabs = useMemo(
+    () =>
+      getHiddenNavigationTabsInOrder(navigationTabOrder, hiddenNavigationTabs),
+    [navigationTabOrder, hiddenNavigationTabs],
   );
   const themeMode = useThemeStore(state => state.mode);
   const followedShowsCount = useFollowedShowsStore(state => state.shows.length);
@@ -106,9 +118,13 @@ const Settings = ({navigation}: Props) => {
           ignoreAndroidSystemSettings: false,
         });
       }
+      if (isNavigationTabHidden('HomeStack', hiddenNavigationTabs)) {
+        navigation.navigate('HomeStack');
+        return;
+      }
       tabNavigation.navigate('HomeStack');
     },
-    [setProvider, tabNavigation],
+    [hiddenNavigationTabs, navigation, setProvider, tabNavigation],
   );
 
   return (
@@ -168,6 +184,10 @@ const Settings = ({navigation}: Props) => {
                         switch (result.route) {
                           case 'Settings':
                           case 'Extensions':
+                          case 'HomeStack':
+                          case 'FeedStack':
+                          case 'SearchStack':
+                          case 'WatchListStack':
                           case 'DownloadsStack':
                           case 'PlayerControlSettings':
                             navigation.navigate(result.route);
@@ -346,6 +366,24 @@ const Settings = ({navigation}: Props) => {
                 <DnsPreference />
               </SettingsSection>
 
+              {hiddenTabs.length > 0 && (
+                <SettingsSection title="Navigation">
+                  {hiddenTabs.map((tabId, index) => {
+                    const meta = NAVIGATION_TAB_META[tabId];
+                    return (
+                      <SettingsRow
+                        key={tabId}
+                        title={meta.label}
+                        description={meta.settingsDescription}
+                        icon={meta.icon}
+                        divider={index < hiddenTabs.length - 1}
+                        onPress={() => navigation.navigate(tabId)}
+                      />
+                    );
+                  })}
+                </SettingsSection>
+              )}
+
               <SettingsSection title="Options">
                 <SettingsRow title="Social & Tracking" description="Trakt, MyAnimeList and AniList" icon="broadcast"
                   onPress={() => navigation.navigate('DiscordPresence')} />
@@ -383,14 +421,6 @@ const Settings = ({navigation}: Props) => {
                   icon="play-circle-outline"
                   onPress={() => navigation.navigate('PlayerSettings')}
                 />
-                {hideDownloadsTab ? (
-                  <SettingsRow
-                    title="Downloads"
-                    description="Manage saved videos and active downloads"
-                    icon="download-circle-outline"
-                    onPress={() => navigation.navigate('DownloadsStack')}
-                  />
-                ) : null}
                 <SettingsRow
                   title="Data management"
                   description="Backups, cache, watch progress, and sync"

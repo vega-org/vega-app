@@ -119,7 +119,7 @@ const Search = () => {
   useEffect(() => {
     const tabNavigation =
       navigation.getParent<BottomTabNavigationProp<TabStackParamList>>();
-    if (!tabNavigation) {
+    if (!tabNavigation || tabNavigation.getState?.()?.type !== 'tab') {
       return;
     }
 

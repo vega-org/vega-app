@@ -30,12 +30,26 @@ it.each([
   'Bottom bar style',
   'Hide glass bar on subpages',
   'Tab bar labels',
-  'Hide downloads tab',
+  'Navigation tabs',
   'Hamburger menu',
   'Continue watching',
+  'Show hero',
+  'Show search',
 ])('routes the %s search result to Appearance', label => {
   expect(searchSettings(label, {isTV: false, isPlayStore: false})).toContainEqual(
     expect.objectContaining({label, page: 'Appearance', route: 'Appearance'}),
+  );
+});
+
+it('finds Navigation tabs when searching for hide downloads', () => {
+  expect(
+    searchSettings('hide downloads', {isTV: false, isPlayStore: false}),
+  ).toContainEqual(
+    expect.objectContaining({
+      label: 'Navigation tabs',
+      page: 'Appearance',
+      route: 'Appearance',
+    }),
   );
 });
 

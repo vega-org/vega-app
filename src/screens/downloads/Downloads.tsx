@@ -16,6 +16,7 @@ import ReactNativeHapticFeedback, {
   HapticFeedbackTypes,
 } from 'react-native-haptic-feedback';
 import type {DownloadsStackParamList} from '../../App';
+import {navigateToTabDestination} from '../../lib/navigation/navigationTabs';
 import MediaPosterCard from '../../components/MediaPosterCard';
 import AppText from '../../components/ui/Text';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
@@ -520,7 +521,12 @@ const Downloads = () => {
               onExploreLayout={updateExploreButtonNode}
               preferredFocus={currentDownloads.length === 0}
               onExplore={() => {
-                navigation.getParent<any>()?.navigate('HomeStack');
+                navigateToTabDestination(
+                  navigation as any,
+                  'HomeStack',
+                  undefined,
+                  settingsStorage.getHiddenNavigationTabs?.(),
+                );
               }}
             />
           ) : null

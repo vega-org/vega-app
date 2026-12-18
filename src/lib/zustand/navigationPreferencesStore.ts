@@ -1,4 +1,11 @@
 import {create} from 'zustand';
+import {
+  DEFAULT_NAVIGATION_TAB_ORDER,
+  normalizeHiddenNavigationTabs,
+  normalizeNavigationTabOrder,
+  type HideableNavigationTabId,
+  type NavigationTabId,
+} from '../navigation/navigationTabs';
 import {settingsStorage} from '../storage';
 
 interface NavigationPreferencesState {
@@ -8,6 +15,12 @@ interface NavigationPreferencesState {
   setHideGlassTabBarInSubpages: (hide: boolean) => void;
   showTabBarLabels: boolean;
   setShowTabBarLabels: (show: boolean) => void;
+  navigationTabOrder: NavigationTabId[];
+  setNavigationTabOrder: (order: readonly NavigationTabId[]) => void;
+  hiddenNavigationTabs: HideableNavigationTabId[];
+  setHiddenNavigationTabs: (tabs: readonly HideableNavigationTabId[]) => void;
+  toggleNavigationTabHidden: (tab: NavigationTabId) => void;
+  resetNavigationTabs: () => void;
   hideDownloadsTab: boolean;
   setHideDownloadsTab: (hide: boolean) => void;
   showContinueWatching: boolean;
@@ -29,38 +42,53 @@ interface NavigationPreferencesState {
   syncFromStorage: () => void;
 }
 
-const readNavigationPreferences = () => ({
-  glassTabBar: settingsStorage.isGlassTabBarEnabled(),
-  hideGlassTabBarInSubpages: settingsStorage.hideGlassTabBarInSubpages(),
-  showTabBarLabels:
-    typeof settingsStorage.showTabBarLabels === 'function'
-      ? settingsStorage.showTabBarLabels()
-      : true,
-  hideDownloadsTab: settingsStorage.hideDownloadsTab(),
-  showContinueWatching: settingsStorage.showContinueWatching(),
-  showHeroLibraryButton: settingsStorage.showHeroLibraryButton(),
-  hideAdultProviders: settingsStorage.hideAdultProviders(),
-  hideAdultFromContinueWatching:
-    typeof settingsStorage.hideAdultFromContinueWatching === 'function'
-      ? settingsStorage.hideAdultFromContinueWatching()
-      : true,
-  holdPreviewEnabled:
-    typeof settingsStorage.isHoldPreviewEnabled === 'function'
-      ? settingsStorage.isHoldPreviewEnabled()
-      : true,
-  holdPreviewOnlyWhileHolding:
-    typeof settingsStorage.isHoldPreviewOnlyWhileHolding === 'function'
-      ? settingsStorage.isHoldPreviewOnlyWhileHolding()
-      : false,
-  showHamburgerMenu:
-    typeof settingsStorage.showHamburgerMenu === 'function'
-      ? settingsStorage.showHamburgerMenu()
-      : true,
-  disableDrawer:
-    typeof settingsStorage.getBool === 'function'
-      ? settingsStorage.getBool('disableDrawer')
-      : false,
-});
+const readNavigationPreferences = () => {
+  const hiddenNavigationTabs =
+    typeof settingsStorage.getHiddenNavigationTabs === 'function'
+      ? settingsStorage.getHiddenNavigationTabs()
+      : settingsStorage.hideDownloadsTab()
+        ? (['DownloadsStack'] as HideableNavigationTabId[])
+        : [];
+  const navigationTabOrder =
+    typeof settingsStorage.getNavigationTabOrder === 'function'
+      ? settingsStorage.getNavigationTabOrder()
+      : [...DEFAULT_NAVIGATION_TAB_ORDER];
+
+  return {
+    glassTabBar: settingsStorage.isGlassTabBarEnabled(),
+    hideGlassTabBarInSubpages: settingsStorage.hideGlassTabBarInSubpages(),
+    showTabBarLabels:
+      typeof settingsStorage.showTabBarLabels === 'function'
+        ? settingsStorage.showTabBarLabels()
+        : false,
+    navigationTabOrder,
+    hiddenNavigationTabs,
+    hideDownloadsTab: hiddenNavigationTabs.includes('DownloadsStack'),
+    showContinueWatching: settingsStorage.showContinueWatching(),
+    showHeroLibraryButton: settingsStorage.showHeroLibraryButton(),
+    hideAdultProviders: settingsStorage.hideAdultProviders(),
+    hideAdultFromContinueWatching:
+      typeof settingsStorage.hideAdultFromContinueWatching === 'function'
+        ? settingsStorage.hideAdultFromContinueWatching()
+        : true,
+    holdPreviewEnabled:
+      typeof settingsStorage.isHoldPreviewEnabled === 'function'
+        ? settingsStorage.isHoldPreviewEnabled()
+        : true,
+    holdPreviewOnlyWhileHolding:
+      typeof settingsStorage.isHoldPreviewOnlyWhileHolding === 'function'
+        ? settingsStorage.isHoldPreviewOnlyWhileHolding()
+        : false,
+    showHamburgerMenu:
+      typeof settingsStorage.showHamburgerMenu === 'function'
+        ? settingsStorage.showHamburgerMenu()
+        : true,
+    disableDrawer:
+      typeof settingsStorage.getBool === 'function'
+        ? settingsStorage.getBool('disableDrawer')
+        : false,
+  };
+};
 
 const useNavigationPreferencesStore = create<NavigationPreferencesState>(
   set => ({
@@ -79,9 +107,77 @@ const useNavigationPreferencesStore = create<NavigationPreferencesState>(
       }
       set({showTabBarLabels: show});
     },
+    setNavigationTabOrder: order => {
+      const normalized = normalizeNavigationTabOrder(order);
+      if (typeof settingsStorage.setNavigationTabOrder === 'function') {
+        settingsStorage.setNavigationTabOrder(normalized);
+      }
+      set({navigationTabOrder: normalized});
+    },
+    setHiddenNavigationTabs: tabs => {
+      const normalized = normalizeHiddenNavigationTabs(tabs);
+      if (typeof settingsStorage.setHiddenNavigationTabs === 'function') {
+        settingsStorage.setHiddenNavigationTabs(normalized);
+      } else {
+        settingsStorage.setHideDownloadsTab(normalized.includes('DownloadsStack'));
+      }
+      set({
+        hiddenNavigationTabs: normalized,
+        hideDownloadsTab: normalized.includes('DownloadsStack'),
+      });
+    },
+    toggleNavigationTabHidden: tab => {
+      if (tab === 'SettingsStack') {
+        return;
+      }
+      set(state => {
+        const isHidden = state.hiddenNavigationTabs.includes(tab);
+        const next = normalizeHiddenNavigationTabs(
+          isHidden
+            ? state.hiddenNavigationTabs.filter(item => item !== tab)
+            : [...state.hiddenNavigationTabs, tab],
+        );
+        if (typeof settingsStorage.setHiddenNavigationTabs === 'function') {
+          settingsStorage.setHiddenNavigationTabs(next);
+        } else {
+          settingsStorage.setHideDownloadsTab(next.includes('DownloadsStack'));
+        }
+        return {
+          hiddenNavigationTabs: next,
+          hideDownloadsTab: next.includes('DownloadsStack'),
+        };
+      });
+    },
+    resetNavigationTabs: () => {
+      const defaultOrder = [...DEFAULT_NAVIGATION_TAB_ORDER];
+      const defaultHidden: HideableNavigationTabId[] = [];
+      if (typeof settingsStorage.setNavigationTabOrder === 'function') {
+        settingsStorage.setNavigationTabOrder(defaultOrder);
+      }
+      if (typeof settingsStorage.setHiddenNavigationTabs === 'function') {
+        settingsStorage.setHiddenNavigationTabs(defaultHidden);
+      } else {
+        settingsStorage.setHideDownloadsTab(false);
+      }
+      set({
+        navigationTabOrder: defaultOrder,
+        hiddenNavigationTabs: defaultHidden,
+        hideDownloadsTab: false,
+      });
+    },
     setHideDownloadsTab: hide => {
       settingsStorage.setHideDownloadsTab(hide);
-      set({hideDownloadsTab: hide});
+      set(state => {
+        const next = normalizeHiddenNavigationTabs(
+          hide
+            ? [...state.hiddenNavigationTabs, 'DownloadsStack']
+            : state.hiddenNavigationTabs.filter(tab => tab !== 'DownloadsStack'),
+        );
+        return {
+          hiddenNavigationTabs: next,
+          hideDownloadsTab: hide,
+        };
+      });
     },
     setShowContinueWatching: show => {
       settingsStorage.setShowContinueWatching(show);

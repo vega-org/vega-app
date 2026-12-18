@@ -2,9 +2,9 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {type NavigationAction, useNavigation, usePreventRemove} from '@react-navigation/native';
 import type {RootStackParamList} from '../../App';
 import type {EpisodeLink} from '../../lib/providers/types';
+import {animeServices, trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
 import {createPlayback} from '../../lib/tracking/playback';
 import {trackers} from '../../lib/tracking/registry';
-import type {Tracker} from '../../lib/tracking/types';
 import {TrackingDialog} from './TrackingDialog';
 
 export function usePlaybackTracking(params: RootStackParamList['Player'], item: EpisodeLink,
@@ -34,7 +34,7 @@ export function usePlaybackTracking(params: RootStackParamList['Player'], item: 
     params.infoUrl, params.primaryTitle, params.providerValue, params.type, params.isAnime, params.imdbId, params.tmdbId, params.secondaryTitle]);
   const [preventRemove, setPreventRemove] = useState(false);
   const [pendingNavAction, setPendingNavAction] = useState<NavigationAction | null>(null);
-  const [waiting, setWaiting] = useState<Tracker[]>([]);
+  const [waiting, setWaiting] = useState<TrackerChoice[]>([]);
   const continuation = useRef<(() => void) | undefined>(undefined);
   const pause = useRef(pausePlayer);
   pause.current = pausePlayer;
@@ -50,7 +50,7 @@ export function usePlaybackTracking(params: RootStackParamList['Player'], item: 
     if (!prompts.length) return proceed();
     continuation.current = proceed;
     pause.current();
-    setWaiting(prompts);
+    setWaiting(animeServices.every(service => prompts.includes(service)) ? trackingChoices(prompts) : prompts);
   }, [session]);
   usePreventRemove(preventRemove, ({data}) => leave(() => setPendingNavAction(data.action)));
   useEffect(() => {
@@ -73,8 +73,9 @@ export function usePlaybackTracking(params: RootStackParamList['Player'], item: 
     setWaiting([]);
     proceed?.();
   };
-  const dialog = session && waiting.length ?
-    <TrackingDialog key={waiting[0].id} tracker={waiting[0]} content={session.content}
-      confirmation={session.suggestion} onClose={close}/> : null;
+  const prompt = session && waiting.length ? session.promptFor(waiting[0].id) : undefined;
+  const dialog = prompt ?
+    <TrackingDialog key={waiting[0].id} tracker={waiting[0]} content={prompt.content}
+      confirmation={prompt.suggestion} onClose={close}/> : null;
   return {session, progress, leave, dialog};
 }

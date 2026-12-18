@@ -1,4 +1,6 @@
-import React, {useCallback, useState} from 'react';
+import {combinedSetting, setCombined} from '../../lib/tracking/combined';
+import {subscribeTrackingStorage} from '../../lib/tracking/storage';
+import React, {useCallback, useState, useSyncExternalStore} from 'react';
 import {BackHandler, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -14,6 +16,7 @@ import {
   clearDiscordPresence,
   setExploringPresence,
 } from '../../lib/discord/discordPresence';
+import {MappingSettings} from '../../components/tracking/MappingSettings';
 import {TrackingAccount} from '../../components/tracking/Account';
 import {trackers} from '../../lib/tracking/registry';
 import {settingsStorage} from '../../lib/storage';
@@ -24,6 +27,9 @@ type Props = NativeStackScreenProps<SettingsStackParamList, 'DiscordPresence'>;
 
 export default function DiscordPresence({navigation}: Props) {
   const colors = useM3Colors();
+  const combined = useSyncExternalStore(subscribeTrackingStorage, combinedSetting);
+  const animeConnected = useSyncExternalStore(subscribeTrackingStorage,
+    () => trackers.some(service => service.animeList && service.account()));
   const [enabled, setEnabled] = useState(() =>
     settingsStorage.isDiscordPresenceEnabled(),
   );
@@ -88,6 +94,12 @@ export default function DiscordPresence({navigation}: Props) {
             Social & Tracking
           </AppText>
         </View>
+        {animeConnected && <MappingSettings/>}
+        {combined !== undefined && <SettingsSection title="Anime tracking">
+          <SettingsSwitchRow title="Combine MAL & AniList"
+            description="Match once and update both lists. Each account keeps its automatic tracking settings."
+            value={combined} onValueChange={setCombined}/>
+        </SettingsSection>}
         {trackers.map(tracker => <TrackingAccount key={tracker.id} tracker={tracker}/>)}
         {isDiscordPresenceSupported() && <SettingsSection title="Discord Rich Presence">
           <SettingsSwitchRow
