@@ -2099,6 +2099,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       <TVTouchable
         accessibilityRole="button"
         accessibilityLabel={`${accessibilityName}, ${label}`}
+        focusBorderColor={focusBorderColor}
         focusBorderRadius={12}
         onPress={onPress}
         style={{
@@ -2172,6 +2173,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         <TVTouchable
           className="mt-2 p-2 rounded-md"
           style={{backgroundColor: colors.error}}
+          focusBorderColor={focusBorderColor}
           focusBorderRadius={6}
           onPress={() => refetchEpisodes()}>
           <Text className="text-center font-semibold" style={{color: colors.onError}}>Retry</Text>

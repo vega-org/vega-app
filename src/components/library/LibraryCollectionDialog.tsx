@@ -28,7 +28,7 @@ import useLocalContentStore from '../../lib/zustand/localContentStore';
 import {localContentId, localLibraryItem} from '../../lib/localContent/library';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {readableOnColor} from '../../theme/seeds';
-import {TVFocusable} from '../tv';
+import {TVFocusable, TVFocusGuide} from '../tv';
 import AppText from '../ui/Text';
 import LibraryIcon from './LibraryIcon';
 
@@ -81,6 +81,7 @@ const LibraryCollectionDialog = ({
   const [nameFocused, setNameFocused] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [editingName, setEditingName] = useState(false);
 
   const editing = view === 'edit' && Boolean(collection) && !item;
 
@@ -102,6 +103,7 @@ const LibraryCollectionDialog = ({
         : 'icons',
     );
     setConfirmDelete(false);
+    setEditingName(false);
   }, [visible, itemLink, collectionId]);
 
   useEffect(() => {
@@ -111,7 +113,10 @@ const LibraryCollectionDialog = ({
     );
     const hideSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => setKeyboardHeight(0),
+      () => {
+        setKeyboardHeight(0);
+        if (isTV) setEditingName(false);
+      },
     );
     return () => {
       showSub.remove();
@@ -185,6 +190,11 @@ const LibraryCollectionDialog = ({
   };
 
   const handleBackOrClose = () => {
+    if (editingName) {
+      Keyboard.dismiss();
+      setEditingName(false);
+      return;
+    }
     if (view === 'edit' && item) {
       setView('pick');
       return;
@@ -423,31 +433,73 @@ const LibraryCollectionDialog = ({
         {renderHeader(editing ? 'Edit category' : 'New category')}
         <View style={{alignItems: 'center', flexDirection: 'row', gap: 12}}>
           <LibraryIcon icon={icon} color={color} size={isTV ? 26 : 24} tile />
-          <TextInput
-            focusable
-            value={name}
-            onChangeText={setName}
-            maxLength={NAME_MAX_LENGTH}
-            onFocus={() => setNameFocused(true)}
-            onBlur={() => setNameFocused(false)}
-            onSubmitEditing={handleSave}
-            placeholder="Category name"
-            placeholderTextColor={colors.onSurfaceVariant}
-            selectionColor={colors.primary}
-            autoFocus={!isTV && !editing}
-            returnKeyType="done"
-            style={{
-              backgroundColor: colors.surfaceContainerHighest,
-              borderColor: nameFocused ? focusBorderColor : colors.outlineVariant,
-              borderRadius: 16,
-              borderWidth: nameFocused ? 2.5 : 1,
-              color: colors.onSurface,
-              flex: 1,
-              fontSize: 16,
-              height: isTV ? 56 : 52,
-              paddingHorizontal: 14,
-            }}
-          />
+          {isTV && !editingName ? (
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel={
+                name ? `Category name: ${name}. Select to edit` : 'Category name. Select to edit'
+              }
+              hasTVPreferredFocus={!editing}
+              registerScreenFocus={false}
+              onPress={() => setEditingName(true)}
+              borderRadius={16}
+              focusScale={1.03}
+              focusBorderColor={focusBorderColor}
+              style={{
+                backgroundColor: colors.surfaceContainerHighest,
+                borderColor: colors.outlineVariant,
+                borderRadius: 16,
+                borderWidth: 1,
+                flex: 1,
+                height: 56,
+                justifyContent: 'center',
+                paddingHorizontal: 14,
+              }}>
+              <AppText
+                role="bodyLarge"
+                numberOfLines={1}
+                style={{
+                  color: name ? colors.onSurface : colors.onSurfaceVariant,
+                }}>
+                {name || 'Category name'}
+              </AppText>
+            </TVFocusable>
+          ) : (
+            <TextInput
+              focusable
+              value={name}
+              onChangeText={setName}
+              maxLength={NAME_MAX_LENGTH}
+              onFocus={() => setNameFocused(true)}
+              onBlur={() => {
+                setNameFocused(false);
+                if (isTV) setEditingName(false);
+              }}
+              onSubmitEditing={() => {
+                if (isTV) {
+                  setEditingName(false);
+                } else {
+                  handleSave();
+                }
+              }}
+              placeholder="Category name"
+              placeholderTextColor={colors.onSurfaceVariant}
+              selectionColor={colors.primary}
+              autoFocus={isTV ? editingName : !editing}
+              returnKeyType="done"
+              style={{
+                backgroundColor: colors.surfaceContainerHighest,
+                borderColor: nameFocused ? focusBorderColor : colors.outlineVariant,
+                borderRadius: 16,
+                borderWidth: nameFocused ? 2.5 : 1,
+                color: colors.onSurface,
+                flex: 1,
+                fontSize: 16,
+                height: isTV ? 56 : 52,
+                paddingHorizontal: 14,
+              }}
+            />
+          )}
         </View>
 
         <View style={{flexDirection: 'row', gap: 8, marginTop: 16}}>
@@ -645,7 +697,12 @@ const LibraryCollectionDialog = ({
             }
           }}
         />
-        <View
+        <TVFocusGuide
+          autoFocus
+          trapFocusUp
+          trapFocusDown
+          trapFocusLeft
+          trapFocusRight
           style={{
             backgroundColor: colors.surfaceContainerHigh,
             borderColor: colors.outlineVariant,
@@ -656,7 +713,7 @@ const LibraryCollectionDialog = ({
             width: dialogWidth,
           }}>
           {view === 'pick' ? renderPicker() : renderEditor()}
-        </View>
+        </TVFocusGuide>
       </View>
     </Modal>
   );

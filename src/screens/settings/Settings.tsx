@@ -88,7 +88,12 @@ const TVProviderItem = ({
           if (itemRef.current) {
             const h = findNodeHandle(itemRef.current);
             setHandle(h);
-            if (screenFocused && isFirst && h) {
+            if (
+              screenFocused &&
+              isFirst &&
+              h &&
+              !useTVNavigationStore.getState().activeScreenFocusHandle
+            ) {
               useTVNavigationStore.getState().setActiveScreenFocusHandle(h);
             }
           }
@@ -174,6 +179,12 @@ import {
   useNavigation,
 } from '@react-navigation/native';
 import RenderProviderFlagIcon from '../../components/RenderProviderFLagIcon';
+import {
+  getHiddenNavigationTabsInOrder,
+  getVisibleNavigationTabs,
+  isNavigationTabHidden,
+  NAVIGATION_TAB_META,
+} from '../../lib/navigation/navigationTabs';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
 import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStorage';
@@ -249,8 +260,16 @@ const Settings = ({navigation}: Props) => {
   const provider = useBrowsingProvider();
   const setProvider = useContentStore(state => state.setProvider);
   const installedProviders = useVisibleInstalledProviders();
-  const hideDownloadsTab = useNavigationPreferencesStore(
-    state => state.hideDownloadsTab,
+  const navigationTabOrder = useNavigationPreferencesStore(
+    state => state.navigationTabOrder,
+  );
+  const hiddenNavigationTabs = useNavigationPreferencesStore(
+    state => state.hiddenNavigationTabs,
+  );
+  const hiddenTabs = useMemo(
+    () =>
+      getHiddenNavigationTabsInOrder(navigationTabOrder, hiddenNavigationTabs),
+    [navigationTabOrder, hiddenNavigationTabs],
   );
 
   const handleProviderSelect = useCallback(
@@ -263,10 +282,14 @@ const Settings = ({navigation}: Props) => {
           ignoreAndroidSystemSettings: false,
         });
       }
+      if (isNavigationTabHidden('HomeStack', hiddenNavigationTabs)) {
+        navigation.navigate('HomeStack');
+        return;
+      }
       // Navigate to home screen
       tabNavigation.navigate('HomeStack');
     },
-    [setProvider, tabNavigation],
+    [hiddenNavigationTabs, navigation, setProvider, tabNavigation],
   );
 
   useFocusEffect(
@@ -296,15 +319,21 @@ const Settings = ({navigation}: Props) => {
           }
           return false;
         }
+        const fallbackTab = getVisibleNavigationTabs(
+          navigationTabOrder,
+          hiddenNavigationTabs,
+        ).find(tab => tab !== 'SettingsStack');
         if (isTV) {
-          tabNavigation.navigate('HomeStack');
+          if (!fallbackTab) return false;
+          tabNavigation.navigate(fallbackTab);
           return true;
         }
         if (navigation.canGoBack()) {
           navigation.goBack();
           return true;
         }
-        tabNavigation.navigate('HomeStack');
+        if (!fallbackTab) return false;
+        tabNavigation.navigate(fallbackTab);
         return true;
       };
       const backHandler = BackHandler.addEventListener(
@@ -315,7 +344,15 @@ const Settings = ({navigation}: Props) => {
         backHandler.remove();
         setSearchFocused(false);
       };
-    }, [isTV, navigation, searching, searchFocused, tabNavigation]),
+    }, [
+      hiddenNavigationTabs,
+      isTV,
+      navigation,
+      navigationTabOrder,
+      searching,
+      searchFocused,
+      tabNavigation,
+    ]),
   );
 
   const providersList = useMemo(
@@ -433,6 +470,10 @@ const Settings = ({navigation}: Props) => {
                         switch (result.route) {
                           case 'Settings':
                           case 'Extensions':
+                          case 'HomeStack':
+                          case 'FeedStack':
+                          case 'SearchStack':
+                          case 'WatchListStack':
                           case 'DownloadsStack':
                           case 'PlayerControlSettings':
                             navigation.navigate(result.route);
@@ -529,15 +570,21 @@ const Settings = ({navigation}: Props) => {
                   />
                 </SettingsSection>
 
-                {hideDownloadsTab && (
-                  <SettingsSection title="Downloads">
-                    <SettingsRow
-                      title="Downloads"
-                      description="Manage saved videos and active downloads"
-                      icon="download-circle-outline"
-                      divider={false}
-                      onPress={() => navigation.navigate('DownloadsStack')}
-                    />
+                {hiddenTabs.length > 0 && (
+                  <SettingsSection title="Navigation">
+                    {hiddenTabs.map((tabId, index) => {
+                      const meta = NAVIGATION_TAB_META[tabId];
+                      return (
+                        <SettingsRow
+                          key={tabId}
+                          title={meta.label}
+                          description={meta.settingsDescription}
+                          icon={meta.icon}
+                          divider={index < hiddenTabs.length - 1}
+                          onPress={() => navigation.navigate(tabId)}
+                        />
+                      );
+                    })}
                   </SettingsSection>
                 )}
 

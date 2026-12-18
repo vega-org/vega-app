@@ -19,6 +19,7 @@ import {
   Image,
   Platform,
   Pressable,
+  UIManager,
   View,
   findNodeHandle,
 } from 'react-native';
@@ -141,7 +142,7 @@ const extractHeroArtworkPalette = async (
   };
 };
 
-const HERO_HEIGHT = 410;
+const HERO_HEIGHT = isTV ? 360 : 410;
 const HERO_CONTENT_BOTTOM = 22;
 const MIN_POSTER_HEIGHT = 110;
 
@@ -275,10 +276,19 @@ const Hero = memo(
     const hamburgerRef = useRef<View>(null);
     const searchRef = useRef<View>(null);
     const watchNowRef = useRef<View>(null);
+    const libraryRef = useRef<View>(null);
+    const prevHeroRef = useRef<View>(null);
+    const nextHeroRef = useRef<View>(null);
 
     const [hamburgerNode, setHamburgerNode] = useState<number | null>(null);
     const [searchNode, setSearchNode] = useState<number | null>(null);
     const [watchNowNode, setWatchNowNode] = useState<number | null>(null);
+    const [libraryNode, setLibraryNode] = useState<number | null>(null);
+    const [prevHeroNode, setPrevHeroNode] = useState<number | null>(null);
+    const [nextHeroNode, setNextHeroNode] = useState<number | null>(null);
+
+    const wasDrawerOpenRef = useRef(false);
+    const wasSearchActiveRef = useRef(false);
 
     const updateHamburgerNode = useCallback(() => {
       if (!isTV) return;
@@ -304,20 +314,84 @@ const Hero = memo(
       }
     }, []);
 
+    const updateLibraryNode = useCallback(() => {
+      if (!isTV) return;
+      if (libraryRef.current) {
+        const handle = findNodeHandle(libraryRef.current);
+        if (handle) setLibraryNode(handle);
+      }
+    }, []);
+
+    const updatePrevHeroNode = useCallback(() => {
+      if (!isTV) return;
+      if (prevHeroRef.current) {
+        const handle = findNodeHandle(prevHeroRef.current);
+        if (handle) setPrevHeroNode(handle);
+      }
+    }, []);
+
+    const updateNextHeroNode = useCallback(() => {
+      if (!isTV) return;
+      if (nextHeroRef.current) {
+        const handle = findNodeHandle(nextHeroRef.current);
+        if (handle) setNextHeroNode(handle);
+      }
+    }, []);
+
     useEffect(() => {
       if (!isTV) return;
       const t = setTimeout(() => {
         updateHamburgerNode();
         updateSearchNode();
         updateWatchNowNode();
+        updateLibraryNode();
+        updatePrevHeroNode();
+        updateNextHeroNode();
       }, 150);
       return () => clearTimeout(t);
     }, [
       updateHamburgerNode,
       updateSearchNode,
       updateWatchNowNode,
+      updateLibraryNode,
+      updatePrevHeroNode,
+      updateNextHeroNode,
       isDrawerOpen,
     ]);
+
+    useEffect(() => {
+      if (!isTV) return;
+      if (wasDrawerOpenRef.current && !isDrawerOpen) {
+        const timer = setTimeout(() => {
+          const handle = hamburgerRef.current
+            ? findNodeHandle(hamburgerRef.current)
+            : null;
+          if (handle) {
+            UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+          }
+        }, 70);
+        wasDrawerOpenRef.current = false;
+        return () => clearTimeout(timer);
+      }
+      wasDrawerOpenRef.current = Boolean(isDrawerOpen);
+    }, [isDrawerOpen]);
+
+    useEffect(() => {
+      if (!isTV) return;
+      if (wasSearchActiveRef.current && !searchActive) {
+        const timer = setTimeout(() => {
+          const handle = searchRef.current
+            ? findNodeHandle(searchRef.current)
+            : null;
+          if (handle) {
+            UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+          }
+        }, 70);
+        wasSearchActiveRef.current = false;
+        return () => clearTimeout(timer);
+      }
+      wasSearchActiveRef.current = Boolean(searchActive);
+    }, [searchActive]);
 
     const provider = useBrowsingProvider();
     const heroes = useHeroStore(state => state.heroes);
@@ -687,7 +761,7 @@ const Hero = memo(
                 iconColor={searchButtonColor}
                 label="Open provider drawer"
                 disabled={isDrawerOpen}
-                hasTVPreferredFocus={isTV && !isDrawerOpen}
+                hasTVPreferredFocus={false}
                 nextFocusRight={searchNode ?? undefined}
                 nextFocusDown={watchNowNode ?? undefined}
                 nextFocusUp={effectiveHamburgerNode ?? undefined}
@@ -700,7 +774,7 @@ const Hero = memo(
               icon="magnify"
               iconColor={searchButtonColor}
               label={`Search in ${provider.display_name}`}
-              hasTVPreferredFocus={isTV && !isDrawerOpen && !showMenuButton}
+              hasTVPreferredFocus={false}
               nextFocusLeft={effectiveHamburgerNode ?? undefined}
               nextFocusRight={searchNode ?? undefined}
               nextFocusDown={watchNowNode ?? undefined}
@@ -912,6 +986,9 @@ const Hero = memo(
                   ref={watchNowRef}
                   onLayout={updateWatchNowNode}
                   variant="filled"
+                  hasTVPreferredFocus={
+                    isTV && !isDrawerOpen && !searchActive && !libraryItem
+                  }
                   containerColor={
                     ambientBackdrop ? ambientBackdrop.ctaFill : watchNowColor
                   }
@@ -921,20 +998,62 @@ const Hero = memo(
                       : getReadableContentColor(watchNowColor)
                   }
                   nextFocusUp={topFocusNode}
+                  nextFocusRight={
+                    (showHeroLibraryButton
+                      ? libraryNode
+                      : readyLinks.length > 1
+                        ? prevHeroNode
+                        : undefined) ?? undefined
+                  }
                   onPress={openDetails}>
                   Watch now
                 </Button>
               )}
               {showHeroLibraryButton && (
                 <HeroTopButton
+                  ref={libraryRef}
+                  onLayout={updateLibraryNode}
                   filled
                   icon={inLibrary ? 'check' : 'plus'}
                   iconColor="#FFFFFF"
                   label={inLibrary ? 'Saved to Library' : 'Add to Library'}
                   onPress={toggleLibrary}
                   nextFocusLeft={watchNowNode}
+                  nextFocusRight={
+                    isTV && readyLinks.length > 1 ? prevHeroNode : undefined
+                  }
                   nextFocusUp={topFocusNode}
                 />
+              )}
+              {isTV && readyLinks.length > 1 && (
+                <>
+                  <HeroTopButton
+                    ref={prevHeroRef}
+                    onLayout={updatePrevHeroNode}
+                    filled
+                    icon="chevron-left"
+                    iconColor="#FFFFFF"
+                    label="Previous featured title"
+                    onPress={() => step(-1)}
+                    nextFocusLeft={
+                      showHeroLibraryButton ? libraryNode : watchNowNode
+                    }
+                    nextFocusRight={nextHeroNode ?? undefined}
+                    nextFocusUp={topFocusNode}
+                  />
+                  <HeroTopButton
+                    ref={nextHeroRef}
+                    onLayout={updateNextHeroNode}
+                    filled
+                    icon="chevron-right"
+                    iconColor="#FFFFFF"
+                    label="Next featured title"
+                    onPress={() => step(1)}
+                    nextFocusLeft={prevHeroNode ?? undefined}
+                    nextFocusRight={nextHeroNode ?? undefined}
+                    nextFocusUp={topFocusNode}
+                  />
+                </>
               )}
             </View>
           </Animated.View>

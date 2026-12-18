@@ -57,8 +57,8 @@ export function IconAction({icon, label, onPress, danger, disabled}: {
 const PanelPreview = createContext<(preview: React.ReactNode) => void>(() => {});
 export const usePanelPreview = () => useContext(PanelPreview);
 
-export function Panel({title, onClose, children, closeLabel = 'Close', height, footer, actions}: {
-  title: string; onClose: () => void; children: React.ReactNode; closeLabel?: string;
+export function Panel({title, leading, onTitlePress, onClose, children, closeLabel = 'Close', height, footer, actions}: {
+  title: string; leading?: React.ReactNode; onTitlePress?: () => void; onClose: () => void; children: React.ReactNode; closeLabel?: string;
   height?: number; footer?: React.ReactNode; actions?: React.ReactNode;
 }) {
   const colors = useM3Colors();
@@ -75,9 +75,35 @@ export function Panel({title, onClose, children, closeLabel = 'Close', height, f
           paddingHorizontal: window.width < 375 ? 14 : 20, paddingVertical: compact ? 8 : 16,
           backgroundColor: colors.surfaceContainerHigh, borderRadius: 28}}>
         <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: compact ? 4 : 10}}>
-          <AppText role="titleLargeEmphasized" numberOfLines={1} style={{color: colors.onSurface, flex: 1}}>{title}</AppText>
+          <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0, marginRight: 4}}>
+            {onTitlePress ? (
+              <TVFocusable
+                accessibilityRole="button"
+                accessibilityLabel={'Switch tracker, ' + title}
+                onPress={onTitlePress}
+                borderRadius={14}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  paddingHorizontal: 6,
+                  paddingVertical: 4,
+                  marginLeft: -6,
+                  flexShrink: 1,
+                }}>
+                {leading}
+                <AppText role="titleLargeEmphasized" numberOfLines={1} style={{color: colors.onSurface, flexShrink: 1}}>{title}</AppText>
+                <MaterialCommunityIcons name="chevron-down" size={20} color={colors.onSurfaceVariant}/>
+              </TVFocusable>
+            ) : (
+              <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8}}>
+                {leading}
+                <AppText role="titleLargeEmphasized" numberOfLines={1} style={{color: colors.onSurface, flex: 1}}>{title}</AppText>
+              </View>
+            )}
+          </View>
           {actions}
-          <IconAction icon={closeLabel === 'Back' ? 'arrow-left' : 'close'} label={closeLabel} onPress={onClose}/>
+          <IconAction icon="close" label={closeLabel} onPress={onClose}/>
         </View>
         <ScrollView scrollEnabled={!preview} keyboardShouldPersistTaps="handled" style={height ? {flex: 1} : {flexGrow: 0, flexShrink: 1}}
           showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal: 2, gap: compact ? 8 : 14}}>

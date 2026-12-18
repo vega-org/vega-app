@@ -4,6 +4,12 @@ import {mainStorage} from './StorageService';
 import {SettingsKeys} from './settingsKeys';
 import {normalizePlayerControlLayout, PlayerControlLayout, PlayerControlId, PLAYER_CONTROL_IDS} from '../player/controlLayout';
 import {
+  normalizeHiddenNavigationTabs,
+  normalizeNavigationTabOrder,
+  type HideableNavigationTabId,
+  type NavigationTabId,
+} from '../navigation/navigationTabs';
+import {
   DownloadLocationConfig,
   getDownloadLocationDisplayValue,
   parseDownloadLocation,
@@ -313,7 +319,7 @@ export class SettingsStorage {
 
   // UI preferences
   showTabBarLabels(): boolean {
-    return mainStorage.getBool(SettingsKeys.SHOW_TAB_BAR_LABELS, true);
+    return mainStorage.getBool(SettingsKeys.SHOW_TAB_BAR_LABELS, false);
   }
 
   setShowTabBarLabels(show: boolean): void {
@@ -339,12 +345,50 @@ export class SettingsStorage {
     mainStorage.setBool(SettingsKeys.HIDE_GLASS_TAB_BAR_IN_SUBPAGES, hide);
   }
 
+  getNavigationTabOrder(): NavigationTabId[] {
+    return normalizeNavigationTabOrder(
+      mainStorage.getArray<string>(SettingsKeys.NAVIGATION_TAB_ORDER),
+    );
+  }
+
+  setNavigationTabOrder(order: readonly NavigationTabId[]): void {
+    mainStorage.setArray(
+      SettingsKeys.NAVIGATION_TAB_ORDER,
+      normalizeNavigationTabOrder(order),
+    );
+  }
+
+  getHiddenNavigationTabs(): HideableNavigationTabId[] {
+    const stored = mainStorage.getArray<string>(
+      SettingsKeys.HIDDEN_NAVIGATION_TABS,
+    );
+    if (Array.isArray(stored)) {
+      return normalizeHiddenNavigationTabs(stored);
+    }
+    return mainStorage.getBool(SettingsKeys.HIDE_DOWNLOADS_TAB, false)
+      ? ['DownloadsStack']
+      : [];
+  }
+
+  setHiddenNavigationTabs(tabs: readonly HideableNavigationTabId[]): void {
+    const normalized = normalizeHiddenNavigationTabs(tabs);
+    mainStorage.setArray(SettingsKeys.HIDDEN_NAVIGATION_TABS, normalized);
+    mainStorage.setBool(
+      SettingsKeys.HIDE_DOWNLOADS_TAB,
+      normalized.includes('DownloadsStack'),
+    );
+  }
+
   hideDownloadsTab(): boolean {
-    return mainStorage.getBool(SettingsKeys.HIDE_DOWNLOADS_TAB, false);
+    return this.getHiddenNavigationTabs().includes('DownloadsStack');
   }
 
   setHideDownloadsTab(hide: boolean): void {
-    mainStorage.setBool(SettingsKeys.HIDE_DOWNLOADS_TAB, hide);
+    const current = this.getHiddenNavigationTabs();
+    const next = hide
+      ? [...current, 'DownloadsStack' as const]
+      : current.filter(tab => tab !== 'DownloadsStack');
+    this.setHiddenNavigationTabs(next);
   }
 
   /** Continue watching row on Home. Playback positions are saved either way. */

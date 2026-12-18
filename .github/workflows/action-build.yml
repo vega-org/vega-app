@@ -3,6 +3,7 @@ name: Action build
 on:
   push:
     branches: [main]
+    paths-ignore: ['mappings/**', '.github/workflows/update-mappings.yml']
   workflow_dispatch:
     inputs:
       platform:

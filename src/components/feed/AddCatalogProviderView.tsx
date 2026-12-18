@@ -1,0 +1,369 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import React, {useEffect, useState} from 'react';
+import {View} from 'react-native';
+import type {FeedCatalogDraft} from '../../lib/feed/feedTypes';
+import {useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
+import type {Catalog} from '../../lib/providers/types';
+import {providerManager} from '../../lib/services/ProviderManager';
+import type {ProviderExtension} from '../../lib/storage/extensionStorage';
+import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
+import {useM3Colors} from '../../theme/M3PaletteContext';
+import ProviderIcon from '../ProviderIcon';
+import {TVFocusable} from '../tv';
+import LoadingIndicator from '../ui/LoadingIndicator';
+import AppText from '../ui/Text';
+
+interface AddCatalogProviderViewProps {
+  onSelectDraft: (draft: FeedCatalogDraft) => void;
+  onOpenExtensions?: () => void;
+}
+
+const AddCatalogProviderView = ({
+  onSelectDraft,
+  onOpenExtensions,
+}: AddCatalogProviderViewProps) => {
+  const colors = useM3Colors();
+  const focusBorderColor = useTVFocusBorderColor();
+  const visibleProviders = useVisibleInstalledProviders();
+
+  const [selectedProvider, setSelectedProvider] = useState<ProviderExtension>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [catalogs, setCatalogs] = useState<Catalog[]>([]);
+  const [genres, setGenres] = useState<Catalog[]>([]);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  useEffect(() => {
+    if (!selectedProvider) {
+      setCatalogs([]);
+      setGenres([]);
+      setError('');
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    setCatalogs([]);
+    setGenres([]);
+
+    providerManager
+      .getCatalogAndGenres({
+        providerValue: selectedProvider.value,
+        signal: controller.signal,
+      })
+      .then(result => {
+        if (cancelled) return;
+        setCatalogs(result.catalog);
+        setGenres(result.genres);
+      })
+      .catch(err => {
+        if (cancelled || controller.signal.aborted) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Could not load catalogs for this provider.',
+        );
+      })
+      .then(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [selectedProvider, reloadTick]);
+
+  const handleChooseEntry = (
+    entry: Catalog,
+    categoryType: 'catalog' | 'genre',
+  ) => {
+    if (!selectedProvider) return;
+    onSelectDraft({
+      name: `${selectedProvider.display_name} · ${entry.title}`,
+      service: 'provider',
+      source: {
+        kind: 'provider-catalog',
+        providerValue: selectedProvider.value,
+        providerName: selectedProvider.display_name,
+        providerIcon: selectedProvider.icon || undefined,
+        filter: entry.filter,
+        categoryType,
+      },
+    });
+  };
+
+  if (!selectedProvider) {
+    if (visibleProviders.length === 0) {
+      return (
+        <View style={{alignItems: 'center', gap: 10, paddingVertical: 24}}>
+          <MaterialCommunityIcons
+            name="puzzle-outline"
+            size={44}
+            color={colors.onSurfaceVariant}
+          />
+          <AppText
+            role="titleMedium"
+            style={{color: colors.onSurface, textAlign: 'center'}}>
+            No providers installed
+          </AppText>
+          <AppText
+            role="bodySmall"
+            style={{color: colors.onSurfaceVariant, textAlign: 'center'}}>
+            Install providers in Extensions to add their catalogs and genres to
+            Feed.
+          </AppText>
+          {onOpenExtensions ? (
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel="Open Extensions"
+              onPress={onOpenExtensions}
+              registerScreenFocus={false}
+              borderRadius={14}
+              focusBorderColor={focusBorderColor}
+              style={{
+                backgroundColor: colors.primaryContainer,
+                borderRadius: 14,
+                marginTop: 4,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+              }}>
+              <AppText
+                role="labelLargeEmphasized"
+                style={{color: colors.onPrimaryContainer}}>
+                Open Extensions
+              </AppText>
+            </TVFocusable>
+          ) : null}
+        </View>
+      );
+    }
+
+    return (
+      <View style={{gap: 8}}>
+        <AppText role="labelLarge" style={{color: colors.onSurfaceVariant}}>
+          Installed providers
+        </AppText>
+        {visibleProviders.map(provider => (
+          <TVFocusable
+            key={provider.value}
+            accessibilityRole="button"
+            accessibilityLabel={provider.display_name}
+            onPress={() => setSelectedProvider(provider)}
+            registerScreenFocus={false}
+            borderRadius={16}
+            focusScale={1.02}
+            focusBorderColor={focusBorderColor}
+            style={{
+              alignItems: 'center',
+              backgroundColor: colors.surfaceContainerHighest,
+              borderRadius: 16,
+              flexDirection: 'row',
+              gap: 12,
+              minHeight: 54,
+              paddingHorizontal: 14,
+            }}>
+            <ProviderIcon
+              uri={provider.icon}
+              name={provider.display_name}
+              size={30}
+              background={colors.secondaryContainer}
+              color={colors.onSecondaryContainer}
+            />
+            <View style={{flex: 1}}>
+              <AppText
+                role="bodyLarge"
+                numberOfLines={1}
+                style={{color: colors.onSurface}}>
+                {provider.display_name}
+              </AppText>
+              <AppText
+                role="bodySmall"
+                numberOfLines={1}
+                style={{color: colors.onSurfaceVariant}}>
+                Catalogs & genres
+              </AppText>
+            </View>
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={20}
+              color={colors.onSurfaceVariant}
+            />
+          </TVFocusable>
+        ))}
+      </View>
+    );
+  }
+
+  return (
+    <View style={{gap: 12}}>
+      <View style={{alignItems: 'center', flexDirection: 'row', gap: 10}}>
+        <TVFocusable
+          accessibilityRole="button"
+          accessibilityLabel="Back to providers"
+          onPress={() => setSelectedProvider(undefined)}
+          registerScreenFocus={false}
+          borderRadius={14}
+          focusBorderColor={focusBorderColor}
+          style={{
+            alignItems: 'center',
+            backgroundColor: colors.surfaceContainerHighest,
+            borderRadius: 14,
+            height: 34,
+            justifyContent: 'center',
+            width: 34,
+          }}>
+          <MaterialCommunityIcons
+            name="arrow-left"
+            size={18}
+            color={colors.onSurface}
+          />
+        </TVFocusable>
+        <ProviderIcon
+          uri={selectedProvider.icon}
+          name={selectedProvider.display_name}
+          size={24}
+          background={colors.secondaryContainer}
+          color={colors.onSecondaryContainer}
+        />
+        <AppText
+          role="titleMediumEmphasized"
+          numberOfLines={1}
+          style={{color: colors.onSurface, flex: 1}}>
+          {selectedProvider.display_name}
+        </AppText>
+      </View>
+
+      {loading ? (
+        <View style={{alignItems: 'center', gap: 10, paddingVertical: 24}}>
+          <LoadingIndicator size={30} />
+          <AppText role="bodySmall" style={{color: colors.onSurfaceVariant}}>
+            Loading catalogs…
+          </AppText>
+        </View>
+      ) : error ? (
+        <View style={{alignItems: 'center', gap: 10, paddingVertical: 20}}>
+          <AppText
+            role="bodySmall"
+            style={{color: colors.error, textAlign: 'center'}}>
+            {error}
+          </AppText>
+          <TVFocusable
+            accessibilityRole="button"
+            accessibilityLabel="Retry provider catalogs"
+            onPress={() => setReloadTick(t => t + 1)}
+            registerScreenFocus={false}
+            borderRadius={14}
+            focusBorderColor={focusBorderColor}
+            style={{
+              backgroundColor: colors.primaryContainer,
+              borderRadius: 14,
+              paddingHorizontal: 16,
+              paddingVertical: 9,
+            }}>
+            <AppText
+              role="labelLargeEmphasized"
+              style={{color: colors.onPrimaryContainer}}>
+              Retry
+            </AppText>
+          </TVFocusable>
+        </View>
+      ) : catalogs.length === 0 && genres.length === 0 ? (
+        <AppText
+          role="bodyMedium"
+          style={{
+            color: colors.onSurfaceVariant,
+            paddingVertical: 20,
+            textAlign: 'center',
+          }}>
+          No catalogs or genres found for this provider.
+        </AppText>
+      ) : (
+        <>
+          {catalogs.length > 0 ? (
+            <View style={{gap: 8}}>
+              <AppText role="labelLarge" style={{color: colors.onSurfaceVariant}}>
+                Catalogs
+              </AppText>
+              {catalogs.map((entry, idx) => (
+                <TVFocusable
+                  key={`cat-${entry.filter}-${idx}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Catalog: ${entry.title}`}
+                  onPress={() => handleChooseEntry(entry, 'catalog')}
+                  registerScreenFocus={false}
+                  borderRadius={16}
+                  focusScale={1.02}
+                  focusBorderColor={focusBorderColor}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: colors.surfaceContainerHighest,
+                    borderRadius: 16,
+                    flexDirection: 'row',
+                    minHeight: 48,
+                    paddingHorizontal: 14,
+                  }}>
+                  <AppText
+                    role="bodyLarge"
+                    numberOfLines={1}
+                    style={{color: colors.onSurface, flex: 1}}>
+                    {entry.title}
+                  </AppText>
+                  <MaterialCommunityIcons
+                    name="chevron-right"
+                    size={20}
+                    color={colors.onSurfaceVariant}
+                  />
+                </TVFocusable>
+              ))}
+            </View>
+          ) : null}
+
+          {genres.length > 0 ? (
+            <View style={{gap: 8}}>
+              <AppText role="labelLarge" style={{color: colors.onSurfaceVariant}}>
+                Genres
+              </AppText>
+              {genres.map((entry, idx) => (
+                <TVFocusable
+                  key={`gen-${entry.filter}-${idx}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Genre: ${entry.title}`}
+                  onPress={() => handleChooseEntry(entry, 'genre')}
+                  registerScreenFocus={false}
+                  borderRadius={16}
+                  focusScale={1.02}
+                  focusBorderColor={focusBorderColor}
+                  style={{
+                    alignItems: 'center',
+                    backgroundColor: colors.surfaceContainerHighest,
+                    borderRadius: 16,
+                    flexDirection: 'row',
+                    minHeight: 48,
+                    paddingHorizontal: 14,
+                  }}>
+                  <AppText
+                    role="bodyLarge"
+                    numberOfLines={1}
+                    style={{color: colors.onSurface, flex: 1}}>
+                    {entry.title}
+                  </AppText>
+                  <MaterialCommunityIcons
+                    name="chevron-right"
+                    size={20}
+                    color={colors.onSurfaceVariant}
+                  />
+                </TVFocusable>
+              ))}
+            </View>
+          ) : null}
+        </>
+      )}
+    </View>
+  );
+};
+
+export default AddCatalogProviderView;

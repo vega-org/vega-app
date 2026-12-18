@@ -14,7 +14,7 @@ function statusOf(map: Record<ListStatus, string>, value?: string) {
 }
 
 type Ani = {
-  id: number; title: {romaji: string; english?: string}; coverImage?: {large: string};
+  id: number; idMal?: number; title: {romaji: string; english?: string}; coverImage?: {large: string};
   seasonYear?: number; description?: string; averageScore?: number; episodes?: number;
   mediaListEntry?: {status?: string; progress: number; score: number};
 };
@@ -40,14 +40,34 @@ async function graphql<T>(token: string, query: string, variables = {}) {
   return result.data;
 }
 
+export async function findAnimePair(match: Match, fromMal: boolean): Promise<Match | undefined> {
+  if (!fromMal && match.malId) {
+    return {id: match.malId, title: match.title, poster: match.poster, year: match.year};
+  }
+  const {Media} = await graphql<{Media?: Ani}>(await getAnimeAccessToken('anilist'),
+    `query($id:Int!){Media(${fromMal ? 'idMal' : 'id'}:$id,type:ANIME){id idMal title{english romaji} coverImage{large} seasonYear}}`,
+    {id: Number(match.id)});
+  if (!Media?.idMal) return;
+  return {id: String(fromMal ? Media.id : Media.idMal), title: Media.title.english || Media.title.romaji,
+    year: Media.seasonYear, poster: Media.coverImage?.large};
+}
+
 const mal = 'https://api.myanimelist.net/v2/';
 const range = (n: number) => Array.from({length: n}, (_, i) => ({season: 1, episode: i + 1}));
+const accessResolvers = new Map<Service, () => Promise<string>>();
+
+export async function getAnimeAccessToken(id: Service): Promise<string> {
+  const access = accessResolvers.get(id);
+  if (!access) throw new Error('Please sign in.');
+  return access();
+}
 
 function animeTracker(id: Service): Tracker {
   const ani = id === 'anilist';
   const auth = animeAuth(id, async token => ani
     ? (await graphql<{Viewer: {name: string}}>(token, '{Viewer{name}}')).Viewer.name
     : (await request<{name: string}>(mal + 'users/@me', token)).name);
+  accessResolvers.set(id, auth.access);
   const url = (media: string) => (ani ? 'https://anilist.co/anime/' : 'https://myanimelist.net/anime/') + media;
   async function details(media: string, token: string) {
     if (ani) {
@@ -94,7 +114,7 @@ function animeTracker(id: Service): Tracker {
         (total && count >= total) || (target.episode && total && target.episode.episode > total)) return;
       await update(target.id, token, 'Watching');
     },
-    id, name: ani ? 'AniList' : 'MyAnimeList', cumulative: true, wholeRatings: !ani,
+    id, name: ani ? 'AniList' : 'MyAnimeList', shortName: ani ? undefined : 'MAL', cumulative: true, wholeRatings: !ani,
     notice: 'Match each anime to its list entry. Progress includes all earlier episodes. Disconnect removes local access. Revoke permission in your account settings.',
     credentials: auth.credentials, account: auth.account, connect: auth.connect, disconnect: auth.disconnect,
     lookup: async () => undefined,
@@ -105,9 +125,9 @@ function animeTracker(id: Service): Tracker {
         const {Page} = await graphql<{Page: {media: Ani[]}}>(token,
           `query($q:String!,$page:Int!){Page(page:$page,perPage:10){
             media(search:$q,type:ANIME,isAdult:false,${kind === 'movie' ? 'format:MOVIE' : 'format_not:MOVIE'}){
-              id title{english romaji} coverImage{large} seasonYear description(asHtml:false) averageScore}}}`,
+              id idMal title{english romaji} coverImage{large} seasonYear description(asHtml:false) averageScore}}}`,
           {q: query, page});
-        return Page.media.map(item => ({id: String(item.id), title: item.title.english || item.title.romaji,
+        return Page.media.map(item => ({id: String(item.id), malId: item.idMal ? String(item.idMal) : undefined, title: item.title.english || item.title.romaji,
           poster: item.coverImage?.large, year: item.seasonYear, overview: item.description?.replace(/<[^>]*>/g, ''),
           rating: item.averageScore ? item.averageScore / 10 : undefined, url: url(String(item.id))}));
       }
@@ -119,8 +139,8 @@ function animeTracker(id: Service): Tracker {
           rating: node.mean, url: url(String(node.id))}));
     },
     async progress(target) {
-      const {count, total, listStatus} = await details(target.id, await auth.access());
-      return {listStatus, watched: range(count), total, available: total ? range(total) : undefined, movieWatched: count > 0,
+      const {count, total, listStatus, personal} = await details(target.id, await auth.access());
+      return {personal, listStatus, watched: range(count), total, available: total ? range(total) : undefined, movieWatched: count > 0,
         next: {season: 1, episode: Math.min(count + 1, total || Infinity)}};
     },
     async episodeTitle(target) {

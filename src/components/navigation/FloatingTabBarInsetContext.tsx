@@ -8,7 +8,7 @@ export const GLASS_BAR_PADDING = 4;
 
 export function getGlassTabBarClearance(
   bottomInset: number,
-  showLabels = true,
+  showLabels = false,
 ): number {
   const barHeight = showLabels
     ? GLASS_BAR_HEIGHT_WITH_LABELS
@@ -28,6 +28,7 @@ export const useFloatingTabBarInset = (): number =>
 
 export const TAB_ROOT_SCREENS: Readonly<Record<string, string>> = {
   HomeStack: 'Home',
+  FeedStack: 'Feed',
   SearchStack: 'Search',
   WatchListStack: 'WatchList',
   DownloadsStack: 'Downloads',

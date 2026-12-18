@@ -3,7 +3,7 @@ Pod::Spec.new do |s|
   s.version = '0.1.0'
   s.summary = 'iOS services for the Vega port'
   s.homepage = 'https://github.com/vega-org/vega-app'
-  s.license = { :type => 'PolyForm-Noncommercial-1.0.0', :file => '../../LICENSE' }
+  s.license = { :type => 'Vega Noncommercial Share-Alike 1.0', :file => '../../LICENSE' }
   s.author = 'Vega contributors'
   s.source = { :git => 'https://github.com/vega-org/vega-app.git' }
   s.platform = :ios, '16.4'

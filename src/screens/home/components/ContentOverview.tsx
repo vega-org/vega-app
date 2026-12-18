@@ -75,7 +75,7 @@ const HeaderIconButton = ({
   onPress,
   focusRef,
   onLayout,
-  preferredFocus = true,
+  preferredFocus = false,
 }: {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   label: string;
@@ -119,17 +119,20 @@ const InfoAction = ({
   label,
   onPress,
   focusRef,
+  preferredFocus = false,
 }: {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   label: string;
   onPress: () => void;
   focusRef?: React.RefObject<View | null>;
+  preferredFocus?: boolean;
 }) => {
   const colors = useM3Colors();
 
   return (
     <TVFocusable
       ref={focusRef}
+      hasTVPreferredFocus={isTV && preferredFocus}
       onFocus={() => {
         if (isTV && focusRef?.current) {
           const handle = findNodeHandle(focusRef.current);
@@ -439,32 +442,60 @@ const ContentOverview = ({
             <InfoAction
               icon={isFollowing ? 'bell-ring' : 'bell-plus-outline'}
               label={isFollowing ? 'Following' : 'Follow'}
+              preferredFocus={true}
               onPress={onFollowShow}
             />
           ) : null}
           {showSearchInline && onSearchTitle ? (
-            <InfoAction icon="magnify" label="Search" onPress={onSearchTitle} />
+            <InfoAction
+              icon="magnify"
+              label="Search"
+              preferredFocus={!onFollowShow}
+              onPress={onSearchTitle}
+            />
           ) : null}
           {onOpenWeb ? (
-            <InfoAction icon="web" label="Web" onPress={onOpenWeb} />
+            <InfoAction
+              icon="web"
+              label="Web"
+              preferredFocus={!onFollowShow && !(showSearchInline && onSearchTitle)}
+              onPress={onOpenWeb}
+            />
           ) : null}
           {onOpenStory ? (
             <InfoAction
               icon="book-open-page-variant-outline"
               label="Explore"
               focusRef={exploreRef}
+              preferredFocus={
+                !onFollowShow &&
+                !(showSearchInline && onSearchTitle) &&
+                !onOpenWeb
+              }
               onPress={onOpenStory}
             />
           ) : trimmedTrailerUrl ? (
             <InfoAction
               icon="movie-play-outline"
               label="Trailer"
+              preferredFocus={
+                !onFollowShow &&
+                !(showSearchInline && onSearchTitle) &&
+                !onOpenWeb
+              }
               onPress={() => Linking.openURL(trimmedTrailerUrl)}
             />
           ) : null}
           <InfoAction
             icon={inLibrary ? 'bookmark-check' : 'bookmark-plus-outline'}
             label={inLibrary ? 'Saved' : 'Save'}
+            preferredFocus={
+              !onFollowShow &&
+              !(showSearchInline && onSearchTitle) &&
+              !onOpenWeb &&
+              !onOpenStory &&
+              !trimmedTrailerUrl
+            }
             onPress={onToggleLibrary}
           />
         </TVFocusGuide>

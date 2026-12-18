@@ -91,7 +91,7 @@ type SliderProps = {
   onRate: (score: number) => void;
 };
 
-function StarSlider({score, disabled, onRate, wholeRatings}: SliderProps) {
+export function StarSlider({score, disabled, onRate, wholeRatings}: SliderProps) {
   const steps = wholeRatings ? wholeSteps : halfSteps;
   const increment = wholeRatings ? 1 : 0.5;
   const showPreview = usePanelPreview();

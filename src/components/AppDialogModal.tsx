@@ -3,7 +3,9 @@ import React from 'react';
 import {ActivityIndicator, Modal, ScrollView, Text as ReactNativeText, View} from 'react-native';
 import Markdown, {MarkdownIt} from 'react-native-markdown-display';
 import {useM3Colors} from '../theme/M3PaletteContext';
-import {TVFocusable} from './tv/TVFocusable';
+import {TVFocusable, TVFocusGuide} from './tv/TVFocusable';
+
+const FocusTrapContainer = TVFocusGuide ?? View;
 
 export const dialogMarkdown = MarkdownIt({typographer: true, linkify: true});
 
@@ -148,7 +150,12 @@ const AppDialogModal = ({
           justifyContent: 'center',
           padding: 32,
         }}>
-        <View
+        <FocusTrapContainer
+          autoFocus
+          trapFocusUp
+          trapFocusDown
+          trapFocusLeft
+          trapFocusRight
           style={{
             backgroundColor: colors.surfaceContainerHigh,
             borderColor: colors.outlineVariant,
@@ -276,7 +283,7 @@ const AppDialogModal = ({
               </TVFocusable>
             ) : null}
           </View>
-        </View>
+        </FocusTrapContainer>
       </View>
     </Modal>
   );
