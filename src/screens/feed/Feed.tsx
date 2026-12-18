@@ -311,6 +311,10 @@ const Feed = () => {
     : colors.surfaceContainerHigh;
   const headerIconColor = heroOverlayMode ? '#FFFFFF' : colors.primary;
 
+  const headerButtonSize = isTV ? 48 : 38;
+  const headerButtonRadius = headerButtonSize / 2;
+  const headerIconSize = isTV ? 26 : 20;
+
   const headerAction = (
     icon: 'magnify' | 'pencil-outline',
     label: string,
@@ -323,18 +327,18 @@ const Feed = () => {
         triggerClick();
         onPress();
       }}
-      borderRadius={24}
+      borderRadius={headerButtonRadius}
       focusScale={1.06}
       focusBorderColor={focusBorderColor}
       style={{
-        width: 48,
-        height: 48,
-        borderRadius: 24,
+        width: headerButtonSize,
+        height: headerButtonSize,
+        borderRadius: headerButtonRadius,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: headerButtonBg,
       }}>
-      <MaterialCommunityIcons name={icon} size={28} color={headerIconColor} />
+      <MaterialCommunityIcons name={icon} size={headerIconSize} color={headerIconColor} />
     </TVFocusable>
   );
 
@@ -371,9 +375,9 @@ const Feed = () => {
                   {searchQuery}
                 </AppText>
                 <TVFocusable accessibilityRole="button" accessibilityLabel="Clear results"
-                  borderRadius={22} onPress={() => setSearchQuery('')}
-                  style={{width: 44, height: 44, alignItems: 'center', justifyContent: 'center'}}>
-                  <MaterialCommunityIcons name="close" size={22} color={headerIconColor} />
+                  borderRadius={headerButtonRadius} onPress={() => setSearchQuery('')}
+                  style={{width: headerButtonSize, height: headerButtonSize, alignItems: 'center', justifyContent: 'center'}}>
+                  <MaterialCommunityIcons name="close" size={headerIconSize} color={headerIconColor} />
                 </TVFocusable>
               </>
             )}
