@@ -182,6 +182,22 @@ export async function resolveAnimeImdb(content: Content) {
   if (shows?.length === 1 && Number.isSafeInteger(shows[0].id)) write('anime-tmdb:series:' + imdb, shows[0].id);
 }
 
+export async function mappedTmdbId(
+  service: 'myanimelist' | 'anilist',
+  remoteId: string,
+  kind: 'movie' | 'series',
+): Promise<number | undefined> {
+  if (!db || !mappingEnabled() || !connected() || !/^\d+$/.test(remoteId)) return;
+  const scope = kind === 'movie' ? 'season=-1' : 'season>=0';
+  const rows = await db.getAllAsync<{source: string}>(
+    "SELECT DISTINCT source FROM mappings WHERE db='tmdb' AND service=? AND target=? AND " +
+      scope + ' LIMIT 2',
+    [service === 'myanimelist' ? 'mal' : service, Number(remoteId)],
+  );
+  const id = rows.length === 1 ? Number(rows[0].source) : 0;
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
 export function mappedAnime(content: Content) {
   if (!db || !mappingEnabled() || !connected()) return false;
   const ids = source(content);

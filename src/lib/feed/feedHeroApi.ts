@@ -5,6 +5,7 @@ import {externalItemKey, type ExternalListItem} from '../library/externalListTyp
 import {scheduleWhenIdle} from '../performance/idleWork';
 import {throwIfProviderAborted} from '../sandbox/abort';
 import {cacheStorage} from '../storage';
+import {mappedTmdbId} from '../tracking/mappings';
 import {readFeedCache} from './feedCache';
 import {getFeedCatalogAccountScope} from './feedCatalogApi';
 import type {FeedCatalog} from './feedTypes';
@@ -204,6 +205,10 @@ async function resolveTmdbId(
   }
   if (item.service === 'tmdb' && /^\d+$/.test(item.remoteId)) {
     return Number(item.remoteId);
+  }
+  if (item.service === 'myanimelist' || item.service === 'anilist') {
+    const id = await mappedTmdbId(item.service, item.remoteId, item.kind).catch(() => undefined);
+    if (id) return id;
   }
   if (item.imdbId && /^tt\d+$/.test(item.imdbId)) {
     const response = await fetch(`${TMDB_BASE}/find/${item.imdbId}?external_source=imdb_id&api_key=${encodeURIComponent(apiKey)}`, {signal});

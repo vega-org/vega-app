@@ -1,3 +1,4 @@
+import * as mappings from '../src/lib/tracking/mappings';
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 
 let mockExtra: {
@@ -893,6 +894,24 @@ describe('feed store, fetchers, cache, attachments & backup', () => {
     expect(() =>
       validateFeedBackup({catalogs: [], settings: {showHero: 'yes' as any}}),
     ).toThrow('invalid feed catalogs');
+  });
+
+  it.each(['myanimelist', 'anilist'] as const)('uses local %s mappings before title search', async service => {
+    const remoteId = service === 'myanimelist' ? '59088' : '178083';
+    const lookup = jest.spyOn(mappings, 'mappedTmdbId').mockResolvedValueOnce(105009)
+      .mockResolvedValueOnce(undefined);
+    const fetchMock = jest.fn<typeof fetch>().mockResolvedValue(jsonResponse({results: []}));
+    globalThis.fetch = fetchMock;
+    const item = {service, remoteId, key: service, kind: 'series' as const, title: 'Tokyo Revengers'};
+    try {
+      await fetchFeedHeroMetadata(item);
+      expect(lookup).toHaveBeenCalledWith(service, remoteId, 'series');
+      expect(fetchMock.mock.calls[0][0]).toContain('/tv/105009?');
+      await fetchFeedHeroMetadata(item);
+      expect(fetchMock.mock.calls[1][0]).toContain('/search/tv?');
+    } finally {
+      lookup.mockRestore();
+    }
   });
 
   it('searches TMDB multi-search and enriches hero metadata via TMDB + Cinemeta', async () => {
