@@ -287,16 +287,22 @@ describe('player control opacity', () => {
     const viewStyles = barTree.root
       .findAllByType(RN.View)
       .map(v => RN.StyleSheet.flatten(v.props.style) || {});
+    // Opacity is applied once to a shared layer, so the track never shows
+    // through the knob. Track, knob and snap marker carry no opacity of their own.
+    expect(
+      viewStyles.filter(s => s.position === 'absolute' && s.opacity === OPACITY)
+        .length,
+    ).toBe(1);
     expect(
       viewStyles.find(s => s.backgroundColor === '#333')?.opacity,
-    ).toBe(OPACITY);
+    ).toBeUndefined();
     expect(
       viewStyles.find(s => s.marginLeft === -12)?.opacity,
-    ).toBe(OPACITY);
+    ).toBeUndefined();
     expect(
       viewStyles.find(s => s.backgroundColor === 'rgba(255,255,255,0.72)')
         ?.opacity,
-    ).toBe(OPACITY);
+    ).toBeUndefined();
     act(() => barTree.unmount());
   });
 

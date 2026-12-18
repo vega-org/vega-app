@@ -14,6 +14,7 @@ import {
   Image,
   Platform,
   Pressable,
+  StyleSheet,
   Text,
 } from 'react-native';
 import {styles} from './styles';
@@ -206,6 +207,11 @@ export const Seekbar = ({
             </View>
           </View>
         ) : null}
+        {/* Apply control opacity once to the whole bar so the track never shows through the knob. */}
+        <View
+          style={{...StyleSheet.absoluteFill as object, opacity: controlOpacity}}
+          needsOffscreenAlphaCompositing={controlOpacity < 1}
+          pointerEvents="none">
         <View
           style={[
             styles.track,
@@ -213,7 +219,6 @@ export const Seekbar = ({
               height: 2 * size,
               top: 9 * size,
               borderRadius: size,
-              opacity: controlOpacity,
             },
           ]}
           onLayout={event => {
@@ -300,7 +305,6 @@ export const Seekbar = ({
                 width: 2 * size,
                 height: 12 * size,
                 borderRadius: size,
-                opacity: controlOpacity,
               },
             ]}
             pointerEvents="none"
@@ -315,7 +319,6 @@ export const Seekbar = ({
               marginLeft: -12 * size,
               width: 24 * size,
               height: 24 * size,
-              opacity: controlOpacity,
             },
           ]}
           pointerEvents="none">
@@ -347,6 +350,7 @@ export const Seekbar = ({
             ]}
             pointerEvents="none"
           />
+        </View>
         </View>
       </View>
       {!live && <Pressable
