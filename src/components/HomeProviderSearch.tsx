@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Keyboard, Modal, Pressable, View} from 'react-native';
+import {Keyboard, Modal, Pressable, View, findNodeHandle} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useNavigation} from '@react-navigation/native';
@@ -8,7 +8,7 @@ import type {HomeStackParamList} from '../App';
 import {useBrowsingProvider} from '../lib/hooks/useVisibleProviders';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {isTV} from '../lib/tv';
-import {TVFocusable} from './tv';
+import {TVFocusable, TVFocusGuide} from './tv';
 import {
   fetchIMDbSuggestions,
   type IMDbSuggestion,
@@ -24,6 +24,12 @@ export default function HomeProviderSearch({searchActive, setSearchActive}: {sea
   const [searchText, setSearchText] = useState('');
   const [suggestions, setSuggestions] = useState<IMDbSuggestion[]>([]);
   const searchFieldRef = useRef<SearchFieldRef>(null);
+  const closeRef = useRef<View>(null);
+  const clearRef = useRef<View>(null);
+  const [closeNode, setCloseNode] = useState<number | null>(null);
+  const [searchFieldNode, setSearchFieldNode] = useState<number | null>(null);
+  const [clearNode, setClearNode] = useState<number | null>(null);
+  const [firstSuggestionNode, setFirstSuggestionNode] = useState<number | null>(null);
   useEffect(() => {
     if (!searchActive) {
       return;
@@ -119,118 +125,147 @@ export default function HomeProviderSearch({searchActive, setSearchActive}: {sea
         setSearchText('');
         setSuggestions([]);
       }}>
-      <SafeAreaView
-        style={{flex: 1, backgroundColor: colors.background}}
-        edges={['top', 'left', 'right']}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            paddingHorizontal: 16,
-            paddingTop: 8,
-            paddingBottom: 10,
-            gap: 8,
-          }}>
-          {isTV ? (
-            <TVFocusable
-              accessibilityLabel="Close search"
-              accessibilityRole="button"
-              hasTVPreferredFocus={true}
-              borderRadius={22}
-              focusScale={1.1}
-              onPress={() => {
-                setSearchActive(false);
-                setSearchText('');
-                setSuggestions([]);
-              }}
-              style={{
-                alignItems: 'center',
-                borderRadius: 22,
-                height: 44,
-                justifyContent: 'center',
-                width: 44,
-              }}>
-              <MaterialCommunityIcons
-                name="arrow-left"
-                size={26}
-                color={colors.onSurface}
-              />
-            </TVFocusable>
-          ) : (
-            <Pressable
-              accessibilityLabel="Close search"
-              accessibilityRole="button"
-              onPress={() => {
-                setSearchActive(false);
-                setSearchText('');
-                setSuggestions([]);
-              }}
-              style={({pressed}) => ({
-                alignItems: 'center',
-                height: 48,
-                justifyContent: 'center',
-                opacity: pressed ? 0.62 : 1,
-                width: 44,
-              })}>
-              <MaterialCommunityIcons
-                name="arrow-left"
-                size={26}
-                color={colors.onSurface}
-              />
-            </Pressable>
-          )}
+      <TVFocusGuide
+        autoFocus={true}
+        trapFocusLeft={true}
+        trapFocusRight={true}
+        trapFocusUp={true}
+        trapFocusDown={true}
+        style={{flex: 1, backgroundColor: colors.background}}>
+        <SafeAreaView
+          style={{flex: 1, backgroundColor: colors.background}}
+          edges={['top', 'left', 'right']}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 16,
+              paddingTop: 8,
+              paddingBottom: 10,
+              gap: 8,
+            }}>
+            {isTV ? (
+              <TVFocusable
+                ref={closeRef}
+                onLayout={() => {
+                  const handle = findNodeHandle(closeRef.current);
+                  if (handle) setCloseNode(handle);
+                }}
+                accessibilityLabel="Close search"
+                accessibilityRole="button"
+                hasTVPreferredFocus={false}
+                nextFocusRight={searchFieldNode ?? undefined}
+                nextFocusDown={firstSuggestionNode ?? undefined}
+                borderRadius={22}
+                focusScale={1.1}
+                onPress={() => {
+                  setSearchActive(false);
+                  setSearchText('');
+                  setSuggestions([]);
+                }}
+                style={{
+                  alignItems: 'center',
+                  borderRadius: 22,
+                  height: 44,
+                  justifyContent: 'center',
+                  width: 44,
+                }}>
+                <MaterialCommunityIcons
+                  name="arrow-left"
+                  size={26}
+                  color={colors.onSurface}
+                />
+              </TVFocusable>
+            ) : (
+              <Pressable
+                accessibilityLabel="Close search"
+                accessibilityRole="button"
+                onPress={() => {
+                  setSearchActive(false);
+                  setSearchText('');
+                  setSuggestions([]);
+                }}
+                style={({pressed}) => ({
+                  alignItems: 'center',
+                  height: 48,
+                  justifyContent: 'center',
+                  opacity: pressed ? 0.62 : 1,
+                  width: 44,
+                })}>
+                <MaterialCommunityIcons
+                  name="arrow-left"
+                  size={26}
+                  color={colors.onSurface}
+                />
+              </Pressable>
+            )}
 
-          <View style={{flex: 1}}>
-            <SearchField
-              ref={searchFieldRef}
-              value={searchText}
-              onChangeText={handleTextChange}
-              onSubmit={submitProviderSearch}
-              onClear={() => {
-                suppressSuggestionsRef.current = false;
-                setSearchText('');
-                setSuggestions([]);
-              }}
-              placeholder={`Search in ${provider.display_name}...`}
-            />
+            <View style={{flex: 1}}>
+              <SearchField
+                ref={searchFieldRef}
+                value={searchText}
+                onChangeText={handleTextChange}
+                onSubmit={submitProviderSearch}
+                hasTVPreferredFocus={isTV && searchActive}
+                nextFocusLeft={closeNode ?? undefined}
+                nextFocusRight={searchText.length > 0 ? clearNode ?? undefined : undefined}
+                nextFocusDown={firstSuggestionNode ?? undefined}
+                onNodeHandle={setSearchFieldNode}
+                onClear={() => {
+                  suppressSuggestionsRef.current = false;
+                  setSearchText('');
+                  setSuggestions([]);
+                }}
+                placeholder={`Search in ${provider.display_name}...`}
+              />
+            </View>
+
+            {isTV && searchText.length > 0 && (
+              <TVFocusable
+                ref={clearRef}
+                onLayout={() => {
+                  const handle = findNodeHandle(clearRef.current);
+                  if (handle) setClearNode(handle);
+                }}
+                nextFocusLeft={searchFieldNode ?? undefined}
+                nextFocusDown={firstSuggestionNode ?? undefined}
+                accessibilityLabel="Clear search"
+                accessibilityRole="button"
+                borderRadius={22}
+                focusScale={1.1}
+                onPress={() => {
+                  suppressSuggestionsRef.current = false;
+                  setSearchText('');
+                  setSuggestions([]);
+                }}
+                style={{
+                  alignItems: 'center',
+                  borderRadius: 22,
+                  height: 44,
+                  justifyContent: 'center',
+                  width: 44,
+                }}>
+                <MaterialCommunityIcons
+                  name="close"
+                  size={22}
+                  color={colors.onSurfaceVariant}
+                />
+              </TVFocusable>
+            )}
           </View>
 
-          {isTV && searchText.length > 0 && (
-            <TVFocusable
-              accessibilityLabel="Clear search"
-              accessibilityRole="button"
-              borderRadius={22}
-              focusScale={1.1}
-              onPress={() => {
-                suppressSuggestionsRef.current = false;
-                setSearchText('');
-                setSuggestions([]);
-              }}
-              style={{
-                alignItems: 'center',
-                borderRadius: 22,
-                height: 44,
-                justifyContent: 'center',
-                width: 44,
-              }}>
-              <MaterialCommunityIcons
-                name="close"
-                size={22}
-                color={colors.onSurfaceVariant}
-              />
-            </TVFocusable>
-          )}
-        </View>
-
-        {/* Real-time Search Suggestions */}
-        <View style={{flex: 1}}>
-          <SearchSuggestions
-            suggestions={suggestions}
-            onSelectSuggestion={handleSelectSuggestion}
-            onFillSuggestion={handleFillSuggestion}
-          />
-        </View>
-      </SafeAreaView>
+          {/* Real-time Search Suggestions */}
+          <View style={{flex: 1}}>
+            <SearchSuggestions
+              suggestions={suggestions}
+              searchFieldNodeHandle={searchFieldNode}
+              onFirstItemNodeHandle={setFirstSuggestionNode}
+              onSelectSuggestion={handleSelectSuggestion}
+              onFillSuggestion={handleFillSuggestion}
+            />
+          </View>
+        </SafeAreaView>
+      </TVFocusGuide>
     </Modal>
   );
 }

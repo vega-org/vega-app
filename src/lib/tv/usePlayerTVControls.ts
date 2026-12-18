@@ -114,7 +114,7 @@ export const usePlayerTVControls = ({
           pendingSeekPositionRef.current = null;
           seekDeltaAccumulatorRef.current = 0;
         }
-      }, 350);
+      }, 300);
     },
     [playerRef, videoPositionRef, onSeekNotification, showTVControls, seekTarget],
   );
@@ -166,7 +166,7 @@ export const usePlayerTVControls = ({
   useTVRemote(
     useCallback(
       evt => {
-        if (!isTV || remoteSuspended) {
+        if (!isTV || remoteSuspended || evt?.eventKeyAction === 1) {
           return;
         }
         const eventType = evt?.eventType;

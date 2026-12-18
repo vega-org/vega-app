@@ -5,7 +5,7 @@ import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import FocusedStatusBar from '../components/ui/FocusedStatusBar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   BackHandler,
   FlatList,
@@ -23,7 +23,7 @@ import MediaPosterCard from '../components/MediaPosterCard';
 import LibraryCollectionDialog from '../components/library/LibraryCollectionDialog';
 import LibraryIcon from '../components/library/LibraryIcon';
 import SettingsChoiceDialog from '../components/ui/SettingsChoiceDialog';
-import SearchField from '../components/ui/SearchField';
+import SearchField, {type SearchFieldRef} from '../components/ui/SearchField';
 import AppText from '../components/ui/Text';
 import {
   getItemCollectionIds,
@@ -109,6 +109,7 @@ const Library = () => {
   const [selectButtonNode, setSelectButtonNode] = useState<number | null>(null);
   const [firstCardNode, setFirstCardNode] = useState<number | null>(null);
   const [activeChipNode, setActiveChipNode] = useState<number | null>(null);
+  const searchFieldRef = useRef<SearchFieldRef>(null);
 
   const updateNode = useCallback(
     (ref: React.RefObject<View | null>, setNode: (handle: number) => void) => {
@@ -184,9 +185,14 @@ const Library = () => {
   }, [watchList, activeCollection, existingIds, sort, searchTokens]);
 
   useEffect(() => {
+    if (visibleItems.length === 0) {
+      setFirstCardNode(null);
+    }
     const t = setTimeout(() => {
       updateSelectButtonNode();
-      updateFirstCardNode();
+      if (visibleItems.length > 0) {
+        updateFirstCardNode();
+      }
       updateActiveChipNode();
     }, 150);
     return () => clearTimeout(t);
@@ -201,6 +207,14 @@ const Library = () => {
     updateFirstCardNode,
     updateActiveChipNode,
   ]);
+
+  useEffect(() => {
+    if (!isTV || !searchOpen) return;
+    const frame = requestAnimationFrame(() =>
+      searchFieldRef.current?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [searchOpen]);
 
   const isSelectionMode = isSelectionModeActive || selectedLinks.size > 0;
 
@@ -817,10 +831,12 @@ const Library = () => {
                   marginBottom: 10,
                 }}>
                 <SearchField
+                  ref={searchFieldRef}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   onSubmit={() => {}}
                   onClear={() => setSearchQuery('')}
+                  nextFocusDown={activeChipNode ?? firstCardNode ?? undefined}
                   placeholder="Search library"
                 />
               </View>

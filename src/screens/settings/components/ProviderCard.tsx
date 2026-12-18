@@ -78,15 +78,26 @@ const ProviderCard = ({
         marginBottom: 12,
         overflow: 'hidden',
         backgroundColor: colors.surfaceContainerHigh,
-        borderColor: isCardFocused
-          ? focusBorderColor
-          : active && !isTV
-            ? colors.primary
-            : colors.outlineVariant,
+        borderColor: active ? colors.primary : colors.outlineVariant,
         borderRadius: 24,
-        borderWidth: isCardFocused ? 3 : active && !isTV ? 2 : 1,
-        transform: [{scale: isCardFocused && !isTV ? 1.02 : 1}],
+        borderWidth: active ? 2 : 1,
       }}>
+      {isTV && isCardFocused ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            borderRadius: 24,
+            borderWidth: 3,
+            borderColor: focusBorderColor,
+            zIndex: 20,
+          }}
+        />
+      ) : null}
       {/* Header section - Focusable on TV if installed to activate */}
       <TVFocusable
         disabled={!installed}

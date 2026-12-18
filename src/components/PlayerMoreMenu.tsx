@@ -2,6 +2,7 @@ import React from 'react';
 import {Modal, ScrollView, Text, View} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {TVFocusable, TVFocusGuide} from './tv';
+import {isTV} from '../lib/tv/constants';
 import {PlayerControl, PlayerControlIcon} from './PlayerControlBar';
 import {PlayerControlStyle} from '../lib/player/controlStyle';
 
@@ -16,6 +17,15 @@ export default function PlayerMoreMenu({
   color: string;
   onClose: () => void;
 }) {
+  const triggerControlAfterClose = (action: () => void) => {
+    onClose();
+    if (isTV) {
+      setTimeout(action, 45);
+    } else {
+      action();
+    }
+  };
+
   return (
     <Modal
       visible
@@ -95,10 +105,7 @@ export default function PlayerMoreMenu({
                 accessibilityLabel={`${control.title}, ${control.label}`}
                 focusBorderColor={color}
                 borderRadius={16}
-                onPress={() => {
-                  onClose();
-                  control.onPress();
-                }}
+                onPress={() => triggerControlAfterClose(control.onPress)}
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',

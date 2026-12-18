@@ -19,43 +19,22 @@ interface SettingsSwitchRowProps {
   nextFocusUp?: number | null;
 }
 
-const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
+const SettingsSwitchRowBody = ({
   title,
   description,
   value,
+  divider,
+  isFocused,
   onValueChange,
-  divider = true,
-  nextFocusUp,
-}: SettingsSwitchRowProps, forwardedRef) => {
+}: {
+  title: string;
+  description?: string;
+  value: boolean;
+  divider: boolean;
+  isFocused: boolean;
+  onValueChange?: (nextValue: boolean) => void;
+}) => {
   const colors = useM3Colors();
-  const touchStartX = useRef<number | null>(null);
-  const rowRef = useRef<View>(null);
-  const [rowHandle, setRowHandle] = useState<number | null>(null);
-  const setRefs = useCallback((node: View | null) => {
-    rowRef.current = node;
-    if (typeof forwardedRef === 'function') forwardedRef(node);
-    else if (forwardedRef) forwardedRef.current = node;
-  }, [forwardedRef]);
-
-  const onLayout = useCallback(() => {
-    if (rowRef.current) {
-      setRowHandle(findNodeHandle(rowRef.current));
-    }
-  }, []);
-
-  const handleToggle = useCallback(
-    (nextValue: boolean) => {
-      onValueChange(nextValue);
-      if (!isTV && settingsStorage.isHapticFeedbackEnabled()) {
-        ReactNativeHapticFeedback.trigger('effectClick', {
-          enableVibrateFallback: true,
-          ignoreAndroidSystemSettings: false,
-        });
-      }
-    },
-    [onValueChange],
-  );
-
   const toggle = (
     <Switch
       accessibilityLabel={title}
@@ -65,12 +44,12 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
       focusable={false}
       pointerEvents={isTV ? 'none' : 'auto'}
       importantForAccessibility={isTV ? 'no' : 'auto'}
-      onValueChange={isTV || Platform.OS === 'ios' ? undefined : handleToggle}
+      onValueChange={isTV || Platform.OS === 'ios' ? undefined : onValueChange}
       {...getSwitchColors(colors, value)}
     />
   );
 
-  const renderContent = (isFocused: boolean) => (
+  return (
     <SettingsSearchAnchor label={title}>
       <View
         className="min-h-16 flex-row items-center px-4 py-3"
@@ -101,17 +80,48 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
           <View pointerEvents="none" accessibilityElementsHidden>
             {toggle}
           </View>
-        ) : toggle}
+        ) : (
+          toggle
+        )}
       </View>
     </SettingsSearchAnchor>
   );
+};
 
-  if (isTV) {
+const TVSettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(
+  (
+    {
+      title,
+      description,
+      value,
+      onValueChange,
+      divider = true,
+      nextFocusUp,
+    }: SettingsSwitchRowProps,
+    forwardedRef,
+  ) => {
+    const rowRef = useRef<View>(null);
+    const [rowHandle, setRowHandle] = useState<number | null>(null);
+    const setRefs = useCallback(
+      (node: View | null) => {
+        rowRef.current = node;
+        if (typeof forwardedRef === 'function') forwardedRef(node);
+        else if (forwardedRef) forwardedRef.current = node;
+      },
+      [forwardedRef],
+    );
+
+    const onLayout = useCallback(() => {
+      if (rowRef.current) {
+        setRowHandle(findNodeHandle(rowRef.current));
+      }
+    }, []);
+
     return (
       <TVFocusable
         ref={setRefs}
         onLayout={onLayout}
-        onPress={() => handleToggle(!value)}
+        onPress={() => onValueChange(!value)}
         nextFocusRight={rowHandle}
         nextFocusUp={nextFocusUp}
         focusScale={1.02}
@@ -120,43 +130,92 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
         accessibilityState={{checked: value}}
         accessibilityLabel={title}
         style={{width: '100%'}}>
-        {({focused}) => renderContent(focused)}
+        {({focused}) => (
+          <SettingsSwitchRowBody
+            title={title}
+            description={description}
+            value={value}
+            divider={divider}
+            isFocused={focused}
+          />
+        )}
       </TVFocusable>
     );
-  }
+  },
+);
 
-  return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityState={{checked: value}}
-      accessibilityLabel={title}
-      onPressIn={Platform.OS === 'ios' ? event => {
-        touchStartX.current = event.nativeEvent.pageX;
-      } : undefined}
-      onPress={event => {
-        const startX = touchStartX.current;
-        touchStartX.current = null;
-        const dx = startX == null ? 0 : event.nativeEvent.pageX - startX;
-        const next = Math.abs(dx) > 12 ? (I18nManager.isRTL ? dx < 0 : dx > 0) : !value;
-        if (next !== value) handleToggle(next);
-      }}
-      onAccessibilityTap={Platform.OS === 'ios' ? () => handleToggle(!value) : undefined}
-      // Ripple keeps playing after a quick tap, unlike a pressed-state
-      // opacity change that flips back before it can be seen.
-      android_ripple={{color: rippleColor(colors.onSurface)}}>
-      {({pressed}) => (
-        <View
-          style={{
-            backgroundColor:
-              pressed && Platform.OS !== 'android'
-                ? colors.surfaceContainerHighest
-                : 'transparent',
-          }}>
-          {renderContent(false)}
-        </View>
-      )}
-    </Pressable>
-  );
-});
+const MobileSettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(
+  (
+    {title, description, value, onValueChange, divider = true}: SettingsSwitchRowProps,
+    _forwardedRef,
+  ) => {
+    const colors = useM3Colors();
+    const touchStartX = useRef<number | null>(null);
 
-export default React.memo(SettingsSwitchRow);
+    const handleToggle = useCallback(
+      (nextValue: boolean) => {
+        onValueChange(nextValue);
+        if (settingsStorage.isHapticFeedbackEnabled()) {
+          ReactNativeHapticFeedback.trigger('effectClick', {
+            enableVibrateFallback: true,
+            ignoreAndroidSystemSettings: false,
+          });
+        }
+      },
+      [onValueChange],
+    );
+
+    return (
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityState={{checked: value}}
+        accessibilityLabel={title}
+        onPressIn={
+          Platform.OS === 'ios'
+            ? event => {
+                touchStartX.current = event.nativeEvent.pageX;
+              }
+            : undefined
+        }
+        onPress={event => {
+          const startX = touchStartX.current;
+          touchStartX.current = null;
+          const dx = startX == null ? 0 : event.nativeEvent.pageX - startX;
+          const next =
+            Math.abs(dx) > 12 ? (I18nManager.isRTL ? dx < 0 : dx > 0) : !value;
+          if (next !== value) handleToggle(next);
+        }}
+        onAccessibilityTap={
+          Platform.OS === 'ios' ? () => handleToggle(!value) : undefined
+        }
+        // Ripple keeps playing after a quick tap, unlike a pressed-state
+        // opacity change that flips back before it can be seen.
+        android_ripple={{color: rippleColor(colors.onSurface)}}>
+        {({pressed}) => (
+          <View
+            style={{
+              backgroundColor:
+                pressed && Platform.OS !== 'android'
+                  ? colors.surfaceContainerHighest
+                  : 'transparent',
+            }}>
+            <SettingsSwitchRowBody
+              title={title}
+              description={description}
+              value={value}
+              divider={divider}
+              isFocused={false}
+              onValueChange={handleToggle}
+            />
+          </View>
+        )}
+      </Pressable>
+    );
+  },
+);
+
+const SettingsSwitchRow = React.memo(
+  isTV ? TVSettingsSwitchRow : MobileSettingsSwitchRow,
+);
+
+export default SettingsSwitchRow;

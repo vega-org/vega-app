@@ -700,7 +700,7 @@ function TabStack() {
       : 0;
   const screenOptions = useMemo(
     () => ({
-      animation: isTV ? ('shift' as const) : ('none' as const),
+      animation: isTV ? ('fade' as const) : ('none' as const),
       popToTopOnBlur: isTV ? true : false,
       tabBarPosition: isLargeScreen ? ('left' as const) : ('bottom' as const),
       headerShown: false,

@@ -1,5 +1,5 @@
 import ScreenSafeArea from '../components/ui/ScreenSafeArea';
-import { View, Pressable, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Pressable, View, useWindowDimensions } from 'react-native';
 import React, { useEffect, useState, useRef, useMemo, useCallback, memo } from 'react';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { HomeStackParamList, SearchStackParamList } from '../App';
@@ -24,6 +24,14 @@ import {
   useTVNavFocusMemory,
 } from '../lib/tv/useTVNavFocusMemory';
 import { useFloatingTabBarInset } from '../components/navigation/FloatingTabBarInsetContext';
+import {
+  TV_BORDER_IN_DURATION,
+  TV_BORDER_OUT_DURATION,
+  TV_PRESS_DURATION,
+} from '../theme/motion';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const TV_NATIVE_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'ScrollList'>;
 
@@ -57,8 +65,12 @@ const ScrollListCard = memo(({
 }) => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
+  const resolvedFocusScale = 1.05;
   const [isFocused, setIsFocused] = useState(false);
+  const isFocusedRef = useRef(false);
   const pressableRef = useRef<View>(null);
+  const scale = useRef(new Animated.Value(1)).current;
+  const borderOpacity = useRef(new Animated.Value(0)).current;
   const isNavFocused = useSafeIsNavFocused();
   const {
     preferredFocus,
@@ -70,10 +82,22 @@ const ScrollListCard = memo(({
     hasTVPreferredFocus,
   });
 
+  const animateScale = useCallback(
+    (target: number) => {
+      Animated.spring(scale, {
+        toValue: target,
+        tension: 260,
+        friction: 26,
+        useNativeDriver: true,
+      }).start();
+    },
+    [scale],
+  );
+
   const lastPressTime = useRef<number>(0);
   const handlePress = useCallback(() => {
     const now = Date.now();
-    if (now - lastPressTime.current < 300) return;
+    if (now - lastPressTime.current < 200) return;
     lastPressTime.current = now;
     onPress();
   }, [onPress]);
@@ -109,25 +133,56 @@ const ScrollListCard = memo(({
   const posterWidth = viewType === 1 ? gridPosterWidth : listWidth;
 
   return (
-    <Pressable
-      ref={pressableRef}
+    <AnimatedPressable
+      ref={pressableRef as any}
       focusable={true}
       isTVSelectable={true}
       hasTVPreferredFocus={preferredFocus}
       onFocus={() => {
+        isFocusedRef.current = true;
         setIsFocused(true);
         rememberFocus();
+        animateScale(resolvedFocusScale);
+        Animated.timing(borderOpacity, {
+          toValue: 1,
+          duration: TV_BORDER_IN_DURATION,
+          easing: TV_NATIVE_EASE_OUT,
+          useNativeDriver: true,
+        }).start();
         onTVFocus?.();
       }}
       onBlur={() => {
+        isFocusedRef.current = false;
         setIsFocused(false);
         forgetFocus();
+        animateScale(1);
+        Animated.timing(borderOpacity, {
+          toValue: 0,
+          duration: TV_BORDER_OUT_DURATION,
+          easing: TV_NATIVE_EASE_OUT,
+          useNativeDriver: true,
+        }).start();
+      }}
+      onPressIn={() => {
+        if (isTV) {
+          Animated.timing(scale, {
+            toValue: Math.max(0.95, resolvedFocusScale * 0.95),
+            duration: TV_PRESS_DURATION,
+            easing: TV_NATIVE_EASE_OUT,
+            useNativeDriver: true,
+          }).start();
+        }
+      }}
+      onPressOut={() => {
+        if (isTV) {
+          animateScale(isFocusedRef.current ? resolvedFocusScale : 1);
+        }
       }}
       onPress={handlePress}
-      style={{
-        zIndex: isFocused ? 999 : 1,
-        transform: [{scale: isFocused ? 1.05 : 1}],
-      }}
+      style={[
+        {zIndex: isFocused ? 999 : 1},
+        {transform: [{scale}]},
+      ]}
       className={
         viewType === 1
           ? 'flex flex-col m-3 items-center'
@@ -141,9 +196,8 @@ const ScrollListCard = memo(({
           borderRadius: activeBorderRadius,
           overflow: 'hidden',
           backgroundColor: colors.surfaceContainerHigh,
-          // Fixed width so focus does not shrink the poster.
-          borderWidth: isTV ? 3 : 1,
-          borderColor: isFocused ? focusBorderColor : colors.outlineVariant,
+          borderWidth: 1,
+          borderColor: colors.outlineVariant,
         }}>
         <Image
           source={{
@@ -166,6 +220,23 @@ const ScrollListCard = memo(({
             zIndex={10}
           />
         ) : null}
+        {isTV ? (
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              borderRadius: activeBorderRadius,
+              borderWidth: 3,
+              borderColor: focusBorderColor,
+              zIndex: 20,
+              opacity: borderOpacity,
+            }}
+          />
+        ) : null}
       </View>
       <AppText
         role={viewType === 1 ? 'bodySmall' : 'bodyLargeEmphasized'}
@@ -182,7 +253,7 @@ const ScrollListCard = memo(({
         }>
         {item.title}
       </AppText>
-    </Pressable>
+    </AnimatedPressable>
   );
 });
 

@@ -11,16 +11,25 @@ import {
   findNodeHandle,
 } from 'react-native';
 import Animated, {
+  Easing,
+  ReduceMotion,
   useSharedValue,
   useAnimatedStyle,
+  useReducedMotion,
+  withSpring,
   withTiming,
-  Easing,
 } from 'react-native-reanimated';
 import {
   isTV,
   TV_FOCUS_BORDER_WIDTH,
   TV_FOCUS_ANIMATION_DURATION,
 } from '../../lib/tv/constants';
+import {
+  TV_BORDER_IN_DURATION,
+  TV_BORDER_OUT_DURATION,
+  TV_FOCUS_SPRING,
+  TV_PRESS_DURATION,
+} from '../../theme/motion';
 
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {
@@ -32,6 +41,34 @@ const TVFocusGuideView = (RN as any).TVFocusGuideView;
 const AnimatedPressable = isTV
   ? Animated.createAnimatedComponent(Pressable)
   : Pressable;
+const useSafeReducedMotion =
+  typeof useReducedMotion === 'function' ? useReducedMotion : () => false;
+
+const TV_EASE_OUT =
+  typeof Easing?.bezier === 'function'
+    ? Easing.bezier(0.23, 1, 0.32, 1)
+    : Easing?.out?.(Easing.ease);
+const TV_FOCUS_SPRING_CONFIG = {
+  ...TV_FOCUS_SPRING,
+  ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
+};
+
+const animateFocusScale = (
+  sv: {set: (val: number) => void},
+  target: number,
+  durationFallback = TV_FOCUS_ANIMATION_DURATION,
+) => {
+  if (typeof withSpring === 'function') {
+    sv.set(withSpring(target, TV_FOCUS_SPRING_CONFIG));
+    return;
+  }
+  sv.set(
+    withTiming(target, {
+      duration: durationFallback,
+      easing: TV_EASE_OUT,
+    }),
+  );
+};
 
 export interface TVFocusableProps {
   children: React.ReactNode | ((state: {focused: boolean}) => React.ReactNode);
@@ -77,6 +114,7 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
       nextFocusDown,
       nextFocusLeft,
       nextFocusRight,
+      focusScale = 1.03,
       focusBorderColor,
       showFocusBorder = true,
       borderRadius = 8,
@@ -89,6 +127,8 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
     forwardedRef,
   ) => {
     const effectiveFocusBorderColor = useTVFocusBorderColor(focusBorderColor);
+    const reducedMotion = useSafeReducedMotion();
+    const resolvedFocusScale = reducedMotion ? 1 : focusScale;
 
     const isNavFocused = useSafeIsNavFocused();
     const isCurrentlyFocusable = !disabled && isNavFocused;
@@ -107,6 +147,7 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
     });
 
     const [isFocused, setIsFocused] = React.useState(false);
+    const isFocusedRef = useRef(false);
     // A view that turns disabled while focused (loading, busy, deleting) drops
     // TV focus and nothing takes it. Keep it focusable until focus moves away;
     // presses stay blocked.
@@ -118,9 +159,16 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
 
     React.useEffect(() => {
       if (!isNavFocused && isFocused) {
+        isFocusedRef.current = false;
         setIsFocused(false);
-        scale.set(withTiming(1, {duration: 150}));
-        borderOpacity.set(withTiming(0, {duration: 150}));
+        animateFocusScale(scale, 1);
+        borderOpacity.set(
+          withTiming(0, {
+            duration: TV_BORDER_OUT_DURATION,
+            easing: TV_EASE_OUT,
+            ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
+          }),
+        );
       }
     }, [isNavFocused, isFocused, scale, borderOpacity]);
 
@@ -128,51 +176,80 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
       if (!isCurrentlyFocusable) return;
       if (isTV) {
         const now = Date.now();
-        if (now - lastPressTime.current < 400) return;
+        if (now - lastPressTime.current < 200) return;
         lastPressTime.current = now;
       }
       onPress?.();
     }, [isCurrentlyFocusable, onPress]);
 
-    const handleFocus = useCallback(() => {
-      if (!isCurrentlyFocusable) return;
-      setIsFocused(true);
-      rememberFocus();
-      // Keep the TV focus ring within the control's layout bounds.
+    const handlePressIn = useCallback(() => {
+      if (!isCurrentlyFocusable || reducedMotion) return;
+      const pressScale = Math.max(0.94, resolvedFocusScale * 0.96);
       scale.set(
-        withTiming(1, {
-          duration: TV_FOCUS_ANIMATION_DURATION,
-          easing: Easing.out(Easing.ease),
+        withTiming(pressScale, {
+          duration: TV_PRESS_DURATION,
+          easing: TV_EASE_OUT,
+          ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
         }),
       );
+    }, [isCurrentlyFocusable, reducedMotion, resolvedFocusScale, scale]);
+
+    const handlePressOut = useCallback(() => {
+      if (!isCurrentlyFocusable) return;
+      animateFocusScale(scale, isFocusedRef.current ? resolvedFocusScale : 1);
+    }, [isCurrentlyFocusable, resolvedFocusScale, scale]);
+
+    const handleFocus = useCallback(() => {
+      if (!isCurrentlyFocusable) return;
+      isFocusedRef.current = true;
+      setIsFocused(true);
+      rememberFocus();
+      animateFocusScale(scale, resolvedFocusScale);
       borderOpacity.set(
         withTiming(1, {
-          duration: TV_FOCUS_ANIMATION_DURATION,
+          duration: TV_BORDER_IN_DURATION,
+          easing: TV_EASE_OUT,
+          ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
         }),
       );
       onFocus?.();
-    }, [onFocus, scale, borderOpacity, isCurrentlyFocusable, rememberFocus]);
+    }, [
+      onFocus,
+      scale,
+      borderOpacity,
+      isCurrentlyFocusable,
+      rememberFocus,
+      resolvedFocusScale,
+    ]);
 
     const handleBlur = useCallback(() => {
+      isFocusedRef.current = false;
       setIsFocused(false);
       forgetFocus();
-      scale.set(
-        withTiming(1, {
-          duration: TV_FOCUS_ANIMATION_DURATION,
-          easing: Easing.out(Easing.ease),
+      animateFocusScale(scale, 1);
+      borderOpacity.set(
+        withTiming(0, {
+          duration: TV_BORDER_OUT_DURATION,
+          easing: TV_EASE_OUT,
+          ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
         }),
       );
-      borderOpacity.set(0);
       onBlur?.();
     }, [onBlur, scale, borderOpacity, forgetFocus]);
 
-    const animatedStyle = useAnimatedStyle(() => ({
-      transform: [{scale: scale.get()}],
-    }));
+    const animatedStyle = useAnimatedStyle(() => {
+      'worklet';
+      return {
+        transform: [{scale: scale.get()}],
+      };
+    });
 
-    const borderAnimatedStyle = useAnimatedStyle(() => ({
-      opacity: showFocusBorder && isFocused ? borderOpacity.get() : 0,
-    }));
+    const borderAnimatedStyle = useAnimatedStyle(() => {
+      'worklet';
+      return {
+        opacity: borderOpacity.get(),
+      };
+    });
 
     const renderedChildren =
       typeof children === 'function'
@@ -184,6 +261,8 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
         ref={buttonRef as any}
         onLayout={onLayout}
         onPress={isCurrentlyFocusable ? handlePress : undefined}
+        onPressIn={isCurrentlyFocusable ? handlePressIn : undefined}
+        onPressOut={isCurrentlyFocusable ? handlePressOut : undefined}
         onLongPress={isCurrentlyFocusable ? onLongPress : undefined}
         onFocus={handleFocus}
         onBlur={handleBlur}
@@ -206,7 +285,7 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
           isFocused ? {zIndex: 999} : undefined,
         ]}>
         {renderedChildren}
-        {showFocusBorder && isFocused && (
+        {showFocusBorder && (
           <Animated.View
             style={[
               styles.focusBorder,
@@ -228,6 +307,8 @@ export interface TVFocusGuideProps {
   children: React.ReactNode;
   destinations?: React.RefObject<any>[];
   autoFocus?: boolean;
+  enabled?: boolean;
+  focusable?: boolean;
   trapFocusLeft?: boolean;
   trapFocusRight?: boolean;
   trapFocusUp?: boolean;
@@ -276,6 +357,8 @@ const TVFocusGuideImpl: React.FC<TVFocusGuideProps> = ({
   children,
   destinations,
   autoFocus = false,
+  enabled = true,
+  focusable,
   trapFocusLeft = false,
   trapFocusRight = false,
   trapFocusUp = false,
@@ -300,6 +383,8 @@ const TVFocusGuideImpl: React.FC<TVFocusGuideProps> = ({
   return (
     <TVFocusGuideView
       style={style}
+      enabled={enabled}
+      focusable={focusable}
       destinations={destinationHandles}
       autoFocus={autoFocus}
       trapFocusLeft={trapFocusLeft}

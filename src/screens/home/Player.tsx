@@ -647,6 +647,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const playerTheme = usePlayerDarkTheme();
   const colors = playerTheme.palette;
   const primary = colors.primary;
+  const tvFocusBorderColor = useTVFocusBorderColor(primary);
   const wrapPlayerTheme = (content: React.ReactNode, useDark = true) => (
     <M3HostThemeContext.Provider
       value={useDark ? playerTheme.hostTheme : appHostTheme}>
@@ -763,7 +764,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     bottomStyle: controlsStyle,
     opacityStyle: controlsOpacityStyle,
     animations: sharedControlAnimations,
-  } = usePlayerControlAnimations(showControls, 350);
+  } = usePlayerControlAnimations(showControls, isTV ? 220 : 300);
   const useSharedControlAnimations = useCallback(
     () => sharedControlAnimations,
     [sharedControlAnimations],
@@ -1167,7 +1168,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       const handle = findNodeHandle(preferredMenuRowRef.current);
       if (handle)
         UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
-    }, 400);
+    }, 120);
     return () => clearTimeout(timer);
   }, [
     showSettings,
@@ -3255,13 +3256,17 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   useEffect(() => {
     // Episode sidebar visibility
-    sidebarTranslateX.value = withTiming(showEpisodeSidebar ? 0 : 400, {
-      duration: 250,
-    });
-    sidebarBackdropOpacity.value = withTiming(showEpisodeSidebar ? 1 : 0, {
-      duration: 250,
-    });
-  }, [showEpisodeSidebar]);
+    sidebarTranslateX.set(
+      withTiming(showEpisodeSidebar ? 0 : 400, {
+        duration: 240,
+      }),
+    );
+    sidebarBackdropOpacity.set(
+      withTiming(showEpisodeSidebar ? 1 : 0, {
+        duration: 220,
+      }),
+    );
+  }, [showEpisodeSidebar, sidebarTranslateX, sidebarBackdropOpacity]);
 
   useEffect(() => {
     if (showEpisodeSidebar && route.params?.episodeList?.length) {
@@ -3697,6 +3702,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const openToolbarTab = (
     tab: 'audio' | 'subtitle' | 'speed' | 'server' | 'sleep',
   ) => {
+    setShowMoreControls(false);
     setActiveTab(tab);
     setShowSettings(true);
   };
@@ -4518,6 +4524,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           <AutoNextOverlay
             seconds={AUTO_NEXT_COUNTDOWN_SECONDS}
             focusColor={primary}
+            focusBorderColor={tvFocusBorderColor}
             onPlayNow={() => {
               setAutoNextVisible(false);
               handleNextEpisode();
@@ -4568,7 +4575,7 @@ const Player = ({route}: Props): React.JSX.Element => {
               onPress={() => setShowSettings(false)}>
               {/* The sheet slides up while the layer behind it fades in. */}
               <AnimatedPressable
-                entering={SlideInDown.duration(260)}
+                entering={SlideInDown.duration(220)}
                 focusable={false}
                 isTVSelectable={false}
                 style={{
@@ -4607,7 +4614,10 @@ const Player = ({route}: Props): React.JSX.Element => {
                   />
                 )}
                 {isTV && (
-                  <Pressable
+                  <TVFocusPressable
+                    focusRadius={20}
+                    focusWidth={2}
+                    focusScale={1.12}
                     accessibilityRole="button"
                     accessibilityLabel="Close player settings"
                     focusable
@@ -4623,14 +4633,14 @@ const Player = ({route}: Props): React.JSX.Element => {
                       top: 12,
                       right: 12,
                       zIndex: 2,
-                      padding: 5,
-                      borderWidth: settingsCloseFocused ? 2 : 0,
-                      borderColor: primary,
+                      padding: 6,
                       borderRadius: 20,
-                      backgroundColor: 'transparent',
+                      backgroundColor: settingsCloseFocused
+                        ? 'rgba(255, 255, 255, 0.16)'
+                        : 'rgba(255, 255, 255, 0.08)',
                     }}>
                     <MaterialIcons name="close" size={22} color="white" />
-                  </Pressable>
+                  </TVFocusPressable>
                 )}
                 {/* Audio Tab */}
                 {activeTab === 'audio' && (
@@ -4983,6 +4993,8 @@ const Player = ({route}: Props): React.JSX.Element => {
 
             {/* Drawer Container */}
             <Animated.View
+              accessibilityElementsHidden={!showEpisodeSidebar}
+              importantForAccessibility={showEpisodeSidebar ? 'yes' : 'no-hide-descendants'}
               style={[
                 sidebarDrawerStyle,
                 {
@@ -5094,7 +5106,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                   keyExtractor={(item, index) =>
                     item?.id || item?.link || item?.sourceLink || String(index)
                   }
-                  initialNumToRender={10}
+                  initialNumToRender={isTV ? 20 : 10}
                   maxToRenderPerBatch={10}
                   windowSize={5}
                   contentContainerStyle={{
@@ -5225,10 +5237,61 @@ const SkipButton = ({
   focusable: boolean;
   onPress: () => void;
 }) => {
+  const effectiveBorderColor = useTVFocusBorderColor(focusColor);
   const [focused, setFocused] = useState(false);
   const [pressed, setPressed] = useState(false);
   const contentColor =
     !isTV && focused ? readableOnColor(focusColor) : 'rgba(255, 255, 255, 0.95)';
+
+  if (isTV) {
+    return (
+      <TVFocusPressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        focusable={focusable}
+        isTVSelectable={focusable}
+        focusRadius={24}
+        focusWidth={2.5}
+        focusScale={1.08}
+        onPress={onPress}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            alignSelf: 'flex-start',
+            backgroundColor: focused
+              ? 'rgba(28, 28, 34, 0.92)'
+              : 'rgba(18, 18, 22, 0.78)',
+            borderColor: 'rgba(255, 255, 255, 0.22)',
+            borderWidth: 1,
+            borderRadius: 24,
+            paddingVertical: 9,
+            paddingHorizontal: 18,
+            gap: 6,
+            opacity,
+          }}>
+          <Text
+            numberOfLines={1}
+            style={{
+              color: contentColor,
+              fontWeight: '700',
+              fontSize: 13,
+              letterSpacing: 0.2,
+            }}>
+            {label}
+          </Text>
+          <Feather
+            name="chevrons-right"
+            size={18}
+            color={contentColor}
+          />
+        </View>
+      </TVFocusPressable>
+    );
+  }
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -5246,15 +5309,15 @@ const SkipButton = ({
           alignItems: 'center',
           alignSelf: 'flex-start',
           backgroundColor:
-            !isTV && focused ? focusColor : 'rgba(18, 18, 22, 0.78)',
-          borderColor: focused ? '#FFFFFF' : 'rgba(255, 255, 255, 0.22)',
+            focused ? focusColor : 'rgba(18, 18, 22, 0.78)',
+          borderColor: focused ? effectiveBorderColor : 'rgba(255, 255, 255, 0.22)',
           borderWidth: focused ? 2 : 1,
           borderRadius: 24,
           paddingVertical: 8,
           paddingHorizontal: 16,
           gap: 6,
           opacity,
-          transform: [{scale: isTV ? 1 : focused ? 1.08 : pressed ? 0.95 : 1}],
+          transform: [{scale: focused ? 1.08 : pressed ? 0.95 : 1}],
         }}>
         <Text
           numberOfLines={1}

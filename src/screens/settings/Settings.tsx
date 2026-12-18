@@ -88,7 +88,12 @@ const TVProviderItem = ({
           if (itemRef.current) {
             const h = findNodeHandle(itemRef.current);
             setHandle(h);
-            if (screenFocused && isFirst && h) {
+            if (
+              screenFocused &&
+              isFirst &&
+              h &&
+              !useTVNavigationStore.getState().activeScreenFocusHandle
+            ) {
               useTVNavigationStore.getState().setActiveScreenFocusHandle(h);
             }
           }
