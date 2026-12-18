@@ -51,51 +51,78 @@ class ExternalAppsModule(private val context: ReactApplicationContext) : ReactCo
     }
 
     @ReactMethod fun openWithOptions(url: String, mime: String?, target: String, headers: ReadableMap?, title: String?, allowRelay: Boolean, promise: Promise) {
-        UiThreadUtil.runOnUiThread {
-            try {
-                val headerMap = LinkedHashMap<String, String>()
-                if (headers != null) {
-                    val keys = headers.keySetIterator()
-                    while (keys.hasNextKey()) {
-                        val key = keys.nextKey()
-                        val value = headers.getString(key) ?: continue
-                        headerMap[key] = value
-                    }
-                }
-                val isHttp = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
-                val factory = DohOkHttpFactory.instance
-                val effectiveUrl = if (
-                    allowRelay &&
-                    isHttp &&
-                    factory?.isDohOrProxyActive() == true &&
-                    factory.externalPlayerProxyEnabled &&
-                    !CommonProxyServer.isLocalOrPrivateUrl(url)
-                ) {
+        val headerMap = LinkedHashMap<String, String>()
+        if (headers != null) {
+            val keys = headers.keySetIterator()
+            while (keys.hasNextKey()) {
+                val key = keys.nextKey()
+                val value = headers.getString(key) ?: continue
+                headerMap[key] = value
+            }
+        }
+        val isHttp = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+        val factory = DohOkHttpFactory.instance
+        val needsRelay = allowRelay &&
+            isHttp &&
+            factory?.isDohOrProxyActive() == true &&
+            factory.externalPlayerProxyEnabled &&
+            !CommonProxyServer.isLocalOrPrivateUrl(url)
+
+        if (!needsRelay) {
+            UiThreadUtil.runOnUiThread {
+                launchExternalIntent(url, url, mime, target, headerMap, title, promise)
+            }
+            return
+        }
+
+        CommonProxyServer.executeBackground {
+            val effectiveUrl = try {
+                CommonProxyService.registerRelayInProxyProcess(context, url, headerMap)
+            } catch (e: Exception) {
+                VegaLog.w("ExternalAppsModule", "Failed to register relay in :proxy, falling back in-process: ${e.message}")
+                try {
                     CommonProxyServer.registerRelay(url, headerMap)
-                } else {
+                } catch (_: Exception) {
                     url
                 }
+            }
+            UiThreadUtil.runOnUiThread {
+                launchExternalIntent(effectiveUrl, url, mime, target, headerMap, title, promise)
+            }
+        }
+    }
 
-                val request = intent(effectiveUrl, mime)
-                if (target != "ask" && target != "none") request.setPackage(target)
-                if (title != null) { request.putExtra("title", title); request.putExtra(Intent.EXTRA_TITLE, title) }
-                if (headerMap.isNotEmpty() && effectiveUrl == url) {
-                    val bundle = android.os.Bundle()
-                    val flattened = ArrayList<String>()
-                    for ((key, value) in headerMap) {
-                        bundle.putString(key, value); request.putExtra(key, value)
-                        flattened.add(key); flattened.add(value)
-                    }
-                    request.putExtra("android.media.intent.extra.HTTP_HEADERS", bundle)
-                    request.putExtra("headers", bundle)
-                    request.putExtra("headers_array", flattened.toTypedArray())
+    private fun launchExternalIntent(
+        effectiveUrl: String,
+        originalUrl: String,
+        mime: String?,
+        target: String,
+        headerMap: Map<String, String>,
+        title: String?,
+        promise: Promise,
+    ) {
+        try {
+            val request = intent(effectiveUrl, mime)
+            if (target != "ask" && target != "none") request.setPackage(target)
+            if (title != null) { request.putExtra("title", title); request.putExtra(Intent.EXTRA_TITLE, title) }
+            if (headerMap.isNotEmpty() && effectiveUrl == originalUrl) {
+                val bundle = android.os.Bundle()
+                val flattened = ArrayList<String>()
+                for ((key, value) in headerMap) {
+                    bundle.putString(key, value); request.putExtra(key, value)
+                    flattened.add(key); flattened.add(value)
                 }
-                val launch = if (target == "ask" || target == "none") Intent.createChooser(request, "Choose app") else request
-                val activity = context.currentActivity
-                if (activity != null) activity.startActivity(launch)
-                else { launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(launch) }
-                promise.resolve(null)
-            } catch (error: Exception) { promise.reject("EXTERNAL_APP_UNAVAILABLE", "Selected app cannot open this link. Choose another app in Settings.", error) }
+                request.putExtra("android.media.intent.extra.HTTP_HEADERS", bundle)
+                request.putExtra("headers", bundle)
+                request.putExtra("headers_array", flattened.toTypedArray())
+            }
+            val launch = if (target == "ask" || target == "none") Intent.createChooser(request, "Choose app") else request
+            val activity = context.currentActivity
+            if (activity != null) activity.startActivity(launch)
+            else { launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(launch) }
+            promise.resolve(null)
+        } catch (error: Exception) {
+            promise.reject("EXTERNAL_APP_UNAVAILABLE", "Selected app cannot open this link. Choose another app in Settings.", error)
         }
     }
 }

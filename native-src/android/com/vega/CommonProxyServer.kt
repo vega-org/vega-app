@@ -80,6 +80,12 @@ object CommonProxyServer {
     private var cachedProxyClient: OkHttpClient? = null
 
     @Volatile
+    private var cachedProxyClientForRelay: OkHttpClient? = null
+
+    @Volatile
+    private var cachedRelayClient: OkHttpClient? = null
+
+    @Volatile
     private var serverSocket: ServerSocket? = null
 
     @Volatile
@@ -94,22 +100,37 @@ object CommonProxyServer {
         }
     }
 
+    fun executeBackground(task: Runnable) {
+        workerPool.execute(task)
+    }
+
     fun syncForegroundService() {
         val ctx = appContext ?: return
         val factory = DohOkHttpFactory.instance
         val shouldRun = factory != null &&
             factory.isDohOrProxyActive() &&
-            factory.externalPlayerProxyEnabled &&
-            hasActiveRelay
-        if (shouldRun) {
-            CommonProxyService.start(ctx)
-        } else if (CommonProxyService.isRunning) {
+            factory.externalPlayerProxyEnabled
+        if (!shouldRun) {
             CommonProxyService.stop(ctx)
+        } else {
+            CommonProxyService.syncConfigIfRunning(ctx)
         }
     }
 
     fun onForegroundServiceStoppedByUser() {
         hasActiveRelay = false
+    }
+
+    fun stopServer() {
+        synchronized(startLock) {
+            hasActiveRelay = false
+            webViewProxyActive = false
+            port = -1
+            try {
+                serverSocket?.close()
+            } catch (_: Exception) {}
+            serverSocket = null
+        }
     }
 
     fun ensureStarted(): Int {
@@ -247,7 +268,7 @@ object CommonProxyServer {
         return host == null || isLocalOrPrivateHostname(host)
     }
 
-    fun registerRelay(url: String, headers: Map<String, String>? = null): String {
+    fun registerRelayInCurrentProcess(url: String, headers: Map<String, String>? = null): String {
         if (isLocalOrPrivateUrl(url)) {
             throw IllegalArgumentException("Blocked private or local relay URL")
         }
@@ -255,7 +276,7 @@ object CommonProxyServer {
         val entry = RelayEntry(url, headers ?: emptyMap())
         val id = synchronized(relayMap) {
             val existingId = relayKeyToId[entry]
-            if (existingId != null && relayMap.containsKey(existingId)) {
+            if (existingId != null && relayMap[existingId] != null) {
                 existingId
             } else {
                 val newId = UUID.randomUUID().toString().replace("-", "").take(16)
@@ -264,13 +285,23 @@ object CommonProxyServer {
                 newId
             }
         }
-        val wasActive = hasActiveRelay
         hasActiveRelay = true
-        if (!wasActive || !CommonProxyService.isRunning) {
-            syncForegroundService()
-        }
         val safeName = extractSafeFileName(url)
         return "http://127.0.0.1:$proxyPort/relay/$id/$safeName"
+    }
+
+    fun registerRelay(url: String, headers: Map<String, String>? = null): String {
+        val wasActive = hasActiveRelay
+        val relayedUrl = registerRelayInCurrentProcess(url, headers)
+        if (!wasActive || !CommonProxyService.isRunning) {
+            appContext?.let { ctx ->
+                val factory = DohOkHttpFactory.instance
+                if (factory != null && factory.isDohOrProxyActive() && factory.externalPlayerProxyEnabled) {
+                    CommonProxyService.start(ctx)
+                }
+            }
+        }
+        return relayedUrl
     }
 
     private fun extractSafeFileName(url: String): String {
@@ -312,6 +343,7 @@ object CommonProxyServer {
             }
 
             if (target.startsWith("/relay/")) {
+                client.soTimeout = 0
                 handleRelayRequest(method, target, headers, output)
                 return
             }
@@ -450,7 +482,7 @@ object CommonProxyServer {
             return
         }
 
-        val client = getProxyOkHttpClient()
+        val client = getRelayOkHttpClient()
         val reqBuilder = Request.Builder().url(entry.url)
         for ((k, v) in entry.headers) {
             if (!k.equals("accept-encoding", ignoreCase = true) &&
@@ -459,7 +491,11 @@ object CommonProxyServer {
                 reqBuilder.header(k, v)
             }
         }
-        reqHeaders["range"]?.let { reqBuilder.header("Range", it) }
+        reqHeaders["range"]?.let {
+            reqBuilder.header("Range", it)
+            // Keep upstream byte lengths intact for range requests instead of transparent gzip.
+            reqBuilder.header("Accept-Encoding", "identity")
+        }
         reqHeaders["if-range"]?.let { reqBuilder.header("If-Range", it) }
         if (method == "HEAD") {
             reqBuilder.head()
@@ -467,6 +503,7 @@ object CommonProxyServer {
             reqBuilder.get()
         }
 
+        var headersSent = false
         try {
             client.newCall(reqBuilder.build()).execute().use { resp ->
                 val contentType = resp.header("Content-Type") ?: ""
@@ -483,6 +520,7 @@ object CommonProxyServer {
                     headerBuilder.append("Content-Type: ${if (contentType.isNotBlank()) contentType else "application/vnd.apple.mpegurl"}\r\n")
                     headerBuilder.append("Content-Length: ${rewritten.size}\r\n")
                     headerBuilder.append("Connection: close\r\n\r\n")
+                    headersSent = true
                     output.write(headerBuilder.toString().toByteArray(Charsets.US_ASCII))
                     output.write(rewritten)
                     output.flush()
@@ -494,11 +532,15 @@ object CommonProxyServer {
                     method,
                     resp,
                     listOf("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified"),
-                )
+                ) {
+                    headersSent = true
+                }
             }
         } catch (e: Exception) {
             VegaLog.w(TAG, "Relay failed for ${entry.url}: ${e.message}")
-            try { sendSimpleError(output, 502, "Bad Gateway") } catch (_: Exception) {}
+            if (!headersSent) {
+                try { sendSimpleError(output, 502, "Bad Gateway") } catch (_: Exception) {}
+            }
         }
     }
 
@@ -518,14 +560,14 @@ object CommonProxyServer {
                         if (isLocalOrPrivateUrl(resolved)) {
                             """URI="$rawUri""""
                         } else {
-                            val relayed = registerRelay(resolved, headers)
+                            val relayed = registerRelayInCurrentProcess(resolved, headers)
                             """URI="$relayed""""
                         }
                     }
                 }
                 else -> {
                     val resolved = baseUrl.resolve(trimmed)?.toString() ?: trimmed
-                    if (isLocalOrPrivateUrl(resolved)) line else registerRelay(resolved, headers)
+                    if (isLocalOrPrivateUrl(resolved)) line else registerRelayInCurrentProcess(resolved, headers)
                 }
             }
         }
@@ -595,9 +637,13 @@ object CommonProxyServer {
         method: String,
         resp: okhttp3.Response,
         allowList: List<String>?,
+        onHeadersWritten: (() -> Unit)? = null,
     ) {
         val headerBuilder = StringBuilder()
-        headerBuilder.append("HTTP/1.1 ${resp.code} ${resp.message.ifBlank { "OK" }}\r\n")
+        val reason = resp.message.ifBlank {
+            if (resp.code == 206) "Partial Content" else "OK"
+        }
+        headerBuilder.append("HTTP/1.1 ${resp.code} $reason\r\n")
         if (allowList != null) {
             for (name in allowList) {
                 resp.header(name)?.let { value ->
@@ -617,6 +663,7 @@ object CommonProxyServer {
             }
         }
         headerBuilder.append("Connection: close\r\n\r\n")
+        onHeadersWritten?.invoke()
         output.write(headerBuilder.toString().toByteArray(Charsets.US_ASCII))
         if (method != "HEAD") {
             resp.body?.byteStream()?.use { bodyStream ->
@@ -665,6 +712,29 @@ object CommonProxyServer {
                 .build()
             cachedBaseClient = baseNow
             cachedProxyClient = built
+            return built
+        }
+    }
+
+    private fun getRelayOkHttpClient(): OkHttpClient {
+        val base = getProxyOkHttpClient()
+        val cached = cachedRelayClient
+        if (cached != null && cachedProxyClientForRelay === base) {
+            return cached
+        }
+        synchronized(this) {
+            val baseNow = getProxyOkHttpClient()
+            val existing = cachedRelayClient
+            if (existing != null && cachedProxyClientForRelay === baseNow) {
+                return existing
+            }
+            // External players (e.g. mpv) pause upstream reads while playing from cache.
+            val built = baseNow.newBuilder()
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .callTimeout(0, TimeUnit.MILLISECONDS)
+                .build()
+            cachedProxyClientForRelay = baseNow
+            cachedRelayClient = built
             return built
         }
     }
