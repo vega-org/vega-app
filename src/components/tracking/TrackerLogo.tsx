@@ -10,17 +10,28 @@ const paths: Record<string, string> = {
   "tmdb": "M5 3.5h14A3.5 3.5 0 0 1 22.5 7v10a3.5 3.5 0 0 1-3.5 3.5H5A3.5 3.5 0 0 1 1.5 17V7A3.5 3.5 0 0 1 5 3.5Zm2.25 4a1.75 1.75 0 1 0 0 3.5h5.5a1.75 1.75 0 1 0 0-3.5h-5.5Zm10 0a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5Zm-10 5.5a1.75 1.75 0 1 0 0 3.5 1.75 1.75 0 0 0 0-3.5Zm5 0a1.75 1.75 0 1 0 0 3.5h5a1.75 1.75 0 1 0 0-3.5h-5Z"
 };
 
+const malBadgePath =
+  'M4.5 2.5H19.5A4.5 4.5 0 0 1 24 7V17A4.5 4.5 0 0 1 19.5 21.5H4.5A4.5 4.5 0 0 1 0 17V7A4.5 4.5 0 0 1 4.5 2.5Z';
+
 const brandColors: Record<string, string> = {
   trakt: '#BD67ED',
   anilist: '#02A9FF',
-  myanimelist: '#638AE7',
+  myanimelist: '#355EC9',
   tmdb: '#01B4E4',
 };
 
 export function TrackerLogo({id, size = 24}: {id: string; size?: number}) {
-  if (id === 'combined-anime') return <View style={{flexDirection: 'row', gap: 3}}>
+  if (id === 'combined-anime') return <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
     <TrackerLogo id="myanimelist" size={size}/><TrackerLogo id="anilist" size={size}/>
   </View>;
+  if (id === 'myanimelist') return <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Path d={malBadgePath} fill={brandColors.myanimelist} />
+    <Path
+      d={paths.myanimelist}
+      fill="#FFFFFF"
+      transform="translate(1.92 2.21) scale(0.84)"
+    />
+  </Svg>;
   return paths[id] ? <Svg width={size} height={size} viewBox="0 0 24 24">
     <Path
       d={paths[id]}

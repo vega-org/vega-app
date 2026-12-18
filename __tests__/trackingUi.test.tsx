@@ -165,6 +165,7 @@ jest.mock('../src/lib/tracking/registry', () => ({
 import {aniList, myAnimeList} from '../src/lib/tracking/anime';
 import {combinedAnime, combinedSetting, setCombined, trackingChoices} from '../src/lib/tracking/combined';
 import {TrackingAccount} from '../src/components/tracking/Account';
+import {TrackerLogo} from '../src/components/tracking/TrackerLogo';
 import {TrackingDialog} from '../src/components/tracking/TrackingDialog';
 import {usePlaybackTracking} from '../src/components/tracking/usePlaybackTracking';
 import LoadingIndicator from '../src/components/ui/LoadingIndicator';
@@ -1029,5 +1030,24 @@ describe('tracking UI components', () => {
     expect(textValues(tree!.root)).toContain('Search MAL');
     expect(findButton(tree!.root, 'Switch tracker, Search MAL')).toBeTruthy();
     expect(tree!.root.findAllByType('Svg' as any).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('renders MyAnimeList inside a full-height royal-blue badge matching AniList proportions', async () => {
+    await act(async () => {
+      tree = renderer.create(<TrackerLogo id="myanimelist" size={24} />);
+    });
+
+    const malSvg = tree!.root.findByType('Svg' as any);
+    const malPaths = malSvg.findAllByType('Path' as any);
+    expect(malPaths).toHaveLength(2);
+    expect(malPaths[0].props.fill).toBe('#355EC9');
+    expect(malPaths[1].props.fill).toBe('#FFFFFF');
+    expect(malPaths[1].props.transform).toContain('scale(0.84)');
+
+    await act(async () => {
+      tree!.update(<TrackerLogo id="combined-anime" size={20} />);
+    });
+
+    expect(tree!.root.findAllByType('Svg' as any)).toHaveLength(2);
   });
 });
