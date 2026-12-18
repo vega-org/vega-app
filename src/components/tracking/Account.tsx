@@ -199,7 +199,7 @@ export function Login({tracker, onConnected, onClose, onTitlePress}: {
   </Panel>;
 }
 
-export function TrackingAccount({tracker}: {tracker: Tracker}) {
+export function TrackingAccount({tracker, hideAnimeOnly = false}: {tracker: Tracker; hideAnimeOnly?: boolean}) {
   const colors = useM3Colors();
   const client = useQueryClient();
   const [login, setLogin] = useState(false);
@@ -234,7 +234,7 @@ export function TrackingAccount({tracker}: {tracker: Tracker}) {
 
   return <>
     <SettingsSection title={tracker.name} headerAction={<TrackerLogo id={tracker.id}/>}>
-      {tracker.animeList && <SettingsSwitchRow title="Only show tracking for anime"
+      {tracker.animeList && !hideAnimeOnly && <SettingsSwitchRow title="Only show tracking for anime"
         description="Show this service for anime identified by providers or episode mappings."
         value={onlyAnime} onValueChange={value => write('anime-only:' + tracker.id, value)}/>}
       {account ? <>

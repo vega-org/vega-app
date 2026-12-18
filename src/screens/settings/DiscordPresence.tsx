@@ -1,5 +1,6 @@
-import {combinedSetting, setCombined} from '../../lib/tracking/combined';
-import {subscribeTrackingStorage} from '../../lib/tracking/storage';
+import {animeServices, combinedSetting, setCombined} from '../../lib/tracking/combined';
+import {animeOnly, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
+import type {Tracker} from '../../lib/tracking/types';
 import React, {useCallback, useState, useSyncExternalStore} from 'react';
 import {BackHandler, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
@@ -28,6 +29,8 @@ type Props = NativeStackScreenProps<SettingsStackParamList, 'DiscordPresence'>;
 export default function DiscordPresence({navigation}: Props) {
   const colors = useM3Colors();
   const combined = useSyncExternalStore(subscribeTrackingStorage, combinedSetting);
+  const combinedAnimeOnly = useSyncExternalStore(subscribeTrackingStorage,
+    () => animeServices.every(service => animeOnly(service)));
   const animeConnected = useSyncExternalStore(subscribeTrackingStorage,
     () => trackers.some(service => service.animeList && service.account()));
   const [enabled, setEnabled] = useState(() =>
@@ -99,8 +102,13 @@ export default function DiscordPresence({navigation}: Props) {
           <SettingsSwitchRow title="Combine MAL & AniList"
             description="Match once and update both lists. Each account keeps its automatic tracking settings."
             value={combined} onValueChange={setCombined}/>
+          {combined && <SettingsSwitchRow title="Only show tracking for anime"
+            description="Show MAL & AniList for anime identified by providers or episode mappings."
+            value={combinedAnimeOnly} divider onValueChange={value =>
+              animeServices.forEach(service => write('anime-only:' + service.id, value))}/>}
         </SettingsSection>}
-        {trackers.map(tracker => <TrackingAccount key={tracker.id} tracker={tracker}/>)}
+        {trackers.map(tracker => <TrackingAccount key={tracker.id} tracker={tracker}
+          hideAnimeOnly={combined === true && (animeServices as readonly Tracker[]).includes(tracker)}/>)}
         {isDiscordPresenceSupported() && <SettingsSection title="Discord Rich Presence">
           <SettingsSwitchRow
             title="Discord activity"
