@@ -773,6 +773,35 @@ describe('playback session tracking', () => {
     expect(session.finish()).toEqual([]);
   });
 
+  it('sends start again on resume when a progress tick arrives while paused', async () => {
+    const scrobble = jest.fn(async () => {});
+    const tracker = makeTracker({scrobble});
+    setTitleEnabled(tracker, showContent, true);
+    const session = createPlayback(
+      [tracker],
+      showContent,
+      {title: 'Pilot', link: 'ep1', seasonNumber: 1, episodeNumber: 1},
+      'Season 1',
+    );
+
+    session.progress(10, 100);
+    await new Promise(resolve => setImmediate(resolve));
+    await drain(tracker);
+    session.pause();
+    await drain(tracker);
+    // The player reports the paused position once more after pausing.
+    session.progress(10.4, 100);
+    await drain(tracker);
+    session.resume();
+    await drain(tracker);
+
+    expect((scrobble.mock.calls as unknown[][]).map(call => call[1])).toEqual([
+      'start',
+      'pause',
+      'start',
+    ]);
+  });
+
   it('never sends unconfirmed scrobbles for inferred episodes and prompts once after watched threshold', async () => {
     const scrobble = jest.fn(async () => {});
     const setWatched = jest.fn(async () => {});
