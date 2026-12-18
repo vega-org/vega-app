@@ -1,4 +1,12 @@
-import {View, Text, UIManager, findNodeHandle} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {
+  View,
+  Text,
+  UIManager,
+  findNodeHandle,
+  TouchableOpacity,
+  ActivityIndicator,
+} from 'react-native';
 import React from 'react';
 import {useState} from 'react';
 import useContentStore from '../lib/zustand/contentStore';
@@ -39,9 +47,7 @@ const TutorialActionButton = ({
   marginTop = 0,
 }: TutorialActionButtonProps) => {
   const colors = useM3Colors();
-  const backgroundColor = primary
-    ? colors.primary
-    : colors.secondaryContainer;
+  const backgroundColor = primary ? colors.primary : colors.secondaryContainer;
   const foregroundColor = primary
     ? colors.onPrimary
     : colors.onSecondaryContainer;
@@ -67,11 +73,7 @@ const TutorialActionButton = ({
                 borderWidth: 1,
               }
         }>
-        <MaterialCommunityIcons
-          name={icon}
-          size={20}
-          color={foregroundColor}
-        />
+        <MaterialCommunityIcons name={icon} size={20} color={foregroundColor} />
         <Text
           style={{
             color: foregroundColor,
@@ -107,6 +109,8 @@ const Tutorial = () => {
     !installedProviders ||
     installedProviders.length === 0;
   const [showTutorial, setShowTutorial] = useState<boolean>(hasNoProvider);
+  const [installing, setInstalling] = useState(false);
+  const [installError, setInstallError] = useState(false);
   const installButtonRef = React.useRef<View>(null);
 
   // A fresh TV install can leave native focus on the full-screen React root.
@@ -139,7 +143,10 @@ const Tutorial = () => {
     }
   }, [installedProviders, currentProvider]);
 
-  const navigateToTabScreen = (tab: 'SettingsStack' | 'WatchListStack', screen: string) => {
+  const navigateToTabScreen = (
+    tab: 'SettingsStack' | 'WatchListStack',
+    screen: string,
+  ) => {
     triggerClickHaptic();
     const targetNav = navigation.getParent() ?? navigation;
     (targetNav as any).navigate(tab, {
@@ -183,6 +190,115 @@ const Tutorial = () => {
       poster: {},
     });
   };
+
+  if (!isTV && showTutorial) {
+    return (
+      <View
+        style={{
+          paddingHorizontal: 26,
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}>
+        <Ionicons name="tv-outline" color={colors.onBackground} size={55} />
+        <Text
+          style={{
+            marginTop: 18,
+            fontSize: 25,
+            fontWeight: '700',
+            color: colors.onBackground,
+          }}>
+          Connect a provider
+        </Text>
+        <Text
+          style={{
+            textAlign: 'center',
+            color: colors.onSurfaceVariant,
+            fontSize: 16,
+            lineHeight: 22,
+            marginTop: 10,
+            marginBottom: 24,
+          }}>
+          {installError
+            ? 'Couldn’t install MovieBox Web. Try again or open Provider Manager.'
+            : 'Browse movies and shows with the MovieBox Web plugin from Zenda-Cross.'}
+        </Text>
+        <TouchableOpacity
+          onPress={async () => {
+            if (installing) return;
+            setInstalling(true);
+            setInstallError(false);
+            try {
+              const {installMovieBox} =
+                await import('../lib/providers/movieBoxSetup');
+              await installMovieBox();
+            } catch {
+              setInstallError(true);
+            } finally {
+              setInstalling(false);
+            }
+          }}
+          disabled={installing}
+          accessibilityRole="button"
+          style={{
+            borderRadius: 26,
+            backgroundColor: colors.onBackground,
+            minHeight: 50,
+            width: '100%',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexDirection: 'row',
+            gap: 8,
+          }}>
+          {installing && <ActivityIndicator color={colors.background} />}
+          <Text
+            style={{fontSize: 17, fontWeight: '700', color: colors.background}}>
+            {installing ? 'Installing…' : 'Install MovieBox Web'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={handleGoToExtensions}
+          disabled={installing}
+          style={{
+            marginTop: 12,
+            width: '100%',
+            borderRadius: 26,
+            backgroundColor: colors.surfaceContainerHigh,
+            minHeight: 50,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+          <Text
+            style={{
+              fontSize: 17,
+              fontWeight: '600',
+              color: colors.onBackground,
+            }}>
+            Provider Manager
+          </Text>
+        </TouchableOpacity>
+        <View style={{flexDirection: 'row', gap: 24, marginTop: 18}}>
+          <TouchableOpacity
+            hitSlop={8}
+            accessibilityRole="button"
+            onPress={handlePlayLocalFile}>
+            <Text style={{fontSize: 15, color: colors.onSurfaceVariant}}>
+              Play local file
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            hitSlop={8}
+            accessibilityRole="button"
+            onPress={handleImportLocalMedia}>
+            <Text style={{fontSize: 15, color: colors.onSurfaceVariant}}>
+              Import local media
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   return showTutorial ? (
     <View

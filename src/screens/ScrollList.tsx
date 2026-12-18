@@ -107,8 +107,9 @@ const ScrollListCard = memo(
         : isTV
           ? 10
           : 5;
-    const rawTag =
-      item.cornerTag ?? item.tag ?? (item as any).badge ?? (item as any).rating;
+    const extra = item as Post & {rating?: string | number; badge?: string; language?: string};
+    const language = extra.language || item.title.match(/\[(Hindi|English|Tamil|Telugu|Malayalam|Kannada|Punjabi|Multilingual|Dubbed)\]/i)?.[1];
+    const rawTag = item.cornerTag ?? item.tag ?? extra.badge ?? (isTV ? extra.rating : language);
     const activeTag = rawTag != null ? String(rawTag).trim() : '';
 
     const listWidth = itemRatio > 1.2 ? 110 : LIST_POSTER_WIDTH;
@@ -167,6 +168,12 @@ const ScrollListCard = memo(
               height: '100%',
             }}
           />
+          {!isTV && extra.rating != null && (
+            <AppText style={{position: 'absolute', bottom: 4, right: 5, fontSize: 13,
+              color: '#FFDA82', fontWeight: '600', textShadowRadius: 6, textShadowColor: '#000'}}>
+              {String(extra.rating)}
+            </AppText>
+          )}
           {activeTag.length > 0 ? (
             <PosterCornerTag
               tag={activeTag}
@@ -481,7 +488,10 @@ const ScrollList = ({route}: Props): React.ReactElement => {
             </Pressable>
           </View>
           <AppText style={{color: colors.onSurfaceVariant, marginTop: 9}}>
-            {activeProviderValue} · {posts.length} titles
+            {provider.value === activeProviderValue ? provider.display_name : activeProviderValue}
+          </AppText>
+          <AppText style={{textAlign: 'center', marginTop: 15, color: colors.onSurfaceVariant}}>
+            {posts.length} titles
           </AppText>
         </View>
       ) : (

@@ -1,3 +1,5 @@
+import CupertinoSettingsChoiceDialog from './SettingsChoiceDialog.ios';
+import {isTV} from '../../lib/tv/constants';
 import React from 'react';
 import {ScrollView, useWindowDimensions, View} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -15,7 +17,7 @@ type Props<T extends string> = {
   scrollable?: boolean;
 };
 
-export default function SettingsChoiceDialog<T extends string>({
+function SettingsChoiceDialog<T extends string>({
   title,
   choices,
   selected,
@@ -78,3 +80,5 @@ export default function SettingsChoiceDialog<T extends string>({
     </MaterialDialogSurface>
   );
 }
+
+export default isTV ? SettingsChoiceDialog : CupertinoSettingsChoiceDialog;

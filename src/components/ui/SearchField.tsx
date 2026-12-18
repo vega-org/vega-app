@@ -1,3 +1,4 @@
+import CupertinoSearchField from './SearchField.ios';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {
   Host,
@@ -626,4 +627,4 @@ const SearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
     ),
 );
 
-export default SearchField;
+export default isTV ? SearchField : CupertinoSearchField;

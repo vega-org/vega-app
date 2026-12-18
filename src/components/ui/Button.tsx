@@ -1,3 +1,4 @@
+import CupertinoButton from './Button.ios';
 import {
   Button as NativeButton,
   FilledTonalButton,
@@ -197,4 +198,4 @@ const Button = React.forwardRef<View, ButtonProps>(({
   );
 });
 
-export default Button;
+export default isTV ? Button : CupertinoButton;

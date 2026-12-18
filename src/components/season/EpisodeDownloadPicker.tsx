@@ -8,6 +8,7 @@ import type {
 import type {Stream} from '../../lib/providers/types';
 import type {EpisodeSelection} from './useEpisodeSelection';
 import {useM3Colors} from '../../theme/M3PaletteContext';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import AppText from '../ui/Text';
 
 const audio = (stream: Stream) => {
@@ -30,6 +31,7 @@ export default function EpisodeDownloadPicker({
 }) {
   const bottom = React.useContext(SafeAreaInsetsContext)?.bottom ?? 0;
   const colors = useM3Colors();
+  const [menu, setMenu] = useState<'Quality' | 'Language' | null>(null);
   const [open, setOpen] = useState(false);
   const [sample, setSample] = useState<Stream[]>([]);
   const [quality, setQuality] = useState('');
@@ -39,6 +41,7 @@ export default function EpisodeDownloadPicker({
     if (!open || !first) return;
     const controller = new AbortController();
     setSample([]);
+    setMenu(null);
     setQuality('');
     setLanguage('');
     fetchStreams(first, controller.signal)
@@ -114,6 +117,16 @@ export default function EpisodeDownloadPicker({
               padding: 16,
               paddingBottom: bottom + 16,
             }}>
+            <View
+              style={{
+                alignSelf: 'center',
+                backgroundColor: colors.outline,
+                width: 36,
+                height: 4,
+                borderRadius: 2,
+                marginBottom: 12,
+              }}
+            />
             <AppText
               style={{
                 color: colors.onBackground,
@@ -123,74 +136,94 @@ export default function EpisodeDownloadPicker({
               }}>
               Select episodes
             </AppText>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{flexGrow: 0}}
-              contentContainerStyle={{
-                gap: 16,
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
                 alignItems: 'center',
-                paddingVertical: 10,
+                gap: 8,
               }}>
-              <AppText style={{color: colors.onSurfaceVariant}}>
-                Quality
-              </AppText>
-              {['', ...qualities].map(value => (
-                <Pressable
-                  key={value || 'default'}
-                  hitSlop={6}
-                  onPress={() => {
-                    setQuality(value || '');
-                    setLanguage('');
-                  }}>
-                  <AppText
+              {(['Quality', 'Language'] as const).map(key => {
+                const selected = key === 'Quality' ? quality : language;
+                const values = key === 'Quality' ? qualities : languages;
+                return (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      expanded: menu === key,
+                      disabled: !values.length,
+                    }}
+                    disabled={!values.length}
                     style={{
-                      color:
-                        value === quality ? '#EFAD47' : colors.onBackground,
-                      fontWeight: '600',
-                    }}>
-                    {value || 'Auto'}
-                  </AppText>
-                </Pressable>
-              ))}
-            </ScrollView>
-            {!!languages.length && (
+                      flexDirection: 'row',
+                      gap: 5,
+                      alignItems: 'center',
+                      minHeight: 38,
+                      flexShrink: 1,
+                    }}
+                    onPress={() => setMenu(menu === key ? null : key)}>
+                    <AppText
+                      style={{color: colors.onSurfaceVariant, fontSize: 13}}>
+                      {key}
+                    </AppText>
+                    <AppText
+                      numberOfLines={1}
+                      style={{color: '#FFDA82', fontSize: 13, flexShrink: 1}}>
+                      {selected || 'Auto'}
+                    </AppText>
+                    {!!values.length && (
+                      <Ionicons
+                        name={menu === key ? 'chevron-up' : 'chevron-down'}
+                        color={colors.onSurfaceVariant}
+                        size={13}
+                      />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+            {!!menu && (
               <ScrollView
                 horizontal
                 style={{flexGrow: 0}}
-                contentContainerStyle={{
-                  gap: 16,
-                  alignItems: 'center',
-                  paddingVertical: 10,
-                }}>
-                <AppText style={{color: colors.onSurfaceVariant}}>
-                  Language
-                </AppText>
-                {['', ...languages].map(value => (
-                  <Pressable
-                    key={value || 'default'}
-                    hitSlop={6}
-                    onPress={() => setLanguage(value || '')}>
-                    <AppText
+                contentContainerStyle={{gap: 8}}>
+                {['', ...(menu === 'Quality' ? qualities : languages)].map(
+                  value => (
+                    <Pressable
+                      key={value || 'auto'}
+                      accessibilityRole="button"
                       style={{
-                        color:
-                          value === language ? '#EFAD47' : colors.onBackground,
+                        backgroundColor: colors.surfaceContainerHighest,
+                        paddingHorizontal: 14,
+                        justifyContent: 'center',
+                        borderRadius: 18,
+                        minHeight: 36,
+                      }}
+                      onPress={() => {
+                        if (menu === 'Quality') {
+                          setQuality(value || '');
+                          setLanguage('');
+                        } else setLanguage(value || '');
+                        setMenu(null);
                       }}>
-                      {value || 'Auto'}
-                    </AppText>
-                  </Pressable>
-                ))}
+                      <AppText style={{color: colors.onBackground}}>
+                        {value || 'Auto'}
+                      </AppText>
+                    </Pressable>
+                  ),
+                )}
               </ScrollView>
             )}
             <FlatList
               data={items}
               keyExtractor={(item, i) => item.link + i}
               numColumns={6}
-              style={{flexGrow: 0, marginVertical: 10}}
+              style={{flexGrow: 0, marginHorizontal: -12, marginVertical: 10}}
               renderItem={({item, index}) => {
                 const chosen = selection.selected.has(item.link);
                 return (
-                  <View style={{width: '16.666%', padding: 3}}>
+                  <View style={{width: '16.666%', padding: 5}}>
                     <Pressable
                       accessibilityRole="checkbox"
                       accessibilityLabel={
@@ -213,6 +246,12 @@ export default function EpisodeDownloadPicker({
                         }}>
                         {index + 1}
                       </AppText>
+                      <Ionicons
+                        name={chosen ? 'checkmark-circle' : 'download-outline'}
+                        size={11}
+                        color={chosen ? '#000' : colors.onBackground}
+                        style={{position: 'absolute', bottom: 4, right: 4}}
+                      />
                     </Pressable>
                   </View>
                 );

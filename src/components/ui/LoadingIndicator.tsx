@@ -1,3 +1,5 @@
+import CupertinoLoadingIndicator from './LoadingIndicator.ios';
+import {isTV} from '../../lib/tv/constants';
 import {
   ContainedLoadingIndicator,
   Host,
@@ -55,4 +57,4 @@ const LoadingIndicator = ({
   );
 };
 
-export default LoadingIndicator;
+export default isTV ? LoadingIndicator : CupertinoLoadingIndicator;

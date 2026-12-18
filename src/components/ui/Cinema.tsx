@@ -1,6 +1,13 @@
 import React from 'react';
-import {Pressable, StyleSheet, View, useWindowDimensions} from 'react-native';
-import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import {
+  PixelRatio,
+  TouchableOpacity,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import type Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {useNavigation} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
 import type {TabStackParamList} from '../../App';
@@ -21,7 +28,7 @@ export function RoundAction({
   label,
   icon,
   onPress,
-  size = 38,
+  size = 34,
   solid = false,
 }: {
   label: string;
@@ -31,21 +38,38 @@ export function RoundAction({
   solid?: boolean;
 }) {
   const glyph = icon === 'plus' || icon === 'check';
+  const names: Partial<
+    Record<typeof icon, React.ComponentProps<typeof Ionicons>['name']>
+  > = {
+    account: 'person',
+    'chevron-left': 'chevron-back',
+    'arrow-left': 'chevron-back',
+    'share-variant': 'share-outline',
+    'dots-horizontal': 'ellipsis-horizontal',
+    pencil: 'pencil',
+    'view-list': 'list',
+    'view-grid': 'grid-outline',
+    plus: 'add',
+    check: 'checkmark',
+  };
   return (
-    <Pressable
+    <TouchableOpacity
       accessibilityLabel={label}
       accessibilityRole="button"
       hitSlop={5}
       onPress={onPress}
-      style={({pressed}) => ({
+      activeOpacity={0.64}
+      style={{
         width: size,
         height: size,
         borderRadius: size / 2,
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: solid ? '#1C1C1E' : 'rgba(66,66,70,0.70)',
-        opacity: pressed ? 0.65 : 1,
-      })}>
+        overflow: 'hidden',
+        borderColor: '#FFFFFF26',
+        borderWidth: StyleSheet.hairlineWidth,
+      }}>
       {ChromeNative && !solid && (
         <ChromeNative
           kind="rim"
@@ -62,9 +86,13 @@ export function RoundAction({
           style={{width: 22, height: 22}}
         />
       ) : (
-        <Icon name={icon} size={size > 44 ? 25 : 21} color="#FFF" />
+        <Ionicons
+          name={names[icon] ?? 'ellipse-outline'}
+          size={size > 44 ? 25 : 20}
+          color="#FFF"
+        />
       )}
-    </Pressable>
+    </TouchableOpacity>
   );
 }
 
@@ -104,23 +132,33 @@ export function CinemaActions({
         gap: 12,
         marginTop: 14,
       }}>
-      <Pressable
+      <TouchableOpacity
         accessibilityRole="button"
         onPress={onPress}
-        style={({pressed}) => ({
+        activeOpacity={0.64}
+        style={{
           backgroundColor: '#FFF',
-          opacity: pressed ? 0.75 : 1,
+          flexDirection: 'row',
+          gap: 7,
           borderRadius: 26,
           minHeight: 48,
-          minWidth: 166,
+          minWidth: 165,
           justifyContent: 'center',
           alignItems: 'center',
           paddingHorizontal: 22,
           paddingVertical: 10,
           flexShrink: 1,
-        })}>
+        }}>
+        <Ionicons
+          name={label === 'More Info' ? 'information-circle-outline' : 'play'}
+          size={20}
+          color="#050505"
+        />
         <AppText
+          numberOfLines={1}
+          adjustsFontSizeToFit
           style={{
+            flexShrink: 1,
             color: '#050505',
             fontSize: 17,
             lineHeight: 22,
@@ -129,7 +167,7 @@ export function CinemaActions({
           }}>
           {label}
         </AppText>
-      </Pressable>
+      </TouchableOpacity>
       {onSave && (
         <RoundAction
           label={saved ? 'Saved to Library' : 'Add to Library'}
@@ -163,7 +201,10 @@ export function SettingsChoices({rows}: {rows: Choice[]}) {
         onChoose={({nativeEvent}) => rows[nativeEvent.index]?.open()}
         style={{
           marginHorizontal: -16,
-          height: Math.ceil(rows.length * 54),
+          height:
+            (rows.length * PixelRatio.getPixelSizeForLayoutSize(52) +
+              (rows.length - 1) * PixelRatio.getPixelSizeForLayoutSize(0.5)) /
+            PixelRatio.get(),
           marginBottom: 24,
         }}
       />

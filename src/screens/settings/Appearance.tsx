@@ -22,7 +22,7 @@ import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferenc
 type Props = NativeStackScreenProps<SettingsStackParamList, 'Appearance'>;
 
 const bottomBarStyles = [
-  {value: 'material', label: 'Material', description: 'Standard navigation bar'},
+  {value: 'material', label: 'Classic', description: 'Fixed tab bar'},
   {value: 'glass', label: 'Glass', description: 'Floating, rounded navigation bar'},
 ] as const;
 
@@ -90,7 +90,7 @@ const Appearance = ({navigation}: Props) => {
         onScroll={handleTopBlurScroll}
         scrollEventThrottle={16}
         contentContainerStyle={{
-          paddingHorizontal: 20,
+          paddingHorizontal: isTV ? 20 : 16,
           paddingTop: 20 + topInset,
           paddingBottom: 40 + floatingTabBarInset,
         }}
@@ -105,13 +105,15 @@ const Appearance = ({navigation}: Props) => {
             borderRadius={22}
             style={{
               alignItems: 'center',
+              backgroundColor: isTV ? undefined : colors.surfaceContainerHigh,
+              borderRadius: 22,
               height: 44,
               justifyContent: 'center',
               marginRight: 10,
               width: 44,
             }}>
             <MaterialCommunityIcons
-              name="arrow-left"
+              name={isTV ? 'arrow-left' : 'chevron-left'}
               size={28}
               color={colors.onBackground}
             />
@@ -127,7 +129,7 @@ const Appearance = ({navigation}: Props) => {
           {!isTV && (
             <SettingsRow
               title="Bottom bar style"
-              description={glassTabBar ? 'Glass' : 'Material'}
+              description={glassTabBar ? 'Glass' : 'Classic'}
               onPress={() => setShowBottomBarStyles(true)}
             />
           )}

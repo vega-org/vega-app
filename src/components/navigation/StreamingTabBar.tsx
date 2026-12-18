@@ -307,9 +307,21 @@ const StreamingTabBar = ({
     [],
   );
 
+  // Keep Settings addressable for profile taps, app links and provider setup.
+  // Phones have no Settings button, including when glass is disabled.
+  const visibleRoutes = React.useMemo(
+    () => isNavigationRail ? state.routes : state.routes.filter(route => route.name !== 'SettingsStack'),
+    [isNavigationRail, state.routes],
+  );
+  const visibleIndex = visibleRoutes.findIndex(route => route.key === activeTabKey);
+  const activateVisible = React.useCallback(
+    (index: number, options?: {skipHaptic?: boolean}) =>
+      activateTab(stateRef.current.routes.findIndex(r => r.key === visibleRoutes[index]?.key), options),
+    [activateTab, visibleRoutes],
+  );
   const glassItems: GlassTabItem[] = React.useMemo(
     () =>
-      state.routes.map(route => {
+      visibleRoutes.map(route => {
         const descriptor = descriptors[route.key];
         return {
           key: route.key,
@@ -318,7 +330,13 @@ const StreamingTabBar = ({
           accessibilityLabel: descriptor?.options.tabBarAccessibilityLabel,
         };
       }),
-    [descriptors, state.routes],
+    [descriptors, visibleRoutes],
+  );
+
+  // When Settings is open, retain the highlight of the originating tab.
+  const previousKey = state.history?.slice().reverse().find(h => h.type === 'route' && h.key !== activeTabKey);
+  const highlighted = visibleIndex >= 0 ? visibleIndex : Math.max(0,
+    visibleRoutes.findIndex(r => previousKey?.type === 'route' && r.key === previousKey.key),
   );
 
   if (glass) {
@@ -335,32 +353,32 @@ const StreamingTabBar = ({
       <GlassTabBar
         blurTarget={blurTarget}
         items={glassItems}
-        selectedIndex={state.index}
+        selectedIndex={highlighted}
         showLabels={showLabels}
         hideOnKeyboard={hideOnKeyboard}
         hidden={hiddenOnSubpage}
-        onSelect={activateTab}
+        onSelect={activateVisible}
       />
     );
   }
 
-  const tabs = state.routes.map((route, index) => {
+  const tabs = visibleRoutes.map((route, index) => {
     const descriptor = descriptors[route.key];
     return (
       <StreamingTabButton
         key={route.key}
         routeKey={route.key}
         routeName={route.name}
-        isFocused={state.index === index}
+        isFocused={highlighted === index}
         isFirst={index === 0}
-        isLast={index === state.routes.length - 1}
+        isLast={index === visibleRoutes.length - 1}
         label={getTabLabel(descriptors, route.key, route.name)}
         icon={TAB_ICONS[route.name] ?? 'home'}
         accessibilityLabel={descriptor.options.tabBarAccessibilityLabel}
         isNavigationRail={isNavigationRail}
         showLabels={showLabels}
         colors={colors}
-        onPress={() => activateTab(index)}
+        onPress={() => activateVisible(index)}
         onLongPress={() =>
           navigation.emit({type: 'tabLongPress', target: route.key})
         }

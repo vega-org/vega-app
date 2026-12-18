@@ -1,4 +1,4 @@
-import {SettingsChoices, screenHeading} from '../../components/ui/Cinema';
+import {RoundAction, SettingsChoices, screenHeading} from '../../components/ui/Cinema';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ScreenSafeArea from '../../components/ui/ScreenSafeArea';
 import ProviderAdultBadge from '../../components/ProviderAdultBadge';
@@ -11,6 +11,7 @@ import {
   Platform,
   TextInput,
   BackHandler,
+  TouchableOpacity,
 } from 'react-native';
 
 interface ProviderItemProps {
@@ -130,29 +131,24 @@ const MobileProviderItem = ({
   colors,
   onSelect,
 }: ProviderItemProps) => (
-  <View
+  <TouchableOpacity
+    activeOpacity={0.64}
+    accessibilityRole="button"
+    accessibilityState={{selected: isSelected}}
+    onPress={() => onSelect(item)}
     style={{
-      height: 84,
-      marginRight: 12,
-      width: 132,
+      flexDirection: 'row', alignItems: 'center', gap: 7,
+      paddingHorizontal: 16, height: 40, borderRadius: 20, marginRight: 6,
+      backgroundColor: isSelected ? colors.onBackground : colors.surfaceContainerHigh,
     }}>
-    <TVFocusable
-      onPress={() => onSelect(item)}
-      borderRadius={20}
-      style={{
-        flex: 1,
-        backgroundColor: isSelected ? colors.secondaryContainer : colors.surfaceContainerHigh,
-        borderColor: isSelected ? colors.primary : colors.outlineVariant,
-        borderRadius: 20,
-        borderWidth: isSelected ? 2 : 1,
-      }}>
-      <ProviderItemContent
-        item={item}
-        isSelected={isSelected}
-        colors={colors}
-      />
-    </TVFocusable>
-  </View>
+    <AppText numberOfLines={1} style={{
+      fontSize: 15, fontWeight: '600',
+      color: isSelected ? colors.background : colors.onBackground,
+    }}>
+      {item.display_name}
+    </AppText>
+    {item.adult === true && <ProviderAdultBadge />}
+  </TouchableOpacity>
 );
 
 const ProviderItem = React.memo(isTV ? TVProviderItem : MobileProviderItem);
@@ -351,15 +347,15 @@ const Settings = ({navigation}: Props) => {
           onScroll={handleTopBlurScroll}
           scrollEventThrottle={16}
           contentContainerStyle={{
-            paddingTop: 15 + (Platform.OS === 'ios' && !isTV ? top : 0),
-            paddingBottom: 24 + floatingTabBarInset,
+            paddingTop: (isTV ? 15 : 0) + (Platform.OS === 'ios' && !isTV ? top : 0),
+            paddingBottom: 36 + floatingTabBarInset,
             flexGrow: 1,
           }}>
           <View style={{padding: isTV ? 20 : 16}}>
             <AppText
               role="headlineLargeEmphasized"
               className="mb-6 text-m3-on-background"
-              style={isTV ? undefined : screenHeading}>
+              style={isTV ? undefined : [screenHeading, {paddingTop: 46}]}>
               Settings
             </AppText>
 
@@ -508,9 +504,9 @@ const Settings = ({navigation}: Props) => {
                   </AppText>
                   <View
                     style={{
-                      backgroundColor: colors.surfaceContainerLow,
-                      borderRadius: 24,
-                      height: 116,
+                      backgroundColor: isTV ? colors.surfaceContainerLow : 'transparent',
+                      borderRadius: isTV ? 24 : 0,
+                      height: isTV ? 116 : 44,
                       justifyContent: 'center',
                     }}>
                     <ScrollView
@@ -522,7 +518,7 @@ const Settings = ({navigation}: Props) => {
                       style={{flexGrow: 0}}
                       contentContainerStyle={{
                         alignItems: 'center',
-                        paddingHorizontal: 10,
+                        paddingHorizontal: isTV ? 10 : 0,
                       }}>
                       <View
                         style={{flexDirection: 'row', alignItems: 'center'}}>
@@ -544,7 +540,7 @@ const Settings = ({navigation}: Props) => {
                       rows={[
                         {
                           label: 'Downloads',
-                          glyph: 'download',
+                          glyph: 'downloadSetting',
                           icon: 'download-circle-outline',
                           open: () => navigation.navigate('DownloadsStack'),
                         },
@@ -553,13 +549,6 @@ const Settings = ({navigation}: Props) => {
                           glyph: 'playback',
                           icon: 'play-circle-outline',
                           open: () => navigation.navigate('PlayerSettings'),
-                        },
-                        {
-                          label: 'Subtitles',
-                          glyph: 'subtitles',
-                          icon: 'subtitles-outline',
-                          open: () =>
-                            navigation.navigate('SubTitlesPreferences'),
                         },
                         {
                           label: 'Content Preferences',
@@ -578,6 +567,13 @@ const Settings = ({navigation}: Props) => {
                           glyph: 'providers',
                           icon: 'puzzle-outline',
                           open: () => navigation.navigate('Extensions'),
+                        },
+                        {
+                          label: 'Subtitles',
+                          glyph: 'subtitles',
+                          icon: 'subtitles-outline',
+                          open: () =>
+                            navigation.navigate('SubTitlesPreferences'),
                         },
                         {
                           label: 'Followed shows',
@@ -702,6 +698,20 @@ const Settings = ({navigation}: Props) => {
           </View>
         </ScrollView>
         {blurElement}
+        {!isTV && (
+          <View style={{position: 'absolute', left: 14, top: Platform.OS === 'ios' ? top + 2 : 2, zIndex: 12}}>
+            <RoundAction
+              solid
+              icon="chevron-left"
+              label="Back"
+              size={48}
+              onPress={() => {
+                if (navigation.canGoBack()) navigation.goBack();
+                else tabNavigation.navigate('HomeStack');
+              }}
+            />
+          </View>
+        )}
       </TVFocusGuide>
     </ScreenSafeArea>
   );

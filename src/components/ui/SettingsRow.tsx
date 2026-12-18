@@ -1,3 +1,4 @@
+import CupertinoSettingsRow from './SettingsRow.ios';
 import {SettingsSearchAnchor} from './SettingsSearchTarget';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {ReactNode} from 'react';
@@ -257,4 +258,4 @@ const MobileSettingsRow = React.forwardRef<View, SettingsRowProps>(
 
 const SettingsRow = React.memo(isTV ? TVSettingsRow : MobileSettingsRow);
 
-export default SettingsRow;
+export default isTV ? SettingsRow : CupertinoSettingsRow;

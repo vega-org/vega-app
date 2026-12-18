@@ -3,6 +3,7 @@ import {
   FlatList,
   Image,
   Pressable,
+  TouchableOpacity,
   ScrollView,
   View,
   useWindowDimensions,
@@ -66,7 +67,70 @@ export default function CatalogGrid({
   const years = options.some(row => row.key === 'year');
   const choose = (key: Facet, value?: string) =>
     setFilters(prev => ({...prev, [key]: value}));
-  const gap = query ? 9 : 12;
+  const gap = query ? 10 : 12;
+  const chipRow = (
+    {key, values}: (typeof options)[number],
+    secondary = false,
+  ) => (
+    <View key={key}>
+      {secondary && (
+        <AppText
+          style={{
+            fontSize: 12,
+            color: colors.onSurfaceVariant,
+            marginBottom: 6,
+          }}>
+          {labels[key]}
+        </AppText>
+      )}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{gap: 8}}>
+        {[undefined, ...values].map(v => {
+          const chosen = filters[key] === v;
+          const name = !v
+            ? secondary
+              ? 'All'
+              : 'All ' + labels[key]
+            : key === 'type' && v === 'series'
+              ? 'TV shows'
+              : key === 'type' && v === 'movie'
+                ? 'Movies'
+                : v;
+          return (
+            <Pressable
+              key={v ?? '__all'}
+              accessibilityRole="button"
+              accessibilityState={{selected: chosen}}
+              hitSlop={3}
+              onPress={() => choose(key, v)}
+              style={{
+                backgroundColor: chosen
+                  ? '#403929'
+                  : secondary
+                    ? colors.surfaceContainerHighest
+                    : colors.surfaceContainerHigh,
+                borderRadius: secondary ? 6 : 9,
+                paddingHorizontal: 13,
+                minWidth: v ? 0 : secondary ? 49 : 108,
+                minHeight: secondary ? 26 : 37,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <AppText
+                style={{
+                  color: chosen ? '#FFDB84' : colors.onBackground,
+                  fontSize: secondary ? 13 : 14,
+                }}>
+                {name}
+              </AppText>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
   return (
     <FlatList
       key={columns}
@@ -75,7 +139,7 @@ export default function CatalogGrid({
       keyExtractor={(p, i) => JSON.stringify([p.source, p.link, i])}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{
-        paddingHorizontal: query ? 14 : 20,
+        paddingHorizontal: query ? 12 : 20,
         paddingBottom: inset + 28,
         paddingTop: 8,
       }}
@@ -83,43 +147,9 @@ export default function CatalogGrid({
       ListHeaderComponent={
         query ? (
           <View style={{gap: 10, marginBottom: 16}}>
-            {options.map(({key, values}) =>
-              facets.indexOf(key) < 3 || expanded || filters[key] ? (
-                <ScrollView
-                  key={key}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{gap: 8}}>
-                  {[undefined, ...values].map(v => {
-                    const chosen = filters[key] === v;
-                    return (
-                      <Pressable
-                        key={v ?? '__all'}
-                        accessibilityRole="button"
-                        accessibilityState={{selected: chosen}}
-                        onPress={() => choose(key, v)}
-                        style={{
-                          backgroundColor: chosen
-                            ? '#403929'
-                            : colors.surfaceContainerHigh,
-                          borderRadius: 7,
-                          paddingHorizontal: 15,
-                          minHeight: 38,
-                          justifyContent: 'center',
-                        }}>
-                        <AppText
-                          style={{
-                            color: chosen ? '#FFDB84' : colors.onBackground,
-                            fontSize: 14,
-                          }}>
-                          {v ?? 'All ' + labels[key]}
-                        </AppText>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              ) : null,
-            )}
+            {options
+              .filter(row => facets.indexOf(row.key) < 3)
+              .map(row => chipRow(row))}
             <View
               style={{
                 flexDirection: 'row',
@@ -165,6 +195,19 @@ export default function CatalogGrid({
                 </AppText>
               </Pressable>
             </View>
+            {more && expanded && (
+              <View
+                style={{
+                  backgroundColor: colors.surfaceContainerHigh,
+                  padding: 10,
+                  borderRadius: 12,
+                  gap: 9,
+                }}>
+                {options
+                  .filter(row => facets.indexOf(row.key) >= 3)
+                  .map(row => chipRow(row, true))}
+              </View>
+            )}
           </View>
         ) : null
       }
@@ -181,13 +224,13 @@ export default function CatalogGrid({
       }
       ListFooterComponent={footer}
       renderItem={({item}) => (
-        <Pressable
+        <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={item.title + ', ' + item.sourceName}
-          style={({pressed}) => ({
-            width: (width - (query ? 28 : 40) - (columns - 1) * gap) / columns,
-            opacity: pressed ? 0.7 : 1,
-          })}
+          activeOpacity={0.7}
+          style={{
+            width: (width - (query ? 24 : 40) - (columns - 1) * gap) / columns,
+          }}
           onPress={() =>
             navigation.navigate('Info', {
               link: item.link,
@@ -251,7 +294,7 @@ export default function CatalogGrid({
               </AppText>
             </>
           )}
-        </Pressable>
+        </TouchableOpacity>
       )}
     />
   );

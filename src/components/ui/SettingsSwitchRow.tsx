@@ -7,7 +7,8 @@ import {isTV} from '../../lib/tv';
 import {settingsStorage} from '../../lib/storage/SettingsStorage';
 import {TVFocusable} from '../tv';
 import AppText from './Text';
-import {rippleColor} from './rippleColor';
+import {ChromeNative} from './ChromeNative';
+import {isLightHex} from '../../theme/seeds';
 import {getSwitchColors} from './switchColors';
 
 interface SettingsSwitchRowProps {
@@ -56,7 +57,16 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
     [onValueChange],
   );
 
-  const toggle = (
+  const toggle = !isTV && ChromeNative ? (
+    <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+      <ChromeNative
+        kind="switch"
+        light={isLightHex(colors.background)}
+        checked={value}
+        style={{width: 52, height: 48}}
+      />
+    </View>
+  ) : (
     <Switch
       accessibilityLabel={title}
       value={value}
@@ -73,14 +83,15 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
   const renderContent = (isFocused: boolean) => (
     <SettingsSearchAnchor label={title}>
       <View
-        className="min-h-16 flex-row items-center px-4 py-3"
+        className="flex-row items-center px-4 py-3"
         style={{
+          minHeight: isTV ? 64 : 52,
           backgroundColor: isFocused
             ? colors.surfaceContainerHighest
             : 'transparent',
           borderRadius: isFocused ? 12 : 0,
           borderBottomColor: divider ? colors.outlineVariant : 'transparent',
-          borderBottomWidth: divider ? 1 : 0,
+          borderBottomWidth: divider ? 0.5 : 0,
           width: '100%',
         }}>
         <View className="mr-4 flex-1">
@@ -89,7 +100,7 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
           </AppText>
           {description ? (
             <AppText
-              role="bodySmall"
+              role="bodyMedium"
               style={{color: colors.onSurfaceVariant, marginTop: 3}}>
               {description}
             </AppText>
@@ -130,9 +141,9 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
       accessibilityRole="switch"
       accessibilityState={{checked: value}}
       accessibilityLabel={title}
-      onPressIn={Platform.OS === 'ios' ? event => {
+      onPressIn={event => {
         touchStartX.current = event.nativeEvent.pageX;
-      } : undefined}
+      }}
       onPress={event => {
         const startX = touchStartX.current;
         touchStartX.current = null;
@@ -141,14 +152,12 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
         if (next !== value) handleToggle(next);
       }}
       onAccessibilityTap={Platform.OS === 'ios' ? () => handleToggle(!value) : undefined}
-      // Ripple keeps playing after a quick tap, unlike a pressed-state
-      // opacity change that flips back before it can be seen.
-      android_ripple={{color: rippleColor(colors.onSurface)}}>
+      ref={setRefs}>
       {({pressed}) => (
         <View
           style={{
             backgroundColor:
-              pressed && Platform.OS !== 'android'
+              pressed
                 ? colors.surfaceContainerHighest
                 : 'transparent',
           }}>

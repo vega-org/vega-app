@@ -1,4 +1,4 @@
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import React, {forwardRef, useImperativeHandle, useRef} from 'react';
 import {TextInput, View, Pressable, findNodeHandle} from 'react-native';
 import {useM3Colors} from '../../theme/M3PaletteContext';
@@ -50,11 +50,11 @@ export default forwardRef<SearchFieldRef, SearchFieldProps>(
           alignItems: 'center',
           width: '100%',
           borderRadius: 10,
-          backgroundColor: c.surfaceContainerHigh,
+          backgroundColor: c.background.toUpperCase() === '#000000' ? '#1C1C1E' : c.surfaceContainerHigh,
           paddingHorizontal: 14,
         }}>
-        <MaterialCommunityIcons
-          name="magnify"
+        <Ionicons
+          name="search-outline"
           size={22}
           color={c.onSurfaceVariant}
           style={{marginRight: 10}}
@@ -74,7 +74,7 @@ export default forwardRef<SearchFieldRef, SearchFieldProps>(
           autoCorrect={false}
           autoCapitalize="none"
           selectionColor={c.primary}
-          style={{flex: 1, minHeight: 56, fontSize: 16, color: c.onSurface}}
+          style={{flex: 1, minHeight: 56, fontSize: 17, color: c.onSurface}}
         />
         {!!value && (
           <Pressable
@@ -90,8 +90,8 @@ export default forwardRef<SearchFieldRef, SearchFieldProps>(
               alignItems: 'center',
               justifyContent: 'center',
             }}>
-            <MaterialCommunityIcons
-              name="close"
+            <Ionicons
+              name="close-circle"
               size={20}
               color={c.onSurfaceVariant}
             />

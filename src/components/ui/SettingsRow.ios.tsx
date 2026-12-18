@@ -1,7 +1,7 @@
 import {SettingsSearchAnchor} from './SettingsSearchTarget';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {ReactNode} from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
+import {TouchableOpacity, StyleSheet, View} from 'react-native';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import AppText from './Text';
 
@@ -100,17 +100,15 @@ const SettingsRow = React.forwardRef<View, SettingsRowProps>(
     }
 
     return (
-      <Pressable
+      <TouchableOpacity
         ref={ref as any}
         accessibilityRole="button"
         onPress={onPress}
-        style={({pressed}) => ({
-          backgroundColor: pressed
-            ? colors.surfaceContainerHighest
-            : 'transparent',
-        })}>
+        style={{
+          backgroundColor: 'transparent',
+        }}>
         {content}
-      </Pressable>
+      </TouchableOpacity>
     );
   },
 );

@@ -1,3 +1,4 @@
+import CupertinoMaterialDialogSurface from './MaterialDialogSurface.ios';
 import {BasicAlertDialog, Host, RNHostView} from '@expo/ui/jetpack-compose';
 import React, {useEffect, useRef} from 'react';
 import {
@@ -131,4 +132,4 @@ const MaterialDialogSurface = ({
   );
 };
 
-export default MaterialDialogSurface;
+export default isTV ? MaterialDialogSurface : CupertinoMaterialDialogSurface;

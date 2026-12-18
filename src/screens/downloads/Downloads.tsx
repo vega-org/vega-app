@@ -84,12 +84,11 @@ function OfflineRow({
       accessibilityState={selecting ? {checked: selected} : {}}
       onPress={onPress}
       onLongPress={onLongPress}
-      style={({pressed}) => ({
+      style={{
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
-        opacity: pressed ? 0.65 : 1,
-      })}>
+      }}>
       <View
         style={{
           width: 48,

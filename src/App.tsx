@@ -736,6 +736,7 @@ function TabStack() {
 
   const tabs = (
     <Tab.Navigator
+      backBehavior="history"
       screenListeners={navigationWorkListeners}
       detachInactiveScreens={Platform.OS === 'android'}
       screenLayout={renderScreenLayout}

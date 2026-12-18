@@ -107,7 +107,7 @@ const SliderPosterItem = memo(
           width={cardWidth}
           aspectRatio={item.aspectRatio}
           borderRadius={item.borderRadius ?? (isTV ? 18 : 14)}
-          cornerTag={item.cornerTag || item.tag}
+          cornerTag={rank == null ? item.cornerTag || item.tag : undefined}
           onPress={handlePress}
           onLongPress={preview ? handleLongPress : undefined}
           onTouchRelease={preview ? handleTouchRelease : undefined}
@@ -117,7 +117,9 @@ const SliderPosterItem = memo(
             pointerEvents="none"
             style={{
               position: 'absolute',
-              left: 9,
+              left: 8,
+              zIndex: 6,
+              elevation: 2,
               top: 5,
               fontSize: 28,
               lineHeight: 34,

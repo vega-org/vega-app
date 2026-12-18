@@ -1,3 +1,4 @@
+import {ProfileAction, screenHeading} from '../../components/ui/Cinema';
 import {useStagedHomeRows} from '../../lib/hooks/useStagedHomeRows';
 import {scheduleWhenIdle} from '../../lib/performance/idleWork';
 import {type ProviderExtension} from '../../lib/storage/extensionStorage';
@@ -438,6 +439,12 @@ const Home = ({}: Props) => {
         <ThemeBackdrop />
         <FocusedStatusBar style={lightSurface ? 'dark' : 'light'} />
         <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
+          {!isTV && (
+            <View style={{paddingHorizontal: 20, paddingTop: Math.max(0, top - 24), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}}>
+              <AppText style={[screenHeading, {color: colors.onBackground}]}>VEGA</AppText>
+              <ProfileAction />
+            </View>
+          )}
           {showContinueWatching && <ContinueWatching localOnly />}
           <View style={{flex: 1, minHeight: 400}}>
             {hasInstalledProviders && installedProviders.length === 0 ? (

@@ -283,7 +283,7 @@ const ContentOverview = ({
             />
           )}
           <LinearGradient
-            colors={['#0005', 'transparent', 'transparent', base]}
+            colors={['#0007', 'transparent', '#0002', base]}
             locations={[0, 0.25, 0.56, 1]}
             style={StyleSheet.absoluteFill}
           />
@@ -299,11 +299,14 @@ const ContentOverview = ({
             }}>
             <RoundAction icon="arrow-left" label="Back" onPress={onBack} />
             <View style={{flex: 1}} />
-            <CastButton
-              accessibilityLabel="Cast options"
-              tintColor="white"
-              style={{width: 34, height: 34}}
-            />
+            <View style={{width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
+              borderRadius: 18, backgroundColor: 'rgba(66,66,70,0.65)'}}>
+              <CastButton
+                accessibilityLabel="Cast options"
+                tintColor="white"
+                style={{width: 24, height: 24}}
+              />
+            </View>
             {title && (
               <RoundAction
                 icon="share-variant"

@@ -1,3 +1,4 @@
+import CupertinoSettingsSection from './SettingsSection.ios';
 import React, {ReactNode} from 'react';
 import {View} from 'react-native';
 import Surface from './Surface';
@@ -66,4 +67,4 @@ const SettingsSection = ({
   );
 };
 
-export default SettingsSection;
+export default isTV ? SettingsSection : CupertinoSettingsSection;

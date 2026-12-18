@@ -149,7 +149,7 @@ const extractHeroArtworkPalette = async (
 };
 
 export const phoneHeroHeight = (height: number) =>
-  Math.max(410, Math.min(810, Math.round(height * 0.765)));
+  Math.max(350, Math.min(600, Math.round(height * 0.58)));
 const HERO_HEIGHT = 410;
 const HERO_CONTENT_BOTTOM = 22;
 const MIN_POSTER_HEIGHT = 110;
@@ -441,6 +441,7 @@ const Hero = memo(
     const imageSource = useMemo(
       () => ({
         uri:
+          (!isTV && heroData?.poster) ||
           heroData?.background ||
           heroData?.image ||
           heroData?.poster ||
@@ -603,15 +604,18 @@ const Hero = memo(
         : searchButtonColor;
 
     if (!isTV) {
-      const title = heroData?.name || heroData?.title || hero?.title;
-      const badge = hero?.cornerTag || hero?.tag;
+      const fullTitle = heroData?.name || heroData?.title || hero?.title || '';
+      const language = fullTitle.match(/\[(Hindi|English|Tamil|Telugu|Malayalam|Kannada|Bengali|Marathi|Punjabi|Urdu|Multi(?:lingual)?|Dubbed)\]/i);
+      const title = language ? fullTitle.replace(language[0], '').replace(/\s+/g, ' ').trim() : fullTitle;
+      const tag = hero?.cornerTag || hero?.tag;
+      const badge = tag && /new|season|premiere|winner|exclusive|episode|trending/i.test(tag) ? tag : null;
       const kind =
         heroData?.type === 'movie'
           ? 'Movie'
           : heroData?.type === 'series'
             ? 'TV Show'
             : undefined;
-      const meta = [kind, ...genres.slice(0, 2), heroData?.year]
+      const meta = [kind, ...genres.slice(0, language ? 1 : 2), language?.[1], heroData?.year]
         .filter(Boolean)
         .join(' · ');
       return (
@@ -643,11 +647,11 @@ const Hero = memo(
               colors={[
                 'rgba(0,0,0,0.42)',
                 'transparent',
-                'rgba(0,0,0,0.04)',
-                'rgba(0,0,0,0.72)',
+                'rgba(0,0,0,0.08)',
+                'rgba(0,0,0,0.84)',
                 fadeColor,
               ]}
-              locations={[0, 0.24, 0.43, 0.8, 1]}
+              locations={[0, 0.23, 0.42, 0.81, 1]}
               style={StyleSheet.absoluteFill}
             />
             <Pressable
@@ -685,9 +689,9 @@ const Hero = memo(
               </Pressable>
               <View
                 style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 19,
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: 'rgba(60,60,65,0.48)',
@@ -705,8 +709,8 @@ const Hero = memo(
               style={{
                 alignItems: 'center',
                 paddingHorizontal: 20,
-                paddingTop: insets.top + 76,
-                paddingBottom: 17,
+                paddingTop: insets.top + 62,
+                paddingBottom: 14,
               }}>
               <Animated.View
                 key={hero?.link || 'none'}
@@ -736,7 +740,7 @@ const Hero = memo(
                     source={{uri: heroData.logo}}
                     onError={() => setLogoFailed(true)}
                     resizeMode="contain"
-                    style={{width: '88%', height: 74}}
+                    style={{width: '90%', height: 62}}
                   />
                 ) : (
                   <AppText
@@ -745,8 +749,8 @@ const Hero = memo(
                     numberOfLines={2}
                     style={{
                       fontWeight: '900',
-                      fontSize: 38,
-                      lineHeight: 41,
+                      fontSize: 34,
+                      lineHeight: 37,
                       letterSpacing: -1.1,
                       color: 'white',
                       textAlign: 'center',
@@ -781,8 +785,8 @@ const Hero = memo(
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 5,
-                  paddingVertical: 10,
-                  marginBottom: 12,
+                  paddingVertical: 9,
+                  marginBottom: 5,
                 }}>
                 <MaterialCommunityIcons
                   name="magnify"
@@ -804,13 +808,15 @@ const Hero = memo(
                         <View
                           key={post.link}
                           style={{
-                            backgroundColor:
-                              index === activeIndex ? 'white' : '#FFFFFF80',
-                            height: 8,
-                            width: index === activeIndex ? 26 : 8,
+                            backgroundColor: '#FFFFFF80',
+                            height: 7,
+                            width: index === activeIndex ? 24 : 7,
                             borderRadius: 4,
-                          }}
-                        />
+                          }}>
+                          {index === activeIndex && (
+                            <View style={{width: 8, height: 7, borderRadius: 4, backgroundColor: '#fff'}} />
+                          )}
+                        </View>
                       ),
                   )}
                 </View>

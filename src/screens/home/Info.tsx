@@ -607,7 +607,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                       </View>
                     ) : null}
                     <ContentOverview
-                      artwork={realBackgroundImage || realPosterImage}
+                      artwork={isTV ? realBackgroundImage || realPosterImage : realPosterImage || realBackgroundImage}
                       sourceLabel={
                         localTitle || info?.type !== 'movie'
                           ? 'View Episodes'

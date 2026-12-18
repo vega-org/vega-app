@@ -227,7 +227,7 @@ export const GlassTabBar = React.memo(function GlassTabBar({
   // Search occupies its own circle on the glass dock. Keep the navigator's
   // original order intact, including installations that hide Downloads.
   const searchIndex =
-    useBlur && (ChromeNative || Platform.OS === 'ios') && windowWidth >= 350
+    (ChromeNative || Platform.OS === 'ios') && windowWidth >= 330
       ? routes.findIndex(route => route.icon === 'search')
       : -1;
   const items = useMemo(
@@ -420,7 +420,7 @@ export const GlassTabBar = React.memo(function GlassTabBar({
           accessibilityState={{selected: searchSelected}}
           accessibilityLabel={routes[searchIndex].label}
           onPress={() => selectRoute(searchIndex)}
-          style={({pressed}) => [
+          style={[
             styles.glassBar,
             {
               height: pillHeight,
@@ -429,7 +429,7 @@ export const GlassTabBar = React.memo(function GlassTabBar({
               justifyContent: 'center',
               backgroundColor:
                 blurTarget || Platform.OS === 'ios' ? 'transparent' : '#1C1C1E',
-              opacity: pressed ? 0.65 : 1,
+              alignItems: 'center',
             },
           ]}>
           <GlassTabBarBackdrop
