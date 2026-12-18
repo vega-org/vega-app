@@ -6,21 +6,21 @@ const os = require('node:os');
 const vm = require('node:vm');
 
 function plugin() {
-  let copyNative, configureGradle;
+  let copyNative, configureGradle, configureManifest;
   const module = {exports: {}};
   const code = fs.readFileSync(path.resolve(__dirname, '../../plugins/with-custom-native-modules.js'), 'utf8');
-  vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {})(name => {
+  vm.runInNewContext(`(function(require,module,exports){${code}\n})`, {process: {env: {}}})(name => {
     if (name === 'expo/config-plugins') return {
       withProjectBuildGradle: config => config,
       withMainApplication: config => config,
-      withAndroidManifest: config => config,
+      withAndroidManifest: (config, callback) => {configureManifest = callback; return config;},
       withDangerousMod: (config, [, callback]) => {copyNative = callback; return config;},
       withAppBuildGradle: (config, callback) => {configureGradle = callback; return config;},
     };
     return require(name);
   }, module, module.exports);
   module.exports({});
-  return {copyNative, configureGradle};
+  return {copyNative, configureGradle, configureManifest};
 }
 
 test('prebuild copies ARMv7 FFmpeg and license notices without replacing other native libraries', async () => {
@@ -44,7 +44,7 @@ test('prebuild copies ARMv7 FFmpeg and license notices without replacing other n
 
 test('prebuild aligns existing Maven dependency and adds one mandatory release check', () => {
   const {configureGradle} = plugin();
-  const cfg = {modResults: {contents: "dependencies {\n implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-https:8.1.8'\n}\n"}};
+  const cfg = {modRequest: {projectRoot: __dirname}, modResults: {contents: "dependencies {\n implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-https:8.1.8'\n}\n"}};
   configureGradle(cfg);
   configureGradle(cfg);
   const gradle = cfg.modResults.contents;
@@ -57,7 +57,7 @@ test('prebuild aligns existing Maven dependency and adds one mandatory release c
 
 test('prebuild updates existing ARMv7 verification to check the packaged ABIs', () => {
   const {configureGradle} = plugin();
-  const cfg = {modResults: {contents: `
+  const cfg = {modRequest: {projectRoot: __dirname}, modResults: {contents: `
 dependencies {}
 // Vega: require complete ARMv7 FFmpegKit in release builds
 def verifyFfmpegArmv7 = tasks.register('verifyFfmpegArmv7') {
@@ -67,4 +67,21 @@ def verifyFfmpegArmv7 = tasks.register('verifyFfmpegArmv7') {
   configureGradle(cfg);
   configureGradle(cfg);
   assert.equal((cfg.modResults.contents.match(/onlyIf \{ android\.defaultConfig\.ndk\.abiFilters\.contains\('armeabi-v7a'\) \}/g) || []).length, 1);
+});
+
+test('prebuild isolates the private proxy service on new and existing installs', () => {
+  const {configureManifest} = plugin();
+  for (const service of [[], [{$: {'android:name': 'com.vega.CommonProxyService', 'android:exported': 'true'}}]]) {
+    const app = {service};
+    const cfg = {modRequest: {projectRoot: __dirname}, modResults: {manifest: {application: [app]}}};
+    configureManifest(cfg);
+    configureManifest(cfg);
+    const entries = app.service.filter(item => item.$['android:name'].endsWith('.CommonProxyService'));
+    assert.equal(entries.length, 1);
+    const attrs = entries[0].$;
+    assert.equal(attrs['android:process'], ':proxy');
+    assert.equal(attrs['android:exported'], 'false');
+    assert.equal(attrs['android:stopWithTask'], 'false');
+    assert.equal(attrs['android:foregroundServiceType'], 'dataSync');
+  }
 });

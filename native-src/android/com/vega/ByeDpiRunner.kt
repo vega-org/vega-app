@@ -33,8 +33,6 @@ object ByeDpiRunner {
                 return existingPort
             }
 
-            killOrphanProcesses()
-
             val appCtx = context.applicationContext
             val binary = NativeBinaryLocator.resolve(appCtx, "libciadpi.so", TAG)
             if (!binary.exists()) {
@@ -160,6 +158,7 @@ object ByeDpiRunner {
         }
     }
 
+    // The other app process may own a live relay. Only stop our own child.
     private fun stopLocked() {
         try {
             val proc = byeDpiProcess
@@ -176,13 +175,7 @@ object ByeDpiRunner {
             byeDpiProcess = null
             currentPort = null
             DohOkHttpFactory.instance?.byeDpiProxyPort = null
-            killOrphanProcesses()
         }
     }
 
-    private fun killOrphanProcesses() {
-        try {
-            Runtime.getRuntime().exec(arrayOf("killall", "libciadpi.so")).waitFor(500, TimeUnit.MILLISECONDS)
-        } catch (_: Exception) {}
-    }
 }

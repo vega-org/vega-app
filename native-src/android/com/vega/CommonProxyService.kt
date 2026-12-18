@@ -55,8 +55,7 @@ class CommonProxyService : Service() {
         var isRunning: Boolean = false
             private set
 
-        @Volatile
-        private var hasStartedProxyService: Boolean = false
+        private val configExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
         private class KeepAliveSlot {
             val lock = Any()
@@ -72,14 +71,12 @@ class CommonProxyService : Service() {
             val intent = Intent(appCtx, CommonProxyService::class.java)
             try {
                 ContextCompat.startForegroundService(appCtx, intent)
-                hasStartedProxyService = true
             } catch (e: Exception) {
                 VegaLog.w(TAG, "Unable to start foreground proxy service: ${e.message}")
             }
         }
 
         fun stop(context: Context) {
-            hasStartedProxyService = false
             val appCtx = context.applicationContext
             try {
                 appCtx.stopService(Intent(appCtx, CommonProxyService::class.java))
@@ -131,7 +128,6 @@ class CommonProxyService : Service() {
             val appCtx = context.applicationContext
             val intent = Intent(appCtx, CommonProxyService::class.java)
             ContextCompat.startForegroundService(appCtx, intent)
-            hasStartedProxyService = true
 
             return withProxyService(appCtx, intent, Context.BIND_AUTO_CREATE, BIND_WAIT_TIMEOUT_MS) { serviceBinder, data, reply ->
                 data.writeInterfaceToken(DESCRIPTOR)
@@ -154,25 +150,20 @@ class CommonProxyService : Service() {
          * already running, without starting it when idle.
          */
         fun syncConfigIfRunning(context: Context) {
-            if (!hasStartedProxyService) return
+            // A foreground relay can outlive the UI process. Bind without auto-create
+            // so a restarted UI can update it without launching an idle service.
             val appCtx = context.applicationContext
-            val config = captureConfigSnapshot()
-            CommonProxyServer.executeBackground {
+            configExecutor.execute {
                 val intent = Intent(appCtx, CommonProxyService::class.java)
-                val synced = try {
+                try {
                     withProxyService(appCtx, intent, 0, SYNC_BIND_TIMEOUT_MS) { serviceBinder, data, reply ->
                         data.writeInterfaceToken(DESCRIPTOR)
-                        writeConfigToParcel(data, config)
+                        writeConfigToParcel(data, captureConfigSnapshot())
                         serviceBinder.transact(TX_SYNC_CONFIG, data, reply, 0)
                         reply.readException()
-                        true
                     }
                 } catch (e: Exception) {
                     VegaLog.w(TAG, "Failed to sync proxy config to :proxy: ${e.message}")
-                    null
-                }
-                if (synced == null) {
-                    hasStartedProxyService = false
                 }
             }
         }

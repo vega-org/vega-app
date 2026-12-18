@@ -1,5 +1,8 @@
 package com.vega
 
+import okio.buffer
+import okio.sink
+
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -343,8 +346,11 @@ object CommonProxyServer {
             }
 
             if (target.startsWith("/relay/")) {
-                client.soTimeout = 0
-                handleRelayRequest(method, target, headers, output)
+                val sink = client.sink()
+                sink.timeout().timeout(5, TimeUnit.MINUTES)
+                sink.buffer().use { relay ->
+                    handleRelayRequest(method, target, headers, relay.outputStream())
+                }
                 return
             }
 
@@ -728,9 +734,9 @@ object CommonProxyServer {
             if (existing != null && cachedProxyClientForRelay === baseNow) {
                 return existing
             }
-            // External players (e.g. mpv) pause upstream reads while playing from cache.
+            // Bound stalled reads while allowing long, continuously active streams.
             val built = baseNow.newBuilder()
-                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .readTimeout(2, TimeUnit.MINUTES)
                 .callTimeout(0, TimeUnit.MILLISECONDS)
                 .build()
             cachedProxyClientForRelay = baseNow

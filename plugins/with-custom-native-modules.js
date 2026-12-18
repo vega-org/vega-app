@@ -665,6 +665,7 @@ tasks.configureEach { task ->
         s => s.$ && (s.$['android:name'] === proxyServiceName || s.$['android:name'] === 'com.vega.CommonProxyService'),
       );
       if (proxyService) {
+        proxyService.$['android:exported'] = 'false';
         proxyService.$['android:foregroundServiceType'] = 'dataSync';
         proxyService.$['android:process'] = ':proxy';
         proxyService.$['android:stopWithTask'] = 'false';

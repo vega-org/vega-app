@@ -68,8 +68,6 @@ object WarpRunner {
                 return StartResult(existingPort, currentTransport ?: "HTTP/3")
             }
 
-            killOrphanProcesses()
-
             val appCtx = context.applicationContext
             val binary = NativeBinaryLocator.resolve(appCtx, "libusque.so", TAG)
             if (!binary.exists()) {
@@ -137,6 +135,7 @@ object WarpRunner {
         }
     }
 
+    // The other app process may own a live relay. Only stop our own child.
     private fun stopLocked() {
         try {
             val proc = warpProcess
@@ -154,14 +153,7 @@ object WarpRunner {
             currentPort = null
             currentTransport = null
             DohOkHttpFactory.instance?.warpProxyPort = null
-            killOrphanProcesses()
         }
-    }
-
-    private fun killOrphanProcesses() {
-        try {
-            Runtime.getRuntime().exec(arrayOf("killall", "libusque.so")).waitFor(500, TimeUnit.MILLISECONDS)
-        } catch (_: Exception) {}
     }
 
     private fun getWarpDir(appCtx: Context): File {
