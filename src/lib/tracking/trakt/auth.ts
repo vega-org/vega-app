@@ -161,6 +161,10 @@ function refresh(previous: Session) {
   return refreshing;
 }
 
+export function publicApi<T>(path: string): Promise<T> {
+  return send<T>(path);
+}
+
 export async function api<T>(path: string, body?: object): Promise<T> {
   let auth = session();
   if (!auth) throw new TraktError(401);

@@ -39,6 +39,7 @@ jest.mock('../src/lib/storage', () => ({
 }));
 
 import {completeEpisode, suggestEpisode} from '../src/lib/tracking/episode';
+import * as mappings from '../src/lib/tracking/mappings';
 import {createPlayback} from '../src/lib/tracking/playback';
 import {drain, pendingCount, submit} from '../src/lib/tracking/queue';
 import {
@@ -57,6 +58,7 @@ import {
 } from '../src/lib/tracking/storage';
 jest.mock('expo-crypto', () => ({getRandomBytesAsync: async () => new Uint8Array(32).fill(1)}));
 import {Linking} from 'react-native';
+import {combinedAnime, setCombined, trackingChoices, updatePair} from '../src/lib/tracking/combined';
 import {aniList, myAnimeList} from '../src/lib/tracking/anime';
 import {trakt, TraktError} from '../src/lib/tracking/trakt';
 import {__resetTraktAuthForTests} from '../src/lib/tracking/trakt/auth';
@@ -857,6 +859,78 @@ describe('anime list tracking', () => {
     jest.restoreAllMocks();
     mockStore.clear();
   });
+  it('converts a split season for anime lists while preserving the Trakt episode', async () => {
+    const services = [myAnimeList, aniList, makeTracker({id: 'trakt'})];
+    jest.spyOn(mappings, 'mappedAnime').mockReturnValue(true);
+    jest.spyOn(mappings, 'mappedEpisodes').mockReturnValue({
+      myanimelist: {id: '38524', episode: 3, review: false},
+      anilist: {id: '104578', episode: 3, review: false},
+    });
+    const content = {...showContent, tmdbId: 1429};
+    for (const service of services) {
+      write(service.id + ':session', {name: 'viewer'});
+      setTitleEnabled(service, content, true);
+    }
+    write(matchKey(services[2], content), matchOne);
+    const mal = jest.spyOn(myAnimeList, 'setWatched').mockResolvedValue(undefined);
+    const ani = jest.spyOn(aniList, 'setWatched').mockResolvedValue(undefined);
+    const session = createPlayback(services, content, {link: 'test', title: 'Ep 15', seasonNumber: 3, episodeNumber: 15});
+    session.progress(99, 100);
+    await Promise.all(services.map(drain));
+    expect(session.finish()).toEqual([]);
+    expect(mal.mock.calls[0][0]).toMatchObject({id: '38524', episode: {season: 1, episode: 3}});
+    expect(ani.mock.calls[0][0]).toMatchObject({id: '104578', episode: {season: 1, episode: 3}});
+    expect(services[2].setWatched).toHaveBeenCalledWith(expect.objectContaining({
+      episode: {season: 3, episode: 15},
+    }), true, undefined, expect.any(String));
+  });
+
+  it('reviews an incomplete pair once and queues complete pairs independently', async () => {
+    const services = [myAnimeList, aniList];
+    const content = {...showContent, isAnime: true};
+    for (const service of services) {
+      write(service.id + ':session', {name: 'viewer'});
+      setTitleEnabled(service, content, true);
+    }
+    setCombined(true);
+    write(matchKey(myAnimeList, content), {...matchOne, id: '12'});
+    const mal = jest.spyOn(myAnimeList, 'setWatched').mockResolvedValue(undefined);
+    const ani = jest.spyOn(aniList, 'setWatched').mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(undefined);
+    const item = {title: 'Episode 6', link: 'test', seasonNumber: 1, episodeNumber: 6};
+    const start = jest.spyOn(myAnimeList, 'scrobble').mockResolvedValue(undefined);
+    const first = createPlayback(services, content, item);
+    first.progress(10, 100);
+    await drain(myAnimeList);
+    expect(start).not.toHaveBeenCalled();
+    first.progress(99, 100);
+    expect(trackingChoices(first.finish())).toEqual([combinedAnime]);
+    expect(mal).not.toHaveBeenCalled();
+    write(matchKey(aniList, content), {...matchOne, id: '34'});
+    const second = createPlayback(services, content, item);
+    second.progress(99, 100);
+    expect(second.finish()).toEqual([]);
+    await Promise.all(services.map(drain));
+    expect(services.map(pendingCount)).toEqual([0, 1]);
+    await Promise.all(services.map(drain));
+    expect(services.map(pendingCount)).toEqual([0, 0]);
+    expect(mal).toHaveBeenCalledTimes(1);
+    expect(ani).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends half ratings and status to the corresponding accounts independently', async () => {
+    const targets = [{...target, id: '9'}, target];
+    const mal = jest.spyOn(myAnimeList, 'rate').mockResolvedValue(undefined);
+    const ani = jest.spyOn(aniList, 'rate').mockResolvedValue(undefined);
+    await updatePair(targets, {kind: 'rate', score: 8.5});
+    expect(mal).toHaveBeenCalledWith(targets[0], 9);
+    expect(ani).toHaveBeenCalledWith(targets[1], 8.5);
+    const malStatus = jest.spyOn(myAnimeList, 'setStatus').mockResolvedValue(undefined);
+    const aniStatus = jest.spyOn(aniList, 'setStatus').mockResolvedValue(undefined);
+    await updatePair(targets, {kind: 'status', status: 'Dropped'});
+    expect(malStatus).toHaveBeenCalledWith(targets[0], 'Dropped');
+    expect(aniStatus).toHaveBeenCalledWith(targets[1], 'Dropped');
+  });
+
   it('starts a matched anime without submitting its guessed episode', async () => {
     const tracker = {...aniList, account: () => 'viewer', scrobble: jest.fn<NonNullable<Tracker['scrobble']>>().mockResolvedValue(undefined)};
     const content = {...showContent, isAnime: true};
@@ -890,7 +964,11 @@ describe('anime list tracking', () => {
   it('filters unflagged titles independently and keeps Trakt visible', () => {
     expect(visibleFor(trakt, showContent)).toBe(true);
     expect(visibleFor(aniList, showContent)).toBe(false);
+    expect(myAnimeList.shortName).toBe('MAL');
     expect(visibleFor(myAnimeList, {...showContent, isAnime: true})).toBe(true);
+    setTitleEnabled(myAnimeList, showContent, true);
+    expect(visibleFor(myAnimeList, showContent)).toBe(true);
+    setTitleEnabled(myAnimeList, showContent, false);
     write('anime-only:anilist', false);
     expect(visibleFor(aniList, showContent)).toBe(true);
     expect(visibleFor(myAnimeList, showContent)).toBe(false);

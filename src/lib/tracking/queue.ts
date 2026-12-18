@@ -1,6 +1,13 @@
 import {accountKey, read, resolveMatch, write} from './storage';
 import type {Content, Tracker, PlaybackUpdate, Target} from './types';
 
+type UpdateFailure = (tracker: Tracker, willRetry: boolean) => void;
+const failures = new Set<UpdateFailure>();
+export function onWatchedUpdateFailure(listener: UpdateFailure) {
+  failures.add(listener);
+  return () => { failures.delete(listener); };
+}
+
 const running = new Map<string, Promise<void>>();
 const keyFor = (tracker: Tracker) => 'pending:' + accountKey(tracker);
 const pending = (key: string) => read<PlaybackUpdate[]>(key) ?? [];
@@ -58,7 +65,12 @@ async function processUpdates(tracker: Tracker, key: string) {
       const status = typeof error === 'object' && error !== null && 'status' in error
         ? (error as {status?: unknown}).status
         : undefined;
-      if (status === 404 || status === 422) {
+      if (key !== keyFor(tracker) || !pending(key).some(item => JSON.stringify(item) === identity)) continue;
+      const permanent = status === 404 || status === 422;
+      if (next.action === 'watched') {
+        for (const listener of failures) listener(tracker, !permanent);
+      }
+      if (permanent) {
         write(key, pending(key).filter(item => JSON.stringify(item) !== identity));
       }
       // Transient failures stay queued for retry on foreground or next submit.

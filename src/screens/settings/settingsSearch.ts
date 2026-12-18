@@ -31,7 +31,7 @@ const entries: SearchEntry[] = [
   {label: 'Route torrents via WARP', page: 'Network', route: 'Settings', keywords: 'warp torrent p2p socks5 vpn proxy network', androidOnly: true},
   {label: 'Torrent WARP kill switch', page: 'Network', route: 'Settings', keywords: 'warp torrent kill switch leak ip vpn p2p block pause network', androidOnly: true},
   {label: 'Provider Manager', page: 'Provider tools', route: 'Extensions', keywords: 'extensions install sources repositories'},
-  ...['Automatic tracking', 'Require per-title opt-in', 'Confirm guessed episodes'].map(
+  ...['Combine MAL & AniList', 'Automatic tracking', 'Require per-title opt-in', 'Confirm guessed episodes'].map(
     (label): SearchEntry => ({label, page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking'}),
   ),
   {label: 'Social & Tracking', page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking scrobble account login ratings history'},
@@ -87,9 +87,17 @@ const entries: SearchEntry[] = [
       androidOnly: label === 'Launcher icon',
     }),
   ),
-  ...['Tab bar labels', 'Hide downloads tab', 'Hamburger menu', 'Continue watching'].map(
+  ...['Tab bar labels', 'Hamburger menu', 'Continue watching'].map(
     (label): SearchEntry => ({label, page: 'Appearance', route: 'Appearance'}),
   ),
+  {label: 'Show hero', page: 'Appearance', route: 'Appearance', keywords: 'feed hero banner metadata featured'},
+  {label: 'Show search', page: 'Appearance', route: 'Appearance', keywords: 'feed search bar tmdb'},
+  {
+    label: 'Navigation tabs',
+    page: 'Appearance',
+    route: 'Appearance',
+    keywords: 'rearrange reorder hide downloads tab home feed search library navigation bar',
+  },
   {label: 'Bottom bar style', page: 'Appearance', route: 'Appearance', keywords: 'ios glass material navigation style', phoneOnly: true},
   {label: 'Hide glass bar on subpages', page: 'Appearance', route: 'Appearance', keywords: 'glass bottom bar navigation hide subpages detail pages', phoneOnly: true},
   ...['Preferences', 'Auto update providers', 'Hide NSFW providers', 'Hide NSFW from Continue Watching', 'Provider verification windows', 'Haptic feedback',

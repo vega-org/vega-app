@@ -1,31 +1,42 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {Image, Linking, useWindowDimensions, View} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {completeEpisode} from '../../lib/tracking/episode';
 import {cancelPending, submit} from '../../lib/tracking/queue';
+import {trackers as registeredTrackers} from '../../lib/tracking/registry';
 import {accountKey, matchKey, resolveMatch, savedMatch, setTitleEnabled, titleEnabled, write} from '../../lib/tracking/storage';
 import type {Content, Episode, ListStatus, Match, Progress, Suggestion, Target, Tracker} from '../../lib/tracking/types';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable} from '../tv';
 import AppText from '../ui/Text';
 import LoadingIndicator from '../ui/LoadingIndicator';
+import {trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
+import {CombinedDialog} from './CombinedDialog';
 import {Login} from './Account';
 import {Button, IconAction, Label, Loading, Panel, Stepper} from './Controls';
 import {Ratings} from './Ratings';
 import {TitleSearch} from './TitleSearch';
+import {TrackerLogo} from './TrackerLogo';
 
 type Props = {
   tracker: Tracker;
   content: Content;
   onClose: () => void;
   confirmation?: Suggestion;
+  availableTrackers?: readonly Tracker[];
+  onSelectTracker?: (tracker: TrackerChoice) => void;
 };
 
-type MatchedProps = Props & {match: Match; onEdit: () => void};
+type MatchedProps = Props & {
+  match: Match;
+  onEdit: () => void;
+  onSwitchTracker?: () => void;
+};
 const pad = (value: number) => String(value).padStart(2, '0');
 const episodeKey = (item: Episode) => item.season + ':' + item.episode;
 const progressKey = (tracker: Tracker, title: Target) => ['tracking', accountKey(tracker), 'progress', title];
+const trackerLabel = (tracker: TrackerChoice) => tracker.shortName ?? tracker.name;
 
 function panelHeight({content, confirmation}: Props) {
   if (confirmation) return undefined;
@@ -79,9 +90,9 @@ function Removal({tracker, content, onClose, match, back}: MatchedProps & {back:
       <Button label="Cancel" disabled={remove.isPending} onPress={() => setHistory(false)}/>
     </> : <>
       <Label bold>Remove tracking</Label>
-      <Label>Stop tracking this title in Vega and clear its saved match and pending updates. Your history and ratings stay on {tracker.name}.</Label>
+      <Label>Stop tracking this title in Vega and clear its saved match and pending updates. Your history and ratings stay on {trackerLabel(tracker)}.</Label>
       <Button label="Remove tracking" disabled={remove.isPending} onPress={() => remove.mutate()}/>
-      {tracker.deleteHistory && <Button label={'Delete ' + tracker.name + ' history…'} disabled={remove.isPending}
+      {tracker.deleteHistory && <Button label={'Delete ' + trackerLabel(tracker) + ' history…'} disabled={remove.isPending}
         onPress={() => setHistory(true)}/>}
       <Button label="Cancel" disabled={remove.isPending} onPress={back}/>
     </>}
@@ -91,7 +102,9 @@ function Removal({tracker, content, onClose, match, back}: MatchedProps & {back:
 }
 
 function Manage(props: MatchedProps) {
-  const {tracker, content, match, confirmation, onClose, onEdit} = props;
+  const {tracker, content, match, confirmation, onClose, onEdit, onSwitchTracker} = props;
+  const label = trackerLabel(tracker);
+  const logo = <TrackerLogo id={tracker.id} size={22}/>;
   const colors = useM3Colors();
   const client = useQueryClient();
   const compact = useWindowDimensions().height < 440;
@@ -228,7 +241,7 @@ function Manage(props: MatchedProps) {
       }
     }
     if (!url) {
-      setUrlError('No ' + tracker.name + ' URL available.');
+      setUrlError('No ' + label + ' URL available.');
       return;
     }
     Linking.openURL(url).catch(() => setUrlError('Could not open ' + url));
@@ -236,7 +249,7 @@ function Manage(props: MatchedProps) {
   const web = canOpenUrl ? (
     <IconAction
       icon="web"
-      label={'Open on ' + tracker.name}
+      label={'Open on ' + label}
       disabled={openingUrl}
       onPress={() => {
         openWeb().catch(() => {});
@@ -246,7 +259,7 @@ function Manage(props: MatchedProps) {
   const edit = <IconAction icon="pencil-outline" label="Change match" onPress={onEdit}/>;
   if (confirmation) {
     const canConfirm = valid || (!!episode && !episodes && offline);
-    return <Panel title={'Update ' + tracker.name + '?'} actions={<>{web}{edit}</>}
+    return <Panel title={'Update ' + label + '?'} leading={logo} actions={<>{web}{edit}</>}
       onClose={onClose} footer={<View style={{flexDirection: 'row', gap: 10}}>
         <View style={{flex: 1}}><Button label="Skip" onPress={onClose}/></View>
         <View style={{flex: 1.6}}>
@@ -280,7 +293,7 @@ function Manage(props: MatchedProps) {
         </View>
       </View>}>
       <Title match={match} content={content} compact/>
-      <Label>{`Mark ${batch.length} unwatched episodes through S${pad(episode.season)}E${pad(episode.episode)} as watched on ${tracker.name}?`}</Label>
+      <Label>{`Mark ${batch.length} unwatched episodes through S${pad(episode.season)}E${pad(episode.episode)} as watched on ${label}?`}</Label>
       {mutation.isPending && <Loading compact label="Updating watch history…"/>}
       {(mutation.error || urlError) && <Label error>{mutation.error?.message || urlError}</Label>}
     </Panel>;
@@ -289,7 +302,7 @@ function Manage(props: MatchedProps) {
   if (statusOpen) {
     const back = () => {if (!statusChange.isPending) setStatusOpen(false);};
     const statuses: ListStatus[] = ['Watching', 'Completed', 'On hold', 'Dropped', 'Plan to watch', 'Rewatching'];
-    return <Panel title="List status" closeLabel="Back" onClose={back}>
+    return <Panel title="List status" leading={logo} closeLabel="Back" onClose={back}>
       <Label bold>{match.title}</Label>
       <Label>Completed marks all known episodes watched.</Label>
       {statuses.map(value => <Button key={value} primary={value === data?.listStatus}
@@ -299,11 +312,11 @@ function Manage(props: MatchedProps) {
     </Panel>;
   }
 
-  if (removing) return <Panel title="Manage tracking" height={height} closeLabel="Back" onClose={() => setRemoving(false)}>
+  if (removing) return <Panel title="Manage tracking" leading={logo} height={height} closeLabel="Back" onClose={() => setRemoving(false)}>
     <Removal {...props} back={() => setRemoving(false)}/>
   </Panel>;
 
-  return <Panel title={tracker.name} height={height} onClose={onClose}
+  return <Panel title={label} leading={logo} onTitlePress={onSwitchTracker} height={height} onClose={onClose}
     actions={<>{web}{edit}<IconAction icon="trash-can-outline" label="Delete options" onPress={() => setRemoving(true)}/></>}>
     <Title match={match} content={content} compact={false}/>
     <TVFocusable accessibilityLabel={movie ? 'Track this movie' : 'Track this show'} accessibilityRole="switch"
@@ -362,8 +375,10 @@ function Manage(props: MatchedProps) {
   </Panel>;
 }
 
-export function TrackingDialog(props: Props) {
-  const {tracker, content, confirmation, onClose} = props;
+function TrackingDialogBody(
+  props: Props & {openSwitcher?: () => void},
+) {
+  const {tracker, content, confirmation, onClose, openSwitcher} = props;
   const client = useQueryClient();
   const [connected, setConnected] = useState(!!tracker.account());
   const [editing, setEditing] = useState(false);
@@ -373,13 +388,35 @@ export function TrackingDialog(props: Props) {
     queryKey, queryFn: async () => (await resolveMatch(tracker, content)) ?? null,
     enabled: connected, retry: false,
   });
-  if (!connected) return <Login tracker={tracker} onConnected={() => setConnected(true)} onClose={onClose}/>;
+  if (!connected) {
+    return (
+      <Login
+        tracker={tracker}
+        onConnected={() => setConnected(true)}
+        onClose={onClose}
+        onTitlePress={openSwitcher}
+      />
+    );
+  }
   const match = lookup.data;
-  if (match && !editing) return <Manage key={match.id} {...props} match={match} onEdit={() => setEditing(true)}/>;
+  if (match && !editing) {
+    return (
+      <Manage
+        key={match.id}
+        {...props}
+        match={match}
+        onEdit={() => setEditing(true)}
+        onSwitchTracker={openSwitcher}
+      />
+    );
+  }
   const failed = !!lookup.error && !editing;
   const back = editing && match;
   const height = panelHeight(props);
-  return <Panel title={lookup.isLoading || failed ? tracker.name : 'Search ' + tracker.name}
+  const label = trackerLabel(tracker);
+  return <Panel title={lookup.isLoading || failed ? label : 'Search ' + label}
+    leading={<TrackerLogo id={tracker.id} size={22}/>}
+    onTitlePress={openSwitcher}
     height={height} closeLabel={back ? 'Back' : confirmation ? 'Skip' : 'Close'}
     onClose={back ? () => setEditing(false) : onClose}>
     {lookup.isLoading ? <Loading label={'Finding ' + content.title + '…'}/> : failed ? <>
@@ -393,4 +430,42 @@ export function TrackingDialog(props: Props) {
       setEditing(false);
     }}/>}
   </Panel>;
+}
+
+export function TrackingDialog(props: Omit<Props, 'tracker'> & {tracker: TrackerChoice}) {
+  const [switching, setSwitching] = useState(false);
+  const [selected, setSelected] = useState(props.tracker);
+  useEffect(() => {
+    setSelected(props.tracker);
+  }, [props.tracker]);
+  const current = props.onSelectTracker ? props.tracker : selected;
+  const switchTracker = props.onSelectTracker ?? setSelected;
+  const choices = trackingChoices(props.availableTrackers ?? registeredTrackers);
+  const openSwitcher = !props.confirmation && choices.length > 1 ? () => setSwitching(true) : undefined;
+  if (switching) {
+    return (
+      <Panel title="Switch tracker" closeLabel="Back" onClose={() => setSwitching(false)}>
+        {choices.map(service => (
+          <Button
+            key={service.id}
+            leading={<TrackerLogo id={service.id} size={22} />}
+            label={trackerLabel(service)}
+            primary={service.id === current.id}
+            preferredFocus={service.id === current.id}
+            onPress={() => {
+              setSwitching(false);
+              if (service.id !== current.id) {
+                switchTracker(service);
+              }
+            }}
+          />
+        ))}
+      </Panel>
+    );
+  }
+  if (!('lookup' in current)) {
+    return <CombinedDialog content={props.content} confirmation={props.confirmation}
+      onClose={props.onClose} openSwitcher={openSwitcher}/>;
+  }
+  return <TrackingDialogBody key={current.id} {...props} tracker={current} openSwitcher={openSwitcher}/>;
 }

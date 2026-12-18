@@ -1,9 +1,11 @@
 import {isWatched} from '../player/upNext';
 import type {EpisodeLink} from '../providers/types';
+import {animeServices, combinedSetting} from './combined';
 import {completeEpisode, suggestEpisode} from './episode';
+import {belongsToShow, mappedAnime, mappedEpisodes, mappedMatch} from './mappings';
 import {submit} from './queue';
 import {visibleFor, automaticEnabled, confirmGuesses, resolveMatch, savedMatch, titleEnabled} from './storage';
-import type {Content, Match, PlaybackUpdate, Tracker} from './types';
+import type {Content, Episode, Match, PlaybackUpdate, Tracker} from './types';
 
 type LookupState = 'idle' | 'matched' | 'not_found' | 'failed';
 type ServiceState = {
@@ -11,6 +13,8 @@ type ServiceState = {
   account: string | undefined;
   match: Match | undefined;
   lookupState: LookupState;
+  episode?: Episode;
+  mapped: boolean;
   watchedSubmitted: boolean;
   confirm: boolean;
 };
@@ -18,21 +22,46 @@ type ServiceState = {
 export function createPlayback(trackers: readonly Tracker[], content: Content, item: EpisodeLink, group?: string) {
   const suggestion = content.kind === 'movie' ? {automatic: true} : suggestEpisode(item, group);
   const episode = completeEpisode(suggestion);
+  const anime = mappedAnime(content);
+  const metadata = anime ? {...content, isAnime: true} : content;
+  const mappings = anime ? mappedEpisodes(content, episode) : undefined;
+  const mappedMatches: Record<string, Match | undefined> = {};
+  const reviewContent = {...content, mappedMatches, mappingScope: episode
+    ? [episode.season, mappings?.anilist?.id, mappings?.myanimelist?.id].join(':') : 'movie'};
   const services: ServiceState[] = trackers.filter(tracker =>
-    visibleFor(tracker, content) && automaticEnabled(tracker) && titleEnabled(tracker, content) &&
+    visibleFor(tracker, metadata) && automaticEnabled(tracker) && titleEnabled(tracker, content) &&
     (suggestion.automatic || confirmGuesses(tracker) || !!episode),
   ).map(tracker => {
-    const match = savedMatch(tracker, content);
+    const proposed = tracker.animeList ? mappings?.[tracker.id] : undefined;
+    const original = savedMatch(tracker, content);
+    // A manually chosen unrelated entry must never be silently replaced.
+    const conflict = proposed && original && proposed.id !== original.id &&
+      !belongsToShow(content, tracker.id, original.id);
+    const mapped = conflict ? undefined : proposed;
+    const override = tracker.animeList && mappings ? savedMatch(tracker, reviewContent) : undefined;
+    const match = override || (mapped && mapped.id !== original?.id ? mappedMatch(content, mapped) : original);
+    if (tracker.animeList) mappedMatches[tracker.id] = match;
     return {
       tracker,
+      episode: mapped && episode ? {season: 1, episode: mapped.episode} : episode,
+      mapped: !!mapped,
       confirm: (!suggestion.automatic && confirmGuesses(tracker)) ||
-        (!!tracker.cumulative && !!episode && episode.season !== 1),
+        (mapped ? mapped.review || episode?.season === 0 : !!tracker.cumulative &&
+          (!!mappings || (!!episode && episode.season !== 1))),
       account: tracker.account(),
       match,
       lookupState: match ? 'matched' : 'idle',
       watchedSubmitted: false,
     };
   });
+  // Require one review before either list advances if a match is missing
+  // or one account requires confirmation for the inferred episode.
+  const pair = services.filter(service => animeServices.includes(service.tracker));
+  const reviewPair = pair.length === 2 && combinedSetting() && pair.some(service =>
+    service.confirm || !service.match || service.episode?.episode !== pair[0].episode?.episode);
+  if (reviewPair) {
+    for (const service of pair) service.confirm = true;
+  }
   let percent = 0;
   let completed = false;
   let playing = false;
@@ -41,14 +70,15 @@ export function createPlayback(trackers: readonly Tracker[], content: Content, i
 
   function report(action: PlaybackUpdate['action']) {
     for (const service of services) {
-      const {tracker, account, match, lookupState} = service;
+      const {tracker, account, match, lookupState, episode: reported} = service;
       if (tracker.account() !== account) continue;
       // A saved list entry can start watching without accepting a guessed episode.
       if (tracker.animeList && action !== 'watched') {
-        if (action === 'start' && !started && match && (suggestion.season ?? 1) === 1) {
+        if (reviewPair && pair.includes(service)) continue;
+        if (action === 'start' && !started && match && (!mappings || (service.mapped && !service.confirm)) && (service.mapped || (suggestion.season ?? 1) === 1)) {
           submit(tracker, {
             content, match, action, percent, at: new Date().toISOString(),
-            episode: suggestion.automatic ? episode : undefined,
+            episode: suggestion.automatic ? reported : undefined,
           });
         }
         continue;
@@ -60,7 +90,7 @@ export function createPlayback(trackers: readonly Tracker[], content: Content, i
           service.watchedSubmitted = true;
           submit(tracker, {
             content,
-            episode,
+            episode: reported,
             match,
             action: 'watched',
             percent,
@@ -128,6 +158,16 @@ export function createPlayback(trackers: readonly Tracker[], content: Content, i
 
   return {
     content, suggestion,
+    promptFor(id: string) {
+      if (!mappings || id === 'trakt') return {content, suggestion};
+      if (id === 'combined-anime' && pair[0]?.episode?.episode !== pair[1]?.episode?.episode) {
+        return {content: reviewContent, suggestion: {...suggestion, episode: undefined}};
+      }
+      const service = services.find(entry => entry.tracker.id === id ||
+        (id === 'combined-anime' && entry.tracker.animeList));
+      return {content: reviewContent, suggestion: service?.mapped && service.episode
+        ? {...suggestion, ...service.episode} : suggestion};
+    },
     needsConfirmation,
     progress(position: number, duration: number) {
       if (!services.length || completed || ended || !Number.isFinite(position) ||
