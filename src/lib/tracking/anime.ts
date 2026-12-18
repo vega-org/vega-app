@@ -24,11 +24,15 @@ type Mal = {
   my_list_status?: {status?: string; is_rewatching?: boolean; num_episodes_watched: number; score: number};
 };
 
+function apiError(status: number) {
+  return Object.assign(new Error(status === 401
+    ? 'Please disconnect and reconnect your account.' : 'Anime list request failed (' + status + ').'),
+  {status});
+}
+
 async function request<T>(url: string, token: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {...init, headers: {...init?.headers, Authorization: 'Bearer ' + token}});
-  if (!response.ok) throw Object.assign(new Error(response.status === 401
-    ? 'Please disconnect and reconnect your account.' : 'Anime list request failed (' + response.status + ').'),
-  {status: response.status});
+  if (!response.ok) throw apiError(response.status);
   return response.json();
 }
 
@@ -137,6 +141,27 @@ function animeTracker(id: Service): Tracker {
           id: String(node.id), title: node.title, poster: node.main_picture?.large,
           year: Number(node.start_date?.slice(0, 4)) || undefined, overview: node.synopsis,
           rating: node.mean, url: url(String(node.id))}));
+    },
+    async deleteHistory(target) {
+      const token = await auth.access();
+      if (ani) {
+        const {Media} = await graphql<{Media: {mediaListEntry?: {id: number}}}>(token,
+          'query($id:Int!){Media(id:$id,type:ANIME){mediaListEntry{id}}}',
+          {id: Number(target.id)});
+        const entryId = Media.mediaListEntry?.id;
+        if (!entryId) return;
+        const result = await graphql<{DeleteMediaListEntry?: {deleted: boolean}}>(token,
+          'mutation($id:Int!){DeleteMediaListEntry(id:$id){deleted}}',
+          {id: entryId});
+        if (!result.DeleteMediaListEntry?.deleted) throw new Error('Could not remove AniList entry.');
+        return;
+      }
+      const response = await fetch(mal + 'anime/' + target.id + '/my_list_status', {
+        method: 'DELETE',
+        headers: {Authorization: 'Bearer ' + token},
+      });
+      if (response.status === 404) return;
+      if (!response.ok) throw apiError(response.status);
     },
     async progress(target) {
       const {count, total, listStatus, personal} = await details(target.id, await auth.access());

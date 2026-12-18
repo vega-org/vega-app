@@ -34,7 +34,8 @@ export function trackingChoices(services: readonly Tracker[]): TrackerChoice[] {
 export type PairAction =
   | {kind: 'rate'; score?: number}
   | {kind: 'status'; status: ListStatus}
-  | {kind: 'progress'; watched: boolean; episode?: number};
+  | {kind: 'progress'; watched: boolean; episode?: number}
+  | {kind: 'delete'};
 
 export async function updatePair(targets: Target[], action: PairAction, indices = [0, 1]) {
   const results = await Promise.allSettled(indices.map(async index => {
@@ -45,6 +46,7 @@ export async function updatePair(targets: Target[], action: PairAction, indices 
       return service.rate(target, score);
     }
     if (action.kind === 'status') return service.setStatus!(target, action.status);
+    if (action.kind === 'delete') return service.deleteHistory!(target);
     return service.setWatched({...target, episode: action.episode
       ? {season: 1, episode: action.episode} : undefined}, action.watched);
   }));

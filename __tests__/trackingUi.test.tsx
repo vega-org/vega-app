@@ -174,13 +174,15 @@ import {
   __resetTrackingStorageForTests,
   accountKey,
   automaticEnabled,
+  matchKey,
   savedMatch,
   setTitleEnabled,
   titleEnabled,
   confirmGuesses,
   requireOptIn,
+  write,
 } from '../src/lib/tracking/storage';
-import type {Content, Match, Tracker} from '../src/lib/tracking/types';
+import type {Content, ListStatus, Match, Tracker} from '../src/lib/tracking/types';
 
 const showContent: Content = {
   provider: 'test-provider',
@@ -956,6 +958,7 @@ describe('tracking UI components', () => {
       expect(textValues(tree!.root).join(' ')).toContain('3/12 episodes');
       expect(textValues(tree!.root).join(' ')).toContain('6/12 episodes');
       expect(malSave).not.toHaveBeenCalled();
+      expect(findButton(tree!.root, 'Track on both').props.accessibilityRole).toBe('switch');
       await act(async () => findButton(tree!.root, 'Track on both').props.onPress());
       for (const service of services) expect(titleEnabled(service, showContent)).toBe(true);
       expect(savedMatch(myAnimeList, showContent)?.id).toBe('42');
@@ -972,6 +975,307 @@ describe('tracking UI components', () => {
       expect(trackingChoices(services)).toEqual(services);
     } finally {
       for (const spy of [search, malSearch, malProgress, aniProgress, malSave, aniSave]) spy.mockRestore();
+    }
+  });
+
+  it('CombinedDialog reuses switch toggle, dedicated List status sub-panel, and inline rating removal', async () => {
+    for (const service of [myAnimeList, aniList]) {
+      mockStore.set(service.id + ':session', JSON.stringify({name: 'viewer'}));
+    }
+    setCombined(true);
+    write(matchKey(myAnimeList, showContent), {id: '42', title: 'The Apothecary Diaries Season 3'});
+    write(matchKey(aniList, showContent), {id: '23', title: 'The Apothecary Diaries Season 3'});
+
+    const malState: {listStatus: ListStatus; personal?: number} = {listStatus: 'Watching', personal: 6};
+    const aniState: {listStatus: ListStatus; personal?: number} = {listStatus: 'Watching', personal: 6};
+    let failNextMalStatus = false;
+
+    const malProgress = jest.spyOn(myAnimeList, 'progress').mockImplementation(async () => ({
+      listStatus: malState.listStatus,
+      watched: [],
+      total: 12,
+      personal: malState.personal,
+    }));
+    const aniProgress = jest.spyOn(aniList, 'progress').mockImplementation(async () => ({
+      listStatus: aniState.listStatus,
+      watched: [],
+      total: 12,
+      personal: aniState.personal,
+    }));
+    const malSetStatus = jest.spyOn(myAnimeList as Required<Tracker>, 'setStatus').mockImplementation(async (_, status) => {
+      if (failNextMalStatus) {
+        failNextMalStatus = false;
+        throw new Error('MAL unavailable');
+      }
+      malState.listStatus = status;
+    });
+    const aniSetStatus = jest.spyOn(aniList as Required<Tracker>, 'setStatus').mockImplementation(async (_, status) => {
+      aniState.listStatus = status;
+    });
+    const malRate = jest.spyOn(myAnimeList, 'rate').mockImplementation(async (_, score) => {
+      malState.personal = score || undefined;
+    });
+    const aniRate = jest.spyOn(aniList, 'rate').mockImplementation(async (_, score) => {
+      aniState.personal = score || undefined;
+    });
+    const diffClient = makeClient();
+
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <QueryClientProvider client={client}>
+            <TrackingDialog tracker={combinedAnime} content={showContent} onClose={jest.fn()} />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+      await flush();
+
+      expect(findButton(tree!.root, 'Track on both').props.accessibilityRole).toBe('switch');
+      expect(findButton(tree!.root, 'List status · Watching')).toBeTruthy();
+      expect(textValues(tree!.root)).toContain('6.0 • Decent');
+      expect(textValues(tree!.root)).not.toContain('Remove rating');
+
+      const removeBtn = findButton(tree!.root, 'Remove rating');
+      expect(removeBtn.props.disabled).toBe(false);
+      expect(removeBtn.findByType('MaterialIcon' as any).props.name).toBe('trash-can-outline');
+
+      // Open dedicated List status sub-panel
+      await act(async () => {
+        findButton(tree!.root, 'List status · Watching').props.onPress();
+      });
+      expect(textValues(tree!.root)).toContain('List status');
+      expect(textValues(tree!.root)).not.toContain('6.0 • Decent');
+      expect(tree!.root.findAllByProps({accessibilityLabel: 'Episode'})).toHaveLength(0);
+      expect(StyleSheet.flatten(findButton(tree!.root, 'Watching').props.style)).toMatchObject({
+        backgroundColor: '#aabbcc',
+      });
+      expect(StyleSheet.flatten(findButton(tree!.root, 'Completed').props.style)).toMatchObject({
+        backgroundColor: '#333333',
+      });
+
+      // Selecting Completed updates both lists and returns to main panel
+      await act(async () => {
+        findButton(tree!.root, 'Completed').props.onPress();
+      });
+      await flush();
+      await flush();
+
+      expect(malSetStatus).toHaveBeenCalledWith({kind: 'series', id: '42'}, 'Completed');
+      expect(aniSetStatus).toHaveBeenCalledWith({kind: 'series', id: '23'}, 'Completed');
+      expect(findButton(tree!.root, 'List status · Completed')).toBeTruthy();
+
+      // Inline Remove rating clears both services and disables the icon action
+      await act(async () => {
+        findButton(tree!.root, 'Remove rating').props.onPress();
+      });
+      await flush();
+      await flush();
+
+      expect(malRate).toHaveBeenCalledWith({kind: 'series', id: '42'}, undefined);
+      expect(aniRate).toHaveBeenCalledWith({kind: 'series', id: '23'}, undefined);
+      expect(findButton(tree!.root, 'Remove rating').props.disabled).toBe(true);
+      expect(textValues(tree!.root)).toContain('Slide to rate');
+
+      // Differing statuses and partial failure keeps status sub-panel open for retry
+      malState.listStatus = 'Watching';
+      aniState.listStatus = 'Plan to watch';
+      failNextMalStatus = true;
+
+      await act(async () => {
+        tree!.update(
+          <QueryClientProvider client={diffClient}>
+            <TrackingDialog key="diff-status" tracker={combinedAnime} content={showContent} onClose={jest.fn()} />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+      await flush();
+
+      await act(async () => {
+        findButton(tree!.root, 'List status · Watching / Plan to watch').props.onPress();
+      });
+      expect(textValues(tree!.root)).toContain('MAL: Watching · AniList: Plan to watch');
+      expect(StyleSheet.flatten(findButton(tree!.root, 'Watching').props.style)).toMatchObject({
+        backgroundColor: '#333333',
+      });
+      expect(StyleSheet.flatten(findButton(tree!.root, 'Plan to watch').props.style)).toMatchObject({
+        backgroundColor: '#333333',
+      });
+
+      await act(async () => {
+        findButton(tree!.root, 'Dropped').props.onPress();
+      });
+      await flush();
+      await flush();
+
+      expect(textValues(tree!.root)).toContain('MAL could not be updated.');
+      expect(findButton(tree!.root, 'Retry MAL')).toBeTruthy();
+
+      await act(async () => {
+        findButton(tree!.root, 'Retry MAL').props.onPress();
+      });
+      await flush();
+      await flush();
+
+      expect(findButton(tree!.root, 'List status · Dropped')).toBeTruthy();
+    } finally {
+      diffClient.clear();
+      for (const spy of [malProgress, aniProgress, malSetStatus, aniSetStatus, malRate, aniRate]) {
+        spy.mockRestore();
+      }
+    }
+  });
+
+  it('CombinedDialog shows Set progress loader inside the button without inserting a top loader', async () => {
+    for (const service of [myAnimeList, aniList]) {
+      mockStore.set(service.id + ':session', JSON.stringify({name: 'viewer'}));
+    }
+    setCombined(true);
+    write(matchKey(myAnimeList, showContent), {id: '42', title: 'Black Clover'});
+    write(matchKey(aniList, showContent), {id: '23', title: 'Black Clover'});
+
+    let resolveProgressSave!: () => void;
+    const malProgress = jest.spyOn(myAnimeList, 'progress').mockResolvedValue({
+      listStatus: 'Watching',
+      watched: [],
+      total: 12,
+    });
+    const aniProgress = jest.spyOn(aniList, 'progress').mockResolvedValue({
+      listStatus: 'Watching',
+      watched: [],
+      total: 12,
+    });
+    const malSave = jest.spyOn(myAnimeList, 'setWatched').mockImplementation(
+      () => new Promise<void>(resolve => {
+        resolveProgressSave = resolve;
+      }),
+    );
+    const aniSave = jest.spyOn(aniList, 'setWatched').mockResolvedValue(undefined);
+
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <QueryClientProvider client={client}>
+            <TrackingDialog tracker={combinedAnime} content={showContent} onClose={jest.fn()} />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+      await flush();
+
+      expect(tree!.root.findAllByType(LoadingIndicator)).toHaveLength(0);
+
+      await act(async () => {
+        findButton(tree!.root, 'Set progress').props.onPress();
+      });
+      await flush();
+
+      const setProgressBtn = findButton(tree!.root, 'Set progress');
+      expect(setProgressBtn.findAllByType(LoadingIndicator)).toHaveLength(1);
+      expect(tree!.root.findAllByType(LoadingIndicator)).toHaveLength(1);
+
+      await act(async () => {
+        resolveProgressSave();
+      });
+      await flush();
+      await flush();
+
+      expect(tree!.root.findAllByType(LoadingIndicator)).toHaveLength(0);
+    } finally {
+      resolveProgressSave?.();
+      for (const spy of [malProgress, aniProgress, malSave, aniSave]) {
+        spy.mockRestore();
+      }
+    }
+  });
+
+  it('removes an entry from MAL or AniList individually and from both in CombinedDialog with retry', async () => {
+    const malTracker = makeTracker({
+      id: 'myanimelist',
+      name: 'MyAnimeList',
+      shortName: 'MAL',
+      animeList: true,
+      cumulative: true,
+      deleteHistory: jest.fn(async () => {}),
+    });
+    const onSingleClose = jest.fn();
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog tracker={malTracker} content={showContent} onClose={onSingleClose} />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+
+    await act(async () => { findButton(tree!.root, 'Delete options').props.onPress(); });
+    await act(async () => { findButton(tree!.root, 'Remove from MAL…').props.onPress(); });
+    expect(malTracker.deleteHistory).not.toHaveBeenCalled();
+    await act(async () => { findButton(tree!.root, 'Remove from list').props.onPress(); });
+    await flush();
+    expect(malTracker.deleteHistory).toHaveBeenCalledWith({kind: 'series', id: '1388'});
+    expect(onSingleClose).toHaveBeenCalledTimes(1);
+
+    for (const service of [myAnimeList, aniList]) {
+      mockStore.set(service.id + ':session', JSON.stringify({name: 'viewer'}));
+    }
+    setCombined(true);
+    write(matchKey(myAnimeList, showContent), {id: '42', title: 'Black Clover'});
+    write(matchKey(aniList, showContent), {id: '23', title: 'Black Clover'});
+
+    const malProgress = jest.spyOn(myAnimeList, 'progress').mockResolvedValue({
+      listStatus: 'Watching',
+      watched: [{season: 1, episode: 1}],
+      total: 12,
+    });
+    const aniProgress = jest.spyOn(aniList, 'progress').mockResolvedValue({
+      listStatus: 'Watching',
+      watched: [{season: 1, episode: 1}],
+      total: 12,
+    });
+    const malDelete = jest.spyOn(myAnimeList, 'deleteHistory')
+      .mockRejectedValueOnce(new Error('MAL offline'))
+      .mockResolvedValue(undefined);
+    const aniDelete = jest.spyOn(aniList, 'deleteHistory').mockResolvedValue(undefined);
+    const onCombinedClose = jest.fn();
+    const combinedClient = makeClient();
+
+    try {
+      await act(async () => {
+        tree!.update(
+          <QueryClientProvider client={combinedClient}>
+            <TrackingDialog key="combined-delete" tracker={combinedAnime} content={showContent} onClose={onCombinedClose} />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+      await flush();
+
+      await act(async () => { findButton(tree!.root, 'Remove tracking').props.onPress(); });
+      await act(async () => { findButton(tree!.root, 'Remove from MAL & AniList…').props.onPress(); });
+      expect(malDelete).not.toHaveBeenCalled();
+      expect(aniDelete).not.toHaveBeenCalled();
+
+      await act(async () => { findButton(tree!.root, 'Remove from both lists').props.onPress(); });
+      await flush();
+      await flush();
+
+      expect(textValues(tree!.root)).toContain('MAL could not be removed.');
+      expect(onCombinedClose).not.toHaveBeenCalled();
+
+      await act(async () => { findButton(tree!.root, 'Retry MAL').props.onPress(); });
+      await flush();
+      await flush();
+
+      expect(malDelete).toHaveBeenCalledTimes(2);
+      expect(aniDelete).toHaveBeenCalledTimes(1);
+      expect(onCombinedClose).toHaveBeenCalledTimes(1);
+    } finally {
+      combinedClient.clear();
+      for (const spy of [malProgress, aniProgress, malDelete, aniDelete]) {
+        spy.mockRestore();
+      }
     }
   });
 

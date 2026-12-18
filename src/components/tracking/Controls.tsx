@@ -2,6 +2,7 @@ import React, {createContext, useContext, useState} from 'react';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useWindowDimensions, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View} from 'react-native';
 import {isTV} from '../../lib/tv';
+import type {ListStatus} from '../../lib/tracking/types';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusGuide, TVFocusable} from '../tv';
 import LoadingIndicator from '../ui/LoadingIndicator';
@@ -114,6 +115,42 @@ export function Panel({title, leading, onTitlePress, onClose, children, closeLab
       {preview}
     </KeyboardAvoidingView>
   </Modal>;
+}
+
+export const LIST_STATUSES: ListStatus[] = ['Watching', 'Completed', 'On hold', 'Dropped', 'Plan to watch', 'Rewatching'];
+
+export function TrackToggle({label, checked, disabled, onPress}: {
+  label: string; checked: boolean; disabled?: boolean; onPress: () => void;
+}) {
+  const colors = useM3Colors();
+  return <TVFocusable accessibilityLabel={label} accessibilityRole="switch"
+    accessibilityState={{checked}} disabled={disabled} borderRadius={16} onPress={onPress}
+    style={{flexDirection: 'row', alignItems: 'center', borderRadius: 16, height: 52, paddingHorizontal: 14,
+      opacity: disabled ? 0.5 : 1,
+      backgroundColor: checked ? colors.primaryContainer : colors.surfaceContainerHighest}}>
+    <AppText role="titleSmallEmphasized" style={{flex: 1, color: checked ? colors.onPrimaryContainer : colors.onSurface}}>
+      {label}
+    </AppText>
+    <MaterialCommunityIcons name={checked ? 'toggle-switch' : 'toggle-switch-off-outline'}
+      color={checked ? colors.onPrimaryContainer : colors.onSurfaceVariant} size={36}/>
+  </TVFocusable>;
+}
+
+export function StatusPanel({leading, title, statusNote, note, currentStatus, pending, error, extra, onSelect, onClose}: {
+  leading?: React.ReactNode; title: string; statusNote?: string; note: string;
+  currentStatus?: ListStatus; pending?: boolean; error?: string; extra?: React.ReactNode;
+  onSelect: (status: ListStatus) => void; onClose: () => void;
+}) {
+  return <Panel title="List status" leading={leading} closeLabel="Back" onClose={onClose}>
+    <Label bold>{title}</Label>
+    {!!statusNote && <Label>{statusNote}</Label>}
+    <Label>{note}</Label>
+    {LIST_STATUSES.map(value => <Button key={value} primary={value === currentStatus}
+      label={value} disabled={pending} onPress={() => onSelect(value)}/>)}
+    {pending && <Loading compact label="Updating status…"/>}
+    {!!error && <Label error>{error}</Label>}
+    {extra}
+  </Panel>;
 }
 
 export function Field({label, value, onChange, numeric, clearable}: {

@@ -1074,4 +1074,39 @@ describe('anime list tracking', () => {
     expect(fetchMock.mock.calls.at(-1)?.[1]?.body).toContain(ani ? '"score":90' : 'score=9');
     await expect(tracker.setWatched({...target, episode: {season: 1, episode: 13}}, true)).rejects.toMatchObject({status: 422});
   });
+
+  it('deletes AniList and MyAnimeList entries via deleteHistory and updatePair', async () => {
+    write(aniList.id + ':session', {access_token: 'ani-tok', name: 'viewer', expires: Date.now() + 120000});
+    write(myAnimeList.id + ':session', {access_token: 'mal-tok', name: 'viewer', expires: Date.now() + 120000});
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({data: {Media: {mediaListEntry: {id: 999}}}}))
+      .mockResolvedValueOnce(jsonResponse({data: {DeleteMediaListEntry: {deleted: true}}}));
+    await aniList.deleteHistory!({id: '23', kind: 'series'});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toMatchObject({
+      query: expect.stringContaining('DeleteMediaListEntry'),
+      variables: {id: 999},
+    });
+
+    fetchMock.mockReset().mockResolvedValueOnce(jsonResponse({data: {Media: {mediaListEntry: null}}}));
+    await aniList.deleteHistory!({id: '23', kind: 'series'});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockReset().mockResolvedValueOnce(jsonResponse([], 200));
+    await myAnimeList.deleteHistory!({id: '42', kind: 'series'});
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.myanimelist.net/v2/anime/42/my_list_status',
+      expect.objectContaining({method: 'DELETE'}),
+    );
+
+    fetchMock.mockReset().mockResolvedValueOnce(jsonResponse({}, 404));
+    await myAnimeList.deleteHistory!({id: '42', kind: 'series'});
+
+    const malDel = jest.spyOn(myAnimeList, 'deleteHistory').mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(undefined);
+    const aniDel = jest.spyOn(aniList, 'deleteHistory').mockResolvedValue(undefined);
+    expect(await updatePair([{id: '42', kind: 'series'}, {id: '23', kind: 'series'}], {kind: 'delete'})).toEqual([0]);
+    expect(malDel).toHaveBeenCalledWith({id: '42', kind: 'series'});
+    expect(aniDel).toHaveBeenCalledWith({id: '23', kind: 'series'});
+  });
 });

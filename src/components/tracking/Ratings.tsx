@@ -21,7 +21,10 @@ const descriptions = [
 const stars = Array.from({length: 10}, (_, i) => i + 1);
 const wholeSteps = Array.from({length: 10}, (_, i) => i + 1);
 const halfSteps = Array.from({length: 20}, (_, i) => (i + 1) / 2);
-const describe = (score: number) => score.toFixed(1) + ' • ' + descriptions[Math.ceil(score) - 1];
+const describe = (score: number) => {
+  const index = Math.max(0, Math.min(descriptions.length - 1, Math.ceil(score) - 1));
+  return score.toFixed(1) + ' • ' + descriptions[index];
+};
 
 const StarSlot = React.memo(function AnimatedStar({active, name, color, size}: {
   active: boolean; name: 'star' | 'star-half-full' | 'star-outline'; color: string; size: number;
@@ -196,6 +199,29 @@ const styles = StyleSheet.create({
   description: {color: '#fff', marginBottom: 24},
 });
 
+export function RatingBar({
+  score, wholeRatings, disabled, pending, right, caption, error, onRate, onRemove, canRemove = !!score,
+}: {
+  score?: number; wholeRatings?: boolean; disabled: boolean; pending?: boolean;
+  right?: React.ReactNode; caption?: string; error?: string;
+  onRate: (score: number) => void; onRemove: () => void; canRemove?: boolean;
+}) {
+  const colors = useM3Colors();
+  return <>
+    <View style={{flexDirection: 'row', alignItems: 'center', height: 40}}>
+      <AppText role="labelLarge" style={{color: colors.onSurface, flex: 1}}>
+        {score ? describe(score) : isTV ? 'Your rating' : 'Slide to rate'}
+      </AppText>
+      {pending ? <LoadingIndicator size={20}/> : right}
+      <IconAction icon="trash-can-outline" label="Remove rating" disabled={!canRemove || pending || disabled}
+        onPress={onRemove}/>
+    </View>
+    <StarSlider wholeRatings={wholeRatings} score={score ?? 0} disabled={disabled || !!pending} onRate={onRate}/>
+    {!!caption && <AppText role="bodySmall" style={{color: colors.onSurfaceVariant}}>{caption}</AppText>}
+    {!!error && <Label error>{error}</Label>}
+  </>;
+}
+
 function Stars({tracker, target}: {tracker: Tracker; target: Target}) {
   const colors = useM3Colors();
   const client = useQueryClient();
@@ -207,22 +233,20 @@ function Stars({tracker, target}: {tracker: Tracker; target: Target}) {
   });
   const score = save.isPending ? save.variables : ratings.data?.personal;
   const pending = save.isPending || ratings.isFetching;
-  return <>
-    <View style={{flexDirection: 'row', alignItems: 'center', height: 40}}>
-      <AppText role="labelLarge" style={{color: colors.onSurface, flex: 1}}>
-        {score ? describe(score) : isTV ? 'Your rating' : 'Slide to rate'}
-      </AppText>
-      {pending ? <LoadingIndicator size={20}/> : ratings.error ?
-        <IconAction icon="refresh" label="Retry ratings" onPress={() => ratings.refetch()}/> :
-        <AppText role="labelMedium" style={{color: colors.onSurfaceVariant}}>
-          {ratings.data?.community ? 'Community  ' + ratings.data.community.toFixed(1) + '/10' : ''}
-        </AppText>}
-      <IconAction icon="trash-can-outline" label="Remove rating" disabled={!score || pending}
-        onPress={() => save.mutate(undefined)}/>
-    </View>
-    <StarSlider wholeRatings={tracker.wholeRatings} score={score ?? 0} disabled={!ratings.data || pending} onRate={value => save.mutate(value)}/>
-    {save.error && <Label error>{save.error.message}</Label>}
-  </>;
+  return <RatingBar
+    score={score}
+    wholeRatings={tracker.wholeRatings}
+    disabled={!ratings.data}
+    pending={pending}
+    canRemove={!!score}
+    right={ratings.error ?
+      <IconAction icon="refresh" label="Retry ratings" onPress={() => ratings.refetch()}/> :
+      <AppText role="labelMedium" style={{color: colors.onSurfaceVariant}}>
+        {ratings.data?.community ? 'Community  ' + ratings.data.community.toFixed(1) + '/10' : ''}
+      </AppText>}
+    error={save.error?.message}
+    onRate={value => save.mutate(value)}
+    onRemove={() => save.mutate(undefined)}/>;
 }
 
 export function Ratings({tracker, target}: {tracker: Tracker; target: Target}) {

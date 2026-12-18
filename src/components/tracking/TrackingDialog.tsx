@@ -8,13 +8,12 @@ import {trackers as registeredTrackers} from '../../lib/tracking/registry';
 import {accountKey, matchKey, resolveMatch, savedMatch, setTitleEnabled, titleEnabled, write} from '../../lib/tracking/storage';
 import type {Content, Episode, ListStatus, Match, Progress, Suggestion, Target, Tracker} from '../../lib/tracking/types';
 import {useM3Colors} from '../../theme/M3PaletteContext';
-import {TVFocusable} from '../tv';
 import AppText from '../ui/Text';
 import LoadingIndicator from '../ui/LoadingIndicator';
 import {trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
 import {CombinedDialog} from './CombinedDialog';
 import {Login} from './Account';
-import {Button, IconAction, Label, Loading, Panel, Stepper} from './Controls';
+import {Button, IconAction, Label, Loading, Panel, StatusPanel, Stepper, TrackToggle} from './Controls';
 import {Ratings} from './Ratings';
 import {TitleSearch} from './TitleSearch';
 import {TrackerLogo} from './TrackerLogo';
@@ -67,12 +66,15 @@ function Removal({tracker, content, onClose, match, back}: MatchedProps & {back:
   const client = useQueryClient();
   const [history, setHistory] = useState(false);
   const title = {kind: content.kind, id: match.id};
+  const label = trackerLabel(tracker);
   const remove = useMutation({
     mutationFn: async () => {
       await cancelPending(tracker, content, history ? match.id : undefined);
       if (history) {
         await tracker.deleteHistory?.(title);
-        client.setQueryData<Progress>(progressKey(tracker, title), old => old && {...old, watched: [], movieWatched: false});
+        client.setQueryData<Progress>(progressKey(tracker, title), old =>
+          old && {...old, watched: [], movieWatched: false, listStatus: undefined, personal: undefined});
+        client.removeQueries({queryKey: ['tracking', accountKey(tracker), 'ratings', title]});
       } else {
         setTitleEnabled(tracker, content, false);
         write(matchKey(tracker, content), undefined);
@@ -84,16 +86,33 @@ function Removal({tracker, content, onClose, match, back}: MatchedProps & {back:
   return <>
     <Title content={content} match={match} compact={false}/>
     {history ? <>
-      <Label bold>Delete all watch history for {match.title}?</Label>
-      <Label>This removes every play of {content.kind === 'movie' ? 'this movie' : 'all episodes of this show'} from {tracker.name} and clears pending updates. This cannot be undone.</Label>
-      <Button primary label="Delete history" disabled={remove.isPending} onPress={() => remove.mutate()}/>
+      <Label bold>
+        {tracker.animeList ? `Remove ${match.title} from ${label}?` : `Delete all watch history for ${match.title}?`}
+      </Label>
+      <Label>
+        {tracker.animeList
+          ? `This deletes the entry, progress, and rating from your ${tracker.name} list and clears pending updates. This cannot be undone.`
+          : `This removes every play of ${content.kind === 'movie' ? 'this movie' : 'all episodes of this show'} from ${tracker.name} and clears pending updates. This cannot be undone.`}
+      </Label>
+      <Button primary label={tracker.animeList ? 'Remove from list' : 'Delete history'}
+        disabled={remove.isPending} onPress={() => remove.mutate()}/>
       <Button label="Cancel" disabled={remove.isPending} onPress={() => setHistory(false)}/>
     </> : <>
-      <Label bold>Remove tracking</Label>
-      <Label>Stop tracking this title in Vega and clear its saved match and pending updates. Your history and ratings stay on {trackerLabel(tracker)}.</Label>
+      <Label bold>Remove tracking in Vega</Label>
+      <Label>Clear this saved match and pending updates from Vega only. Your {label} list stays unchanged.</Label>
       <Button label="Remove tracking" disabled={remove.isPending} onPress={() => remove.mutate()}/>
-      {tracker.deleteHistory && <Button label={'Delete ' + trackerLabel(tracker) + ' history…'} disabled={remove.isPending}
-        onPress={() => setHistory(true)}/>}
+      {tracker.deleteHistory && <>
+        <Label bold>{tracker.animeList ? `Delete from ${label}` : `Delete ${label} history`}</Label>
+        <Label>
+          {tracker.animeList
+            ? `Delete this entry, progress, and rating from your ${tracker.name} account.`
+            : `Remove all watched plays of this title from ${tracker.name}.`}
+        </Label>
+        <Button
+          label={tracker.animeList ? `Remove from ${label}…` : `Delete ${label} history…`}
+          disabled={remove.isPending}
+          onPress={() => setHistory(true)}/>
+      </>}
       <Button label="Cancel" disabled={remove.isPending} onPress={back}/>
     </>}
     {remove.isPending && <Loading compact/>}
@@ -301,15 +320,10 @@ function Manage(props: MatchedProps) {
 
   if (statusOpen) {
     const back = () => {if (!statusChange.isPending) setStatusOpen(false);};
-    const statuses: ListStatus[] = ['Watching', 'Completed', 'On hold', 'Dropped', 'Plan to watch', 'Rewatching'];
-    return <Panel title="List status" leading={logo} closeLabel="Back" onClose={back}>
-      <Label bold>{match.title}</Label>
-      <Label>Completed marks all known episodes watched.</Label>
-      {statuses.map(value => <Button key={value} primary={value === data?.listStatus}
-        label={value} disabled={statusChange.isPending} onPress={() => statusChange.mutate(value)}/>)}
-      {statusChange.isPending && <Loading compact label="Updating status…"/>}
-      {statusChange.error && <Label error>{statusChange.error.message}</Label>}
-    </Panel>;
+    return <StatusPanel leading={logo} title={match.title}
+      note="Completed marks all known episodes watched."
+      currentStatus={data?.listStatus} pending={statusChange.isPending} error={statusChange.error?.message}
+      onSelect={value => statusChange.mutate(value)} onClose={back}/>;
   }
 
   if (removing) return <Panel title="Manage tracking" leading={logo} height={height} closeLabel="Back" onClose={() => setRemoving(false)}>
@@ -319,21 +333,12 @@ function Manage(props: MatchedProps) {
   return <Panel title={label} leading={logo} onTitlePress={onSwitchTracker} height={height} onClose={onClose}
     actions={<>{web}{edit}<IconAction icon="trash-can-outline" label="Delete options" onPress={() => setRemoving(true)}/></>}>
     <Title match={match} content={content} compact={false}/>
-    <TVFocusable accessibilityLabel={movie ? 'Track this movie' : 'Track this show'} accessibilityRole="switch"
-      accessibilityState={{checked: enabled}} borderRadius={16} onPress={() => {
-        setTitleEnabled(tracker, content, !enabled);
-        if (enabled) cancelPending(tracker, content);
-        else write(matchKey(tracker, content), match);
-        setEnabled(!enabled);
-      }}
-      style={{flexDirection: 'row', alignItems: 'center', borderRadius: 16, height: 52, paddingHorizontal: 14,
-        backgroundColor: enabled ? colors.primaryContainer : colors.surfaceContainerHighest}}>
-      <AppText role="titleSmallEmphasized" style={{flex: 1, color: enabled ? colors.onPrimaryContainer : colors.onSurface}}>
-        {movie ? 'Track this movie' : 'Track this show'}
-      </AppText>
-      <MaterialCommunityIcons name={enabled ? 'toggle-switch' : 'toggle-switch-off-outline'}
-        color={enabled ? colors.onPrimaryContainer : colors.onSurfaceVariant} size={36}/>
-    </TVFocusable>
+    <TrackToggle label={movie ? 'Track this movie' : 'Track this show'} checked={enabled} onPress={() => {
+      setTitleEnabled(tracker, content, !enabled);
+      if (enabled) cancelPending(tracker, content);
+      else write(matchKey(tracker, content), match);
+      setEnabled(!enabled);
+    }}/>
     {tracker.setStatus && <Button label={'List status · ' + (data?.listStatus ?? 'Choose status')}
       disabled={!data || mutation.isPending || progress.isFetching}
       onPress={() => {statusChange.reset(); setStatusOpen(true);}}/>}

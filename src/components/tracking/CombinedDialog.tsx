@@ -5,9 +5,12 @@ import {findAnimePair} from '../../lib/tracking/anime';
 import {animeServices, combinedAnime, combinedSetting, updatePair, type PairAction} from '../../lib/tracking/combined';
 import {cancelPending, submit} from '../../lib/tracking/queue';
 import {accountKey, matchKey, savedMatch, setTitleEnabled, titleEnabled, visibleFor, write} from '../../lib/tracking/storage';
-import type {Content, ListStatus, Match, Suggestion} from '../../lib/tracking/types';
-import {Button, IconAction, Label, Loading, Panel, Stepper} from './Controls';
-import {StarSlider} from './Ratings';
+import type {Content, Match, Suggestion} from '../../lib/tracking/types';
+import {useM3Colors} from '../../theme/M3PaletteContext';
+import AppText from '../ui/Text';
+import LoadingIndicator from '../ui/LoadingIndicator';
+import {Button, IconAction, Label, Loading, Panel, StatusPanel, Stepper, TrackToggle} from './Controls';
+import {RatingBar} from './Ratings';
 import {TitleSearch} from './TitleSearch';
 import {TrackerLogo} from './TrackerLogo';
 
@@ -18,14 +21,15 @@ type Props = {
   openSwitcher?: () => void;
 };
 const labels = ['MAL', 'AniList'];
-const statuses: ListStatus[] = ['Watching', 'Completed', 'On hold', 'Dropped', 'Plan to watch', 'Rewatching'];
 
 export function CombinedDialog({content, confirmation, onClose, openSwitcher}: Props) {
+  const colors = useM3Colors();
   const client = useQueryClient();
   const [account] = useState(combinedAnime.account);
   const [editing, setEditing] = useState<number>();
   const [choosingStatus, setChoosingStatus] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [selected, setSelected] = useState<number | null | undefined>(confirmation?.episode);
   const [matches, setMatches] = useState(() => animeServices.map(service => savedMatch(service, content)));
   const [enabled, setEnabled] = useState(() => animeServices.map(service => titleEnabled(service, content) && visibleFor(service, content)));
@@ -64,17 +68,29 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
     mutationFn: async ({action, retry}: {action: PairAction; retry?: number[]}) => {
       if (!combinedSetting() || combinedAnime.account() !== account) throw new Error('Accounts changed. Reopen tracking.');
       rememberPair();
+      if (action.kind === 'delete') {
+        await Promise.all((retry ?? [0, 1]).map(i => cancelPending(animeServices[i], content, entries[i]?.id)));
+      }
       return updatePair(targets, action, retry);
     },
-    onSuccess: async failed => {
+    onSuccess: async (failed, {action}) => {
       await Promise.all(animeServices.map(async (service, i) => {
         if (failed.includes(i)) return;
         client.removeQueries({queryKey: ['tracking', accountKey(service), 'ratings', targets[i]]});
         await progress[i].refetch();
       }));
-      setChoosingStatus(false);
+      if (action.kind === 'delete') {
+        if (!failed.length) {
+          setConfirmDelete(false);
+          setRemoving(false);
+          onClose();
+        }
+        return;
+      }
+      if (!failed.length) setChoosingStatus(false);
     },
   });
+  const logo = <TrackerLogo id={combinedAnime.id} size={20}/>;
   const counts = progress.map(query => movie ? Number(!!query.data?.movieWatched) : query.data?.watched.length ?? 0);
   const totals = progress.map(query => query.data?.total).filter((n): n is number => !!n);
   const limit = totals.length ? Math.min(...totals) : undefined;
@@ -89,12 +105,37 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
   const tracking = enabled.every(Boolean) && matches.every(Boolean);
   const failed = change.data ?? [];
   const rated = progress.map(query => query.data?.personal);
+  const listStatuses = progress.map(query => query.data?.listStatus);
+  const sameStatus = !!listStatuses[0] && listStatuses[0] === listStatuses[1];
+  const sharedStatus = sameStatus ? listStatuses[0] : undefined;
+  const statusSummary = sharedStatus
+    ?? (listStatuses[0] && listStatuses[1]
+      ? listStatuses[0] + ' / ' + listStatuses[1]
+      : listStatuses[0]
+        ? 'MAL ' + listStatuses[0]
+        : listStatuses[1]
+          ? 'AniList ' + listStatuses[1]
+          : 'Choose status');
+  const ratingAction = change.isPending && change.variables?.action.kind === 'rate' ? change.variables.action : undefined;
+  const ratingPending = !!ratingAction;
+  const progressPending = change.isPending && change.variables?.action.kind === 'progress';
+  const ratingScore = ratingAction ? ratingAction.score : rated[1] ?? rated[0];
+  const ratingNote = rated[0] && rated[1]
+    ? (rated[0] !== rated[1] ? 'MAL ' + rated[0] + ' · AL ' + rated[1] : undefined)
+    : rated[0] ? 'MAL ' + rated[0] : rated[1] ? 'AL ' + rated[1] : undefined;
+  const canUndo = !differs && high > 0 && (movie || episode === high);
+  const statusFailed = change.variables?.action.kind === 'status' && !change.isPending && failed.length > 0;
   const close = () => {
     if (change.isPending) return;
     if (editing !== undefined) setEditing(undefined);
     else if (choosingStatus) setChoosingStatus(false);
-    else if (removing) setRemoving(false);
-    else onClose();
+    else if (confirmDelete) {
+      change.reset();
+      setConfirmDelete(false);
+    } else if (removing) {
+      change.reset();
+      setRemoving(false);
+    } else onClose();
   };
   const search = editing ?? (!existing ? 1 : !ready && !pair.isLoading ? missing : undefined);
   const confirm = () => {
@@ -106,10 +147,79 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
     }));
     onClose();
   };
-  return <Panel title={combinedAnime.name} leading={<TrackerLogo id={combinedAnime.id} size={20}/>}
-    onTitlePress={change.isPending ? undefined : openSwitcher} onClose={close}
+  if (choosingStatus && search === undefined) {
+    const title = entries[0]?.title === entries[1]?.title
+      ? entries[0]?.title ?? ''
+      : 'MAL: ' + (entries[0]?.title ?? '–') + ' · AniList: ' + (entries[1]?.title ?? '–');
+    const statusNote = !sameStatus && listStatuses.some(Boolean)
+      ? 'MAL: ' + (listStatuses[0] ?? 'Not on list') + ' · AniList: ' + (listStatuses[1] ?? 'Not on list')
+      : undefined;
+    return <StatusPanel
+      leading={logo}
+      title={title}
+      statusNote={statusNote}
+      note="Completed marks all known episodes watched on both lists."
+      currentStatus={sharedStatus}
+      pending={busy}
+      error={change.error?.message}
+      extra={statusFailed ? <>
+        <Label error>{failed.map(i => labels[i]).join(' & ')} could not be updated.</Label>
+        <Button label={'Retry ' + failed.map(i => labels[i]).join(' & ')} disabled={busy}
+          onPress={() => change.mutate({action: change.variables!.action, retry: failed})}/>
+      </> : undefined}
+      onSelect={status => change.mutate({action: {kind: 'status', status}})}
+      onClose={close}/>;
+  }
+  if (removing && search === undefined) {
+    const deletePending = change.isPending && change.variables?.action.kind === 'delete';
+    const deleteFailed = change.variables?.action.kind === 'delete' && !change.isPending && failed.length > 0;
+    return <Panel title="Manage tracking" leading={logo} closeLabel="Back" onClose={close}>
+      {confirmDelete ? <>
+        <Label bold>Remove from MAL & AniList?</Label>
+        <Label>This deletes the entry, progress, and rating from both your MyAnimeList and AniList lists and clears pending updates. This cannot be undone.</Label>
+        <Button primary
+          leading={deletePending ? <LoadingIndicator size={18} color={colors.onPrimary}/> : undefined}
+          label="Remove from both lists"
+          disabled={deletePending}
+          onPress={() => change.mutate({action: {kind: 'delete'}})}/>
+        {change.error && <Label error>{change.error.message}</Label>}
+        {deleteFailed && <>
+          <Label error>{failed.map(i => labels[i]).join(' & ')} could not be removed.</Label>
+          <Button label={'Retry ' + failed.map(i => labels[i]).join(' & ')} disabled={deletePending}
+            onPress={() => change.mutate({action: {kind: 'delete'}, retry: failed})}/>
+        </>}
+        <Button label="Cancel" disabled={deletePending} onPress={close}/>
+      </> : <>
+        <Label bold>Remove tracking in Vega</Label>
+        <Label>Clear saved matches and pending updates from Vega only. Your online lists stay unchanged.</Label>
+        <Button label="Remove both matches" onPress={() => {
+          for (const service of animeServices) {
+            cancelPending(service, content);
+            setTitleEnabled(service, content, false);
+            const key = matchKey(service, content);
+            write(key, undefined);
+            client.removeQueries({queryKey: ['tracking', accountKey(service), 'match', key]});
+          }
+          onClose();
+        }}/>
+        <Label bold>Delete from online lists</Label>
+        <Label>Delete this entry, progress, and rating from your MAL and AniList accounts.</Label>
+        <Button label="Remove from MAL & AniList…" onPress={() => {
+          change.reset();
+          setConfirmDelete(true);
+        }}/>
+        <Button label="Cancel" onPress={close}/>
+      </>}
+    </Panel>;
+  }
+  return <Panel title={combinedAnime.name} leading={logo}
+    onTitlePress={change.isPending ? undefined : openSwitcher}
+    closeLabel={editing !== undefined && ready ? 'Back' : 'Close'} onClose={close}
     actions={!confirmation && ready && editing === undefined ?
-      <IconAction icon="trash-can-outline" label="Remove tracking" disabled={busy} onPress={() => setRemoving(true)}/> : undefined}
+      <IconAction icon="trash-can-outline" label="Remove tracking" disabled={busy} onPress={() => {
+        change.reset();
+        setRemoving(true);
+      }}/> : undefined}
     footer={confirmation && search === undefined ? <View style={{flexDirection: 'row', gap: 8}}>
       <View style={{flex: 1}}><Button label="Skip" onPress={onClose}/></View>
       <View style={{flex: 1}}><Button primary label="Update" disabled={!canUpdate} onPress={confirm}/></View>
@@ -123,19 +233,6 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
         change.reset();
         setSelected(confirmation?.episode);
       }}/>
-    </> : removing ? <>
-      <Label>Remove both matches and pending updates from Vega? Your online lists will stay unchanged.</Label>
-      <Button label="Remove both matches" onPress={() => {
-        for (const service of animeServices) {
-          cancelPending(service, content);
-          setTitleEnabled(service, content, false);
-          const key = matchKey(service, content);
-          write(key, undefined);
-          client.removeQueries({queryKey: ['tracking', accountKey(service), 'match', key]});
-        }
-        onClose();
-      }}/>
-      <Button label="Cancel" onPress={close}/>
     </> : <>
       {entries.map((match, i) => match && <View key={i} style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
         <TrackerLogo id={animeServices[i].id} size={22}/>
@@ -151,19 +248,11 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
         <IconAction icon="pencil-outline" label={'Change ' + labels[i] + ' match'} disabled={busy} onPress={() => setEditing(i)}/>
       </View>)}
       {webError && <Label error>Could not open the title.</Label>}
-      {(busy || pair.isLoading) && <Loading compact/>}
+      {!loaded && (pair.isLoading || progress.some(q => q.isFetching)) && <Loading compact/>}
       {progress.map((query, i) => query.isError && <Button key={i} label={'Retry ' + labels[i] + ' progress'}
         onPress={() => query.refetch()}/>)}
-      {loaded && differs && <Label>Progress differs. Updating advances each list up to your selection without lowering progress.</Label>}
-      {change.error && <Label error>{change.error.message}</Label>}
-      {!!failed.length && !change.isPending && <Label error>
-        {failed.map(i => labels[i]).join(' & ')} could not be updated.
-      </Label>}
-      {!!failed.length && !change.isPending && <Button label={'Retry ' + failed.map(i => labels[i]).join(' & ')}
-        onPress={() => change.mutate({action: change.variables!.action, retry: failed})}/>}
       {!confirmation && <>
-        {enabled[0] !== enabled[1] && <Label>{labels[enabled.indexOf(true)]} tracking is on.</Label>}
-        <Button label={tracking ? 'Stop tracking both' : 'Track on both'} primary={!tracking} disabled={busy} onPress={() => {
+        <TrackToggle label="Track on both" checked={tracking} disabled={busy} onPress={() => {
           if (!tracking) rememberPair();
           animeServices.forEach(service => {
             setTitleEnabled(service, content, !tracking);
@@ -171,28 +260,42 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
           });
           setEnabled([!tracking, !tracking]);
         }}/>
+        {enabled[0] !== enabled[1] && <Label>{labels[enabled.indexOf(true)]} tracking is on.</Label>}
+        <Button label={'List status · ' + statusSummary} disabled={!loaded || busy}
+          onPress={() => {
+            change.reset();
+            setChoosingStatus(true);
+          }}/>
       </>}
+      {loaded && differs && <Label>Progress differs. Updating advances each list up to your selection without lowering progress.</Label>}
       {loaded && !movie && <View style={{flexDirection: 'row'}}>
         <Stepper label="Episode" minimum={1} value={episode} onChange={value => setSelected(value ?? null)}
           options={limit ? Array.from({length: limit}, (_, i) => i + 1) : undefined}/>
       </View>}
       {loaded && !confirmation && <>
-        <Button primary label={movie ? 'Mark watched' : 'Set progress'} disabled={!canUpdate || (movie ? !differs && high > 0 : episode! <= Math.min(...counts))}
-          onPress={() => change.mutate({action: {kind: 'progress', watched: true, episode: movie ? undefined : episode}})}/>
-        {!differs && high > 0 && (movie || episode === high) && <Button label="Mark unwatched" disabled={busy}
-          onPress={() => change.mutate({action: {kind: 'progress', watched: false, episode: movie ? undefined : high}})}/>}
-        <Button label="List status" disabled={busy} onPress={() => setChoosingStatus(!choosingStatus)}/>
-        {choosingStatus && <>
-          <Label>Completed marks all known episodes watched on both lists.</Label>
-          {statuses.map(status => <Button key={status} label={status} disabled={busy}
-            onPress={() => change.mutate({action: {kind: 'status', status}})}/>)}
-        </>}
-        <Label>Slide to rate. MAL rounds half stars up.</Label>
-        <StarSlider score={rated[1] ?? rated[0] ?? 0} disabled={busy}
-          onRate={score => change.mutate({action: {kind: 'rate', score}})}/>
-        {rated.some(Boolean) && <Button label="Remove rating" disabled={busy}
-          onPress={() => change.mutate({action: {kind: 'rate'}})}/>}
+        <Button primary
+          leading={progressPending ? <LoadingIndicator size={18} color={colors.onPrimary}/> : undefined}
+          label={canUndo ? 'Mark unwatched' : movie ? 'Mark watched' : 'Set progress'}
+          disabled={canUndo ? busy : !canUpdate || (movie ? !differs && high > 0 : episode! <= Math.min(...counts))}
+          onPress={() => change.mutate({action: {kind: 'progress', watched: !canUndo, episode: movie ? undefined : canUndo ? high : episode}})}/>
       </>}
+      {change.error && <Label error>{change.error.message}</Label>}
+      {!!failed.length && !change.isPending && <Label error>
+        {failed.map(i => labels[i]).join(' & ')} could not be updated.
+      </Label>}
+      {!!failed.length && !change.isPending && <Button label={'Retry ' + failed.map(i => labels[i]).join(' & ')}
+        onPress={() => change.mutate({action: change.variables!.action, retry: failed})}/>}
+      {loaded && !confirmation && <View style={{borderTopWidth: 1, borderColor: colors.outlineVariant, paddingTop: 12}}>
+        <RatingBar
+          score={ratingScore}
+          disabled={busy}
+          pending={ratingPending}
+          canRemove={rated.some(Boolean)}
+          right={ratingNote ? <AppText role="labelMedium" style={{color: colors.onSurfaceVariant}}>{ratingNote}</AppText> : undefined}
+          caption="MAL rounds half stars up."
+          onRate={score => change.mutate({action: {kind: 'rate', score}})}
+          onRemove={() => change.mutate({action: {kind: 'rate'}})}/>
+      </View>}
     </>}
   </Panel>;
 }
