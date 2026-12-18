@@ -320,7 +320,7 @@ const ManageFeedModal = ({
                       Show search
                     </AppText>
                     <AppText role="bodySmall" numberOfLines={1} style={{color: colors.onSurfaceVariant}}>
-                      TMDB search bar on Feed
+                      Search TMDB from Feed
                     </AppText>
                   </View>
                   <MaterialCommunityIcons

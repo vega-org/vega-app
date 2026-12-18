@@ -125,7 +125,12 @@ jest.mock('@react-navigation/native', () => {
     NavigationContext: ReactMock.createContext(undefined),
   };
 });
+const mockSuggestions = jest.fn<(...args: any[]) => Promise<any[]>>();
+jest.mock('../src/lib/services/imdbSuggestions', () => ({
+  fetchIMDbSuggestions: (...args: any[]) => mockSuggestions(...args),
+}));
 jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: 'SafeAreaView',
   useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
 jest.mock('react-native-haptic-feedback', () => ({
@@ -323,7 +328,7 @@ jest.mock('../src/components/ui/StatusBarScrim', () => () => null);
 jest.mock('../src/components/ui/SearchField', () => {
   const ReactMock = require('react');
   const {TextInput, Pressable, Text, View} = require('react-native');
-  return ({value, onChangeText, onClear, placeholder}: any) =>
+  return ({value, onChangeText, onClear, placeholder, onSubmit}: any) =>
     ReactMock.createElement(
       View,
       null,
@@ -332,6 +337,7 @@ jest.mock('../src/components/ui/SearchField', () => {
         value,
         placeholder,
         onChangeText,
+        onSubmitEditing: () => onSubmit(value),
       }),
       value
         ? ReactMock.createElement(
@@ -1107,22 +1113,30 @@ describe('Feed UI flows', () => {
     await flush();
 
     expect(tree!.root.findAllByProps({testID: 'feed-hero'}).length).toBeGreaterThan(0);
-    const search = tree!.root.findByType(NativeTextInput);
+    expect(tree!.root.findAllByType(NativeTextInput)).toHaveLength(0);
     const feedList = tree!.root.findAllByType(FlatList).find(list => list.props.ListHeaderComponent);
     expect(feedList).toBeDefined();
-    expect(feedList!.findByType(NativeTextInput)).toBe(search);
+    const openSearch = () => feedList!.findAllByProps({accessibilityLabel: 'Search TMDB'})[0].props.onPress();
+    await act(async () => { openSearch(); });
+    const search = tree!.root.findByType(NativeTextInput);
     expect(feedList!.findAllByProps({accessibilityLabel: 'Manage catalogs'}).length).toBeGreaterThan(0);
     expect(feedList!.props.stickyHeaderIndices).toBeUndefined();
     expect(search.props.accessibilityLabel).toBe('Search TMDB');
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Watch now'}).length).toBeGreaterThan(0);
 
-    // Type in TMDB search bar -> hides hero while searching and opens TMDB results
+    mockSuggestions.mockResolvedValue([{title: 'Inception', type: 'movie'}]);
+    await act(async () => { search.props.onChangeText('Incep'); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
     await act(async () => {
-      search.props.onChangeText('Inception');
+      tree!.root.findAllByProps({accessibilityLabel: 'Edit search with Inception'})[0].props.onPress();
     });
+    expect(search.props.value).toBe('Inception');
+    expect(mockSearchTmdbTitles).not.toHaveBeenCalled();
     await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 400));
+      tree!.root.findAllByProps({accessibilityLabel: 'Search suggestion: Inception'})[0].props.onPress();
     });
+    expect(tree!.root.findAllByType(NativeTextInput)).toHaveLength(0);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)); });
     await flush();
 
     expect(mockSearchTmdbTitles).toHaveBeenCalledWith('Inception', 1, expect.anything());

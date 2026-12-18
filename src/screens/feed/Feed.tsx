@@ -35,7 +35,7 @@ import {useFeedTmdbSearch} from '../../components/feed/useFeedTmdbSearch';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import FocusedStatusBar from '../../components/ui/FocusedStatusBar';
-import SearchField from '../../components/ui/SearchField';
+import SearchDialog from '../../components/SearchDialog';
 import AppText from '../../components/ui/Text';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {
@@ -110,6 +110,7 @@ const Feed = () => {
   const [draftCatalog, setDraftCatalog] = useState<FeedCatalogDraft>();
   const [publicImportService, setPublicImportService] =
     useState<AddCatalogDbService>();
+  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [heroVisible, setHeroVisible] = useState(true);
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
@@ -118,10 +119,11 @@ const Feed = () => {
   const titleActions = useFeedTitleActions(navigation);
 
   useEffect(() => {
-    if (!showSearch && searchQuery) {
+    if (!showSearch) {
+      setSearchOpen(false);
       setSearchQuery('');
     }
-  }, [showSearch, searchQuery]);
+  }, [showSearch]);
 
   const isSearching = showSearch && searchQuery.trim().length > 0;
   const heroOverlayMode = showHero && !isSearching;
@@ -294,6 +296,7 @@ const Feed = () => {
   );
 
   const modalPaused =
+    searchOpen ||
     addVisible ||
     manageVisible ||
     Boolean(editingCatalog || draftCatalog || publicImportService) ||
@@ -307,6 +310,33 @@ const Feed = () => {
     ? 'rgba(0, 0, 0, 0.42)'
     : colors.surfaceContainerHigh;
   const headerIconColor = heroOverlayMode ? '#FFFFFF' : colors.primary;
+
+  const headerAction = (
+    icon: 'magnify' | 'cog-outline',
+    label: string,
+    onPress: () => void,
+  ) => (
+    <TVFocusable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        triggerClick();
+        onPress();
+      }}
+      borderRadius={24}
+      focusScale={1.06}
+      focusBorderColor={focusBorderColor}
+      style={{
+        width: 48,
+        height: 48,
+        borderRadius: 24,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: headerButtonBg,
+      }}>
+      <MaterialCommunityIcons name={icon} size={28} color={headerIconColor} />
+    </TVFocusable>
+  );
 
   const listHeader = (
     <View>
@@ -333,40 +363,23 @@ const Feed = () => {
           </AppText>
         )}
         {showSearch && (
-          <View style={{flex: 1}}>
-            <SearchField
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onSubmit={() => {}}
-              onClear={() => setSearchQuery('')}
-              placeholder="Search TMDB"
-            />
+          <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8}}>
+            {headerAction('magnify', 'Search TMDB', () => setSearchOpen(true))}
+            {isSearching && (
+              <>
+                <AppText role="titleMedium" numberOfLines={1} style={{flex: 1, color: colors.onBackground}}>
+                  {searchQuery}
+                </AppText>
+                <TVFocusable accessibilityRole="button" accessibilityLabel="Clear results"
+                  borderRadius={22} onPress={() => setSearchQuery('')}
+                  style={{width: 44, height: 44, alignItems: 'center', justifyContent: 'center'}}>
+                  <MaterialCommunityIcons name="close" size={22} color={headerIconColor} />
+                </TVFocusable>
+              </>
+            )}
           </View>
         )}
-        <TVFocusable
-          accessibilityRole="button"
-          accessibilityLabel="Manage catalogs"
-          onPress={() => {
-            triggerClick();
-            setManageVisible(true);
-          }}
-          borderRadius={18}
-          focusScale={1.06}
-          focusBorderColor={focusBorderColor}
-          style={{
-            alignItems: 'center',
-            backgroundColor: headerButtonBg,
-            borderRadius: 18,
-            height: 36,
-            justifyContent: 'center',
-            width: 36,
-          }}>
-          <MaterialCommunityIcons
-            name="cog-outline"
-            size={20}
-            color={headerIconColor}
-          />
-        </TVFocusable>
+        {headerAction('cog-outline', 'Manage catalogs', () => setManageVisible(true))}
       </View>
       {heroOverlayMode && (
         <FeedHero
@@ -479,6 +492,15 @@ const Feed = () => {
 
       {heroOverlayMode && Platform.OS !== 'ios' && (
         <StatusBarScrim visible={statusBarScrimVisible} />
+      )}
+
+      {showSearch && searchOpen && (
+        <SearchDialog
+          placeholder="Search TMDB"
+          initialQuery={searchQuery}
+          onClose={() => setSearchOpen(false)}
+          onSearch={setSearchQuery}
+        />
       )}
 
       <AddCatalogModal
