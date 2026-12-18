@@ -14,7 +14,7 @@ it('renders a pressable inline link before any layout events and expands the com
   let tree!: renderer.ReactTestRenderer;
   act(() => {tree = renderer.create(<SynopsisText synopsis={synopsis} expanded={false} onToggle={toggle} />);});
   const link = tree.root.findAllByType(Text).find(node => node.props.accessibilityRole === 'button')!;
-  expect(link.props.children).toBe(' Read more');
+  expect(link.props.children).toBe(' MORE');
   act(() => link.props.onPress());
   expect(toggle).toHaveBeenCalledTimes(1);
   act(() => tree.update(<SynopsisText synopsis={synopsis} expanded onToggle={toggle} />));

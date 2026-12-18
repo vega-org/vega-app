@@ -246,15 +246,6 @@ const {__mockBoolStorage: mockBoolStorage} = require('../src/lib/storage') as {
   __mockBoolStorage: Map<string, boolean>;
 };
 
-const findTopBar = (tree: renderer.ReactTestRenderer) =>
-  tree.root.find(
-    node =>
-      typeof node.type === 'string' &&
-      node.props.style?.position === 'absolute' &&
-      node.props.style?.flexDirection === 'row' &&
-      node.props.style?.zIndex === 30,
-  );
-
 const findPressableByLabel = (tree: renderer.ReactTestRenderer, label: string) =>
   tree.root.findAll(
     node =>
@@ -280,20 +271,22 @@ describe('Hamburger menu setting', () => {
 
     const drawerBtn = findPressableByLabel(tree, 'Open provider drawer');
     expect(drawerBtn).toHaveLength(1);
-    expect(findTopBar(tree).props.style.justifyContent).toBe('space-between');
+    expect(drawerBtn[0].props.accessibilityRole).toBe('button');
 
     act(() => {
       drawerBtn[0].props.onPress();
     });
     expect(onOpenDrawer).toHaveBeenCalledTimes(1);
 
-    // Turning off Hamburger menu hides the button and right-aligns Search
+    // The title stays visible as a non-interactive heading when the menu is off.
     act(() => {
       useNavigationPreferencesStore.getState().setShowHamburgerMenu(false);
     });
     expect(findPressableByLabel(tree, 'Open provider drawer')).toHaveLength(0);
     expect(findPressableByLabel(tree, 'Search in Vega')).toHaveLength(1);
-    expect(findTopBar(tree).props.style.justifyContent).toBe('flex-end');
+    const heading = tree.root.findByProps({accessibilityLabel: 'VEGA'});
+    expect(heading.props.accessibilityRole).toBe('header');
+    expect(heading.props.disabled).toBe(true);
 
     // Turning it back on while disableDrawer is true on phone still keeps the button hidden
     act(() => {

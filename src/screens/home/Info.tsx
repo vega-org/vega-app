@@ -74,6 +74,8 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'Info'>;
 
 export default function Info({route, navigation}: Props): React.JSX.Element {
   const colors = useM3Colors();
+  const detailsList = useRef<FlatList<never>>(null);
+  const sourcesY = useRef(0);
   const {height: viewportHeight} = useWindowDimensions();
   const floatingTabBarInset = useFloatingTabBarInset();
   const searchNavigation =
@@ -536,7 +538,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               right: 0,
               top: 0,
             }}>
-            {backdropReady ? (
+            {isTV && backdropReady ? (
               <Image
                 source={{uri: backgroundImage}}
                 resizeMode="cover"
@@ -550,151 +552,206 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               />
             ) : null}
           </View>
-          {screenFocused && <StatusBar style={isLightHex(detailColors.background) && statusBarScrimVisible ? 'dark' : 'light'} />}
-          <TVFocusGuide autoFocus={true} trapFocusDown={true} trapFocusRight={true} style={{flex: 1}}>
-          <ScreenOverlayHost>
-          <FlatList
-            contentInsetAdjustmentBehavior="never"
-            style={{backgroundColor: 'transparent'}}
-            data={[]}
-            keyExtractor={(_, index) => String(index)}
-            renderItem={() => null}
-            ListHeaderComponent={
-              <View
-                style={{
-                  minHeight: infoAmbientBackdrop ? viewportHeight : undefined,
-                  paddingBottom: infoAmbientBackdrop ? 110 + floatingTabBarInset : 0,
-                  position: 'relative',
-                }}>
-                {infoAmbientBackdrop ? (
+          {screenFocused && (
+            <StatusBar
+              style={
+                isLightHex(detailColors.background) && statusBarScrimVisible
+                  ? 'dark'
+                  : 'light'
+              }
+            />
+          )}
+          <TVFocusGuide
+            autoFocus={true}
+            trapFocusDown={true}
+            trapFocusRight={true}
+            style={{flex: 1}}>
+            <ScreenOverlayHost>
+              <FlatList<never>
+                ref={detailsList}
+                contentInsetAdjustmentBehavior="never"
+                style={{backgroundColor: 'transparent'}}
+                data={[]}
+                keyExtractor={(_, index) => String(index)}
+                renderItem={() => null}
+                ListHeaderComponent={
                   <View
-                    pointerEvents="none"
                     style={{
-                      backgroundColor: infoAmbientBackdrop.baseColor,
-                      bottom: 0,
-                      left: 0,
-                      overflow: 'hidden',
-                      position: 'absolute',
-                      right: 0,
-                      top: 336,
+                      minHeight: infoAmbientBackdrop
+                        ? viewportHeight
+                        : undefined,
+                      paddingBottom: infoAmbientBackdrop
+                        ? 110 + floatingTabBarInset
+                        : 0,
+                      position: 'relative',
                     }}>
-                    <AmbientSheetBackdrop
-                      backdrop={infoAmbientBackdrop}
-                      gradientHeight={Math.max(Math.round(viewportHeight * 0.72), 520)}
-                    />
-                  </View>
-                ) : null}
-                <ContentOverview
-                  ambientBackdrop={infoAmbientBackdrop}
-                  headerPoster={backdropPosterLike ? backgroundImage : undefined}
-                  headerPosterAspectRatio={backdropAspectRatio}
-                  genres={meta?.genres}
-                  inLibrary={inLibrary}
-                  isFollowing={isFollowing}
-                  isLoading={isLoading && !info}
-                  logo={displayLogo}
-                  onBack={navigation.goBack}
-                  onFollowShow={
-                    canFollowShow
-                      ? () => setFollowDialogVisible(true)
-                      : undefined
-                  }
-                  onOpenMenu={() => setMetadataMenuVisible(true)}
-                  backButtonRef={backButtonRef}
-                  onBackButtonLayout={registerBackFocus}
-                  onOpenStory={
-                    hasStory
-                      ? () => setStoryVisible(true)
-                      : undefined
-                  }
-                  exploreRef={exploreRef}
-                  onOpenWeb={webUrl ? handleOpenWeb : undefined}
-                  onSearchTitle={searchTitle}
-                  onToggleLibrary={toggleLibrary}
-                  onToggleSynopsis={() => setReadMore(value => !value)}
-                  providerName={contentProviderName}
-                  rating={meta?.imdbRating || info?.rating}
-                  readMore={readMore}
-                  runtime={meta?.runtime}
-                  synopsis={synopsis}
-                  synopsisLoading={isSynopsisLoading}
-                  tags={info?.tags}
-                  title={displayTitle}
-                  trailerUrl={trimmedTrailerUrl}
-                  year={meta?.year}
-                />
-                <View
-                  style={{
-                    backgroundColor: infoAmbientBackdrop
-                      ? 'transparent'
-                      : detailColors.background,
-                    paddingHorizontal: 18,
-                    paddingTop: 24,
-                  }}>
-                  {isLoading && !info ? (
-                    <View style={{gap: 12}}>
-                      <SkeletonLoader show height={28} width={120} />
-                      <SkeletonLoader show height={72} width="100%" />
-                    </View>
-                  ) : localTitle ? (
-                    <LocalEpisodeList title={localTitle} />
-                  ) : (
-                    <SeasonList
-                      refreshing={refreshing}
-                      refreshVersion={refreshVersion}
-                      providerValue={providerValue}
-                      LinkList={filteredLinkList}
-                      poster={{
-                        logo: displayLogo,
-                        poster: posterImage,
-                        background: backgroundImage,
-                      }}
-                      type={info?.type || 'series'}
-                      metaTitle={displayTitle}
-                      imdbId={info?.imdbId}
+                    {infoAmbientBackdrop ? (
+                      <View
+                        pointerEvents="none"
+                        style={{
+                          backgroundColor: infoAmbientBackdrop.baseColor,
+                          bottom: 0,
+                          left: 0,
+                          overflow: 'hidden',
+                          position: 'absolute',
+                          right: 0,
+                          top: 336,
+                        }}>
+                        <AmbientSheetBackdrop
+                          backdrop={infoAmbientBackdrop}
+                          gradientHeight={Math.max(
+                            Math.round(viewportHeight * 0.72),
+                            520,
+                          )}
+                        />
+                      </View>
+                    ) : null}
+                    <ContentOverview
+                      artwork={realBackgroundImage || realPosterImage}
+                      sourceLabel={
+                        localTitle || info?.type !== 'movie'
+                          ? 'View Episodes'
+                          : 'View Streams'
+                      }
+                      onViewSources={
+                        localTitle || filteredLinkList.length
+                          ? () =>
+                              detailsList.current?.scrollToOffset({
+                                offset: Math.max(
+                                  0,
+                                  sourcesY.current - statusInset,
+                                ),
+                                animated: true,
+                              })
+                          : undefined
+                      }
+                      ambientBackdrop={infoAmbientBackdrop}
+                      headerPoster={
+                        backdropPosterLike ? backgroundImage : undefined
+                      }
+                      headerPosterAspectRatio={backdropAspectRatio}
+                      genres={meta?.genres}
+                      inLibrary={inLibrary}
+                      isFollowing={isFollowing}
+                      isLoading={isLoading && !info}
+                      logo={displayLogo}
+                      onBack={navigation.goBack}
+                      onFollowShow={
+                        canFollowShow
+                          ? () => setFollowDialogVisible(true)
+                          : undefined
+                      }
+                      onOpenMenu={() => setMetadataMenuVisible(true)}
+                      backButtonRef={backButtonRef}
+                      onBackButtonLayout={registerBackFocus}
+                      onOpenStory={
+                        hasStory ? () => setStoryVisible(true) : undefined
+                      }
+                      exploreRef={exploreRef}
+                      onOpenWeb={webUrl ? handleOpenWeb : undefined}
+                      onSearchTitle={searchTitle}
+                      onToggleLibrary={toggleLibrary}
+                      onToggleSynopsis={() => setReadMore(value => !value)}
+                      providerName={contentProviderName}
+                      rating={meta?.imdbRating || info?.rating}
+                      readMore={readMore}
+                      runtime={meta?.runtime}
                       synopsis={synopsis}
-                      routeParams={route.params}
-                      quickDownload={info?.quickDownload}
-                      onActiveSeasonChange={handleActiveSeasonChange}
+                      synopsisLoading={isSynopsisLoading}
+                      tags={info?.tags}
+                      title={displayTitle}
+                      trailerUrl={trimmedTrailerUrl}
+                      year={meta?.year}
                     />
-                  )}
-                </View>
-              </View>
-            }
-            ListFooterComponent={
-              infoAmbientBackdrop ? null : (
-                <View
-                  style={{
-                    backgroundColor: detailColors.background,
-                    height: 110 + floatingTabBarInset,
-                  }}
-                />
-              )
-            }
-            onScroll={handleScroll}
-            scrollEventThrottle={16}
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                colors={[detailColors.primary]}
-                progressBackgroundColor={detailColors.surfaceContainer}
-                refreshing={refreshing}
-                onRefresh={handleRefresh}
-                enabled={isAtTop || refreshing}
+                    <View
+                      onLayout={event => {
+                        sourcesY.current = event.nativeEvent.layout.y;
+                      }}
+                      style={{
+                        backgroundColor: infoAmbientBackdrop
+                          ? 'transparent'
+                          : detailColors.background,
+                        paddingHorizontal: 18,
+                        paddingTop: 24,
+                      }}>
+                      {isLoading && !info ? (
+                        <View style={{gap: 12}}>
+                          <SkeletonLoader show height={28} width={120} />
+                          <SkeletonLoader show height={72} width="100%" />
+                        </View>
+                      ) : localTitle ? (
+                        <LocalEpisodeList title={localTitle} />
+                      ) : (
+                        <SeasonList
+                          refreshing={refreshing}
+                          refreshVersion={refreshVersion}
+                          providerValue={providerValue}
+                          LinkList={filteredLinkList}
+                          poster={{
+                            logo: displayLogo,
+                            poster: posterImage,
+                            background: backgroundImage,
+                          }}
+                          type={info?.type || 'series'}
+                          metaTitle={displayTitle}
+                          imdbId={info?.imdbId}
+                          synopsis={synopsis}
+                          routeParams={route.params}
+                          quickDownload={info?.quickDownload}
+                          onActiveSeasonChange={handleActiveSeasonChange}
+                        />
+                      )}
+                    </View>
+                  </View>
+                }
+                ListFooterComponent={
+                  infoAmbientBackdrop ? null : (
+                    <View
+                      style={{
+                        backgroundColor: detailColors.background,
+                        height: 110 + floatingTabBarInset,
+                      }}
+                    />
+                  )
+                }
+                onScroll={handleScroll}
+                scrollEventThrottle={16}
+                showsVerticalScrollIndicator={false}
+                refreshControl={
+                  <RefreshControl
+                    colors={[detailColors.primary]}
+                    progressBackgroundColor={detailColors.surfaceContainer}
+                    refreshing={refreshing}
+                    onRefresh={handleRefresh}
+                    enabled={isAtTop || refreshing}
+                  />
+                }
               />
-            }
-          />
-          </ScreenOverlayHost>
+            </ScreenOverlayHost>
           </TVFocusGuide>
           {iosPhone ? (
             statusBarScrimVisible && (
               <Animated.View
                 pointerEvents="none"
-                style={[{position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1000}, statusBlurStyle]}>
-                <SoftTopBlur solidHeight={Math.max(0, statusInset - 4)} featherHeight={24} />
+                style={[
+                  {
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    zIndex: 1000,
+                  },
+                  statusBlurStyle,
+                ]}>
+                <SoftTopBlur
+                  solidHeight={Math.max(0, statusInset - 4)}
+                  featherHeight={24}
+                />
               </Animated.View>
             )
-          ) : <StatusBarScrim visible={statusBarScrimVisible} />}
+          ) : (
+            <StatusBarScrim visible={statusBarScrimVisible} />
+          )}
           <InfoStoryModal
             fallbackBackdrop={backgroundImage}
             fallbackOverview={synopsis}
@@ -715,21 +772,25 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               provider: providerValue,
             }}
           />
-          {localTitle && <LocalMetadataDialog
-            visible={metadataMenuVisible}
-            onClose={() => setMetadataMenuVisible(false)}
-            title={localTitle}
-            onRescan={handleRefresh}
-            rescanning={refreshing}
-          />}
-          {info && !localTitle && <ProviderMetadataDialog
-            visible={metadataMenuVisible}
-            onClose={() => setMetadataMenuVisible(false)}
-            info={info}
-            provider={providerValue}
-            link={route.params.link}
-            onSearchTitle={showSearchInline ? undefined : searchTitle}
-          />}
+          {localTitle && (
+            <LocalMetadataDialog
+              visible={metadataMenuVisible}
+              onClose={() => setMetadataMenuVisible(false)}
+              title={localTitle}
+              onRescan={handleRefresh}
+              rescanning={refreshing}
+            />
+          )}
+          {info && !localTitle && (
+            <ProviderMetadataDialog
+              visible={metadataMenuVisible}
+              onClose={() => setMetadataMenuVisible(false)}
+              info={info}
+              provider={providerValue}
+              link={route.params.link}
+              onSearchTitle={showSearchInline ? undefined : searchTitle}
+            />
+          )}
           {!localTitle && filteredLinkList.length > 0 && (
             <FollowShowDialog
               visible={followDialogVisible}

@@ -7,6 +7,7 @@ import {
 } from '../../lib/performance/idleWork';
 import {
   ActivityIndicator,
+  useWindowDimensions,
   Image,
   Modal,
   Platform,
@@ -27,7 +28,10 @@ import SoftTopBlur from '../../components/ui/SoftTopBlur';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import HomeProviderSearch from '../../components/HomeProviderSearch';
-import HeroOptimized, {HeroTopButton} from '../../components/Hero';
+import HeroOptimized, {
+  HeroTopButton,
+  phoneHeroHeight,
+} from '../../components/Hero';
 import useContentStore from '../../lib/zustand/contentStore';
 import useHeroStore from '../../lib/zustand/herostore';
 import {syncFromSharedFolder, syncFromSharedFolderIfDue} from '../../lib/sync/syncService';
@@ -85,6 +89,7 @@ const Home = ({}: Props) => {
   const colors = useM3Colors();
   const ThemeBackdrop = useThemeBackdrop();
   const lightSurface = isLightHex(colors?.background);
+  const heroHeight = phoneHeroHeight(useWindowDimensions().height);
   const pinned = Platform.OS === 'ios' && !isTV;
   const {top} = useSafeAreaInsets();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -191,17 +196,20 @@ const Home = ({}: Props) => {
   );
 
   // Memoized scroll handler
-  const handleScroll = useCallback((event: any) => {
-    const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
-    if (pinned) {
-      underlap.value = Math.max(0, Math.min(offsetY / 48, 1));
-      overscrollPull.value = offsetY < 0 ? Math.min(-offsetY, 260) : 0;
-      setPullSpinnerVisible(offsetY < -28);
-    }
-    setStatusBarScrimVisible(offsetY > 12);
-    setIsAtTop(offsetY <= 0);
-    setHeroVisible(offsetY < 410);
-  }, [pinned, underlap, overscrollPull]);
+  const handleScroll = useCallback(
+    (event: any) => {
+      const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
+      if (pinned) {
+        underlap.value = Math.max(0, Math.min(offsetY / 48, 1));
+        overscrollPull.value = offsetY < 0 ? Math.min(-offsetY, 260) : 0;
+        setPullSpinnerVisible(offsetY < -28);
+      }
+      setStatusBarScrimVisible(offsetY > 12);
+      setIsAtTop(offsetY <= 0);
+      setHeroVisible(offsetY < (isTV ? 410 : heroHeight));
+    },
+    [pinned, underlap, overscrollPull, heroHeight],
+  );
 
   // Heroes are kept per provider, so a refetch does not pick new ones.
   const heroPosts = useMemo(() => {
@@ -517,7 +525,7 @@ const Home = ({}: Props) => {
               ListHeaderComponent={listHeader}
               ListFooterComponent={listFooter}
             />
-            {pinned && (
+            {pinned && statusBarScrimVisible && (
               <View pointerEvents="box-none" style={{position: 'absolute', top: 0, left: 0, right: 0, paddingTop: top + 6, paddingBottom: 10}}>
                 {statusBarScrimVisible && (
                   <Animated.View pointerEvents="none" style={[{position: 'absolute', top: 0, left: 0, right: 0}, blurStyle]}>

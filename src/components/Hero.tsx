@@ -1,3 +1,5 @@
+import {CinemaActions, ProfileAction, screenHeading} from './ui/Cinema';
+import {CastButton} from 'react-native-google-cast';
 import {normalizeContentTags} from '../lib/contentTags';
 import {fitArtworkSize} from '../lib/artworkLayout';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -16,6 +18,7 @@ import React, {
 import {
   useWindowDimensions,
   AppState,
+  StyleSheet,
   Image,
   Platform,
   Pressable,
@@ -56,10 +59,7 @@ import {
   resolveAppBackgroundStyle,
   resolveThemeBackground,
 } from '../theme/backgrounds';
-import {
-  hexToRgba as ambientHexToRgba,
-  type AmbientArtworkColors,
-} from '../theme/ambientPalette';
+import {type AmbientArtworkColors} from '../theme/ambientPalette';
 import {AmbientHeroScrim} from '../theme/AmbientBackdrop';
 import {useAmbientBackdrop} from '../theme/ThemeBackdropContext';
 import useThemeStore from '../lib/zustand/themeStore';
@@ -68,14 +68,21 @@ import useThemeStore from '../lib/zustand/themeStore';
 // 0, 0.45 and 1) at a given fraction of the screen height.
 const backdropColorAt = (stops: readonly string[], t: number): string => {
   const lerp = (a: string, b: string, k: number) => {
-    const pa = a.replace('#', ''), pb = b.replace('#', '');
-    const ch = (i: number) => Math.round(
-      parseInt(pa.slice(i, i + 2), 16) * (1 - k) + parseInt(pb.slice(i, i + 2), 16) * k,
-    ).toString(16).padStart(2, '0');
+    const pa = a.replace('#', ''),
+      pb = b.replace('#', '');
+    const ch = (i: number) =>
+      Math.round(
+        parseInt(pa.slice(i, i + 2), 16) * (1 - k) +
+          parseInt(pb.slice(i, i + 2), 16) * k,
+      )
+        .toString(16)
+        .padStart(2, '0');
     return `#${ch(0)}${ch(2)}${ch(4)}`;
   };
   const x = Math.min(1, Math.max(0, t));
-  return x <= 0.45 ? lerp(stops[0], stops[1], x / 0.45) : lerp(stops[1], stops[2], (x - 0.45) / 0.55);
+  return x <= 0.45
+    ? lerp(stops[0], stops[1], x / 0.45)
+    : lerp(stops[1], stops[2], (x - 0.45) / 0.55);
 };
 
 import Button from './ui/Button';
@@ -141,6 +148,8 @@ const extractHeroArtworkPalette = async (
   };
 };
 
+export const phoneHeroHeight = (height: number) =>
+  Math.max(410, Math.min(810, Math.round(height * 0.765)));
 const HERO_HEIGHT = 410;
 const HERO_CONTENT_BOTTOM = 22;
 const MIN_POSTER_HEIGHT = 110;
@@ -239,7 +248,10 @@ export const HeroTopButton = React.forwardRef<
         accessibilityRole="button"
         disabled={disabled}
         onPress={onPress}
-        android_ripple={{color: filled ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.18)', borderless: false}}
+        android_ripple={{
+          color: filled ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.18)',
+          borderless: false,
+        }}
         style={{
           backgroundColor: filled ? '#282828' : undefined,
           borderRadius: filled ? 24 : undefined,
@@ -263,7 +275,12 @@ export const HeroTopButton = React.forwardRef<
 );
 
 const Hero = memo(
-  ({isDrawerOpen, isVisible = true, externalControls = false, onOpenDrawer}: HeroProps) => {
+  ({
+    isDrawerOpen,
+    isVisible = true,
+    externalControls = false,
+    onOpenDrawer,
+  }: HeroProps) => {
     const colors = useM3Colors();
     const insets = useSafeAreaInsets();
     const [logoFailed, setLogoFailed] = useState(false);
@@ -331,7 +348,12 @@ const Hero = memo(
     } = useHeroRotation(
       heroes,
       provider.value,
-      searchActive || !!libraryItem || isDrawerOpen || !isVisible || !isFocused || !appActive,
+      searchActive ||
+        !!libraryItem ||
+        isDrawerOpen ||
+        !isVisible ||
+        !isFocused ||
+        !appActive,
     );
     const navigation =
       useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
@@ -369,10 +391,7 @@ const Hero = memo(
       opacity: 1 - Math.min(Math.abs(dragX.get()) / 300, 0.35),
       transform: [{translateX: dragX.get()}],
     }));
-    const {data: heroData} = useHeroMetadata(
-      hero?.link || '',
-      provider.value,
-    );
+    const {data: heroData} = useHeroMetadata(hero?.link || '', provider.value);
 
     const showHeroLibraryButton = useNavigationPreferencesStore(
       state => state.showHeroLibraryButton,
@@ -380,15 +399,16 @@ const Hero = memo(
     const showHamburgerMenu = useNavigationPreferencesStore(
       state => state.showHamburgerMenu ?? true,
     );
-    const disableDrawer = useNavigationPreferencesStore(
-      state => Boolean(state.disableDrawer),
+    const disableDrawer = useNavigationPreferencesStore(state =>
+      Boolean(state.disableDrawer),
     );
     const showMenuButton = showHamburgerMenu && (isTV || !disableDrawer);
     const effectiveHamburgerNode = showMenuButton ? hamburgerNode : null;
     const topFocusNode = effectiveHamburgerNode ?? searchNode ?? undefined;
     const inLibrary = useWatchListStore(
       state =>
-        showHeroLibraryButton && state.watchList.some(item => item.link === hero?.link),
+        showHeroLibraryButton &&
+        state.watchList.some(item => item.link === hero?.link),
     );
 
     const toggleLibrary = () => {
@@ -433,8 +453,13 @@ const Hero = memo(
     // Posters and small images are shown blurred instead of stretched sharp.
     // The image is drawn once its size is known, so it never jumps from sharp
     // to blurred.
-    const {ready: artworkReady, posterLike, aspectRatio} = useArtworkShape(imageUri);
-    const {width: viewportWidth, height: viewportHeight} = useWindowDimensions();
+    const {
+      ready: artworkReady,
+      posterLike,
+      aspectRatio,
+    } = useArtworkShape(imageUri);
+    const {width: viewportWidth, height: viewportHeight} =
+      useWindowDimensions();
     const backgroundStyle =
       useThemeStore(state => state.backgroundStyle) ?? 'default';
     const rawAmbientFluidMode = useThemeStore(state => state.ambientFluidMode);
@@ -456,8 +481,11 @@ const Hero = memo(
     // Poster mode also uses a smaller logo and title to leave it more room.
     const posterTop = insets.top + 8;
     const posterBottom = HERO_CONTENT_BOTTOM + contentHeight + 10;
-    const posterSize = fitArtworkSize(aspectRatio ?? 2 / 3, viewportWidth - 48,
-      Math.max(0, HERO_HEIGHT - posterTop - posterBottom));
+    const posterSize = fitArtworkSize(
+      aspectRatio ?? 2 / 3,
+      viewportWidth - 48,
+      Math.max(0, HERO_HEIGHT - posterTop - posterBottom),
+    );
     const showPoster =
       posterLike &&
       failedImageUri !== imageUri &&
@@ -487,13 +515,7 @@ const Hero = memo(
           useAmbientArtworkStore.getState().setArtworkPalette(imageUri, cached);
         }
       }
-    }, [
-      appActive,
-      effectiveBackgroundStyle,
-      imageUri,
-      isFocused,
-      isVisible,
-    ]);
+    }, [appActive, effectiveBackgroundStyle, imageUri, isFocused, isVisible]);
 
     useEffect(() => {
       if (
@@ -531,7 +553,9 @@ const Hero = memo(
     const genres = useMemo(
       // Poster mode keeps genres to one short row to leave the poster room.
       () =>
-        normalizeContentTags(heroData?.genre || heroData?.tags || []).slice(0, posterLike ? 2 : 3),
+        normalizeContentTags(
+          heroData?.genres || heroData?.genre || heroData?.tags || [],
+        ).slice(0, posterLike ? 2 : 3),
       [heroData, posterLike],
     );
     const openDetails = useCallback(() => {
@@ -549,11 +573,17 @@ const Hero = memo(
     const scheme = isLight ? 'light' : 'dark';
     // The hero must fade into whatever the active background shows right below it,
     // including gradient presets, in both light and dark mode.
-    const themeBackground = resolveThemeBackground(effectiveBackgroundStyle, scheme);
+    const themeBackground = resolveThemeBackground(
+      effectiveBackgroundStyle,
+      scheme,
+    );
     const fadeColor = ambientBackdrop
       ? ambientBackdrop.baseColor
       : themeBackground.gradientColors
-        ? backdropColorAt(themeBackground.gradientColors, HERO_HEIGHT / Math.max(1, viewportHeight))
+        ? backdropColorAt(
+            themeBackground.gradientColors,
+            HERO_HEIGHT / Math.max(1, viewportHeight),
+          )
         : colors.background;
     const gradientColors = isLight
       ? [
@@ -563,12 +593,7 @@ const Hero = memo(
           hexToRgba(fadeColor, 0.78),
           fadeColor,
         ]
-      : [
-          'rgba(0,0,0,0.2)',
-          'rgba(0,0,0,0.08)',
-          'rgba(0,0,0,0.72)',
-          fadeColor,
-        ];
+      : ['rgba(0,0,0,0.2)', 'rgba(0,0,0,0.08)', 'rgba(0,0,0,0.72)', fadeColor];
     const gradientLocations = isLight
       ? [0, 0.24, 0.56, 0.82, 1]
       : [0, 0.28, 0.7, 1];
@@ -576,6 +601,236 @@ const Hero = memo(
       isLight && searchButtonColor === IMAGE_COLOR_FALLBACK
         ? colors.primary
         : searchButtonColor;
+
+    if (!isTV) {
+      const title = heroData?.name || heroData?.title || hero?.title;
+      const badge = hero?.cornerTag || hero?.tag;
+      const kind =
+        heroData?.type === 'movie'
+          ? 'Movie'
+          : heroData?.type === 'series'
+            ? 'TV Show'
+            : undefined;
+      const meta = [kind, ...genres.slice(0, 2), heroData?.year]
+        .filter(Boolean)
+        .join(' · ');
+      return (
+        <GestureDetector gesture={swipeGesture}>
+          <View
+            style={{
+              minHeight: phoneHeroHeight(viewportHeight),
+              backgroundColor: fadeColor,
+              overflow: 'hidden',
+              justifyContent: 'flex-end',
+            }}>
+            <Animated.View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, dragStyle]}>
+              {!!imageUri && failedImageUri !== imageUri && (
+                <Image
+                  key={imageUri}
+                  source={imageSource}
+                  onLoad={updateSearchButtonColor}
+                  onError={() => setFailedImageUri(imageUri)}
+                  resizeMode="cover"
+                  resizeMethod="resize"
+                  style={{width: '100%', height: '100%'}}
+                />
+              )}
+            </Animated.View>
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                'rgba(0,0,0,0.42)',
+                'transparent',
+                'rgba(0,0,0,0.04)',
+                'rgba(0,0,0,0.72)',
+                fadeColor,
+              ]}
+              locations={[0, 0.24, 0.43, 0.8, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={title || 'More Info'}
+              onPress={openDetails}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              style={{
+                position: 'absolute',
+                top: insets.top + 6,
+                left: 20,
+                right: 20,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+              }}>
+              <Pressable
+                disabled={!showMenuButton}
+                accessibilityRole={showMenuButton ? 'button' : 'header'}
+                accessibilityLabel={
+                  showMenuButton ? 'Open provider drawer' : 'VEGA'
+                }
+                style={{flex: 1, alignItems: 'center', flexDirection: 'row'}}
+                onPress={onOpenDrawer}>
+                <AppText style={[screenHeading, {color: '#fff'}]}>VEGA</AppText>
+                {showMenuButton && (
+                  <MaterialCommunityIcons
+                    name="chevron-down"
+                    size={22}
+                    color="#fff"
+                  />
+                )}
+              </Pressable>
+              <View
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: 'rgba(60,60,65,0.48)',
+                }}>
+                <CastButton
+                  accessibilityLabel="Cast options"
+                  tintColor="white"
+                  style={{width: 24, height: 24}}
+                />
+              </View>
+              <ProfileAction />
+            </View>
+            <View
+              pointerEvents="box-none"
+              style={{
+                alignItems: 'center',
+                paddingHorizontal: 20,
+                paddingTop: insets.top + 76,
+                paddingBottom: 17,
+              }}>
+              <Animated.View
+                key={hero?.link || 'none'}
+                entering={FadeIn.duration(260)}
+                pointerEvents="none"
+                style={{alignItems: 'center', width: '100%'}}>
+                {!!badge && (
+                  <View
+                    style={{
+                      backgroundColor: '#2C2C2E',
+                      borderColor: '#ffffff36',
+                      borderWidth: 1,
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: 8,
+                      marginBottom: 12,
+                    }}>
+                    <AppText
+                      numberOfLines={1}
+                      style={{color: 'white', fontWeight: '600', fontSize: 13}}>
+                      {badge}
+                    </AppText>
+                  </View>
+                )}
+                {heroData?.logo && !logoFailed ? (
+                  <Image
+                    source={{uri: heroData.logo}}
+                    onError={() => setLogoFailed(true)}
+                    resizeMode="contain"
+                    style={{width: '88%', height: 74}}
+                  />
+                ) : (
+                  <AppText
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.68}
+                    numberOfLines={2}
+                    style={{
+                      fontWeight: '900',
+                      fontSize: 38,
+                      lineHeight: 41,
+                      letterSpacing: -1.1,
+                      color: 'white',
+                      textAlign: 'center',
+                    }}>
+                    {title}
+                  </AppText>
+                )}
+                {!!meta && (
+                  <AppText
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 15,
+                      lineHeight: 20,
+                      color: 'white',
+                      marginTop: 10,
+                    }}>
+                    {meta}
+                  </AppText>
+                )}
+              </Animated.View>
+              <CinemaActions
+                label="More Info"
+                onPress={openDetails}
+                saved={inLibrary}
+                onSave={showHeroLibraryButton ? toggleLibrary : undefined}
+              />
+              <Pressable
+                onPress={() => setSearchActive(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Search in ${provider.display_name}`}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingVertical: 10,
+                  marginBottom: 12,
+                }}>
+                <MaterialCommunityIcons
+                  name="magnify"
+                  size={15}
+                  color="#C7C7CC"
+                />
+                <AppText
+                  numberOfLines={1}
+                  style={{color: '#C7C7CC', fontSize: 13}}>
+                  Search in {provider.display_name}
+                </AppText>
+              </Pressable>
+              {readyLinks.length > 1 && (
+                <View
+                  style={{flexDirection: 'row', alignItems: 'center', gap: 10}}>
+                  {heroes.map(
+                    (post, index) =>
+                      readyLinks.includes(post.link) && (
+                        <View
+                          key={post.link}
+                          style={{
+                            backgroundColor:
+                              index === activeIndex ? 'white' : '#FFFFFF80',
+                            height: 8,
+                            width: index === activeIndex ? 26 : 8,
+                            borderRadius: 4,
+                          }}
+                        />
+                      ),
+                  )}
+                </View>
+              )}
+            </View>
+            {libraryItem && (
+              <LibraryCollectionDialog
+                visible
+                item={libraryItem}
+                onClose={() => setLibraryItem(null)}
+              />
+            )}
+            <HomeProviderSearch
+              searchActive={searchActive}
+              setSearchActive={setSearchActive}
+            />
+          </View>
+        </GestureDetector>
+      );
+    }
 
     return (
       <GestureDetector gesture={swipeGesture}>
@@ -667,47 +922,49 @@ const Hero = memo(
             </Animated.View>
           ) : null}
 
-          {!externalControls && <TVFocusGuide
-            trapFocusUp={true}
-            style={{
-              alignItems: 'center',
-              flexDirection: 'row',
-              justifyContent: showMenuButton ? 'space-between' : 'flex-end',
-              left: isTV ? 24 : 16,
-              position: 'absolute',
-              right: isTV ? 48 : 16,
-              top: insets.top + (isTV ? 16 : 6),
-              zIndex: 30,
-            }}>
-            {showMenuButton ? (
+          {!externalControls && (
+            <TVFocusGuide
+              trapFocusUp={true}
+              style={{
+                alignItems: 'center',
+                flexDirection: 'row',
+                justifyContent: showMenuButton ? 'space-between' : 'flex-end',
+                left: isTV ? 24 : 16,
+                position: 'absolute',
+                right: isTV ? 48 : 16,
+                top: insets.top + (isTV ? 16 : 6),
+                zIndex: 30,
+              }}>
+              {showMenuButton ? (
+                <HeroTopButton
+                  ref={hamburgerRef}
+                  onLayout={updateHamburgerNode}
+                  icon="menu"
+                  iconColor={searchButtonColor}
+                  label="Open provider drawer"
+                  disabled={isDrawerOpen}
+                  hasTVPreferredFocus={isTV && !isDrawerOpen}
+                  nextFocusRight={searchNode ?? undefined}
+                  nextFocusDown={watchNowNode ?? undefined}
+                  nextFocusUp={effectiveHamburgerNode ?? undefined}
+                  onPress={onOpenDrawer}
+                />
+              ) : null}
               <HeroTopButton
-                ref={hamburgerRef}
-                onLayout={updateHamburgerNode}
-                icon="menu"
+                ref={searchRef}
+                onLayout={updateSearchNode}
+                icon="magnify"
                 iconColor={searchButtonColor}
-                label="Open provider drawer"
-                disabled={isDrawerOpen}
-                hasTVPreferredFocus={isTV && !isDrawerOpen}
+                label={`Search in ${provider.display_name}`}
+                hasTVPreferredFocus={isTV && !isDrawerOpen && !showMenuButton}
+                nextFocusLeft={effectiveHamburgerNode ?? undefined}
                 nextFocusRight={searchNode ?? undefined}
                 nextFocusDown={watchNowNode ?? undefined}
-                nextFocusUp={effectiveHamburgerNode ?? undefined}
-                onPress={onOpenDrawer}
+                nextFocusUp={searchNode ?? undefined}
+                onPress={() => setSearchActive(true)}
               />
-            ) : null}
-            <HeroTopButton
-              ref={searchRef}
-              onLayout={updateSearchNode}
-              icon="magnify"
-              iconColor={searchButtonColor}
-              label={`Search in ${provider.display_name}`}
-              hasTVPreferredFocus={isTV && !isDrawerOpen && !showMenuButton}
-              nextFocusLeft={effectiveHamburgerNode ?? undefined}
-              nextFocusRight={searchNode ?? undefined}
-              nextFocusDown={watchNowNode ?? undefined}
-              nextFocusUp={searchNode ?? undefined}
-              onPress={() => setSearchActive(true)}
-            />
-          </TVFocusGuide>}
+            </TVFocusGuide>
+          )}
 
           <Animated.View
             entering={FadeInDown.delay(100)
@@ -784,7 +1041,9 @@ const Hero = memo(
                                 ? colors.outlineVariant
                                 : 'rgba(255,255,255,0.24)',
                           borderRadius:
-                            ambientBackdrop?.kind === 'ambient-fluid' ? 999 : 12,
+                            ambientBackdrop?.kind === 'ambient-fluid'
+                              ? 999
+                              : 12,
                           borderWidth: 1,
                           paddingHorizontal: posterLike ? 8 : 10,
                           paddingVertical: posterLike ? 3 : 6,
@@ -795,7 +1054,9 @@ const Hero = memo(
                               ? 'labelSmallEmphasized'
                               : 'labelMediumEmphasized'
                           }
-                          style={{color: isLight ? colors.onSurface : '#FFFFFF'}}>
+                          style={{
+                            color: isLight ? colors.onSurface : '#FFFFFF',
+                          }}>
                           {genre}
                         </AppText>
                       </View>
@@ -814,117 +1075,23 @@ const Hero = memo(
                 marginTop: posterLike ? 10 : 14,
                 width: '100%',
               }}>
-              {ambientBackdrop?.kind === 'ambient-fluid' && !isTV ? (
-                <Pressable
-                  ref={watchNowRef as any}
-                  onLayout={updateWatchNowNode}
-                  accessibilityRole="button"
-                  accessibilityLabel="Watch now"
-                  onPress={openDetails}>
-                  {({pressed}) => (
-                    <View
-                      style={{
-                        height: 48,
-                        borderRadius: 24,
-                        paddingHorizontal: 22,
-                        backgroundColor: ambientHexToRgba(
-                          ambientBackdrop.ctaFill,
-                          pressed ? 0.96 : 0.86,
-                        ),
-                        borderColor: ambientBackdrop.ctaBorder,
-                        borderWidth: 1,
-                        shadowColor: ambientBackdrop.primaryGlow,
-                        shadowOffset: {width: 0, height: 6},
-                        shadowOpacity: 0.45,
-                        shadowRadius: 14,
-                        elevation: 8,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                      }}>
-                      <MaterialCommunityIcons
-                        name="play"
-                        size={18}
-                        color={ambientBackdrop.ctaText}
-                      />
-                      <AppText
-                        role="labelLarge"
-                        style={{
-                          color: ambientBackdrop.ctaText,
-                          fontWeight: '700',
-                        }}>
-                        Watch now
-                      </AppText>
-                    </View>
-                  )}
-                </Pressable>
-              ) : Platform.OS === 'ios' && !isTV ? (
-                <Pressable
-                  ref={watchNowRef as any}
-                  onLayout={updateWatchNowNode}
-                  accessibilityRole="button"
-                  accessibilityLabel="Watch now"
-                  onPress={openDetails}>
-                  {({pressed}) => (
-                    <View
-                      style={{
-                        height: 48,
-                        borderRadius: 24,
-                        paddingHorizontal: 22,
-                        backgroundColor: ambientBackdrop
-                          ? ambientHexToRgba(
-                              ambientBackdrop.ctaFill,
-                              pressed ? 0.96 : 0.9,
-                            )
-                          : pressed
-                            ? '#3A3A3A'
-                            : '#282828',
-                        borderColor: ambientBackdrop
-                          ? ambientBackdrop.ctaBorder
-                          : '#404040',
-                        borderWidth: 1,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                      }}>
-                      <MaterialCommunityIcons
-                        name="play"
-                        size={18}
-                        color={ambientBackdrop ? ambientBackdrop.ctaText : '#FFFFFF'}
-                      />
-                      <AppText
-                        role="labelLarge"
-                        style={{
-                          color: ambientBackdrop
-                            ? ambientBackdrop.ctaText
-                            : '#FFFFFF',
-                          fontWeight: '700',
-                        }}>
-                        Watch now
-                      </AppText>
-                    </View>
-                  )}
-                </Pressable>
-              ) : (
-                <Button
-                  ref={watchNowRef}
-                  onLayout={updateWatchNowNode}
-                  variant="filled"
-                  containerColor={
-                    ambientBackdrop ? ambientBackdrop.ctaFill : watchNowColor
-                  }
-                  contentColor={
-                    ambientBackdrop
-                      ? ambientBackdrop.ctaText
-                      : getReadableContentColor(watchNowColor)
-                  }
-                  nextFocusUp={topFocusNode}
-                  onPress={openDetails}>
-                  Watch now
-                </Button>
-              )}
+              <Button
+                ref={watchNowRef}
+                onLayout={updateWatchNowNode}
+                variant="filled"
+                containerColor={
+                  ambientBackdrop ? ambientBackdrop.ctaFill : watchNowColor
+                }
+                contentColor={
+                  ambientBackdrop
+                    ? ambientBackdrop.ctaText
+                    : getReadableContentColor(watchNowColor)
+                }
+                nextFocusUp={topFocusNode}
+                onPress={openDetails}>
+                Watch now
+              </Button>
+
               {showHeroLibraryButton && (
                 <HeroTopButton
                   filled
@@ -983,7 +1150,12 @@ const Hero = memo(
           )}
 
           {/* Full-screen Search Overlay with Auto-completion Suggestions */}
-{!externalControls && <HomeProviderSearch searchActive={searchActive} setSearchActive={setSearchActive} />}
+          {!externalControls && (
+            <HomeProviderSearch
+              searchActive={searchActive}
+              setSearchActive={setSearchActive}
+            />
+          )}
         </View>
       </GestureDetector>
     );

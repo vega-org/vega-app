@@ -29,7 +29,11 @@ jest.mock('../src/lib/zustand/titlePreviewStore', () => ({
   __esModule: true,
   default: (select: (state: object) => unknown) => select({activePreview: null}),
 }));
-jest.mock('../src/components/Hero', () => 'Hero');
+jest.mock('../src/components/Hero', () => ({
+  __esModule: true,
+  default: 'Hero',
+  phoneHeroHeight: (height: number) => Math.round(height * 0.765),
+}));
 jest.mock('../src/components/Slider', () => 'Slider');
 jest.mock('../src/components/ProviderDrawer', () => 'ProviderDrawer');
 jest.mock('../src/components/ContinueWatching', () => 'ContinueWatching');

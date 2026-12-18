@@ -67,6 +67,7 @@ import {
   ResumeTarget,
 } from './EpisodeResumeCard';
 import SeasonSearchSortBar from './season/SeasonSearchSortBar';
+import EpisodeDownloadPicker from './season/EpisodeDownloadPicker';
 import EpisodeSelectionBar, {
   EpisodeSelectCheck,
 } from './season/EpisodeSelectionBar';
@@ -2191,14 +2192,14 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           (episodeList.length > 2 ||
             validDirectLinks.length > 2 ||
             searchText) && (
-          <SeasonSearchSortBar
-            searchText={searchText}
-            setSearchText={setSearchText}
-            sortOrder={sortOrder}
-            toggleSortOrder={toggleSortOrder}
-            focusBorderColor={focusBorderColor}
-          />
-        )}
+            <SeasonSearchSortBar
+              searchText={searchText}
+              setSearchText={setSearchText}
+              sortOrder={sortOrder}
+              toggleSortOrder={toggleSortOrder}
+              focusBorderColor={focusBorderColor}
+            />
+          )}
 
         {episodeRanges.length > 0 && !searchText.trim() && selectedRange && (
           <EpisodeRangeChips
@@ -2208,6 +2209,17 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           />
         )}
 
+        {!isTV &&
+          !isMovie &&
+          selectableItems.length > 1 &&
+          !selection.progress && (
+            <EpisodeDownloadPicker
+              key={activeSeason?.episodesLink || activeSeason?.title}
+              items={selectableItems}
+              selection={selection}
+              fetchStreams={fetchDownloadStreams}
+            />
+          )}
         {selection.active && (
           <EpisodeSelectionBar
             selectedCount={selection.selectedCount}
@@ -2471,9 +2483,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
                 size={24}
                 color={primary}
               />
-              <Text style={{color: colors.onSurface}}>
-                Mark all as watched
-              </Text>
+              <Text style={{color: colors.onSurface}}>Mark all as watched</Text>
             </TVFocusable>
           )}
           {stickyMenuEpisodes.length > 1 && (

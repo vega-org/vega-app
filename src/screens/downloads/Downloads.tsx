@@ -1,3 +1,8 @@
+import {
+  ProfileAction,
+  RoundAction,
+  screenHeading,
+} from '../../components/ui/Cinema';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -8,6 +13,8 @@ import {
   BackHandler,
   Platform,
   Dimensions,
+  Image,
+  Pressable,
   FlatList,
   findNodeHandle,
   View,
@@ -49,6 +56,104 @@ import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBar
 import {deleteDownloadedMediaGroups} from './utils/deleteDownloadGroups';
 
 const useTVIsFocused = isTV ? useIsFocused : () => false;
+
+function OfflineRow({
+  title,
+  poster,
+  subtitle,
+  selected,
+  selecting,
+  onPress,
+  onLongPress,
+}: {
+  title: string;
+  poster?: string;
+  subtitle: string;
+  selected: boolean;
+  selecting: boolean;
+  onPress: () => void;
+  onLongPress: () => void;
+}) {
+  const colors = useM3Colors();
+  return (
+    <Pressable
+      testID="offline-title"
+      accessibilityLabel={title}
+      accessibilityHint={subtitle}
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? {checked: selected} : {}}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={({pressed}) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        opacity: pressed ? 0.65 : 1,
+      })}>
+      <View
+        style={{
+          width: 48,
+          height: 72,
+          backgroundColor: colors.surfaceContainerHigh,
+          borderRadius: 8,
+          overflow: 'hidden',
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}>
+        {poster ? (
+          <Image
+            source={{uri: poster}}
+            style={{width: '100%', height: '100%'}}
+            resizeMode="cover"
+          />
+        ) : (
+          <MaterialCommunityIcons
+            name="movie-open-outline"
+            color={colors.onSurfaceVariant}
+            size={24}
+          />
+        )}
+      </View>
+      <View
+        style={{
+          minHeight: 90,
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          borderBottomWidth: 0.5,
+          borderColor: colors.outlineVariant,
+        }}>
+        <View style={{flex: 1}}>
+          <AppText
+            numberOfLines={2}
+            style={{
+              fontSize: 16,
+              lineHeight: 20,
+              fontWeight: '500',
+              color: colors.onBackground,
+            }}>
+            {title}
+          </AppText>
+          <AppText style={{fontSize: 13, color: colors.onSurfaceVariant}}>
+            {subtitle}
+          </AppText>
+        </View>
+        <MaterialCommunityIcons
+          name={
+            selecting
+              ? selected
+                ? 'check-circle'
+                : 'circle-outline'
+              : 'chevron-right'
+          }
+          color={selected ? colors.primary : colors.onSurfaceVariant}
+          size={22}
+        />
+      </View>
+    </Pressable>
+  );
+}
 
 const Downloads = () => {
   const insets = useSafeAreaInsets();
@@ -324,13 +429,28 @@ const Downloads = () => {
 
   return (
     <TVFocusGuide
-      key={isTV ? (screenFocused ? 'downloads-active' : 'downloads-inactive') : undefined}
+      key={
+        isTV
+          ? screenFocused
+            ? 'downloads-active'
+            : 'downloads-inactive'
+          : undefined
+      }
       autoFocus={true}
       trapFocusRight={true}
-      destinations={currentDownloads.length > 0
-        ? [currentDownloadActionRef]
-        : hasCards ? [firstCardRef] : [exploreButtonRef]}
-      style={{flex: 1, backgroundColor: colors.background, paddingTop: isTV || (Platform.OS === 'ios' && !isSelectionMode) ? 0 : insets.top}}>
+      destinations={
+        currentDownloads.length > 0
+          ? [currentDownloadActionRef]
+          : hasCards
+            ? [firstCardRef]
+            : [exploreButtonRef]
+      }
+      style={{
+        flex: 1,
+        backgroundColor: colors.background,
+        paddingTop:
+          isTV || (Platform.OS === 'ios' && !isSelectionMode) ? 0 : insets.top,
+      }}>
       <ThemeBackdrop />
       <FocusedStatusBar style={statusBarStyle} />
 
@@ -347,12 +467,20 @@ const Downloads = () => {
       <FlatList
         data={groups}
         key={`downloads-cols-${columns}`}
-        numColumns={columns}
+        numColumns={isTV ? columns : 1}
         keyExtractor={item => item.id}
-        columnWrapperStyle={{gap: itemSpacing, justifyContent: 'flex-start'}}
+        columnWrapperStyle={
+          isTV && columns > 1
+            ? {gap: itemSpacing, justifyContent: 'flex-start'}
+            : undefined
+        }
         contentContainerStyle={{
-          paddingHorizontal: containerPadding,
-          paddingTop: isSelectionMode ? 14 : Platform.OS === 'ios' && !isTV ? insets.top : 0,
+          paddingHorizontal: isTV ? containerPadding : 20,
+          paddingTop: isSelectionMode
+            ? 14
+            : Platform.OS === 'ios' && !isTV
+              ? insets.top
+              : 0,
           paddingBottom: (isSelectionMode ? 120 : 80) + floatingTabBarInset,
         }}
         ListHeaderComponent={
@@ -365,15 +493,30 @@ const Downloads = () => {
                   justifyContent: 'space-between',
                   marginBottom: 16,
                   marginTop: isTV ? 16 : 8,
-                  paddingLeft: isTV ? 12 : 6,
-                  paddingRight: isTV ? 48 : 6,
+                  paddingLeft: isTV ? 12 : 0,
+                  paddingRight: isTV ? 48 : 0,
                 }}>
                 <AppText
                   role="headlineLargeEmphasized"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={isTV ? undefined : [screenHeading, {flex: 1}]}
                   className="text-m3-on-background">
                   Downloads
                 </AppText>
-                {hasCards ? (
+                {!isTV ? (
+                  <View style={{flexDirection: 'row', gap: 10}}>
+                    {hasCards && (
+                      <RoundAction
+                        solid
+                        icon="pencil"
+                        label="Select items"
+                        onPress={() => setIsSelectionModeActive(true)}
+                      />
+                    )}
+                    <ProfileAction />
+                  </View>
+                ) : hasCards ? (
                   <TVFocusable
                     ref={selectButtonRef}
                     onLayout={updateSelectButtonNode}
@@ -419,7 +562,7 @@ const Downloads = () => {
                 onFirstActionLayout={updateCurrentDownloadActionNode}
               />
               <MissingDownloadsSection primary={colors.primary} />
-              {groups.length > 0 ? (
+              {isTV && groups.length > 0 ? (
                 <AppText
                   role="titleLargeEmphasized"
                   className="mb-4 text-m3-on-background"
@@ -431,6 +574,22 @@ const Downloads = () => {
           ) : null
         }
         renderItem={({item, index}) => {
+          if (!isTV)
+            return (
+              <OfflineRow
+                title={item.title}
+                poster={item.poster}
+                subtitle={
+                  item.items.length > 1
+                    ? `${item.items.length} Episodes`
+                    : item.items[0]?.episodeName || '1 Download'
+                }
+                selected={selectedGroupIds.has(item.id)}
+                selecting={isSelectionMode}
+                onPress={() => handleCardPress(item.id)}
+                onLongPress={() => handleCardLongPress(item.id)}
+              />
+            );
           const isTopRow = index < columns;
           const isLastItem = index === groups.length - 1;
           const isRightmostInRow = (index + 1) % columns === 0;
@@ -447,7 +606,9 @@ const Downloads = () => {
               subtitle={`${item.items.length} ${
                 item.items.length === 1 ? 'Download' : 'Downloads'
               }`}
-              hasTVPreferredFocus={isTV && screenFocused && !isSelectionMode && index === 0}
+              hasTVPreferredFocus={
+                isTV && screenFocused && !isSelectionMode && index === 0
+              }
               nextFocusUp={
                 isTopRow ? (selectButtonNode ?? undefined) : undefined
               }
@@ -458,7 +619,9 @@ const Downloads = () => {
               }
               onFocus={() => {
                 if (index === 0 && firstCardNode) {
-                  useTVNavigationStore.getState().setActiveScreenFocusHandle(firstCardNode);
+                  useTVNavigationStore
+                    .getState()
+                    .setActiveScreenFocusHandle(firstCardNode);
                 }
               }}
               onPress={() => handleCardPress(item.id)}
@@ -471,13 +634,14 @@ const Downloads = () => {
             <FlatList
               data={localItems}
               key={`local-cols-${columns}`}
-              numColumns={columns}
+              numColumns={isTV ? columns : 1}
               scrollEnabled={false}
               keyExtractor={item => item.link}
-              columnWrapperStyle={{
-                gap: itemSpacing,
-                justifyContent: 'flex-start',
-              }}
+              columnWrapperStyle={
+                isTV && columns > 1
+                  ? {gap: itemSpacing, justifyContent: 'flex-start'}
+                  : undefined
+              }
               ListHeaderComponent={
                 <AppText
                   role="titleLargeEmphasized"
@@ -490,6 +654,24 @@ const Downloads = () => {
                 </AppText>
               }
               renderItem={({item, index}) => {
+                if (!isTV)
+                  return (
+                    <OfflineRow
+                      title={item.title}
+                      poster={item.poster}
+                      subtitle="Local content"
+                      selected={selectedGroupIds.has(item.link)}
+                      selecting={isSelectionMode}
+                      onPress={() =>
+                        isSelectionMode
+                          ? handleCardPress(item.link)
+                          : navigation.navigate('DownloadedDetails', {
+                              localTitleId: localContentId(item.link)!,
+                            })
+                      }
+                      onLongPress={() => handleCardLongPress(item.link)}
+                    />
+                  );
                 const isFirstCard = groups.length === 0 && index === 0;
                 return (
                   <MediaPosterCard
@@ -498,14 +680,18 @@ const Downloads = () => {
                     title={item.title}
                     poster={item.poster}
                     width={cardWidth}
-                    hasTVPreferredFocus={isTV && screenFocused && !isSelectionMode && isFirstCard}
+                    hasTVPreferredFocus={
+                      isTV && screenFocused && !isSelectionMode && isFirstCard
+                    }
                     selected={selectedGroupIds.has(item.link)}
                     selectionMode={isSelectionMode}
                     onLongPress={() => handleCardLongPress(item.link)}
-                    onPress={() => isSelectionMode ? handleCardPress(item.link) :
-                      navigation.navigate('DownloadedDetails', {
-                        localTitleId: localContentId(item.link)!,
-                      })
+                    onPress={() =>
+                      isSelectionMode
+                        ? handleCardPress(item.link)
+                        : navigation.navigate('DownloadedDetails', {
+                            localTitleId: localContentId(item.link)!,
+                          })
                     }
                   />
                 );

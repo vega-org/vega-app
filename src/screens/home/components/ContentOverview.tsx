@@ -1,9 +1,18 @@
+import {CinemaActions, RoundAction} from '../../../components/ui/Cinema';
+import {CastButton} from 'react-native-google-cast';
+import {Share, Pressable, StyleSheet} from 'react-native';
 import {normalizeContentTags} from '../../../lib/contentTags';
 import {fitArtworkSize} from '../../../lib/artworkLayout';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useEffect, useMemo, useState} from 'react';
-import {Image, Linking, View, findNodeHandle, useWindowDimensions} from 'react-native';
+import {
+  Image,
+  Linking,
+  View,
+  findNodeHandle,
+  useWindowDimensions,
+} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
 import type {ResolvedAmbientBackdrop} from '../../../theme/ambientPalette';
@@ -26,14 +35,14 @@ export const shouldShowSearchInOverview = ({
 }): boolean => {
   // Save is always shown; move Search to the menu only when 3+ other actions fit on the page.
   const nonSearchActionCount =
-    1 +
-    (hasFollow ? 1 : 0) +
-    (hasWeb ? 1 : 0) +
-    (hasExploreOrTrailer ? 1 : 0);
+    1 + (hasFollow ? 1 : 0) + (hasWeb ? 1 : 0) + (hasExploreOrTrailer ? 1 : 0);
   return nonSearchActionCount < 3;
 };
 
 interface ContentOverviewProps {
+  artwork?: string;
+  onViewSources?: () => void;
+  sourceLabel?: string;
   ambientBackdrop?: ResolvedAmbientBackdrop | null;
   /** Sharp artwork fitted at its original ratio over the blurred backdrop. */
   headerPoster?: string;
@@ -90,7 +99,8 @@ const HeaderIconButton = ({
       onFocus={() => {
         if (isTV && focusRef?.current) {
           const handle = findNodeHandle(focusRef.current);
-          if (handle) useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
+          if (handle)
+            useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
         }
       }}
       hasTVPreferredFocus={isTV && preferredFocus}
@@ -182,6 +192,9 @@ const CompactChip = ({label}: {label: string}) => {
 };
 
 const ContentOverview = ({
+  artwork,
+  onViewSources,
+  sourceLabel,
   ambientBackdrop,
   headerPoster,
   headerPosterAspectRatio,
@@ -215,13 +228,21 @@ const ContentOverview = ({
   const insets = useSafeAreaInsets();
   const {width: screenWidth, height: viewportHeight} = useWindowDimensions();
   const artworkTop = (isTV ? 42 : insets.top + 12) + 8;
-  const artworkSize = fitArtworkSize(headerPosterAspectRatio ?? 2 / 3, screenWidth - 48, 340 - artworkTop - 20);
+  const artworkSize = fitArtworkSize(
+    headerPosterAspectRatio ?? 2 / 3,
+    screenWidth - 48,
+    340 - artworkTop - 20,
+  );
   const colors = useM3Colors();
   const [logoFailed, setLogoFailed] = useState(false);
   const metadata = useMemo(
     () =>
-      normalizeContentTags([year, runtime, ...(genres ?? []), ...(tags ?? [])])
-        .slice(0, 6),
+      normalizeContentTags([
+        year,
+        runtime,
+        ...(genres ?? []),
+        ...(tags ?? []),
+      ]).slice(0, 6),
     [genres, runtime, tags, year],
   );
   const normalizedRating = rating?.replace(/\s*\/\s*10$/i, '').trim();
@@ -237,6 +258,216 @@ const ContentOverview = ({
   useEffect(() => {
     setLogoFailed(false);
   }, [logo]);
+
+  if (!isTV) {
+    const base = ambientBackdrop?.baseColor ?? colors.background;
+    const visibleTags = metadata
+      .filter(value => value !== year && value !== runtime)
+      .slice(0, 3);
+    const detail = [year, runtime, normalizedRating && '★ ' + normalizedRating]
+      .filter(Boolean)
+      .join('  ·  ');
+    return (
+      <View style={{backgroundColor: base}}>
+        <View
+          style={{
+            minHeight: Math.min(630, Math.max(360, viewportHeight * 0.548)),
+            justifyContent: 'flex-end',
+          }}>
+          {artwork && (
+            <Image
+              source={{uri: artwork}}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+              resizeMethod="resize"
+            />
+          )}
+          <LinearGradient
+            colors={['#0005', 'transparent', 'transparent', base]}
+            locations={[0, 0.25, 0.56, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: 20,
+              right: 20,
+              top: insets.top + 7,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}>
+            <RoundAction icon="arrow-left" label="Back" onPress={onBack} />
+            <View style={{flex: 1}} />
+            <CastButton
+              accessibilityLabel="Cast options"
+              tintColor="white"
+              style={{width: 34, height: 34}}
+            />
+            {title && (
+              <RoundAction
+                icon="share-variant"
+                label="Share title"
+                onPress={() => {
+                  void Share.share({message: title}).catch(() => {});
+                }}
+              />
+            )}
+            {onOpenMenu && (
+              <RoundAction
+                icon="dots-horizontal"
+                label="More options"
+                onPress={onOpenMenu}
+              />
+            )}
+          </View>
+          <View
+            style={{
+              alignItems: 'center',
+              paddingHorizontal: 20,
+              paddingTop: insets.top + 100,
+            }}>
+            {logo && !logoFailed ? (
+              <Image
+                source={{uri: logo}}
+                onError={() => setLogoFailed(true)}
+                resizeMode="contain"
+                style={{width: '78%', height: 78}}
+              />
+            ) : (
+              <AppText
+                numberOfLines={3}
+                adjustsFontSizeToFit
+                style={{
+                  color: colors.onBackground,
+                  fontSize: 34,
+                  lineHeight: 38,
+                  fontWeight: '900',
+                  letterSpacing: -1,
+                  textAlign: 'center',
+                }}>
+                {title}
+              </AppText>
+            )}
+            {!!visibleTags.length && (
+              <AppText
+                numberOfLines={1}
+                style={{
+                  color: colors.onBackground,
+                  marginTop: 8,
+                  fontSize: 15,
+                }}>
+                {visibleTags.join(' · ')}
+              </AppText>
+            )}
+          </View>
+        </View>
+        <View style={{paddingHorizontal: 20}}>
+          {onViewSources && (
+            <CinemaActions
+              label={sourceLabel || 'View Sources'}
+              onPress={onViewSources}
+              saved={inLibrary}
+              onSave={onToggleLibrary}
+            />
+          )}
+          <AppText
+            style={{
+              textAlign: 'center',
+              marginTop: 11,
+              color: colors.onSurfaceVariant,
+              fontSize: 13,
+            }}>
+            {providerName}
+          </AppText>
+          {synopsisLoading ? (
+            <SkeletonLoader show height={34} width="100%" />
+          ) : (
+            <SynopsisText
+              synopsis={synopsis}
+              expanded={readMore}
+              onToggle={onToggleSynopsis}
+            />
+          )}
+          {!!detail && (
+            <AppText
+              style={{
+                color: colors.onSurfaceVariant,
+                fontSize: 15,
+                marginTop: 12,
+              }}>
+              {detail}
+            </AppText>
+          )}
+          {trimmedTrailerUrl && onOpenStory && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => Linking.openURL(trimmedTrailerUrl)}
+              style={{
+                paddingVertical: 12,
+                flexDirection: 'row',
+                alignItems: 'center',
+              }}>
+              <AppText
+                style={{
+                  fontSize: 22,
+                  lineHeight: 28,
+                  fontWeight: '800',
+                  color: colors.onBackground,
+                }}>
+                Trailer
+              </AppText>
+              <MaterialCommunityIcons
+                name="chevron-right"
+                size={24}
+                color={colors.onSurfaceVariant}
+              />
+            </Pressable>
+          )}
+          <View style={{flexDirection: 'row', marginTop: 16}}>
+            {onFollowShow && (
+              <InfoAction
+                icon={isFollowing ? 'bell-ring' : 'bell-plus-outline'}
+                label={isFollowing ? 'Following' : 'Follow'}
+                onPress={onFollowShow}
+              />
+            )}
+            {showSearchInline && onSearchTitle && (
+              <InfoAction
+                icon="magnify"
+                label="Search"
+                onPress={onSearchTitle}
+              />
+            )}
+            {onOpenWeb && (
+              <InfoAction icon="web" label="Web" onPress={onOpenWeb} />
+            )}
+            {onOpenStory && (
+              <InfoAction
+                icon="book-open-page-variant-outline"
+                label="Explore"
+                onPress={onOpenStory}
+              />
+            )}
+            {!onOpenStory && trimmedTrailerUrl && (
+              <InfoAction
+                icon="movie-play-outline"
+                label="Trailer"
+                onPress={() => Linking.openURL(trimmedTrailerUrl)}
+              />
+            )}
+            {!onViewSources && (
+              <InfoAction
+                icon={inLibrary ? 'bookmark-check' : 'bookmark-plus-outline'}
+                label={inLibrary ? 'Saved' : 'Save'}
+                onPress={onToggleLibrary}
+              />
+            )}
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View>
@@ -297,8 +528,19 @@ const ContentOverview = ({
         ) : null}
 
         {onOpenMenu && (
-          <View style={{position: 'absolute', right: 18, top: isTV ? 42 : insets.top + 12, zIndex: 2}}>
-            <HeaderIconButton icon="dots-vertical" label="More options" onPress={onOpenMenu} preferredFocus={false} />
+          <View
+            style={{
+              position: 'absolute',
+              right: 18,
+              top: isTV ? 42 : insets.top + 12,
+              zIndex: 2,
+            }}>
+            <HeaderIconButton
+              icon="dots-vertical"
+              label="More options"
+              onPress={onOpenMenu}
+              preferredFocus={false}
+            />
           </View>
         )}
         <View

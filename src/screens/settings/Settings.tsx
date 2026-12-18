@@ -1,3 +1,4 @@
+import {SettingsChoices, screenHeading} from '../../components/ui/Cinema';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ScreenSafeArea from '../../components/ui/ScreenSafeArea';
 import ProviderAdultBadge from '../../components/ProviderAdultBadge';
@@ -328,7 +329,11 @@ const Settings = ({navigation}: Props) => {
   );
 
   return (
-    <ScreenSafeArea className="bg-m3-background" {...(Platform.OS === 'ios' && !isTV ? {edges: ['left', 'right'] as const} : {})}>
+    <ScreenSafeArea
+      className="bg-m3-background"
+      {...(Platform.OS === 'ios' && !isTV
+        ? {edges: ['left', 'right'] as const}
+        : {})}>
       <TVFocusGuide
         autoFocus={true}
         trapFocusRight={true}
@@ -350,15 +355,22 @@ const Settings = ({navigation}: Props) => {
             paddingBottom: 24 + floatingTabBarInset,
             flexGrow: 1,
           }}>
-          <View className="p-5">
+          <View style={{padding: isTV ? 20 : 16}}>
             <AppText
               role="headlineLargeEmphasized"
-              className="mb-6 text-m3-on-background">
+              className="mb-6 text-m3-on-background"
+              style={isTV ? undefined : screenHeading}>
               Settings
             </AppText>
 
             {isTV ? (
-              <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20}}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  marginBottom: 20,
+                }}>
                 <View style={{flex: 1}}>
                   <SearchField
                     ref={searchFieldRef}
@@ -387,7 +399,11 @@ const Settings = ({navigation}: Props) => {
                       justifyContent: 'center',
                       width: 48,
                     }}>
-                    <MaterialIcons name="close" size={22} color={colors.onSurfaceVariant} />
+                    <MaterialIcons
+                      name="close"
+                      size={22}
+                      color={colors.onSurfaceVariant}
+                    />
                   </TVFocusable>
                 )}
               </View>
@@ -412,33 +428,44 @@ const Settings = ({navigation}: Props) => {
             {searching ? (
               results.length > 0 ? (
                 <SettingsSection title="Search results">
-                  {results.map((result, index) => result.route === 'Settings' ? (
-                    <DnsPreference key={result.label} />
-                  ) : (
-                    <SettingsRow
-                      key={result.label}
-                      title={result.label}
-                      description={result.page}
-                      divider={index < results.length - 1}
-                      onPress={() => {
-                        saveSearch();
-                        Keyboard.dismiss();
-                        switch (result.route) {
-                          case 'Settings':
-                          case 'Extensions':
-                          case 'DownloadsStack':
-                          case 'PlayerControlSettings':
-                            navigation.navigate(result.route);
-                            break;
-                          default:
-                            navigation.navigate(result.route, {setting: result.target ?? (result.label === result.page || result.page === 'Vega' ? undefined : result.label)});
-                        }
-                      }}
-                    />
-                  ))}
+                  {results.map((result, index) =>
+                    result.route === 'Settings' ? (
+                      <DnsPreference key={result.label} />
+                    ) : (
+                      <SettingsRow
+                        key={result.label}
+                        title={result.label}
+                        description={result.page}
+                        divider={index < results.length - 1}
+                        onPress={() => {
+                          saveSearch();
+                          Keyboard.dismiss();
+                          switch (result.route) {
+                            case 'Settings':
+                            case 'Extensions':
+                            case 'DownloadsStack':
+                            case 'PlayerControlSettings':
+                              navigation.navigate(result.route);
+                              break;
+                            default:
+                              navigation.navigate(result.route, {
+                                setting:
+                                  result.target ??
+                                  (result.label === result.page ||
+                                  result.page === 'Vega'
+                                    ? undefined
+                                    : result.label),
+                              });
+                          }
+                        }}
+                      />
+                    ),
+                  )}
                 </SettingsSection>
               ) : (
-                <AppText role="bodyMedium" style={{color: colors.onSurfaceVariant}}>
+                <AppText
+                  role="bodyMedium"
+                  style={{color: colors.onSurfaceVariant}}>
                   No matching settings
                 </AppText>
               )
@@ -497,7 +524,8 @@ const Settings = ({navigation}: Props) => {
                         alignItems: 'center',
                         paddingHorizontal: 10,
                       }}>
-                      <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                      <View
+                        style={{flexDirection: 'row', alignItems: 'center'}}>
                         {providersList}
                       </View>
                       {installedProviders.length === 0 && (
@@ -510,85 +538,165 @@ const Settings = ({navigation}: Props) => {
                     </ScrollView>
                   </View>
                 </View>
-                <SettingsSection title="Provider tools">
-                  <SettingsRow
-                    ref={providerManagerRowRef}
-                    hasTVPreferredFocus={isTV && installedProviders.length === 0}
-                    title="Provider Manager"
-                    description="Install, update, and test provider extensions"
-                    icon="puzzle-outline"
-                    divider={false}
-                    onPress={() => navigation.navigate('Extensions')}
-                  />
-                </SettingsSection>
-
-                <SettingsSection title="Network">
-                  {networkReady ? (
-                    <DnsPreference />
-                  ) : (
-                    <View style={{height: 520}} />
-                  )}
-                </SettingsSection>
-
-                <SettingsSection title="Updates">
-                  <SettingsRow
-                    title="Followed shows"
-                    description={followedShowsDescription}
-                    icon="bell-outline"
-                    divider={false}
-                    onPress={() => navigation.navigate('FollowedShows')}
-                  />
-                </SettingsSection>
-
-                <SettingsSection title="Options">
-                  <SettingsRow
-                    title="Appearance"
-                    description="Theme mode, background, colors, and layout"
-                    icon="palette-outline"
-                    onPress={() => navigation.navigate('Appearance')}
-                  />
-                  <SettingsRow
-                    title="Player settings"
-                    description="Playback controls, subtitles, and gestures"
-                    icon="play-circle-outline"
-                    onPress={() => navigation.navigate('PlayerSettings')}
-                  />
-                  {hideDownloadsTab && (
-                    <SettingsRow
-                      title="Downloads"
-                      description="Manage saved videos and active downloads"
-                      icon="download-circle-outline"
-                      onPress={() => navigation.navigate('DownloadsStack')}
+                {!isTV ? (
+                  <>
+                    <SettingsChoices
+                      rows={[
+                        {
+                          label: 'Downloads',
+                          glyph: 'download',
+                          icon: 'download-circle-outline',
+                          open: () => navigation.navigate('DownloadsStack'),
+                        },
+                        {
+                          label: 'Playback',
+                          glyph: 'playback',
+                          icon: 'play-circle-outline',
+                          open: () => navigation.navigate('PlayerSettings'),
+                        },
+                        {
+                          label: 'Subtitles',
+                          glyph: 'subtitles',
+                          icon: 'subtitles-outline',
+                          open: () =>
+                            navigation.navigate('SubTitlesPreferences'),
+                        },
+                        {
+                          label: 'Content Preferences',
+                          glyph: 'preferences',
+                          icon: 'tune-variant',
+                          open: () => navigation.navigate('Preferences'),
+                        },
+                        {
+                          label: 'Appearance',
+                          glyph: 'appearance',
+                          icon: 'brush',
+                          open: () => navigation.navigate('Appearance'),
+                        },
+                        {
+                          label: 'Provider Manager',
+                          glyph: 'providers',
+                          icon: 'puzzle-outline',
+                          open: () => navigation.navigate('Extensions'),
+                        },
+                        {
+                          label: 'Followed shows',
+                          glyph: 'follow',
+                          icon: 'bell-outline',
+                          open: () => navigation.navigate('FollowedShows'),
+                        },
+                        {
+                          label: 'Storage and Backup',
+                          glyph: 'data',
+                          icon: 'database-outline',
+                          open: () => navigation.navigate('DataManagement'),
+                        },
+                        {
+                          label: isPlayStore ? 'About Vega' : 'About & updates',
+                          glyph: 'about',
+                          icon: 'information-outline',
+                          open: () => navigation.navigate('About'),
+                        },
+                      ]}
                     />
-                  )}
-                  <SettingsRow
-                    title="Preferences"
-                    description="Downloads, search, and app behavior"
-                    icon="tune-variant"
-                    divider={false}
-                    onPress={() => navigation.navigate('Preferences')}
-                  />
-                </SettingsSection>
+                    <SettingsSection title="Network">
+                      {networkReady ? (
+                        <DnsPreference />
+                      ) : (
+                        <View style={{height: 52}} />
+                      )}
+                    </SettingsSection>
+                    <GitHubStarButton primary={colors.primary} />
+                  </>
+                ) : (
+                  <>
+                    <SettingsSection title="Provider tools">
+                      <SettingsRow
+                        ref={providerManagerRowRef}
+                        hasTVPreferredFocus={
+                          isTV && installedProviders.length === 0
+                        }
+                        title="Provider Manager"
+                        description="Install, update, and test provider extensions"
+                        icon="puzzle-outline"
+                        divider={false}
+                        onPress={() => navigation.navigate('Extensions')}
+                      />
+                    </SettingsSection>
 
-                <SettingsSection title="Data Management">
-                  <SettingsRow
-                    title="Data management"
-                    description="Backups, cache, watch progress, and sync"
-                    icon="database-outline"
-                    divider={false}
-                    onPress={() => navigation.navigate('DataManagement')}
-                  />
-                </SettingsSection>
+                    <SettingsSection title="Network">
+                      {networkReady ? (
+                        <DnsPreference />
+                      ) : (
+                        <View style={{height: 520}} />
+                      )}
+                    </SettingsSection>
 
-                <SettingsSection title="Vega">
-                  <SettingsRow
-                    title={isPlayStore ? 'About Vega' : 'About & updates'}
-                    description={isPlayStore ? 'Version and app details' : 'Version, updates, and diagnostics'}
-                    icon="information-outline"
-                    onPress={() => navigation.navigate('About')}
-                  />
-                  <GitHubStarButton primary={colors.primary} />
-                </SettingsSection>
+                    <SettingsSection title="Updates">
+                      <SettingsRow
+                        title="Followed shows"
+                        description={followedShowsDescription}
+                        icon="bell-outline"
+                        divider={false}
+                        onPress={() => navigation.navigate('FollowedShows')}
+                      />
+                    </SettingsSection>
+
+                    <SettingsSection title="Options">
+                      <SettingsRow
+                        title="Appearance"
+                        description="Theme mode, background, colors, and layout"
+                        icon="palette-outline"
+                        onPress={() => navigation.navigate('Appearance')}
+                      />
+                      <SettingsRow
+                        title="Player settings"
+                        description="Playback controls, subtitles, and gestures"
+                        icon="play-circle-outline"
+                        onPress={() => navigation.navigate('PlayerSettings')}
+                      />
+                      {hideDownloadsTab && (
+                        <SettingsRow
+                          title="Downloads"
+                          description="Manage saved videos and active downloads"
+                          icon="download-circle-outline"
+                          onPress={() => navigation.navigate('DownloadsStack')}
+                        />
+                      )}
+                      <SettingsRow
+                        title="Preferences"
+                        description="Downloads, search, and app behavior"
+                        icon="tune-variant"
+                        divider={false}
+                        onPress={() => navigation.navigate('Preferences')}
+                      />
+                    </SettingsSection>
+
+                    <SettingsSection title="Data Management">
+                      <SettingsRow
+                        title="Data management"
+                        description="Backups, cache, watch progress, and sync"
+                        icon="database-outline"
+                        divider={false}
+                        onPress={() => navigation.navigate('DataManagement')}
+                      />
+                    </SettingsSection>
+
+                    <SettingsSection title="Vega">
+                      <SettingsRow
+                        title={isPlayStore ? 'About Vega' : 'About & updates'}
+                        description={
+                          isPlayStore
+                            ? 'Version and app details'
+                            : 'Version, updates, and diagnostics'
+                        }
+                        icon="information-outline"
+                        onPress={() => navigation.navigate('About')}
+                      />
+                      <GitHubStarButton primary={colors.primary} />
+                    </SettingsSection>
+                  </>
+                )}
               </>
             )}
           </View>

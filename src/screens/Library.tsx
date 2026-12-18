@@ -647,10 +647,15 @@ const Library = () => {
         />
       )}
 
-      <View className="flex-1 w-full px-3" onLayout={event => {
-        const width = event.nativeEvent.layout.width;
-        if (width > 0) setContainerWidth(previous => previous === width ? previous : width);
-      }}>
+      <View
+        className="flex-1 w-full px-3"
+        onLayout={event => {
+          const width = event.nativeEvent.layout.width;
+          if (width > 0)
+            setContainerWidth(previous =>
+              previous === width ? previous : width,
+            );
+        }}>
         {!isSelectionMode ? (
           <>
             <View
@@ -667,7 +672,17 @@ const Library = () => {
               <AppText
                 role="headlineLargeEmphasized"
                 numberOfLines={1}
-                style={{flexShrink: 1}}
+                style={
+                  isTV
+                    ? {flexShrink: 1}
+                    : {
+                        flexShrink: 1,
+                        fontSize: 34,
+                        lineHeight: 41,
+                        fontWeight: '800',
+                        letterSpacing: -0.8,
+                      }
+                }
                 className="text-m3-on-background">
                 Library
               </AppText>
@@ -708,7 +723,8 @@ const Library = () => {
                   accessibilityRole="button"
                   accessibilityLabel={
                     'Sort titles, ' +
-                    librarySortChoices.find(choice => choice.value === sort)?.label
+                    librarySortChoices.find(choice => choice.value === sort)
+                      ?.label
                   }
                   onPress={() => setSortPickerVisible(true)}
                   borderRadius={18}
@@ -721,12 +737,20 @@ const Library = () => {
                     justifyContent: 'center',
                     width: 36,
                   }}>
-                  <MaterialCommunityIcons name="sort" size={20} color={colors.primary} />
+                  <MaterialCommunityIcons
+                    name="sort"
+                    size={20}
+                    color={colors.primary}
+                  />
                 </TVFocusable>
                 <TVFocusable
                   accessibilityRole="button"
                   accessibilityLabel="Local content"
-                  onPress={() => navigation.navigate('LocalContent', {collectionId: activeCollection?.id})}
+                  onPress={() =>
+                    navigation.navigate('LocalContent', {
+                      collectionId: activeCollection?.id,
+                    })
+                  }
                   borderRadius={18}
                   focusBorderColor={focusBorderColor}
                   style={{
@@ -737,7 +761,11 @@ const Library = () => {
                     justifyContent: 'center',
                     width: 36,
                   }}>
-                  <MaterialCommunityIcons name="folder-play-outline" size={20} color={colors.primary} />
+                  <MaterialCommunityIcons
+                    name="folder-play-outline"
+                    size={20}
+                    color={colors.primary}
+                  />
                 </TVFocusable>
                 {editableCollection ? (
                   <TVFocusable
@@ -829,41 +857,55 @@ const Library = () => {
           </>
         ) : null}
 
-        {visibleItems.length > 0 ? (isTV ? (
-          <ScrollView style={{flex: 1}} showsVerticalScrollIndicator={false}
-            contentContainerStyle={{paddingTop: isSelectionMode ? 14 : 0, paddingBottom: isSelectionMode ? 120 : 50}}>
-            <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: itemSpacing}}>
-              {visibleItems.map((item, index) => (
-                <React.Fragment key={JSON.stringify([item.provider, item.link])}>
-                  {renderLibraryCard({item, index})}
-                </React.Fragment>
-              ))}
-            </View>
-          </ScrollView>
+        {visibleItems.length > 0 ? (
+          isTV ? (
+            <ScrollView
+              style={{flex: 1}}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{
+                paddingTop: isSelectionMode ? 14 : 0,
+                paddingBottom: isSelectionMode ? 120 : 50,
+              }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  gap: itemSpacing,
+                }}>
+                {visibleItems.map((item, index) => (
+                  <React.Fragment
+                    key={JSON.stringify([item.provider, item.link])}>
+                    {renderLibraryCard({item, index})}
+                  </React.Fragment>
+                ))}
+              </View>
+            </ScrollView>
+          ) : (
+            <FlatList
+              style={{flex: 1, minHeight: 0}}
+              key={`library-cols-${numColumns}-${filter}`}
+              data={visibleItems}
+              renderItem={renderLibraryCard}
+              keyExtractor={item => JSON.stringify([item.provider, item.link])}
+              windowSize={isTV ? 21 : 7}
+              maxToRenderPerBatch={isTV ? 10 : 8}
+              initialNumToRender={isTV ? 10 : numColumns * 4}
+              numColumns={numColumns}
+              columnWrapperStyle={
+                numColumns > 1
+                  ? {gap: itemSpacing, justifyContent: 'flex-start'}
+                  : undefined
+              }
+              contentContainerStyle={{
+                paddingTop: isSelectionMode ? 14 : 0,
+                paddingBottom:
+                  (isSelectionMode ? 120 : 50) + floatingTabBarInset,
+              }}
+              removeClippedSubviews={false}
+              showsVerticalScrollIndicator={false}
+            />
+          )
         ) : (
-          <FlatList
-            style={{flex: 1, minHeight: 0}}
-            key={`library-cols-${numColumns}-${filter}`}
-            data={visibleItems}
-            renderItem={renderLibraryCard}
-            keyExtractor={item => JSON.stringify([item.provider, item.link])}
-            windowSize={isTV ? 21 : 7}
-            maxToRenderPerBatch={isTV ? 10 : 8}
-            initialNumToRender={isTV ? 10 : numColumns * 4}
-            numColumns={numColumns}
-            columnWrapperStyle={
-              numColumns > 1
-                ? {gap: itemSpacing, justifyContent: 'flex-start'}
-                : undefined
-            }
-            contentContainerStyle={{
-              paddingTop: isSelectionMode ? 14 : 0,
-              paddingBottom: (isSelectionMode ? 120 : 50) + floatingTabBarInset,
-            }}
-            removeClippedSubviews={false}
-            showsVerticalScrollIndicator={false}
-          />
-        )) : (
           <View className="flex-1">
             <View className="items-center justify-center mt-16 mb-12 px-6">
               {searchTokens.length > 0 ? (

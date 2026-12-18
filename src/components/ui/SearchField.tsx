@@ -10,12 +10,31 @@ import {
   useNativeState,
 } from '@expo/ui/jetpack-compose';
 import {fillMaxWidth} from '@expo/ui/jetpack-compose/modifiers';
-import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
-import {View, TextInput, Keyboard, Pressable, BackHandler, Text as RNText, findNodeHandle, UIManager} from 'react-native';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
+import {
+  View,
+  TextInput,
+  Keyboard,
+  Pressable,
+  BackHandler,
+  Text as RNText,
+  findNodeHandle,
+  UIManager,
+} from 'react-native';
 import {useM3Colors, useM3HostTheme} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
-import {useSafeIsNavFocused, useTVNavFocusMemory} from '../../lib/tv/useTVNavFocusMemory';
+import {
+  useSafeIsNavFocused,
+  useTVNavFocusMemory,
+} from '../../lib/tv/useTVNavFocusMemory';
 
 interface SearchFieldProps {
   value: string;
@@ -60,7 +79,8 @@ const TVSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
     const containerRef = useRef<View>(null);
     const [tvFocused, setTvFocused] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
-    const [hasPreferredFocus, setHasPreferredFocus] = useState(hasTVPreferredFocus);
+    const [hasPreferredFocus, setHasPreferredFocus] =
+      useState(hasTVPreferredFocus);
     const [containerHandle, setContainerHandle] = useState<number | null>(null);
     const tvFocusBorderColor = useTVFocusBorderColor();
     const isNavFocused = useSafeIsNavFocused();
@@ -96,8 +116,11 @@ const TVSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
         // focus and keep preferred focus set until onFocus confirms arrival.
         setHasPreferredFocus(true);
         setIsEditing(false);
-        const handle = containerRef.current ? findNodeHandle(containerRef.current) : null;
-        if (handle) UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+        const handle = containerRef.current
+          ? findNodeHandle(containerRef.current)
+          : null;
+        if (handle)
+          UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
       },
       blur: () => {
         exitEditingQuietly();
@@ -105,7 +128,9 @@ const TVSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
         (containerRef.current as any)?.blur?.();
       },
       getNodeHandle: () => {
-        return containerRef.current ? findNodeHandle(containerRef.current) : null;
+        return containerRef.current
+          ? findNodeHandle(containerRef.current)
+          : null;
       },
     }));
 
@@ -283,7 +308,9 @@ interface MobileComposeSearchFieldProps {
   onClear?: () => void;
   onFocusChange?: (focused: boolean) => void;
   placeholder: string;
-  onHostLayoutContent: (event: {nativeEvent: {width: number; height: number}}) => void;
+  onHostLayoutContent: (event: {
+    nativeEvent: {width: number; height: number};
+  }) => void;
 }
 
 type ComposeSearchFieldHandle = {
@@ -291,7 +318,10 @@ type ComposeSearchFieldHandle = {
   blur: () => Promise<void>;
 };
 
-const MobileComposeSearchField = forwardRef<ComposeSearchFieldHandle, MobileComposeSearchFieldProps>(
+const MobileComposeSearchField = forwardRef<
+  ComposeSearchFieldHandle,
+  MobileComposeSearchFieldProps
+>(
   (
     {
       value,
@@ -357,7 +387,14 @@ const MobileComposeSearchField = forwardRef<ComposeSearchFieldHandle, MobileComp
             imeAction: 'search',
           }}
           keyboardActions={{onSearch: onSubmit}}
-          shape={Shape.Pill({})}
+          shape={Shape.RoundedCorner({
+            cornerRadii: {
+              topStart: 10,
+              topEnd: 10,
+              bottomStart: 10,
+              bottomEnd: 10,
+            },
+          })}
           textStyle={{fontSize: 16}}
           colors={{
             focusedContainerColor: colors.surfaceContainerHigh,
@@ -518,7 +555,7 @@ const MobileSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
           style={{
             height: 56,
             width: '100%',
-            borderRadius: 999,
+            borderRadius: 10,
             backgroundColor: colors.surfaceContainerLow,
             paddingHorizontal: 16,
             flexDirection: 'row',
@@ -580,8 +617,13 @@ const MobileSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
   },
 );
 
-const SearchField = forwardRef<SearchFieldRef, SearchFieldProps>((props, ref) =>
-  isTV ? <TVSearchField ref={ref} {...props} /> : <MobileSearchField ref={ref} {...props} />,
+const SearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
+  (props, ref) =>
+    isTV ? (
+      <TVSearchField ref={ref} {...props} />
+    ) : (
+      <MobileSearchField ref={ref} {...props} />
+    ),
 );
 
 export default SearchField;

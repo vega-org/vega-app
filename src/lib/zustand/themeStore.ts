@@ -31,7 +31,7 @@ export interface Theme {
   setMode: (mode: ThemeMode) => void;
   setBackgroundStyle: (style: BackgroundPresetId) => void;
   setAmbientFluidMode: (mode: AmbientFluidMode) => void;
-  /** Real blur behind the glass tab bar and provider drawer. Dark mode only; off by default for performance. */
+  /** Real blur behind the glass tab bar and provider drawer. Dark mode only; can be turned off in Appearance. */
   blurEnabled: boolean;
   /** 0 = plain translucent glass, 100 = strongest blur. */
   blurStrength: number;
@@ -48,7 +48,7 @@ const useThemeStore = create<Theme>()(
       mode: settingsStorage.getThemeMode(),
       backgroundStyle: settingsStorage.getBackgroundStyle(),
       ambientFluidMode: settingsStorage.getAmbientFluidMode(),
-      blurEnabled: false,
+      blurEnabled: true,
       blurStrength: 60,
       setBlurEnabled: (blurEnabled: boolean) => set({blurEnabled}),
       setBlurStrength: (blurStrength: number) =>

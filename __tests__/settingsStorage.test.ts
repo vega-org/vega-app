@@ -49,7 +49,7 @@ describe('settings defaults', () => {
     expect(settingsStorage.isDohEnabled()).toBe(true);
     expect(settingsStorage.showTabBarLabels()).toBe(true);
     expect(settingsStorage.isGlassTabBarEnabled()).toBe(true);
-    expect(settingsStorage.hideGlassTabBarInSubpages()).toBe(true);
+    expect(settingsStorage.hideGlassTabBarInSubpages()).toBe(false);
     expect(settingsStorage.showPlayerEpisodeSidebar()).toBe(true);
     expect(settingsStorage.isAutoPlayNextEpisodeEnabled()).toBe(true);
   });
@@ -57,7 +57,7 @@ describe('settings defaults', () => {
   it('keeps intentional default-off preferences disabled', () => {
     expect(settingsStorage.hideAdultProviders()).toBe(false);
     expect(settingsStorage.hideDownloadsTab()).toBe(false);
-    expect(settingsStorage.showHeroLibraryButton()).toBe(false);
+    expect(settingsStorage.showHeroLibraryButton()).toBe(true);
     expect(settingsStorage.isAutoDownloadEnabled()).toBe(true); // Auto update defaults to on.
     expect(settingsStorage.hideSeekButtons()).toBe(false);
     expect(settingsStorage.isEnable2xGestureEnabled()).toBe(false);
@@ -285,7 +285,7 @@ describe('settings defaults', () => {
   });
 
   it('persists the hide glass bar on subpages preference', () => {
-    expect(settingsStorage.hideGlassTabBarInSubpages()).toBe(true);
+    expect(settingsStorage.hideGlassTabBarInSubpages()).toBe(false);
 
     settingsStorage.setHideGlassTabBarInSubpages(false);
     expect(settingsStorage.hideGlassTabBarInSubpages()).toBe(false);
