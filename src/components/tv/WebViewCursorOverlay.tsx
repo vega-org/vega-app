@@ -4,7 +4,6 @@ import {
   Animated,
   BackHandler,
   DeviceEventEmitter,
-  Easing,
   NativeModules,
   StyleSheet,
   Text,
@@ -13,6 +12,7 @@ import {
   findNodeHandle,
 } from 'react-native';
 import {isTV} from '../../lib/tv/constants';
+import {TV_NATIVE_EASE_OUT} from '../../lib/tv/useTVFocusAnimation';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useTVRemote} from '../../lib/tv/useTVRemote';
 import TVFocusable from './TVFocusable';
@@ -35,7 +35,6 @@ const CURSOR_STEP_DP = 24;
 const EDGE_SCROLL_MARGIN_DP = 36;
 const SCROLL_STEP_DP = 220;
 const CURSOR_GLIDE_MS = 85;
-const TV_NATIVE_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 interface WebViewCursorOverlayProps {
   active: boolean;

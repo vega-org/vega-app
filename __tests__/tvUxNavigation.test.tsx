@@ -119,11 +119,37 @@ jest.mock('react-native-markdown-display', () => ({
   default: 'Markdown',
   MarkdownIt: jest.fn(() => ({})),
 }));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: ({children, ...props}: any) =>
+    require('react').createElement(require('react-native').View, props, children),
+}));
+jest.mock('../src/lib/services/imdbSuggestions', () => ({
+  fetchIMDbSuggestions: jest.fn(async () => []),
+}));
+jest.mock('../src/lib/utils/helpers', () => ({
+  sanitizeSearchQuery: (text: string) => text.trim(),
+}));
+jest.mock('../src/components/search/SearchSuggestions', () => 'SearchSuggestions');
+jest.mock('../src/components/ui/SearchField', () => {
+  const ReactMock = require('react');
+  return {
+    __esModule: true,
+    default: ReactMock.forwardRef((props: any, ref: any) => {
+      ReactMock.useImperativeHandle(ref, () => ({
+        focus: jest.fn(),
+        blur: jest.fn(),
+        getNodeHandle: () => null,
+      }));
+      return ReactMock.createElement('SearchField', props);
+    }),
+  };
+});
 
 import {TVFocusable} from '../src/components/tv/TVFocusable';
 import MaterialDialogSurface from '../src/components/ui/MaterialDialogSurface';
 import AppDialogModal from '../src/components/AppDialogModal';
 import PlayerMoreMenu from '../src/components/PlayerMoreMenu';
+import SearchDialog from '../src/components/SearchDialog';
 
 describe('TV UX and navigation fixes', () => {
   beforeEach(() => {
@@ -251,5 +277,40 @@ describe('TV UX and navigation fixes', () => {
 
     act(() => tree.unmount());
     jest.useRealTimers();
+  });
+
+  it('SearchDialog traps focus on TV and assigns preferred focus only to SearchField', () => {
+    let tree!: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(
+        <SearchDialog
+          placeholder="Search movies..."
+          onSearch={jest.fn()}
+          onClose={jest.fn()}
+        />,
+      );
+    });
+
+    const trapGuide = mockFocusGuideSpy.mock.calls
+      .map(call => call[0])
+      .find(
+        props =>
+          props.autoFocus &&
+          props.trapFocusUp &&
+          props.trapFocusDown &&
+          props.trapFocusLeft &&
+          props.trapFocusRight,
+      );
+    expect(trapGuide).toBeDefined();
+
+    const closeButton = tree.root
+      .findAllByProps({accessibilityLabel: 'Close search'})
+      .find(node => typeof node.props.onPress === 'function')!;
+    expect(closeButton.props.hasTVPreferredFocus).toBe(false);
+
+    const searchField = tree.root.findByType('SearchField' as any);
+    expect(searchField.props.hasTVPreferredFocus).toBe(true);
+
+    act(() => tree.unmount());
   });
 });

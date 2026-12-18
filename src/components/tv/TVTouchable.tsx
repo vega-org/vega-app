@@ -1,17 +1,12 @@
-import React, {useCallback, useRef, useState} from 'react';
+import React from 'react';
 import {
   Animated,
-  Easing,
   Pressable,
   TouchableOpacity,
   type TouchableOpacityProps,
 } from 'react-native';
 import {isTV, TV_FOCUS_BORDER_WIDTH} from '../../lib/tv/constants';
-import {
-  TV_BORDER_IN_DURATION,
-  TV_BORDER_OUT_DURATION,
-  TV_PRESS_DURATION,
-} from '../../theme/motion';
+import {useTVFocusAnimation} from '../../lib/tv/useTVFocusAnimation';
 
 export interface TVTouchableProps extends TouchableOpacityProps {
   className?: string;
@@ -22,7 +17,6 @@ export interface TVTouchableProps extends TouchableOpacityProps {
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-const TV_NATIVE_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 const MobileTouchable = ({
   children,
@@ -65,22 +59,20 @@ const TVTouchableImpl = ({
   onPressOut,
   ...props
 }: TVTouchableProps) => {
-  const [focused, setFocused] = useState(false);
-  const focusedRef = useRef(false);
-  const scale = useRef(new Animated.Value(1)).current;
-  const borderOpacity = useRef(new Animated.Value(0)).current;
-
-  const animateScale = useCallback(
-    (target: number) => {
-      Animated.spring(scale, {
-        toValue: target,
-        tension: 260,
-        friction: 26,
-        useNativeDriver: true,
-      }).start();
-    },
-    [scale],
-  );
+  const {
+    focused,
+    scale,
+    borderOpacity,
+    handleFocus,
+    handleBlur,
+    handlePressIn,
+    handlePressOut,
+  } = useTVFocusAnimation({
+    focusScale,
+    pressMinScale: 0.94,
+    pressScaleFactor: 0.96,
+    disabled: Boolean(props.disabled),
+  });
 
   return (
     <AnimatedPressable
@@ -92,44 +84,19 @@ const TVTouchableImpl = ({
       onLongPress={props.disabled ? undefined : props.onLongPress}
       focusable={!props.disabled || focused}
       onPressIn={event => {
-        if (!props.disabled) {
-          Animated.timing(scale, {
-            toValue: Math.max(0.94, focusScale * 0.96),
-            duration: TV_PRESS_DURATION,
-            easing: TV_NATIVE_EASE_OUT,
-            useNativeDriver: true,
-          }).start();
-        }
+        handlePressIn();
         onPressIn?.(event as any);
       }}
       onPressOut={event => {
-        if (!props.disabled) {
-          animateScale(focusedRef.current ? focusScale : 1);
-        }
+        handlePressOut();
         onPressOut?.(event as any);
       }}
       onFocus={event => {
-        focusedRef.current = true;
-        setFocused(true);
-        animateScale(focusScale);
-        Animated.timing(borderOpacity, {
-          toValue: 1,
-          duration: TV_BORDER_IN_DURATION,
-          easing: TV_NATIVE_EASE_OUT,
-          useNativeDriver: true,
-        }).start();
+        handleFocus();
         onFocus?.(event);
       }}
       onBlur={event => {
-        focusedRef.current = false;
-        setFocused(false);
-        animateScale(1);
-        Animated.timing(borderOpacity, {
-          toValue: 0,
-          duration: TV_BORDER_OUT_DURATION,
-          easing: TV_NATIVE_EASE_OUT,
-          useNativeDriver: true,
-        }).start();
+        handleBlur();
         onBlur?.(event);
       }}
       style={[

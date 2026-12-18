@@ -1,22 +1,17 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useState, useRef, useEffect} from 'react';
+import React, {useRef, useEffect} from 'react';
 import {
   Animated,
   ColorValue,
-  Easing,
   Pressable,
   View,
   findNodeHandle,
 } from 'react-native';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv/constants';
+import {useTVFocusAnimation} from '../../lib/tv/useTVFocusAnimation';
 import {useTVRemote} from '../../lib/tv/useTVRemote';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
-import {
-  TV_BORDER_IN_DURATION,
-  TV_BORDER_OUT_DURATION,
-  TV_PRESS_DURATION,
-} from '../../theme/motion';
 
 interface IconButtonProps {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -39,7 +34,6 @@ interface IconButtonProps {
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-const TV_NATIVE_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 const MobileIconButton = React.forwardRef<View, IconButtonProps>(
   (
@@ -134,11 +128,21 @@ const TVIconButton = React.forwardRef<View, IconButtonProps>(
     const colors = useM3Colors();
     const focusBorderColor = useTVFocusBorderColor();
     const resolvedFocusScale = 1.12;
-    const [isFocused, setIsFocused] = useState(false);
-    const isFocusedRef = useRef(false);
     const buttonRef = useRef<View | null>(null);
-    const scale = useRef(new Animated.Value(1)).current;
-    const borderOpacity = useRef(new Animated.Value(0)).current;
+    const {
+      focused: isFocused,
+      scale,
+      borderOpacity,
+      handleFocus,
+      handleBlur,
+      handlePressIn,
+      handlePressOut,
+    } = useTVFocusAnimation({
+      focusScale: resolvedFocusScale,
+      pressMinScale: 0.92,
+      pressScaleFactor: 0.94,
+      disabled: Boolean(disabled),
+    });
 
     const setButtonRef = React.useCallback(
       (node: View | null) => {
@@ -176,18 +180,6 @@ const TVIconButton = React.forwardRef<View, IconButtonProps>(
       onPress();
     }, [disabled, onPress]);
 
-    const animateScale = React.useCallback(
-      (target: number) => {
-        Animated.spring(scale, {
-          toValue: target,
-          tension: 260,
-          friction: 26,
-          useNativeDriver: true,
-        }).start();
-      },
-      [scale],
-    );
-
     useTVRemote(
       evt => {
         if (
@@ -219,43 +211,10 @@ const TVIconButton = React.forwardRef<View, IconButtonProps>(
         nextFocusDown={nextFocusDown ?? undefined}
         nextFocusLeft={nextFocusLeft ?? undefined}
         nextFocusRight={nextFocusRight ?? undefined}
-        onFocus={() => {
-          isFocusedRef.current = true;
-          setIsFocused(true);
-          animateScale(resolvedFocusScale);
-          Animated.timing(borderOpacity, {
-            toValue: 1,
-            duration: TV_BORDER_IN_DURATION,
-            easing: TV_NATIVE_EASE_OUT,
-            useNativeDriver: true,
-          }).start();
-        }}
-        onBlur={() => {
-          isFocusedRef.current = false;
-          setIsFocused(false);
-          animateScale(1);
-          Animated.timing(borderOpacity, {
-            toValue: 0,
-            duration: TV_BORDER_OUT_DURATION,
-            easing: TV_NATIVE_EASE_OUT,
-            useNativeDriver: true,
-          }).start();
-        }}
-        onPressIn={() => {
-          if (!disabled) {
-            Animated.timing(scale, {
-              toValue: Math.max(0.92, resolvedFocusScale * 0.94),
-              duration: TV_PRESS_DURATION,
-              easing: TV_NATIVE_EASE_OUT,
-              useNativeDriver: true,
-            }).start();
-          }
-        }}
-        onPressOut={() => {
-          if (!disabled) {
-            animateScale(isFocusedRef.current ? resolvedFocusScale : 1);
-          }
-        }}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
         hitSlop={8}
         onPress={handlePress}
         pressRetentionOffset={24}

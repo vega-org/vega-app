@@ -764,7 +764,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     bottomStyle: controlsStyle,
     opacityStyle: controlsOpacityStyle,
     animations: sharedControlAnimations,
-  } = usePlayerControlAnimations(showControls, isTV ? 220 : 300);
+  } = usePlayerControlAnimations(showControls, isTV ? 220 : 350);
   const useSharedControlAnimations = useCallback(
     () => sharedControlAnimations,
     [sharedControlAnimations],
@@ -3258,12 +3258,12 @@ const Player = ({route}: Props): React.JSX.Element => {
     // Episode sidebar visibility
     sidebarTranslateX.set(
       withTiming(showEpisodeSidebar ? 0 : 400, {
-        duration: 240,
+        duration: isTV ? 240 : 250,
       }),
     );
     sidebarBackdropOpacity.set(
       withTiming(showEpisodeSidebar ? 1 : 0, {
-        duration: 220,
+        duration: isTV ? 220 : 250,
       }),
     );
   }, [showEpisodeSidebar, sidebarTranslateX, sidebarBackdropOpacity]);
@@ -4575,7 +4575,7 @@ const Player = ({route}: Props): React.JSX.Element => {
               onPress={() => setShowSettings(false)}>
               {/* The sheet slides up while the layer behind it fades in. */}
               <AnimatedPressable
-                entering={SlideInDown.duration(220)}
+                entering={SlideInDown.duration(isTV ? 220 : 260)}
                 focusable={false}
                 isTVSelectable={false}
                 style={{
@@ -5237,7 +5237,6 @@ const SkipButton = ({
   focusable: boolean;
   onPress: () => void;
 }) => {
-  const effectiveBorderColor = useTVFocusBorderColor(focusColor);
   const [focused, setFocused] = useState(false);
   const [pressed, setPressed] = useState(false);
   const contentColor =
@@ -5250,6 +5249,7 @@ const SkipButton = ({
         accessibilityLabel={label}
         focusable={focusable}
         isTVSelectable={focusable}
+        focusBorderColor={focusColor}
         focusRadius={24}
         focusWidth={2.5}
         focusScale={1.08}
@@ -5310,7 +5310,7 @@ const SkipButton = ({
           alignSelf: 'flex-start',
           backgroundColor:
             focused ? focusColor : 'rgba(18, 18, 22, 0.78)',
-          borderColor: focused ? effectiveBorderColor : 'rgba(255, 255, 255, 0.22)',
+          borderColor: focused ? '#FFFFFF' : 'rgba(255, 255, 255, 0.22)',
           borderWidth: focused ? 2 : 1,
           borderRadius: 24,
           paddingVertical: 8,

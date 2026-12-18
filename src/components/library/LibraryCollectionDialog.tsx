@@ -115,7 +115,7 @@ const LibraryCollectionDialog = ({
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
       () => {
         setKeyboardHeight(0);
-        setEditingName(false);
+        if (isTV) setEditingName(false);
       },
     );
     return () => {

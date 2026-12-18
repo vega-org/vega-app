@@ -123,21 +123,23 @@ const OverlayButton = ({
       isTVSelectable
       hasTVPreferredFocus={isTV && preferredFocus}
       onPress={onPress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
+      onPressIn={isTV ? () => setPressed(true) : undefined}
+      onPressOut={isTV ? () => setPressed(false) : undefined}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}>
       <View
         style={{
-          backgroundColor: primary ? focusColor : 'rgba(255, 255, 255, 0.14)',
-          borderColor: focused ? ringColor : 'transparent',
-          borderWidth: 2.5,
+          backgroundColor: primary
+            ? focusColor
+            : isTV
+              ? 'rgba(255, 255, 255, 0.14)'
+              : 'rgba(255, 255, 255, 0.12)',
+          borderColor: focused ? (isTV ? ringColor : '#FFFFFF') : 'transparent',
+          borderWidth: isTV ? 2.5 : 2,
           borderRadius: 20,
-          paddingVertical: 7,
-          paddingHorizontal: 15,
-          transform: [
-            {scale: pressed ? 0.95 : isTV && focused ? 1.07 : 1},
-          ],
+          paddingVertical: isTV ? 7 : 6,
+          paddingHorizontal: isTV ? 15 : 14,
+          ...(isTV ? {transform: [{scale: pressed ? 0.95 : focused ? 1.07 : 1}]} : {}),
         }}>
         <Text
           numberOfLines={1}

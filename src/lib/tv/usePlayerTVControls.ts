@@ -166,7 +166,12 @@ export const usePlayerTVControls = ({
   useTVRemote(
     useCallback(
       evt => {
-        if (!isTV || remoteSuspended || evt?.eventKeyAction === 1) {
+        const isLongPressEvent = evt?.eventType?.startsWith('long');
+        if (
+          !isTV ||
+          remoteSuspended ||
+          (evt?.eventKeyAction === 0 && !isLongPressEvent)
+        ) {
           return;
         }
         const eventType = evt?.eventType;

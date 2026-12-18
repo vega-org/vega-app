@@ -169,7 +169,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
       visible={visible}
       animationType={isTV ? "none" : "fade"}
       transparent
-      statusBarTranslucent
+      statusBarTranslucent={isTV}
       onRequestClose={handleClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

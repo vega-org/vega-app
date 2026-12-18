@@ -1,25 +1,28 @@
-import React, {forwardRef, useCallback, useRef, useState} from 'react';
-import {Animated, Easing, Pressable, View} from 'react-native';
+import React, {forwardRef} from 'react';
+import {Animated, Pressable, View} from 'react-native';
 import {isTV} from '../../lib/tv/constants';
+import {useTVFocusAnimation} from '../../lib/tv/useTVFocusAnimation';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
-import {
-  TV_BORDER_IN_DURATION,
-  TV_BORDER_OUT_DURATION,
-  TV_PRESS_DURATION,
-} from '../../theme/motion';
 
 type Props = React.ComponentProps<typeof Pressable> & {
   focusRadius?: number;
   focusWidth?: number;
   focusScale?: number;
+  focusBorderColor?: string;
 };
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-const TV_NATIVE_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 const MobileFallbackPressable = forwardRef<View, Props>(
   function MobileFallbackPressableView(
-    {children, focusRadius: _r, focusWidth: _w, focusScale: _s, ...props},
+    {
+      children,
+      focusRadius: _r,
+      focusWidth: _w,
+      focusScale: _s,
+      focusBorderColor: _c,
+      ...props
+    },
     ref,
   ) {
     return (
@@ -39,6 +42,7 @@ const TVFocusPressableImpl = forwardRef<View, Props>(
       focusRadius = 12,
       focusWidth = 2.5,
       focusScale = 1.06,
+      focusBorderColor,
       style,
       onFocus,
       onBlur,
@@ -49,23 +53,21 @@ const TVFocusPressableImpl = forwardRef<View, Props>(
     },
     ref,
   ) {
-    const color = useTVFocusBorderColor();
-    const [focused, setFocused] = useState(false);
-    const focusedRef = useRef(false);
-    const scale = useRef(new Animated.Value(1)).current;
-    const borderOpacity = useRef(new Animated.Value(0)).current;
-
-    const animateScale = useCallback(
-      (target: number) => {
-        Animated.spring(scale, {
-          toValue: target,
-          tension: 260,
-          friction: 26,
-          useNativeDriver: true,
-        }).start();
-      },
-      [scale],
-    );
+    const color = useTVFocusBorderColor(focusBorderColor);
+    const {
+      focused,
+      scale,
+      borderOpacity,
+      handleFocus,
+      handleBlur,
+      handlePressIn,
+      handlePressOut,
+    } = useTVFocusAnimation({
+      focusScale,
+      pressMinScale: 0.92,
+      pressScaleFactor: 0.94,
+      disabled: Boolean(disabled),
+    });
 
     return (
       <AnimatedPressable
@@ -73,44 +75,19 @@ const TVFocusPressableImpl = forwardRef<View, Props>(
         disabled={disabled}
         ref={ref as any}
         onFocus={event => {
-          focusedRef.current = true;
-          setFocused(true);
-          animateScale(focusScale);
-          Animated.timing(borderOpacity, {
-            toValue: 1,
-            duration: TV_BORDER_IN_DURATION,
-            easing: TV_NATIVE_EASE_OUT,
-            useNativeDriver: true,
-          }).start();
+          handleFocus();
           onFocus?.(event);
         }}
         onBlur={event => {
-          focusedRef.current = false;
-          setFocused(false);
-          animateScale(1);
-          Animated.timing(borderOpacity, {
-            toValue: 0,
-            duration: TV_BORDER_OUT_DURATION,
-            easing: TV_NATIVE_EASE_OUT,
-            useNativeDriver: true,
-          }).start();
+          handleBlur();
           onBlur?.(event);
         }}
         onPressIn={event => {
-          if (!disabled) {
-            Animated.timing(scale, {
-              toValue: Math.max(0.92, focusScale * 0.94),
-              duration: TV_PRESS_DURATION,
-              easing: TV_NATIVE_EASE_OUT,
-              useNativeDriver: true,
-            }).start();
-          }
+          handlePressIn();
           onPressIn?.(event);
         }}
         onPressOut={event => {
-          if (!disabled) {
-            animateScale(focusedRef.current ? focusScale : 1);
-          }
+          handlePressOut();
           onPressOut?.(event);
         }}
         style={[

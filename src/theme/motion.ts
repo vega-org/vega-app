@@ -10,14 +10,14 @@ const spring = (damping: number, stiffness: number): WithSpringConfig => ({
 
 export const M3_MOTION = {
   spatial: {
-    fast: spring(34, 800),
-    default: spring(31, 380),
-    slow: spring(23, 200),
+    fast: spring(0.6, 800),
+    default: spring(0.8, 380),
+    slow: spring(0.8, 200),
   },
   effects: {
-    fast: spring(123, 3800),
-    default: spring(80, 1600),
-    slow: spring(57, 800),
+    fast: spring(1, 3800),
+    default: spring(1, 1600),
+    slow: spring(1, 800),
   },
 } as const satisfies Record<
   'spatial' | 'effects',
