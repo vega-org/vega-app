@@ -66,11 +66,16 @@ export const buildOfflinePlayerParamsForDownload = (
   const metadata = playableItems[0] || target;
 
   return {
+    isAnime: target.isAnime,
+    imdbId: target.imdbId,
+    tmdbId: target.tmdbId,
     episodeList: playableItems.map(candidate => ({
       id: candidate.id,
       title: candidate.episodeName || candidate.title,
       link: candidate.filePath,
       sourceLink: candidate.sourceLink,
+      seasonNumber: candidate.seasonNumber,
+      episodeNumber: candidate.episodeNumber,
       skip: candidate.skip,
     })),
     linkIndex,
@@ -175,6 +180,8 @@ export const resolveContinueWatchingOfflinePlayback = async (
         title: item.episodeTitle || item.episode.title || item.title,
         link: completedPath,
         sourceLink: item.episode.sourceLink || item.episode.link,
+        seasonNumber: item.episode.seasonNumber,
+        episodeNumber: item.episode.episodeNumber,
         skip: item.episode.skip,
       },
     ],

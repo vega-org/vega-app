@@ -47,6 +47,7 @@ import PlayerControlSettings from './screens/settings/PlayerControlSettings';
 import Appearance from './screens/settings/Appearance';
 import DataManagement from './screens/settings/DataManagement';
 import FollowedShows from './screens/settings/FollowedShows';
+import {retryTracking} from './lib/tracking/registry';
 import DiscordPresence from './screens/settings/DiscordPresence';
 import {M3ThemeProvider, useM3Colors, useM3HostTheme} from './theme/M3ThemeProvider';
 import {AppState, Linking, LogBox, Platform, useWindowDimensions, View} from 'react-native';
@@ -250,6 +251,9 @@ export type RootStackParamList = {
   Player: {
     linkIndex: number;
     episodeList: EpisodeLink[];
+    isAnime?: boolean;
+    imdbId?: string;
+    tmdbId?: number | string;
     directUrl?: string;
     localContent?: boolean;
     externalVideo?: {mimeType: string};
@@ -917,10 +921,12 @@ const App = () => {
   // foreground, background and 30 s tick ran the sync twice.
   useEffect(() => {
     if (AppState.currentState === 'active') {
+      retryTracking();
       void setExploringPresence();
     }
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
+        retryTracking();
         void setExploringPresence();
         endUIInteraction('app-background');
         cancelScheduledMigrationSnapshotSync();
@@ -1199,6 +1205,7 @@ const App = () => {
     // Hide bootsplash
     await hideBootSplash({fade: true});
     if (AppState.currentState === 'active') {
+      retryTracking();
       void setExploringPresence();
     }
     const initialSource = pendingAddSource ?? (await getInitialSourceIntent());

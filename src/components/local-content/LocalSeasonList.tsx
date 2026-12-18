@@ -259,6 +259,7 @@ export default function LocalSeasonList({
                   ? toggleSelected(item.uri)
                   : navigation.navigate('Player', {
                       localContent: true,
+                      imdbId: title.metadata?.imdbId,
                       linkIndex: index,
                       episodeList: episodes.map(episode => ({
                         id: episode.uri,
