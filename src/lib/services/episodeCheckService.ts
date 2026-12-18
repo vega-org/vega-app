@@ -19,6 +19,7 @@ import {queueQuickDownload} from '../quickDownload';
 import {createEpisodeDownloadId} from '../downloadId';
 import {
   findEpisodeDownload,
+  isConflictingEpisodeDownload,
   resolveEpisodeDownloadId,
 } from '../downloadLibrary';
 import {
@@ -363,7 +364,14 @@ const resolveAutoDownloadId = (
     seasonTitle: show.seasonTitle,
     episodeName: episode.title,
   };
-  const existing = findEpisodeDownload(Object.values(downloads), target);
+  // Providers can reuse a link across seasons. Exclude conflicting records
+  // before the link fallback can hide a matching episode.
+  const existing = findEpisodeDownload(
+    Object.values(downloads).filter(
+      item => !isConflictingEpisodeDownload(item, target),
+    ),
+    target,
+  );
   if (
     existing &&
     (existing.status === 'completed' ||

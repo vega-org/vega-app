@@ -376,6 +376,20 @@ describe('queueAutoDownloads', () => {
     },
   );
 
+  it('queues a distinct episode when another season uses the same link', async () => {
+    const show = followShowA();
+    const existing = {
+      ...existingEpisodeDownload('completed'),
+      seasonTitle: 'Season 2',
+    };
+    useDownloadsStore.setState({downloads: {[existing.id]: existing}});
+
+    await queueAutoDownloads(show, [episode]);
+
+    expect(queue).toHaveBeenCalledTimes(1);
+    expect(queue.mock.calls[0][0].downloadId).not.toBe(existing.id);
+  });
+
   it('skips an episode the user started while its links were loading', async () => {
     const show = followShowA();
     const existing = existingEpisodeDownload('starting');
