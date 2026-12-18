@@ -53,12 +53,23 @@ function authorize(url: string, redirect: string, state: string, signal: AbortSi
   });
 }
 
+const customClientId = (id: Service) => read<string>(id + ':client');
+
+export function getAnimeClientId(id: Service): string | undefined {
+  const ani = id === 'anilist';
+  return (
+    customClientId(id) ||
+    getEmbeddedAppExtra()[ani ? 'anilistClientId' : 'malClientId']?.trim() ||
+    undefined
+  );
+}
+
 export function animeAuth(id: Service, profile: (token: string) => Promise<string>) {
   const ani = id === 'anilist';
   const redirect = 'vega://' + id + '/callback';
   const key = id + ':session';
-  const custom = () => read<string>(id + ':client');
-  const client = () => custom() || getEmbeddedAppExtra()[ani ? 'anilistClientId' : 'malClientId']?.trim();
+  const custom = () => customClientId(id);
+  const client = () => getAnimeClientId(id);
   const session = () => read<Session>(key);
   let refreshing: Promise<string> | undefined;
   const connect: Tracker['connect'] = async (_, signal) => {
@@ -95,6 +106,7 @@ export function animeAuth(id: Service, profile: (token: string) => Promise<strin
     account: () => session()?.name,
     async disconnect() {
       refreshing = undefined;
+      write('combine-anime', undefined);
       write(key, undefined);
     },
     async access() {

@@ -162,6 +162,8 @@ jest.mock('../src/lib/tracking/registry', () => ({
   },
 }));
 
+import {aniList, myAnimeList} from '../src/lib/tracking/anime';
+import {combinedAnime, combinedSetting, setCombined, trackingChoices} from '../src/lib/tracking/combined';
 import {TrackingAccount} from '../src/components/tracking/Account';
 import {TrackingDialog} from '../src/components/tracking/TrackingDialog';
 import {usePlaybackTracking} from '../src/components/tracking/usePlaybackTracking';
@@ -642,6 +644,7 @@ describe('tracking UI components', () => {
     await act(async () => {
       findButton(tree!.root, 'Change match').props.onPress();
     });
+    expect(findButton(tree!.root, 'Back').findByType('MaterialIcon' as any).props.name).toBe('close');
     await act(async () => {
       await jest.advanceTimersByTimeAsync(400);
     });
@@ -921,5 +924,110 @@ describe('tracking UI components', () => {
     } finally {
       openURL.mockRestore();
     }
+  });
+
+  it('pairs anime entries, shows both counts and retries only the failed list', async () => {
+    const services = [myAnimeList, aniList];
+    for (const service of services) {
+      mockStore.set(service.id + ':session', JSON.stringify({name: 'viewer'}));
+    }
+    expect(combinedSetting()).toBe(false);
+    setCombined(true);
+    expect(trackingChoices(services)).toEqual([combinedAnime]);
+    const search = jest.spyOn(aniList, 'search').mockResolvedValue([{id: '23', malId: '42', title: 'Anime title'}]);
+    const malSearch = jest.spyOn(myAnimeList, 'search').mockResolvedValue([]);
+    const count = (n: number) => ({watched: Array.from({length: n}, (_, i) => ({season: 1, episode: i + 1})), total: 12});
+    const malProgress = jest.spyOn(myAnimeList, 'progress').mockResolvedValue(count(3));
+    const aniProgress = jest.spyOn(aniList, 'progress').mockResolvedValue(count(6));
+    const malSave = jest.spyOn(myAnimeList, 'setWatched').mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(undefined);
+    const aniSave = jest.spyOn(aniList, 'setWatched').mockResolvedValue(undefined);
+    try {
+      await act(async () => {
+        tree = renderer.create(<QueryClientProvider client={client}>
+          <TrackingDialog tracker={combinedAnime} content={showContent} onClose={jest.fn()}/>
+        </QueryClientProvider>);
+      });
+      await flush();
+      await act(async () => findButton(tree!.root, 'Anime title').props.onPress());
+      await flush();
+      await flush();
+      expect(malSearch).not.toHaveBeenCalled();
+      expect(textValues(tree!.root).join(' ')).toContain('3/12 episodes');
+      expect(textValues(tree!.root).join(' ')).toContain('6/12 episodes');
+      expect(malSave).not.toHaveBeenCalled();
+      await act(async () => findButton(tree!.root, 'Track on both').props.onPress());
+      for (const service of services) expect(titleEnabled(service, showContent)).toBe(true);
+      expect(savedMatch(myAnimeList, showContent)?.id).toBe('42');
+      expect(savedMatch(aniList, showContent)?.id).toBe('23');
+      await act(async () => findButton(tree!.root, 'Set progress').props.onPress());
+      await flush();
+      await act(async () => findButton(tree!.root, 'Retry MAL').props.onPress());
+      await flush();
+      expect(malSave).toHaveBeenCalledTimes(2);
+      expect(aniSave).toHaveBeenCalledTimes(1);
+      expect(malSave).toHaveBeenCalledWith({id: '42', kind: 'series', episode: {season: 1, episode: 6}}, true);
+      await myAnimeList.disconnect();
+      expect(combinedSetting()).toBeUndefined();
+      expect(trackingChoices(services)).toEqual(services);
+    } finally {
+      for (const spy of [search, malSearch, malProgress, aniProgress, malSave, aniSave]) spy.mockRestore();
+    }
+  });
+
+  it('switches trackers from the header title with icons and short MAL label even when animeOnly is on', async () => {
+    const traktTracker = makeTracker({id: 'trakt', name: 'Trakt'});
+    const malTracker = makeTracker({
+      id: 'myanimelist',
+      name: 'MyAnimeList',
+      shortName: 'MAL',
+      animeList: true,
+      cumulative: true,
+      wholeRatings: true,
+      lookup: jest.fn(async () => undefined),
+      search: jest.fn(async () => [{id: '42', title: 'The Detective Is Already Dead'}]),
+    });
+    const aniTracker = makeTracker({
+      id: 'anilist',
+      name: 'AniList',
+      animeList: true,
+      cumulative: true,
+    });
+    mockTrackers.push(traktTracker, malTracker, aniTracker);
+
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog
+            tracker={traktTracker}
+            availableTrackers={mockTrackers}
+            content={showContent}
+            onClose={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+
+    // Header has tracker logo and clickable title
+    expect(tree!.root.findAllByType('Svg' as any).length).toBeGreaterThanOrEqual(1);
+    const switchBtn = findButton(tree!.root, 'Switch tracker, Trakt');
+    await act(async () => {
+      switchBtn.props.onPress();
+    });
+
+    // Switcher shows Trakt, short MAL, and AniList with icons even though animeOnly is on
+    expect(findButton(tree!.root, 'Trakt')).toBeTruthy();
+    expect(findButton(tree!.root, 'MAL')).toBeTruthy();
+    expect(findButton(tree!.root, 'AniList')).toBeTruthy();
+
+    await act(async () => {
+      findButton(tree!.root, 'MAL').props.onPress();
+    });
+    await flush();
+
+    // Switched to MAL search view with MAL icon + clickable title
+    expect(textValues(tree!.root)).toContain('Search MAL');
+    expect(findButton(tree!.root, 'Switch tracker, Search MAL')).toBeTruthy();
+    expect(tree!.root.findAllByType('Svg' as any).length).toBeGreaterThanOrEqual(1);
   });
 });

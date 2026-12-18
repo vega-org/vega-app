@@ -4,6 +4,7 @@ import Svg, {Path} from 'react-native-svg';
 import qrcode from 'qrcode-generator';
 import {useQueryClient} from '@tanstack/react-query';
 import {TrackerLogo} from './TrackerLogo';
+import {refreshMappings} from '../../lib/tracking/mappings';
 import {animeOnly} from '../../lib/tracking/storage';
 import {drain, pendingCount} from '../../lib/tracking/queue';
 import {accountKey, automaticEnabled, confirmGuesses, requireOptIn, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
@@ -92,8 +93,8 @@ function CredentialsForm({
   </>;
 }
 
-export function Login({tracker, onConnected, onClose}: {
-  tracker: Tracker; onConnected: () => void; onClose: () => void;
+export function Login({tracker, onConnected, onClose, onTitlePress}: {
+  tracker: Tracker; onConnected: () => void; onClose: () => void; onTitlePress?: () => void;
 }) {
   const colors = useM3Colors();
   const [configured, setConfigured] = useState(() => !tracker.credentials || tracker.credentials.configured());
@@ -113,6 +114,7 @@ export function Login({tracker, onConnected, onClose}: {
       .then(() => {
         if (controller.signal.aborted) return;
         drain(tracker).catch(() => {});
+        if (tracker.animeList) refreshMappings().catch(() => {});
         callback.current();
       })
       .catch(reason => {
@@ -135,7 +137,13 @@ export function Login({tracker, onConnected, onClose}: {
     copyCode();
     Linking.openURL(device.url).catch(() => setError('Open the activation page on another device.'));
   };
-  return <Panel height={520} title={'Connect ' + tracker.name} onClose={onClose} closeLabel="Cancel">
+  return <Panel
+    height={520}
+    title={'Connect ' + (tracker.shortName ?? tracker.name)}
+    leading={<TrackerLogo id={tracker.id} size={22} />}
+    onTitlePress={onTitlePress}
+    onClose={onClose}
+    closeLabel="Cancel">
     {!configured && tracker.credentials ? (
       <CredentialsForm
         trackerName={tracker.name}
@@ -227,7 +235,7 @@ export function TrackingAccount({tracker}: {tracker: Tracker}) {
   return <>
     <SettingsSection title={tracker.name} headerAction={<TrackerLogo id={tracker.id}/>}>
       {tracker.animeList && <SettingsSwitchRow title="Only show tracking for anime"
-        description="Show this service only when the provider identifies the title as anime."
+        description="Show this service for anime identified by providers or episode mappings."
         value={onlyAnime} onValueChange={value => write('anime-only:' + tracker.id, value)}/>}
       {account ? <>
         <SettingsSwitchRow title="Automatic tracking" description={'Connected as @' + account}

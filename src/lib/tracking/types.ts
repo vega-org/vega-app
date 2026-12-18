@@ -1,4 +1,6 @@
 export type Content = {
+  mappingScope?: string;
+  mappedMatches?: Record<string, Match | undefined>;
   provider: string;
   link: string;
   title: string;
@@ -9,6 +11,7 @@ export type Content = {
 };
 
 export type Match = {
+  malId?: string;
   kind?: Content['kind'];
   id: string;
   title: string;
@@ -26,6 +29,7 @@ export type CatalogEpisode = Episode & {title: string; id?: string};
 export type Suggestion = Partial<Episode> & {automatic: boolean};
 export type ListStatus = 'Watching' | 'Completed' | 'On hold' | 'Dropped' | 'Plan to watch' | 'Rewatching';
 export type Progress = {
+  personal?: number;
   listStatus?: ListStatus;
   watched: Episode[];
   available?: Episode[];
@@ -61,6 +65,7 @@ export interface Tracker {
   wholeRatings?: boolean;
   id: string;
   name: string;
+  shortName?: string;
   notice?: string;
   credentials?: TrackerCredentials;
   account(): string | undefined;

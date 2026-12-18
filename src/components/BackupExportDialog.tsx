@@ -21,6 +21,7 @@ export default function BackupExportDialog({onClose, onExport}: {
     history: true,
     progress: true,
     followedShows: true,
+    feed: true,
   });
   const canExport = Object.values(selection).some(Boolean);
   return (
@@ -44,9 +45,10 @@ export default function BackupExportDialog({onClose, onExport}: {
         ['history', 'Watch history', 'Continue watching titles and resume positions'],
         ['progress', 'Watch progress', 'Watched and partly watched episodes'],
         ['followedShows', 'Followed shows', 'Followed series and episode check schedule'],
+        ['feed', 'Feed', 'Custom Feed catalogs, filters and order'],
       ] as const).map(([key, title, description]) => (
         <SettingsSwitchRow key={key} title={title} description={description}
-          value={selection[key]} divider={key !== 'followedShows'}
+          value={selection[key]} divider={key !== 'feed'}
           onValueChange={checked => setSelection(previous => ({...previous, [key]: checked}))} />
       ))}
       {!canExport && <AppText role="bodySmall" style={{color: colors.onSurfaceVariant, marginTop: 8}}>

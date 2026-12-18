@@ -47,7 +47,6 @@ describe('settings defaults', () => {
     expect(settingsStorage.isSwipeGestureEnabled()).toBe(true);
     expect(settingsStorage.isTelemetryOptIn()).toBe(true);
     expect(settingsStorage.isDohEnabled()).toBe(true);
-    expect(settingsStorage.showTabBarLabels()).toBe(true);
     expect(settingsStorage.isGlassTabBarEnabled()).toBe(true);
     expect(settingsStorage.hideGlassTabBarInSubpages()).toBe(true);
     expect(settingsStorage.showPlayerEpisodeSidebar()).toBe(true);
@@ -57,11 +56,16 @@ describe('settings defaults', () => {
   it('keeps intentional default-off preferences disabled', () => {
     expect(settingsStorage.hideAdultProviders()).toBe(false);
     expect(settingsStorage.hideDownloadsTab()).toBe(false);
+    expect(settingsStorage.showTabBarLabels()).toBe(false);
     expect(settingsStorage.showHeroLibraryButton()).toBe(false);
     expect(settingsStorage.isAutoDownloadEnabled()).toBe(true); // Auto update defaults to on.
     expect(settingsStorage.hideSeekButtons()).toBe(false);
     expect(settingsStorage.isEnable2xGestureEnabled()).toBe(false);
     expect(settingsStorage.isSkipInAppWebview()).toBe(false);
+
+    settingsStorage.setShowTabBarLabels(true);
+    expect(settingsStorage.showTabBarLabels()).toBe(true);
+    expect(mockBooleanValues.get(SettingsKeys.SHOW_TAB_BAR_LABELS)).toBe(true);
   });
 
   it('persists provider auto-updates independently from app update preferences', () => {
@@ -305,6 +309,53 @@ describe('settings defaults', () => {
 
     expect(settingsStorage.hideDownloadsTab()).toBe(true);
     expect(mockBooleanValues.get(SettingsKeys.HIDE_DOWNLOADS_TAB)).toBe(true);
+    expect(settingsStorage.getHiddenNavigationTabs()).toEqual([
+      'DownloadsStack',
+    ]);
+  });
+
+  it('persists navigation tab order and hidden tabs while preventing Settings from hiding', () => {
+    expect(settingsStorage.getNavigationTabOrder()).toEqual([
+      'HomeStack',
+      'FeedStack',
+      'SearchStack',
+      'WatchListStack',
+      'DownloadsStack',
+      'SettingsStack',
+    ]);
+    expect(settingsStorage.getHiddenNavigationTabs()).toEqual([]);
+
+    settingsStorage.setNavigationTabOrder([
+      'FeedStack',
+      'HomeStack',
+      'SettingsStack',
+    ] as any);
+    expect(settingsStorage.getNavigationTabOrder()).toEqual([
+      'FeedStack',
+      'HomeStack',
+      'SettingsStack',
+      'SearchStack',
+      'WatchListStack',
+      'DownloadsStack',
+    ]);
+
+    settingsStorage.setHiddenNavigationTabs([
+      'FeedStack',
+      'SettingsStack',
+      'DownloadsStack',
+    ] as any);
+    expect(settingsStorage.getHiddenNavigationTabs()).toEqual([
+      'FeedStack',
+      'DownloadsStack',
+    ]);
+    expect(settingsStorage.hideDownloadsTab()).toBe(true);
+  });
+
+  it('migrates legacy hideDownloadsTab flag when hiddenNavigationTabs is unset', () => {
+    mockBooleanValues.set(SettingsKeys.HIDE_DOWNLOADS_TAB, true);
+    expect(settingsStorage.getHiddenNavigationTabs()).toEqual([
+      'DownloadsStack',
+    ]);
   });
 
   it('persists the auto play next episode preference', () => {

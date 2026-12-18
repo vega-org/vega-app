@@ -22,6 +22,7 @@ import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 
 const TAB_ICONS: Record<string, AnimatedTabIconName> = {
   HomeStack: 'home',
+  FeedStack: 'feed',
   SearchStack: 'search',
   WatchListStack: 'watchlist',
   DownloadsStack: 'download',

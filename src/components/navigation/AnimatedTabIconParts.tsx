@@ -154,6 +154,15 @@ export const FilledTabIcon = ({
           d="M11.025 3.63a1.5 1.5 0 0 1 1.95 0l7.6 6.515a1 1 0 0 1-1.3 1.52L19 11.43V19a2.25 2.25 0 0 1-2.25 2.25h-9.5A2.25 2.25 0 0 1 5 19v-7.57l-.275.235a1 1 0 1 1-1.3-1.52l7.6-6.515ZM9.25 21.25v-5.5A1.75 1.75 0 0 1 11 14h2a1.75 1.75 0 0 1 1.75 1.75v5.5h-5.5Z"
         />
       );
+    case 'feed':
+      return (
+        <Path
+          fill={color}
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M12 2.75a9.25 9.25 0 1 0 0 18.5 9.25 9.25 0 0 0 0-18.5Zm3.4 5.85-2.1 4.7-4.7 2.1 2.1-4.7 4.7-2.1ZM12 11.05a.95.95 0 1 0 0 1.9.95.95 0 0 0 0-1.9Z"
+        />
+      );
     case 'search':
       return (
         <Path
@@ -227,6 +236,33 @@ export const OutlineTabIcon = ({
             start={0.48}
             d="M9.5 20.5v-5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v5"
           />
+        </>
+      );
+    case 'feed':
+      return (
+        <>
+          <AnimatedStrokeCircle
+            progress={progress}
+            color={color}
+            cx={12}
+            cy={12}
+            r={8.5}
+            end={0.75}
+          />
+          <RotatingPart
+            progress={progress}
+            start={0.32}
+            end={1}
+            from={-45}
+            originX={12}
+            originY={12}>
+            <AnimatedStrokePath
+              progress={progress}
+              color={color}
+              start={0.32}
+              d="M15.3 8.7 13.2 13.2 8.7 15.3 10.8 10.8Z"
+            />
+          </RotatingPart>
         </>
       );
     case 'search':
