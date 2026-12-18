@@ -7,7 +7,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   BackHandler,
   Platform,
-  Dimensions,
+  useWindowDimensions,
   FlatList,
   findNodeHandle,
   View,
@@ -93,8 +93,9 @@ const Downloads = () => {
   const [exploreButtonNode, setExploreButtonNode] = useState<number | null>(null);
 
   const isSelectionMode = isSelectionModeActive || selectedGroupIds.size > 0;
+  const [initialCardFocused, setInitialCardFocused] = useState(false);
 
-  const screenWidth = Dimensions.get('window').width;
+  const {width: screenWidth} = useWindowDimensions();
   const containerPadding = 12;
   const itemSpacing = 10;
   const railWidth = isTV ? 96 : 0;
@@ -325,7 +326,6 @@ const Downloads = () => {
 
   return (
     <TVFocusGuide
-      key={isTV ? (screenFocused ? 'downloads-active' : 'downloads-inactive') : undefined}
       autoFocus={true}
       trapFocusRight={true}
       destinations={currentDownloads.length > 0
@@ -448,7 +448,13 @@ const Downloads = () => {
               subtitle={`${item.items.length} ${
                 item.items.length === 1 ? 'Download' : 'Downloads'
               }`}
-              hasTVPreferredFocus={isTV && screenFocused && !isSelectionMode && index === 0}
+              hasTVPreferredFocus={
+                isTV &&
+                screenFocused &&
+                !isSelectionMode &&
+                index === 0 &&
+                !initialCardFocused
+              }
               nextFocusUp={
                 isTopRow ? (selectButtonNode ?? undefined) : undefined
               }
@@ -458,6 +464,9 @@ const Downloads = () => {
                   : undefined
               }
               onFocus={() => {
+                if (!initialCardFocused) {
+                  setInitialCardFocused(true);
+                }
                 if (index === 0 && firstCardNode) {
                   useTVNavigationStore.getState().setActiveScreenFocusHandle(firstCardNode);
                 }
@@ -499,7 +508,18 @@ const Downloads = () => {
                     title={item.title}
                     poster={item.poster}
                     width={cardWidth}
-                    hasTVPreferredFocus={isTV && screenFocused && !isSelectionMode && isFirstCard}
+                    hasTVPreferredFocus={
+                      isTV &&
+                      screenFocused &&
+                      !isSelectionMode &&
+                      isFirstCard &&
+                      !initialCardFocused
+                    }
+                    onFocus={() => {
+                      if (!initialCardFocused) {
+                        setInitialCardFocused(true);
+                      }
+                    }}
                     selected={selectedGroupIds.has(item.link)}
                     selectionMode={isSelectionMode}
                     onLongPress={() => handleCardLongPress(item.link)}

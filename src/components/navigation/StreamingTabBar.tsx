@@ -115,12 +115,12 @@ const StreamingTabButton = ({
                     ? colors.surfaceContainerHighest
                     : 'transparent',
                 borderColor: focused ? focusBorderColor : 'transparent',
-                borderWidth: focused ? 2.5 : 0,
-                borderRadius: 16,
-                height: 34,
+                borderWidth: 2,
+                borderRadius: 18,
+                height: 38,
                 justifyContent: 'center',
                 overflow: 'hidden',
-                width: 58,
+                width: 62,
               }}>
               <AnimatedTabIcon
                 name={icon}

@@ -628,7 +628,7 @@ const SubtitlePreference = ({navigation}: any) => {
             accessible={false}
             className="flex-1 justify-center items-center bg-black/60 px-5"
             onPress={() => setFontModalVisible(false)}>
-            <TVFocusGuide autoFocus={true} trapFocusRight={true}>
+            <TVFocusGuide autoFocus={true} trapFocusUp={true} trapFocusDown={true} trapFocusLeft={true} trapFocusRight={true}>
               <Pressable
                 focusable={false}
                 className="w-full max-w-sm rounded-3xl p-5"
@@ -695,7 +695,7 @@ const SubtitlePreference = ({navigation}: any) => {
             accessible={false}
             className="flex-1 justify-center items-center bg-black/60 px-5"
             onPress={() => setColorModalVisible(false)}>
-            <TVFocusGuide autoFocus={true} trapFocusRight={true}>
+            <TVFocusGuide autoFocus={true} trapFocusUp={true} trapFocusDown={true} trapFocusLeft={true} trapFocusRight={true}>
               <Pressable
                 focusable={false}
                 className="w-full max-w-sm rounded-3xl p-5"
@@ -774,7 +774,7 @@ const SubtitlePreference = ({navigation}: any) => {
             accessible={false}
             className="flex-1 justify-center items-center bg-black/60 px-5"
             onPress={() => setEdgeModalVisible(false)}>
-            <TVFocusGuide autoFocus={true} trapFocusRight={true}>
+            <TVFocusGuide autoFocus={true} trapFocusUp={true} trapFocusDown={true} trapFocusLeft={true} trapFocusRight={true}>
               <Pressable
                 focusable={false}
                 className="w-full max-w-sm rounded-3xl p-5"
@@ -852,7 +852,7 @@ const SubtitlePreference = ({navigation}: any) => {
             accessible={false}
             className="flex-1 justify-center items-center bg-black/60 px-5"
             onPress={() => setEdgeColorModalVisible(false)}>
-            <TVFocusGuide autoFocus={true} trapFocusRight={true}>
+            <TVFocusGuide autoFocus={true} trapFocusUp={true} trapFocusDown={true} trapFocusLeft={true} trapFocusRight={true}>
               <Pressable
                 focusable={false}
                 className="w-full max-w-sm rounded-3xl p-5"

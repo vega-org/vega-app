@@ -6,7 +6,7 @@ import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import FocusedStatusBar from '../components/ui/FocusedStatusBar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   BackHandler,
   FlatList,
@@ -36,7 +36,7 @@ import {subscribeTrackingStorage} from '../lib/tracking/storage';
 import {navigateToSettingsScreen} from '../lib/navigation/navigationTabs';
 import useExternalListStore from '../lib/zustand/externalListStore';
 import SettingsChoiceDialog from '../components/ui/SettingsChoiceDialog';
-import SearchField from '../components/ui/SearchField';
+import SearchField, {type SearchFieldRef} from '../components/ui/SearchField';
 import AppText from '../components/ui/Text';
 import {
   getItemCollectionIds,
@@ -160,6 +160,7 @@ const Library = () => {
   const [selectButtonNode, setSelectButtonNode] = useState<number | null>(null);
   const [firstCardNode, setFirstCardNode] = useState<number | null>(null);
   const [activeChipNode, setActiveChipNode] = useState<number | null>(null);
+  const searchFieldRef = useRef<SearchFieldRef>(null);
 
   const updateNode = useCallback(
     (ref: React.RefObject<View | null>, setNode: (handle: number) => void) => {
@@ -240,13 +241,19 @@ const Library = () => {
   }, [watchList, localTitles, isLocalImports, activeCollection, existingIds, activeLocalSort, searchTokens]);
 
   useEffect(() => {
+    if (activeSource.type !== 'local' || visibleItems.length === 0) {
+      setFirstCardNode(null);
+    }
     const t = setTimeout(() => {
       updateSelectButtonNode();
-      updateFirstCardNode();
+      if (activeSource.type === 'local' && visibleItems.length > 0) {
+        updateFirstCardNode();
+      }
       updateActiveChipNode();
     }, 150);
     return () => clearTimeout(t);
   }, [
+    activeSource.type,
     visibleItems.length,
     sort,
     filter,
@@ -257,6 +264,14 @@ const Library = () => {
     updateFirstCardNode,
     updateActiveChipNode,
   ]);
+
+  useEffect(() => {
+    if (!isTV || !searchOpen) return;
+    const frame = requestAnimationFrame(() =>
+      searchFieldRef.current?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [searchOpen]);
 
   const isSelectionMode = isSelectionModeActive || selectedLinks.size > 0;
 
@@ -973,10 +988,16 @@ const Library = () => {
                   marginBottom: 10,
                 }}>
                 <SearchField
+                  ref={searchFieldRef}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   onSubmit={() => {}}
                   onClear={() => setSearchQuery('')}
+                  nextFocusDown={
+                    activeSource.type === 'local'
+                      ? (activeChipNode ?? firstCardNode ?? undefined)
+                      : undefined
+                  }
                   placeholder={activeSource.type === 'local' ? 'Search library' : `Search ${sourceTitle}`}
                 />
               </View>

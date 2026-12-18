@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import Text from '../../../components/ui/Text';
-import {TVFocusable} from '../../../components/tv';
+import {TVFocusable, TVFocusGuide} from '../../../components/tv';
 import {socialLinks} from '../../../lib/constants';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
 import {readableOnColor} from '../../../theme/seeds';
@@ -169,6 +169,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
       visible={visible}
       animationType={isTV ? "none" : "fade"}
       transparent
+      statusBarTranslucent={isTV}
       onRequestClose={handleClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -189,7 +190,12 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
             }
           }}
         />
-        <View
+        <TVFocusGuide
+          autoFocus
+          trapFocusLeft
+          trapFocusRight
+          trapFocusUp
+          trapFocusDown
           style={{
             backgroundColor: colors.surfaceContainerHigh,
             borderRadius: 28,
@@ -416,7 +422,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
               </Text>
             </TVFocusable>
           </View>
-        </View>
+        </TVFocusGuide>
       </KeyboardAvoidingView>
     </Modal>
   );

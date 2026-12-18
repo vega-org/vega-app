@@ -7,6 +7,7 @@ import {readableOnColor} from '../theme/seeds';
 interface AutoNextOverlayProps {
   seconds: number;
   focusColor: string;
+  focusBorderColor?: string;
   onPlayNow: () => void;
   onCancel: () => void;
 }
@@ -16,6 +17,7 @@ interface AutoNextOverlayProps {
 const AutoNextOverlay = ({
   seconds,
   focusColor,
+  focusBorderColor,
   onPlayNow,
   onCancel,
 }: AutoNextOverlayProps) => {
@@ -79,6 +81,7 @@ const AutoNextOverlay = ({
         <OverlayButton
           label="Play now"
           focusColor={focusColor}
+          focusBorderColor={focusBorderColor}
           primary
           preferredFocus
           onPress={onPlayNow}
@@ -86,6 +89,7 @@ const AutoNextOverlay = ({
         <OverlayButton
           label="Cancel"
           focusColor={focusColor}
+          focusBorderColor={focusBorderColor}
           onPress={onCancel}
         />
       </TVFocusGuide>
@@ -96,17 +100,21 @@ const AutoNextOverlay = ({
 const OverlayButton = ({
   label,
   focusColor,
+  focusBorderColor,
   primary = false,
   preferredFocus = false,
   onPress,
 }: {
   label: string;
   focusColor: string;
+  focusBorderColor?: string;
   primary?: boolean;
   preferredFocus?: boolean;
   onPress: () => void;
 }) => {
   const [focused, setFocused] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const ringColor = focusBorderColor || focusColor;
   return (
     <Pressable
       accessibilityRole="button"
@@ -115,16 +123,23 @@ const OverlayButton = ({
       isTVSelectable
       hasTVPreferredFocus={isTV && preferredFocus}
       onPress={onPress}
+      onPressIn={isTV ? () => setPressed(true) : undefined}
+      onPressOut={isTV ? () => setPressed(false) : undefined}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}>
       <View
         style={{
-          backgroundColor: primary ? focusColor : 'rgba(255, 255, 255, 0.12)',
-          borderColor: focused ? '#FFFFFF' : 'transparent',
-          borderWidth: 2,
+          backgroundColor: primary
+            ? focusColor
+            : isTV
+              ? 'rgba(255, 255, 255, 0.14)'
+              : 'rgba(255, 255, 255, 0.12)',
+          borderColor: focused ? (isTV ? ringColor : '#FFFFFF') : 'transparent',
+          borderWidth: isTV ? 2.5 : 2,
           borderRadius: 20,
-          paddingVertical: 6,
-          paddingHorizontal: 14,
+          paddingVertical: isTV ? 7 : 6,
+          paddingHorizontal: isTV ? 15 : 14,
+          ...(isTV ? {transform: [{scale: pressed ? 0.95 : focused ? 1.07 : 1}]} : {}),
         }}>
         <Text
           numberOfLines={1}

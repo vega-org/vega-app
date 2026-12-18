@@ -23,3 +23,14 @@ export const M3_MOTION = {
   'spatial' | 'effects',
   Record<M3MotionSpeed, WithSpringConfig>
 >;
+
+export const TV_FOCUS_SPRING = {
+  duration: 240,
+  dampingRatio: 1,
+} as const;
+
+export const TV_PRESS_DURATION = 95;
+export const TV_BORDER_IN_DURATION = 140;
+export const TV_BORDER_OUT_DURATION = 110;
+
+
