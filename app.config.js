@@ -17,6 +17,8 @@ const hasIosGooglePlist = fs.existsSync(
 );
 const tmdbApiKey =
   process.env.TMDB_API_KEY || process.env.EXPO_PUBLIC_TMDB_API_KEY || '';
+const traktClientId =
+  process.env.TRAKT_CLIENT_ID || process.env.EXPO_PUBLIC_TRAKT_CLIENT_ID || '';
 const proxyApiUrl =
   process.env.PROXY_API_URL ||
   process.env.EXPO_PUBLIC_PROXY_API_URL ||
@@ -165,7 +167,7 @@ module.exports = () => {
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : appVersion,
-      runtimeVersion: '5.8.0-native.2',
+      runtimeVersion: '5.8.0-native.4',
       updates: {
         enabled: true,
         url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
@@ -202,7 +204,7 @@ module.exports = () => {
           'POST_NOTIFICATIONS',
           ...(!IS_PLAYSTORE
             ? ['WRITE_SETTINGS', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
-            : []),
+            : ['com.android.vending.BILLING']),
         ],
         blockedPermissions: [
           ...UNIVERSAL_BLOCKED_PERMISSIONS,
@@ -251,6 +253,9 @@ module.exports = () => {
         startupNoticeBuild: DISTRIBUTION_CHANNEL,
         isTV: IS_TV,
         tmdbApiKey,
+        malClientId: process.env.MAL_CLIENT_ID,
+        anilistClientId: process.env.ANILIST_CLIENT_ID,
+        traktClientId,
         proxyApiUrl,
         buildCommitSha: process.env.GITHUB_SHA || '',
       },

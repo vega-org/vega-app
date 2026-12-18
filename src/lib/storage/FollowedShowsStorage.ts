@@ -82,6 +82,7 @@ export enum FollowedShowsKeys {
   UNFOLLOW_ON_CONTINUE_WATCHING_REMOVAL = 'followed-shows-unfollow-on-continue-watching-removal',
   LAST_CHECKED_AT = 'followed-shows-last-checked-at',
   LAST_BACKGROUND_CHECK_AT = 'followed-shows-last-background-check-at',
+  AUTO_DOWNLOAD = 'followed-shows-auto-download',
 }
 
 export interface FollowedShow {
@@ -272,6 +273,43 @@ export class FollowedShowsStorage {
 
   setLastBackgroundCheckAt(timestamp: number): void {
     mainStorage.setNumber(FollowedShowsKeys.LAST_BACKGROUND_CHECK_AT, timestamp);
+  }
+
+  getAutoDownloadIds(): string[] {
+    const raw = mainStorage.getArray<string>(FollowedShowsKeys.AUTO_DOWNLOAD) || [];
+    return [
+      ...new Set(
+        raw.filter((id): id is string => typeof id === 'string' && id.length > 0),
+      ),
+    ];
+  }
+
+  setAutoDownloadIds(ids: string[]): string[] {
+    const normalized = [
+      ...new Set(
+        ids.filter((id): id is string => typeof id === 'string' && id.length > 0),
+      ),
+    ];
+    mainStorage.setArray(FollowedShowsKeys.AUTO_DOWNLOAD, normalized);
+    return normalized;
+  }
+
+  setAutoDownload(id: string, enabled: boolean): string[] {
+    const ids = this.getAutoDownloadIds();
+    if (enabled) {
+      return this.setAutoDownloadIds([...ids, id]);
+    }
+    return this.setAutoDownloadIds(ids.filter(item => item !== id));
+  }
+
+  removeAutoDownloadIds(idsToRemove: Iterable<string>): string[] {
+    const removeSet = new Set(idsToRemove);
+    if (removeSet.size === 0) {
+      return this.getAutoDownloadIds();
+    }
+    return this.setAutoDownloadIds(
+      this.getAutoDownloadIds().filter(item => !removeSet.has(item)),
+    );
   }
 }
 

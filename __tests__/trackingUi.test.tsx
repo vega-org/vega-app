@@ -1,0 +1,1033 @@
+import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
+import React from 'react';
+import {Clipboard, Linking, ScrollView, StyleSheet} from 'react-native';
+import renderer, {act} from 'react-test-renderer';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+
+const mockStore = new Map<string, string>();
+let mockExtra: {traktClientId?: string} = {};
+let mockPreventRemoveState = false;
+let mockBeforeRemoveHandler: ((e: {data: {action: unknown}}) => void) | undefined;
+const mockCompletedDispatches: unknown[] = [];
+const mockNavigateDispatch = jest.fn((action: unknown) => {
+  if (mockPreventRemoveState) {
+    throw new Error('usePreventRemove recursion: dispatch called while preventRemove is true');
+  }
+  mockCompletedDispatches.push(action);
+});
+
+jest.mock('react-native-mmkv-storage', () => ({
+  MMKVLoader: class {
+    withInstanceID() {
+      return this;
+    }
+    withEncryption() {
+      return this;
+    }
+    initialize() {
+      return {
+        getString: (key: string) => mockStore.get(key),
+        setString: (key: string, value: string) => {
+          mockStore.set(key, value);
+        },
+        removeItem: (key: string) => {
+          mockStore.delete(key);
+        },
+        clearStore: () => {
+          mockStore.clear();
+        },
+      };
+    }
+  },
+}));
+
+const mockTick = jest.fn();
+let mockHaptics = true;
+jest.mock('react-native-haptic-feedback', () => ({trigger: (...args: unknown[]) => mockTick(...args)}));
+
+jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialIcon');
+
+jest.mock('react-native-svg', () => {
+  const ReactMock = require('react');
+  return {
+    __esModule: true,
+    default: ({children}: any) => ReactMock.createElement('Svg', null, children),
+    Path: (props: any) => ReactMock.createElement('Path', props),
+  };
+});
+
+jest.mock('@react-navigation/native', () => {
+  const ReactMock = require('react');
+  return {
+    useNavigation: () => ({dispatch: mockNavigateDispatch}),
+    usePreventRemove: (enabled: boolean, callback: (e: {data: {action: unknown}}) => void) => {
+      ReactMock.useInsertionEffect(() => {
+        mockPreventRemoveState = enabled;
+        return () => {
+          mockPreventRemoveState = false;
+        };
+      }, [enabled]);
+      mockBeforeRemoveHandler = callback;
+    },
+  };
+});
+
+jest.mock('../src/theme/M3PaletteContext', () => ({
+  useM3Colors: () => ({
+    primary: '#aabbcc',
+    primaryContainer: '#223344',
+    onPrimary: '#000000',
+    onSurface: '#ffffff',
+    onSurfaceVariant: '#bbbbbb',
+    surfaceContainerHigh: '#222222',
+    surfaceContainerHighest: '#333333',
+    outlineVariant: '#444444',
+    error: '#ff6666',
+  }),
+  useM3HostTheme: () => ({}),
+}));
+
+jest.mock('../src/lib/tv', () => ({isTV: false}));
+jest.mock('../src/components/tv', () => {
+  const ReactMock = require('react');
+  const {Pressable, View} = require('react-native');
+  return {
+    TVFocusGuide: ({children, ...props}: any) => ReactMock.createElement(View, props, children),
+    TVFocusable: ({children, ...props}: any) =>
+      ReactMock.createElement(
+        Pressable,
+        props,
+        typeof children === 'function' ? children({focused: false}) : children,
+      ),
+  };
+});
+
+jest.mock('../src/components/ui/Text', () => {
+  const ReactMock = require('react');
+  const {Text} = require('react-native');
+  return ({children, ...props}: any) => ReactMock.createElement(Text, props, children);
+});
+
+jest.mock('../src/components/ui/SettingsSection', () => {
+  const ReactMock = require('react');
+  const {Text, View} = require('react-native');
+  return ({title, children}: any) =>
+    ReactMock.createElement(View, null, ReactMock.createElement(Text, null, title), children);
+});
+
+jest.mock('../src/components/ui/SettingsRow', () => {
+  const ReactMock = require('react');
+  const {Pressable, Text} = require('react-native');
+  return ({title, description, onPress}: any) =>
+    ReactMock.createElement(
+      Pressable,
+      {accessibilityRole: 'button', accessibilityLabel: title, onPress},
+      ReactMock.createElement(Text, null, title),
+      description ? ReactMock.createElement(Text, null, description) : null,
+    );
+});
+
+jest.mock('../src/components/ui/SettingsSwitchRow', () => {
+  const ReactMock = require('react');
+  const {Pressable, Text} = require('react-native');
+  return ({title, description, value, onValueChange}: any) =>
+    ReactMock.createElement(
+      Pressable,
+      {
+        accessibilityRole: 'switch',
+        accessibilityLabel: title,
+        accessibilityState: {checked: value},
+        onPress: () => onValueChange(!value),
+      },
+      ReactMock.createElement(Text, null, title),
+      description ? ReactMock.createElement(Text, null, description) : null,
+    );
+});
+
+jest.mock('../src/lib/appBuildConfig', () => ({
+  getEmbeddedAppExtra: () => mockExtra,
+}));
+
+jest.mock('../src/lib/storage', () => ({
+  settingsStorage: {
+    getWatchedPercent: () => 85,
+    isHapticFeedbackEnabled: () => mockHaptics,
+  },
+}));
+
+const mockTrackers: Tracker[] = [];
+jest.mock('../src/lib/tracking/registry', () => ({
+  get trackers() {
+    return mockTrackers;
+  },
+}));
+
+import {aniList, myAnimeList} from '../src/lib/tracking/anime';
+import {combinedAnime, combinedSetting, setCombined, trackingChoices} from '../src/lib/tracking/combined';
+import {TrackingAccount} from '../src/components/tracking/Account';
+import {TrackingDialog} from '../src/components/tracking/TrackingDialog';
+import {usePlaybackTracking} from '../src/components/tracking/usePlaybackTracking';
+import LoadingIndicator from '../src/components/ui/LoadingIndicator';
+import {pendingCount} from '../src/lib/tracking/queue';
+import {
+  __resetTrackingStorageForTests,
+  accountKey,
+  automaticEnabled,
+  savedMatch,
+  setTitleEnabled,
+  titleEnabled,
+  confirmGuesses,
+  requireOptIn,
+} from '../src/lib/tracking/storage';
+import type {Content, Match, Tracker} from '../src/lib/tracking/types';
+
+const showContent: Content = {
+  provider: 'test-provider',
+  link: 'https://provider.test/bb',
+  title: 'Breaking Bad',
+  kind: 'series',
+  imdbId: 'tt0903747',
+};
+
+const matchOne: Match = {
+  id: '1388',
+  title: 'Breaking Bad',
+  year: 2008,
+  status: 'ended',
+  rating: 9.2,
+  genres: ['drama', 'crime'],
+  url: 'https://trakt.tv/shows/breaking-bad',
+};
+
+const matchTwo: Match = {
+  id: '2000',
+  title: 'Metastasis',
+  year: 2014,
+};
+
+function makeTracker(overrides: Partial<Tracker> = {}): Tracker {
+  let user: string | undefined = 'alice';
+  return {
+    id: 'trakt',
+    name: 'Trakt',
+    account: () => user,
+    connect: jest.fn(async showCode => {
+      showCode('ABCD-1234', 'https://trakt.tv/activate');
+      user = 'alice';
+    }),
+    disconnect: jest.fn(async () => {
+      user = undefined;
+    }),
+    lookup: jest.fn(async () => matchOne),
+    search: jest.fn(async () => [matchOne, matchTwo]),
+    progress: jest.fn(async () => ({
+      watched: [{season: 1, episode: 1}],
+      available: [
+        {season: 1, episode: 1},
+        {season: 1, episode: 2},
+        {season: 1, episode: 3},
+      ],
+      total: 3,
+      next: {season: 1, episode: 2},
+    })),
+    episodeTitle: jest.fn(async () => "Cat's in the Bag..."),
+    ratings: jest.fn(async () => ({community: 9.1, personal: 8})),
+    rate: jest.fn(async () => {}),
+    setWatched: jest.fn(async () => {}),
+    scrobble: jest.fn(async () => {}),
+    ...overrides,
+  };
+}
+
+function makeClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {retry: false, gcTime: 0},
+      mutations: {retry: false, gcTime: 0},
+    },
+  });
+}
+
+function textValues(root: renderer.ReactTestInstance): string[] {
+  return root.findAllByType('Text' as any).flatMap(node => {
+    const children = node.props.children;
+    if (typeof children === 'string' || typeof children === 'number') {
+      return [String(children)];
+    }
+    if (Array.isArray(children)) {
+      return [children.filter(c => c !== null && c !== undefined && c !== false).join('')];
+    }
+    return [];
+  });
+}
+
+function findButtons(root: renderer.ReactTestInstance, label: string) {
+  const seen = new Set<unknown>();
+  return root.findAll(node => {
+    if (
+      typeof node.type === 'string' ||
+      node.props.accessibilityLabel !== label ||
+      typeof node.props.onPress !== 'function'
+    ) {
+      return false;
+    }
+    if (seen.has(node.props.onPress)) return false;
+    seen.add(node.props.onPress);
+    return true;
+  });
+}
+
+function findButton(root: renderer.ReactTestInstance, label: string) {
+  const matches = findButtons(root, label);
+  if (matches.length !== 1) {
+    throw new Error(`Expected 1 button "${label}", found ${matches.length}`);
+  }
+  return matches[0];
+}
+
+function findField(root: renderer.ReactTestInstance, label: string) {
+  const matches = root.findAll(
+    node =>
+      typeof node.type !== 'string' &&
+      node.props.accessibilityLabel === label &&
+      typeof node.props.onChangeText === 'function',
+  );
+  if (!matches.length) {
+    throw new Error(`Expected field "${label}"`);
+  }
+  return matches[0];
+}
+
+async function flush(ms = 20) {
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, ms));
+  });
+}
+
+describe('tracking UI components', () => {
+  let client: QueryClient;
+  let tree: renderer.ReactTestRenderer | undefined;
+
+  beforeEach(() => {
+    mockStore.clear();
+    mockHaptics = true;
+    mockTick.mockClear();
+    mockExtra = {};
+    mockTrackers.length = 0;
+    mockPreventRemoveState = false;
+    mockBeforeRemoveHandler = undefined;
+    mockCompletedDispatches.length = 0;
+    mockNavigateDispatch.mockClear();
+    __resetTrackingStorageForTests();
+    client = makeClient();
+  });
+
+  afterEach(async () => {
+    if (tree) {
+      await act(async () => {
+        tree?.unmount();
+      });
+      tree = undefined;
+    }
+    client.clear();
+    jest.useRealTimers();
+  });
+
+  it('TrackingAccount prompts for custom credentials when unconfigured, starts device login, toggles auto, and disconnects', async () => {
+    let user: string | undefined;
+    let customCreds: {id: string; secret?: string} | undefined;
+    let resolveConnect!: () => void;
+    const tracker = makeTracker({
+      account: () => user,
+      credentials: {
+        requiresSecret: false,
+        configured: () => Boolean(customCreds),
+        hasCustom: () => Boolean(customCreds),
+        save: jest.fn((id: string, secret?: string) => {
+          customCreds = {id: id.trim(), secret: secret?.trim() || undefined};
+        }),
+        clear: jest.fn(() => {
+          customCreds = undefined;
+        }),
+        helpUrl: 'https://trakt.tv/oauth/applications',
+      },
+      connect: jest.fn(
+        showCode =>
+          new Promise<void>(resolve => {
+            showCode('WXYZ-9999', 'https://trakt.tv/activate');
+            resolveConnect = () => {
+              user = 'bob';
+              resolve();
+            };
+          }),
+      ),
+      disconnect: jest.fn(async () => {
+        user = undefined;
+      }),
+    });
+
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingAccount tracker={tracker} />
+        </QueryClientProvider>,
+      );
+    });
+
+    // Open Connect Trakt -> shows credentials form first (client secret optional)
+    await act(async () => {
+      findButton(tree!.root, 'Connect Trakt').props.onPress();
+    });
+    expect(textValues(tree!.root).join(' ')).toContain('client ID');
+    expect(findField(tree!.root, 'Client secret (optional)')).toBeTruthy();
+
+    await act(async () => {
+      findField(tree!.root, 'Client ID').props.onChangeText('my-id');
+    });
+    expect(findButton(tree!.root, 'Save & continue').props.disabled).toBe(false);
+    await act(async () => {
+      findButton(tree!.root, 'Save & continue').props.onPress();
+    });
+    await flush();
+
+    // Device code displayed while waiting
+    expect(tracker.credentials?.save).toHaveBeenCalledWith('my-id', '');
+    expect(textValues(tree!.root)).toContain('WXYZ-9999');
+    expect(tree!.root.findAllByType(LoadingIndicator).length).toBeGreaterThanOrEqual(1);
+
+    const setString = jest.spyOn(Clipboard, 'setString').mockImplementation(() => {});
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    try {
+      await act(async () => {
+        findButton(tree!.root, 'Copy code').props.onPress();
+      });
+      expect(setString).toHaveBeenCalledWith('WXYZ-9999');
+      expect(textValues(tree!.root)).toContain('Copied');
+      expect(textValues(tree!.root)).toContain('Copied to clipboard');
+
+      await act(async () => {
+        findButton(tree!.root, 'Copy & open page').props.onPress();
+      });
+      expect(setString).toHaveBeenCalledTimes(2);
+      expect(setString).toHaveBeenLastCalledWith('WXYZ-9999');
+      expect(openURL).toHaveBeenCalledWith('https://trakt.tv/activate');
+    } finally {
+      setString.mockRestore();
+      openURL.mockRestore();
+    }
+
+    await act(async () => {
+      resolveConnect();
+    });
+    await flush();
+
+    expect(textValues(tree!.root)).toContain('Connected as @bob');
+    expect(automaticEnabled(tracker)).toBe(true);
+
+    expect(requireOptIn(tracker)).toBe(true);
+    expect(confirmGuesses(tracker)).toBe(true);
+    await act(async () => {
+      findButton(tree!.root, 'Require per-title opt-in').props.onPress();
+      findButton(tree!.root, 'Confirm guessed episodes').props.onPress();
+    });
+    expect(requireOptIn(tracker)).toBe(false);
+    expect(confirmGuesses(tracker)).toBe(false);
+    // Toggle automatic tracking off
+    await act(async () => {
+      findButton(tree!.root, 'Automatic tracking').props.onPress();
+    });
+    expect(automaticEnabled(tracker)).toBe(false);
+
+    // Disconnect clears session
+    await act(async () => {
+      findButton(tree!.root, 'Disconnect Trakt').props.onPress();
+    });
+    await flush();
+    expect(tracker.disconnect).toHaveBeenCalledTimes(1);
+    expect(textValues(tree!.root)).toContain('Connect Trakt');
+  });
+
+  it('uses a single episode count and whole-star ratings for MyAnimeList', async () => {
+    const tracker = makeTracker({cumulative: true, wholeRatings: true, name: 'MyAnimeList'});
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog tracker={tracker} content={showContent} onClose={jest.fn()}/>
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    await flush();
+    expect(textValues(tree!.root)).toContain('Through episode 2 of 3');
+    expect(textValues(tree!.root)).not.toContain('Episode rating');
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Season'})).toHaveLength(0);
+    const slider = tree!.root.findByProps({testID: 'tracking-star-slider'});
+    const current = slider.props.accessibilityValue.now;
+    await act(async () => { slider.props.onAccessibilityAction({nativeEvent: {actionName: 'increment'}}); });
+    await flush();
+    expect(tracker.rate).toHaveBeenCalledWith({kind: 'series', id: '1388'}, current + 1);
+  });
+
+  it('previews half-star swipes, ticks per step when enabled, and saves only on release', async () => {
+    const tracker = makeTracker();
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog tracker={tracker} content={showContent} onClose={jest.fn()}/>
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    await flush();
+    const slider = tree!.root.findByProps({testID: 'tracking-star-slider'});
+    const touch = (locationX: number) => ({nativeEvent: {pageX: 60 + locationX, locationX}});
+    slider.props.onLayout({nativeEvent: {layout: {width: 250}}});
+    expect(slider.props.accessibilityValue.now).toBe(8);
+    expect(slider.findAllByType('MaterialIcon' as any)).toHaveLength(10);
+    expect(slider.props.onStartShouldSetResponder()).toBe(true);
+    await act(async () => {
+      slider.props.onResponderGrant(touch(95));
+      slider.props.onResponderMove(touch(110));
+      slider.props.onResponderMove(touch(111));
+    });
+    expect(textValues(tree!.root)).toContain('4.5 • Meh');
+    expect(tree!.root.findAllByProps({name: 'star-half-full'}).length).toBeGreaterThan(0);
+    expect(tree!.root.findByType(ScrollView).props.scrollEnabled).toBe(false);
+    expect(mockTick).toHaveBeenCalledTimes(2);
+    expect(tracker.rate).not.toHaveBeenCalled();
+    await act(async () => {
+      slider.props.onResponderRelease(touch(111));
+    });
+    await flush();
+    expect(mockTick).toHaveBeenCalledTimes(2);
+    expect(tracker.rate).toHaveBeenCalledTimes(1);
+    expect(tracker.rate).toHaveBeenCalledWith({kind: 'series', id: '1388'}, 4.5);
+    expect(slider.props.accessibilityValue.now).toBe(4.5);
+    expect(tree!.root.findByType(ScrollView).props.scrollEnabled).toBe(true);
+
+    mockHaptics = false;
+    await act(async () => {
+      slider.props.onResponderGrant(touch(55));
+      slider.props.onResponderMove(touch(-50));
+    });
+    expect(textValues(tree!.root)).toContain('0.5 • Awful');
+    await act(async () => { slider.props.onResponderTerminate(); });
+    expect(slider.props.accessibilityValue.now).toBe(4.5);
+    expect(tracker.rate).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      slider.props.onResponderGrant(touch(150));
+      slider.props.onResponderMove(touch(170));
+      slider.props.onResponderRelease(touch(340));
+    });
+    expect(tracker.rate).toHaveBeenLastCalledWith({kind: 'series', id: '1388'}, 10);
+    expect(mockTick).toHaveBeenCalledTimes(2);
+  });
+
+  it('TrackingDialog resolves title, updates match via search, manages watched status and ratings', async () => {
+    jest.useFakeTimers();
+    const tracker = makeTracker();
+    const onClose = jest.fn();
+
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog tracker={tracker} content={showContent} onClose={onClose} />
+        </QueryClientProvider>,
+      );
+    });
+
+    expect(textValues(tree!.root)).toContain('Finding Breaking Bad…');
+    expect(tree!.root.findAllByType(LoadingIndicator).length).toBeGreaterThanOrEqual(1);
+
+    // Flush lookup & progress queries, advance past 300ms episode debounce, then flush details query & RQ notify timer.
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(350);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+
+    const texts = textValues(tree!.root);
+    expect(texts).toContain('Breaking Bad');
+    expect(texts).toContain('1 of 3 episodes watched');
+    expect(texts).toContain("S01E02 · Cat's in the Bag...");
+
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    try {
+      await act(async () => {
+        findButton(tree!.root, 'Open on Trakt').props.onPress();
+      });
+      expect(openURL).toHaveBeenCalledWith('https://trakt.tv/shows/breaking-bad');
+    } finally {
+      openURL.mockRestore();
+    }
+
+    // Single-episode mark watched for S01E02 (bulk button hidden when only 1 episode would be marked)
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Mark through here'})).toHaveLength(0);
+    await act(async () => {
+      findButton(tree!.root, 'Mark watched').props.onPress();
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    expect(tracker.setWatched).toHaveBeenCalledWith(
+      {kind: 'series', id: '1388', episode: {season: 1, episode: 2}},
+      true,
+      undefined,
+    );
+
+    expect(textValues(tree!.root)).toContain('2 of 3 episodes watched');
+    expect(tracker.progress).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      findButton(tree!.root, 'Mark unwatched').props.onPress();
+    });
+    await act(async () => { await jest.advanceTimersByTimeAsync(20); });
+    // Advance to the last episode and mark both remaining episodes.
+    await act(async () => {
+      findButton(tree!.root, 'Next episode').props.onPress();
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(350);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    await act(async () => {
+      findButton(tree!.root, 'Mark through here').props.onPress();
+    });
+    expect(textValues(tree!.root)).toContain('Mark 2 unwatched episodes through S01E03 as watched on Trakt?');
+    expect(findButtons(tree!.root, 'Mark through here')).toHaveLength(0);
+    await act(async () => {
+      findButton(tree!.root, 'Cancel').props.onPress();
+    });
+    expect(tracker.setWatched).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      findButton(tree!.root, 'Mark through here').props.onPress();
+    });
+    await act(async () => {
+      findButton(tree!.root, 'Mark watched').props.onPress();
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    expect(tracker.setWatched).toHaveBeenCalledWith(
+      {kind: 'series', id: '1388', episode: {season: 1, episode: 3}},
+      true,
+      [{season: 1, episode: 2}, {season: 1, episode: 3}],
+    );
+
+    // Tapping the right half of the last star saves a full ten stars.
+    const slider = tree!.root.findByProps({testID: 'tracking-star-slider'});
+    await act(async () => {
+      slider.props.onLayout({nativeEvent: {layout: {width: 250}}});
+      slider.props.onResponderGrant({nativeEvent: {pageX: 295, locationX: 245}});
+      slider.props.onResponderRelease({nativeEvent: {pageX: 295}});
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    expect(tracker.rate).toHaveBeenCalledWith({kind: 'series', id: '1388'}, 10);
+
+    // Remove rating
+    await act(async () => {
+      findButton(tree!.root, 'Remove rating').props.onPress();
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    expect(tracker.rate).toHaveBeenCalledWith({kind: 'series', id: '1388'}, undefined);
+
+    // Change match -> search -> pick alternate match
+    await act(async () => {
+      findButton(tree!.root, 'Change match').props.onPress();
+    });
+    expect(findButton(tree!.root, 'Back').findByType('MaterialIcon' as any).props.name).toBe('close');
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(400);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    await act(async () => {
+      findButton(tree!.root, 'Metastasis').props.onPress();
+    });
+    expect(savedMatch(tracker, showContent)).toEqual(matchTwo);
+  });
+
+  it('preloads season counts, clamps navigation, and separates opt-in from matching and removal', async () => {
+    const tracker = makeTracker({
+      episodes: jest.fn(async () => [
+        {season: 1, episode: 1, title: 'Pilot'},
+        {season: 1, episode: 2, title: 'Second'},
+        {season: 2, episode: 1, title: 'New season'},
+      ]),
+      deleteHistory: jest.fn(async () => {}),
+    });
+    const onClose = jest.fn();
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog tracker={tracker} content={showContent} onClose={onClose} />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    await flush();
+    expect(titleEnabled(tracker, showContent)).toBe(false);
+    expect(textValues(tree!.root)).toContain('S01E02 · Second');
+    expect(textValues(tree!.root)).toContain('Episode  ·  2 total');
+    expect(findButton(tree!.root, 'Next episode').props.disabled).toBe(true);
+    await act(async () => {
+      findButton(tree!.root, 'Track this show').props.onPress();
+      findButton(tree!.root, 'Next season').props.onPress();
+    });
+    expect(titleEnabled(tracker, showContent)).toBe(true);
+    expect(savedMatch(tracker, showContent)).toEqual(matchOne);
+    expect(textValues(tree!.root)).toContain('S02E01 · New season');
+    expect(tracker.episodeTitle).not.toHaveBeenCalled();
+    expect(tracker.episodes).toHaveBeenCalledTimes(1);
+    await act(async () => { findButton(tree!.root, 'Delete options').props.onPress(); });
+    await act(async () => { findButton(tree!.root, 'Remove tracking').props.onPress(); });
+    await flush();
+    expect(titleEnabled(tracker, showContent)).toBe(false);
+    expect(savedMatch(tracker, showContent)).toBeUndefined();
+    expect(tracker.deleteHistory).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('only deletes history after a separate confirmation and keeps the title enabled', async () => {
+    const tracker = makeTracker({deleteHistory: jest.fn(async () => {})});
+    const movie: Content = {...showContent, kind: 'movie'};
+    setTitleEnabled(tracker, movie, true);
+    const onClose = jest.fn();
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog tracker={tracker} content={movie} onClose={onClose} />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    await act(async () => { findButton(tree!.root, 'Delete options').props.onPress(); });
+    await act(async () => { findButton(tree!.root, 'Delete Trakt history…').props.onPress(); });
+    expect(tracker.deleteHistory).not.toHaveBeenCalled();
+    await act(async () => { findButton(tree!.root, 'Delete history').props.onPress(); });
+    await flush();
+    expect(tracker.deleteHistory).toHaveBeenCalledWith({kind: 'movie', id: '1388'});
+    expect(titleEnabled(tracker, movie)).toBe(true);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('TrackingDialog confirmation allows offline episode submission but blocks permanent 404', async () => {
+    jest.useFakeTimers();
+    const offlineError = new Error('Network request failed');
+    const trackerOffline = makeTracker({
+      episodeTitle: jest.fn(async () => {
+        throw offlineError;
+      }),
+      setWatched: jest.fn(async () => {
+        throw offlineError;
+      }),
+    });
+
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog
+            key="offline"
+            tracker={trackerOffline}
+            content={showContent}
+            confirmation={{automatic: false, season: 1, episode: 2}}
+            onClose={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(350);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+
+    expect(textValues(tree!.root)).toContain(
+      'Episode title unavailable offline — update will sync when online.',
+    );
+    const body = tree!.root.findByType(ScrollView);
+    expect(StyleSheet.flatten(body.props.style)).toMatchObject({flexGrow: 0, flexShrink: 1});
+    expect(body.findAllByProps({testID: 'tracking-footer'})).toHaveLength(0);
+    const footer = tree!.root.findByProps({testID: 'tracking-footer'});
+    expect(findButton(footer, 'Update').props.disabled).toBe(false);
+    expect(findButton(footer, 'Skip')).toBeTruthy();
+
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    try {
+      await act(async () => {
+        findButton(tree!.root, 'Open on Trakt').props.onPress();
+      });
+      expect(openURL).toHaveBeenCalledWith('https://trakt.tv/shows/breaking-bad');
+    } finally {
+      openURL.mockRestore();
+    }
+
+    await act(async () => {
+      findButton(tree!.root, 'Update').props.onPress();
+    });
+    expect(pendingCount(trackerOffline)).toBe(1);
+
+    // 404 disables Update
+    const tracker404 = makeTracker({
+      episodeTitle: jest.fn(async () => {
+        throw Object.assign(new Error('Title or episode not found on Trakt.'), {status: 404});
+      }),
+    });
+    await act(async () => {
+      tree!.update(
+        <QueryClientProvider client={makeClient()}>
+          <TrackingDialog
+            key="404"
+            tracker={tracker404}
+            content={showContent}
+            confirmation={{automatic: false, season: 99, episode: 99}}
+            onClose={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(350);
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
+    expect(findButton(tree!.root, 'Update').props.disabled).toBe(true);
+    expect(textValues(tree!.root)).toContain('Title or episode not found on Trakt.');
+  });
+
+  it('usePlaybackTracking prevents Back once on watched inferred episode, prompts, and dispatches cleanly without recursion', async () => {
+    const tracker = makeTracker();
+    setTitleEnabled(tracker, showContent, true);
+    mockTrackers.push(tracker);
+    const pausePlayer = jest.fn();
+    const advanceEpisode = jest.fn();
+    let api!: ReturnType<typeof usePlaybackTracking>;
+
+    const Harness = ({episodeTitle}: {episodeTitle: string}) => {
+      api = usePlaybackTracking(
+        {
+          linkIndex: 0,
+          episodeList: [{title: episodeTitle, link: 'ep2'}],
+          imdbId: 'tt0903747',
+          type: 'series',
+          primaryTitle: 'Breaking Bad',
+          secondaryTitle: 'Season 1',
+          poster: {},
+          providerValue: 'test-provider',
+          infoUrl: 'https://provider.test/bb',
+        },
+        {title: episodeTitle, link: 'ep2'},
+        false,
+        pausePlayer,
+      );
+      return api.dialog;
+    };
+
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <Harness episodeTitle="S01E02 - Cat in the Bag" />
+        </QueryClientProvider>,
+      );
+    });
+
+    // Progress reaches watched threshold -> preventRemove turns on
+    await act(async () => {
+      api.progress(90, 100);
+    });
+    expect(mockPreventRemoveState).toBe(true);
+
+    // Back press intercepts via usePreventRemove
+    const navAction = {type: 'GO_BACK'};
+    await act(async () => {
+      mockBeforeRemoveHandler?.({data: {action: navAction}});
+    });
+    expect(pausePlayer).toHaveBeenCalledTimes(1);
+    expect(mockPreventRemoveState).toBe(false);
+    expect(mockCompletedDispatches).toEqual([]);
+    expect(api.dialog).not.toBeNull();
+
+    // Tap Skip -> dispatches navigation cleanly with preventRemove already false (no recursion)
+    await act(async () => {
+      findButtons(tree!.root, 'Skip').at(-1)!.props.onPress();
+    });
+    expect(mockNavigateDispatch).toHaveBeenCalledWith(navAction);
+    expect(mockCompletedDispatches).toEqual([navAction]);
+
+    // Test Next Episode leave flow with another session
+    await act(async () => {
+      tree!.update(
+        <QueryClientProvider client={client}>
+          <Harness episodeTitle="S01E03 - And the Bag's in the River" />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      api.progress(92, 100);
+    });
+    await act(async () => {
+      api.leave(advanceEpisode);
+    });
+    expect(pausePlayer).toHaveBeenCalledTimes(2);
+    expect(advanceEpisode).not.toHaveBeenCalled();
+
+    await act(async () => {
+      findButtons(tree!.root, 'Skip').at(-1)!.props.onPress();
+    });
+    expect(advanceEpisode).toHaveBeenCalledTimes(1);
+    expect(accountKey(tracker)).toContain('alice');
+  });
+
+  it('resolves and opens tracker URL when a cached match lacks url', async () => {
+    const legacyMatch: Match = {id: '1388', title: 'Breaking Bad'};
+    const resolveUrl = jest.fn(async () => 'https://trakt.tv/shows/breaking-bad');
+    const tracker = makeTracker({
+      lookup: jest.fn(async () => legacyMatch),
+      resolveUrl,
+    });
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <QueryClientProvider client={client}>
+            <TrackingDialog tracker={tracker} content={showContent} onClose={jest.fn()} />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+
+      await act(async () => {
+        findButton(tree!.root, 'Open on Trakt').props.onPress();
+      });
+      await flush();
+
+      expect(resolveUrl).toHaveBeenCalledWith({kind: 'series', id: '1388'});
+      expect(openURL).toHaveBeenCalledWith('https://trakt.tv/shows/breaking-bad');
+    } finally {
+      openURL.mockRestore();
+    }
+  });
+
+  it('pairs anime entries, shows both counts and retries only the failed list', async () => {
+    const services = [myAnimeList, aniList];
+    for (const service of services) {
+      mockStore.set(service.id + ':session', JSON.stringify({name: 'viewer'}));
+    }
+    expect(combinedSetting()).toBe(false);
+    setCombined(true);
+    expect(trackingChoices(services)).toEqual([combinedAnime]);
+    const search = jest.spyOn(aniList, 'search').mockResolvedValue([{id: '23', malId: '42', title: 'Anime title'}]);
+    const malSearch = jest.spyOn(myAnimeList, 'search').mockResolvedValue([]);
+    const count = (n: number) => ({watched: Array.from({length: n}, (_, i) => ({season: 1, episode: i + 1})), total: 12});
+    const malProgress = jest.spyOn(myAnimeList, 'progress').mockResolvedValue(count(3));
+    const aniProgress = jest.spyOn(aniList, 'progress').mockResolvedValue(count(6));
+    const malSave = jest.spyOn(myAnimeList, 'setWatched').mockRejectedValueOnce(new Error('Offline')).mockResolvedValue(undefined);
+    const aniSave = jest.spyOn(aniList, 'setWatched').mockResolvedValue(undefined);
+    try {
+      await act(async () => {
+        tree = renderer.create(<QueryClientProvider client={client}>
+          <TrackingDialog tracker={combinedAnime} content={showContent} onClose={jest.fn()}/>
+        </QueryClientProvider>);
+      });
+      await flush();
+      await act(async () => findButton(tree!.root, 'Anime title').props.onPress());
+      await flush();
+      await flush();
+      expect(malSearch).not.toHaveBeenCalled();
+      expect(textValues(tree!.root).join(' ')).toContain('3/12 episodes');
+      expect(textValues(tree!.root).join(' ')).toContain('6/12 episodes');
+      expect(malSave).not.toHaveBeenCalled();
+      await act(async () => findButton(tree!.root, 'Track on both').props.onPress());
+      for (const service of services) expect(titleEnabled(service, showContent)).toBe(true);
+      expect(savedMatch(myAnimeList, showContent)?.id).toBe('42');
+      expect(savedMatch(aniList, showContent)?.id).toBe('23');
+      await act(async () => findButton(tree!.root, 'Set progress').props.onPress());
+      await flush();
+      await act(async () => findButton(tree!.root, 'Retry MAL').props.onPress());
+      await flush();
+      expect(malSave).toHaveBeenCalledTimes(2);
+      expect(aniSave).toHaveBeenCalledTimes(1);
+      expect(malSave).toHaveBeenCalledWith({id: '42', kind: 'series', episode: {season: 1, episode: 6}}, true);
+      await myAnimeList.disconnect();
+      expect(combinedSetting()).toBeUndefined();
+      expect(trackingChoices(services)).toEqual(services);
+    } finally {
+      for (const spy of [search, malSearch, malProgress, aniProgress, malSave, aniSave]) spy.mockRestore();
+    }
+  });
+
+  it('switches trackers from the header title with icons and short MAL label even when animeOnly is on', async () => {
+    const traktTracker = makeTracker({id: 'trakt', name: 'Trakt'});
+    const malTracker = makeTracker({
+      id: 'myanimelist',
+      name: 'MyAnimeList',
+      shortName: 'MAL',
+      animeList: true,
+      cumulative: true,
+      wholeRatings: true,
+      lookup: jest.fn(async () => undefined),
+      search: jest.fn(async () => [{id: '42', title: 'The Detective Is Already Dead'}]),
+    });
+    const aniTracker = makeTracker({
+      id: 'anilist',
+      name: 'AniList',
+      animeList: true,
+      cumulative: true,
+    });
+    mockTrackers.push(traktTracker, malTracker, aniTracker);
+
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog
+            tracker={traktTracker}
+            availableTrackers={mockTrackers}
+            content={showContent}
+            onClose={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+
+    // Header has tracker logo and clickable title
+    expect(tree!.root.findAllByType('Svg' as any).length).toBeGreaterThanOrEqual(1);
+    const switchBtn = findButton(tree!.root, 'Switch tracker, Trakt');
+    await act(async () => {
+      switchBtn.props.onPress();
+    });
+
+    // Switcher shows Trakt, short MAL, and AniList with icons even though animeOnly is on
+    expect(findButton(tree!.root, 'Trakt')).toBeTruthy();
+    expect(findButton(tree!.root, 'MAL')).toBeTruthy();
+    expect(findButton(tree!.root, 'AniList')).toBeTruthy();
+
+    await act(async () => {
+      findButton(tree!.root, 'MAL').props.onPress();
+    });
+    await flush();
+
+    // Switched to MAL search view with MAL icon + clickable title
+    expect(textValues(tree!.root)).toContain('Search MAL');
+    expect(findButton(tree!.root, 'Switch tracker, Search MAL')).toBeTruthy();
+    expect(tree!.root.findAllByType('Svg' as any).length).toBeGreaterThanOrEqual(1);
+  });
+});

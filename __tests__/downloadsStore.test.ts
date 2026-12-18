@@ -1,28 +1,33 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
-const mockStorageValues = new Map<string, string>();
+jest.mock('react-native-mmkv-storage', () => {
+  const mockStorageValues = new Map<string, string>();
+  return {
+    mockStorageValues,
+    MMKVLoader: class {
+      withInstanceID() {
+        return this;
+      }
 
-jest.mock('react-native-mmkv-storage', () => ({
-  MMKVLoader: class {
-    withInstanceID() {
-      return this;
-    }
-
-    initialize() {
-      return {
-        getString: (key: string) => mockStorageValues.get(key),
-        setString: (key: string, value: string) =>
-          mockStorageValues.set(key, value),
-        getBool: () => undefined,
-        setBool: () => undefined,
-        getInt: () => undefined,
-        setInt: () => undefined,
-        removeItem: (key: string) => mockStorageValues.delete(key),
-        clearStore: () => mockStorageValues.clear(),
-      };
-    }
-  },
-}));
+      initialize() {
+        return {
+          getString: (key: string) => mockStorageValues.get(key),
+          setString: (key: string, value: string) =>
+            mockStorageValues.set(key, value),
+          getBool: () => undefined,
+          setBool: () => undefined,
+          getInt: () => undefined,
+          setInt: () => undefined,
+          removeItem: (key: string) => mockStorageValues.delete(key),
+          clearStore: () => mockStorageValues.clear(),
+        };
+      }
+    },
+  };
+});
+const {mockStorageValues} = jest.requireMock('react-native-mmkv-storage') as {
+  mockStorageValues: Map<string, string>;
+};
 
 import {
   createDirectDownloadId,

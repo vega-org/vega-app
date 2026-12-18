@@ -1,5 +1,5 @@
 import {AppState, DeviceEventEmitter} from 'react-native';
-import type {EpisodeLink, Info, Link} from '../providers/types';
+import type {EpisodeLink, Info, Link, Stream} from '../providers/types';
 import {queryClient} from '../client';
 import {
   invalidateContentInfoTimestamp,
@@ -15,6 +15,19 @@ import useFollowedShowsStore, {syncEpisodeCheckSchedule} from '../zustand/follow
 import {extensionManager} from './ExtensionManager';
 import {providerManager} from './ProviderManager';
 import notificationService from './Notification';
+import {queueQuickDownload} from '../quickDownload';
+import {createEpisodeDownloadId} from '../downloadId';
+import {
+  findEpisodeDownload,
+  isConflictingEpisodeDownload,
+  resolveEpisodeDownloadId,
+} from '../downloadLibrary';
+import {
+  CURRENT_DOWNLOAD_STATUSES,
+  useDownloadsStore,
+} from '../zustand/downloadsStore';
+import {settingsStorage} from '../storage/SettingsStorage';
+import {isTorrentStream} from '../torrentStream';
 import {syncDohSettings} from './dohService';
 import {sandboxBridge} from '../sandbox/sandboxBridge';
 import {buildSandboxHtml, SANDBOX_ORIGIN} from '../sandbox/sandboxHtml';
@@ -290,6 +303,179 @@ const isRetryableSandboxError = (error: unknown): boolean =>
   (error.message === 'Provider sandbox reloaded' ||
     error.message === 'Provider sandbox failed to start');
 
+const PREFERRED_QUALITIES = ['2160', '1080', '720', '480', '360'] as const;
+const QUALITY_ORDER = new Map<string, number>(
+  PREFERRED_QUALITIES.map((q, i) => [q, i]),
+);
+
+const normalizeStreamQuality = (quality?: string): string => {
+  if (!quality) return '';
+  const trimmed = quality.trim().toLowerCase();
+  if (trimmed === '4k' || trimmed === 'uhd') return '2160';
+  return trimmed.replace(/p$/, '');
+};
+
+export const pickBestStream = (
+  streams: Stream[],
+  options?: {
+    allowTorrents?: boolean;
+    excludedQualities?: string[];
+  },
+): Stream | undefined => {
+  if (streams.length === 0) return undefined;
+  const allowTorrents = options?.allowTorrents ?? false;
+  const excludedSet = new Set(
+    (options?.excludedQualities ?? []).map(normalizeStreamQuality).filter(Boolean),
+  );
+
+  const downloadable = streams.filter(
+    s => !s.drm && (allowTorrents || !isTorrentStream(s)),
+  );
+  if (downloadable.length === 0) return undefined;
+
+  const preferred =
+    excludedSet.size > 0
+      ? downloadable.filter(
+          s => !excludedSet.has(normalizeStreamQuality(s.quality)),
+        )
+      : downloadable;
+  const candidates = preferred.length > 0 ? preferred : downloadable;
+
+  return [...candidates].sort((a, b) => {
+    const aIdx = QUALITY_ORDER.get(normalizeStreamQuality(a.quality)) ?? 999;
+    const bIdx = QUALITY_ORDER.get(normalizeStreamQuality(b.quality)) ?? 999;
+    return aIdx - bIdx;
+  })[0];
+};
+
+// Same rule as the download buttons on the Info page: an episode that already
+// has a download (finished, running, paused or failed) is left alone. Returns
+// the id to queue under, or null to skip.
+const resolveAutoDownloadId = (
+  show: FollowedShow,
+  episode: EpisodeLink,
+  baseDownloadId: string,
+): string | null => {
+  const downloads = useDownloadsStore.getState().downloads;
+  const target = {
+    downloadId: baseDownloadId,
+    infoUrl: show.link,
+    link: episode.link,
+    seasonTitle: show.seasonTitle,
+    episodeName: episode.title,
+  };
+  // Providers can reuse a link across seasons. Exclude conflicting records
+  // before the link fallback can hide a matching episode.
+  const existing = findEpisodeDownload(
+    Object.values(downloads).filter(
+      item => !isConflictingEpisodeDownload(item, target),
+    ),
+    target,
+  );
+  if (
+    existing &&
+    (existing.status === 'completed' ||
+      CURRENT_DOWNLOAD_STATUSES.has(existing.status))
+  ) {
+    return null;
+  }
+  return (
+    existing?.id || resolveEpisodeDownloadId(baseDownloadId, downloads, target)
+  );
+};
+
+export const queueAutoDownloads = async (
+  show: FollowedShow,
+  newEpisodes: EpisodeLink[],
+  options?: {
+    allEpisodes?: EpisodeLink[];
+    signal?: AbortSignal;
+  },
+): Promise<void> => {
+  const signal = options?.signal;
+  const allEpisodes = options?.allEpisodes ?? newEpisodes;
+  const allowTorrents = settingsStorage.isTorrentEnabled();
+  const excludedQualities = settingsStorage.getExcludedQualities();
+
+  for (let index = 0; index < newEpisodes.length; index++) {
+    if (signal?.aborted) {
+      break;
+    }
+    const episode = newEpisodes[index];
+    const matchedIndex = allEpisodes.indexOf(episode);
+    const itemIndex = matchedIndex >= 0 ? matchedIndex : index;
+    const baseDownloadId = createEpisodeDownloadId({
+      baseTitle: show.title,
+      groupTitle: show.seasonTitle,
+      itemIndex,
+      episodeName: episode.title,
+      link: episode.link,
+    });
+    if (resolveAutoDownloadId(show, episode, baseDownloadId) === null) {
+      continue;
+    }
+    try {
+      const streams = await providerManager.getStream({
+        link: episode.link,
+        type: 'series',
+        providerValue: show.provider,
+        isDownload: true,
+        signal,
+      });
+
+      const bestStream = pickBestStream(streams, {
+        allowTorrents,
+        excludedQualities,
+      });
+      if (!bestStream) {
+        console.warn('[AutoDownload] No downloadable stream for', episode.title);
+        continue;
+      }
+
+      // The user may have started this episode while the links loaded.
+      const downloadId = resolveAutoDownloadId(show, episode, baseDownloadId);
+      if (downloadId === null) {
+        continue;
+      }
+
+      await queueQuickDownload(
+        {
+          downloadId,
+          title: `${show.title} ${episode.title}`,
+          showName: show.title,
+          episodeName: episode.title,
+          seasonTitle: show.seasonTitle,
+          episodeIndex: itemIndex,
+          mediaType: 'series',
+          imdbId: undefined,
+          poster: show.poster,
+          background: undefined,
+          synopsis: undefined,
+          provider: show.provider,
+          infoUrl: show.link,
+          sourceLink: episode.link,
+          skip: episode.skip,
+          fileName: `${show.title} ${episode.title}`.replace(/[^a-zA-Z0-9._-]/g, '_'),
+          deleteDownload: () => {},
+        },
+        bestStream,
+        signal,
+      );
+    } catch (error) {
+      if (isAbortError(error) || isSandboxTeardownError(error)) {
+        break;
+      }
+      console.error(
+        '[AutoDownload] Failed to queue',
+        episode.title,
+        'for',
+        show.title,
+        error,
+      );
+    }
+  }
+};
+
 let activeCheckPromise: Promise<EpisodeCheckSummary> | null = null;
 
 export {syncEpisodeCheckSchedule} from '../zustand/followedShowsStore';
@@ -394,6 +580,24 @@ export const checkFollowedShows = async ({
               show,
               newEpisodes,
             });
+
+            const autoDownloadEnabled = useFollowedShowsStore
+              .getState()
+              .isAutoDownloadEnabled(show.id);
+            if (autoDownloadEnabled) {
+              try {
+                await queueAutoDownloads(show, newEpisodes, {
+                  allEpisodes: episodes,
+                  signal,
+                });
+              } catch (error) {
+                console.warn(
+                  '[AutoDownload] Failed to queue downloads for',
+                  show.title,
+                  error,
+                );
+              }
+            }
           }
 
           useFollowedShowsStore.getState().updateShowCheckResult(show.id, {

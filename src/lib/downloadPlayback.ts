@@ -31,10 +31,15 @@ export const getDownloadPlayerParams = (
   }
   return {
     linkIndex: 0,
+    isAnime: item.isAnime,
+    imdbId: item.imdbId,
+    tmdbId: item.tmdbId,
     episodeList: [
       {
         title: item.episodeName || item.title,
         link: item.sourceLink,
+        seasonNumber: item.seasonNumber,
+        episodeNumber: item.episodeNumber,
         skip: item.skip,
       },
     ],

@@ -26,7 +26,7 @@ jest.mock('../src/lib/zustand/tvNavigationStore', () => ({
   __esModule: true,
   default: {getState: () => ({})},
 }));
-jest.mock('../src/components/tv', () => ({TVFocusable: 'Focusable'}));
+jest.mock('../src/components/tv', () => ({TVFocusable: 'Focusable', TVFocusGuide: 'Guide'}));
 jest.mock('../src/screens/home/components/SynopsisText', () => 'SynopsisText');
 
 const renderOverview = (

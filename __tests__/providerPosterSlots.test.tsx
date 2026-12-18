@@ -1,3 +1,6 @@
+jest.mock('react-native-haptic-feedback', () => ({trigger: jest.fn()}));
+jest.mock('../src/lib/storage', () => ({settingsStorage: {isHapticFeedbackEnabled: () => false}}));
+jest.mock('../src/lib/zustand/navigationPreferencesStore', () => (select: any) => select({holdPreviewEnabled: false}));
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import Slider from '../src/components/Slider';

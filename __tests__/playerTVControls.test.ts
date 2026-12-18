@@ -5,11 +5,16 @@ import {usePlayerTVControls} from '../src/lib/tv/usePlayerTVControls';
 
 let mockSeekInterval = 10;
 let mockTimeline: {current: PlaybackTimeline} | undefined;
-let mockRemoteHandler: ((event: {eventType: string}) => void) | undefined;
+let mockRemoteHandler:
+  | ((event: {eventType: string; eventKeyAction?: number}) => void)
+  | undefined;
+const onTogglePlayPause = jest.fn();
 
 jest.mock('../src/lib/tv/constants', () => ({isTV: true}));
 jest.mock('../src/lib/tv/useTVRemote', () => ({
-  useTVRemote: (handler: (event: {eventType: string}) => void) => {
+  useTVRemote: (
+    handler: (event: {eventType: string; eventKeyAction?: number}) => void,
+  ) => {
     mockRemoteHandler = handler;
   },
 }));
@@ -32,6 +37,7 @@ const Harness = () => {
     showControls: false,
     setShowControls: jest.fn(),
     primaryColor: '#fff',
+    onTogglePlayPause,
   });
   return null;
 };
@@ -111,6 +117,77 @@ describe('TV live window seeking', () => {
     mockTimeline.current = playbackTimeline({isLive: true, isSeekable: false, seekableDuration: 120});
     act(() => jest.advanceTimersByTime(400));
     expect(seek).not.toHaveBeenCalled();
+    act(() => tree.unmount());
+  });
+});
+
+describe('TV remote key-up deduplication', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    seek.mockClear();
+    onTogglePlayPause.mockClear();
+    mockSeekInterval = 10;
+    mockTimeline = undefined;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('handles release-only events (eventKeyAction: 1) for standard Android TV remote presses', () => {
+    let tree: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(React.createElement(Harness));
+    });
+
+    act(() => mockRemoteHandler?.({eventType: 'playPause', eventKeyAction: 1}));
+    expect(onTogglePlayPause).toHaveBeenCalledTimes(1);
+
+    act(() => mockRemoteHandler?.({eventType: 'right', eventKeyAction: 1}));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(seek).toHaveBeenCalledTimes(1);
+    expect(seek).toHaveBeenCalledWith(110);
+
+    act(() => tree.unmount());
+  });
+
+  it('ignores ACTION_DOWN (eventKeyAction: 0) on key-down+up pairs so playPause and D-pad seeks never double-fire', () => {
+    let tree: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(React.createElement(Harness));
+    });
+
+    act(() => mockRemoteHandler?.({eventType: 'playPause', eventKeyAction: 0}));
+    act(() => mockRemoteHandler?.({eventType: 'playPause', eventKeyAction: 1}));
+    expect(onTogglePlayPause).toHaveBeenCalledTimes(1);
+
+    act(() => mockRemoteHandler?.({eventType: 'right', eventKeyAction: 0}));
+    act(() => mockRemoteHandler?.({eventType: 'right', eventKeyAction: 1}));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(seek).toHaveBeenCalledTimes(1);
+    expect(seek).toHaveBeenCalledWith(110);
+
+    act(() => tree.unmount());
+  });
+
+  it('handles long-press events on ACTION_DOWN and ignores their ACTION_UP release', () => {
+    let tree: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(React.createElement(Harness));
+    });
+
+    act(() => mockRemoteHandler?.({eventType: 'longRight', eventKeyAction: 0}));
+    act(() => mockRemoteHandler?.({eventType: 'longRight', eventKeyAction: 1}));
+    act(() => {
+      jest.advanceTimersByTime(400);
+    });
+    expect(seek).toHaveBeenCalledTimes(1);
+    expect(seek).toHaveBeenCalledWith(130);
+
     act(() => tree.unmount());
   });
 });

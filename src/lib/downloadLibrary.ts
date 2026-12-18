@@ -31,14 +31,7 @@ const getSeasonNumber = (item: DownloadItem): number => {
   return match ? Number(match[0]) : 0;
 };
 
-const getEpisodeNumber = (item: DownloadItem): number => {
-  const parsedNumber = extractEpisodeNumberFromName(
-    item.episodeName,
-    item.seasonTitle,
-  );
-  if (parsedNumber !== undefined) {
-    return parsedNumber;
-  }
+const fallbackEpisodeNumber = (item: DownloadItem): number => {
   const idMatch = item.id.match(/_E(\d+)$/);
   if (idMatch) {
     return Number(idMatch[1]);
@@ -52,17 +45,27 @@ const getEpisodeNumber = (item: DownloadItem): number => {
 };
 
 export const sortDownloadedEpisodes = (items: DownloadItem[]): DownloadItem[] =>
-  [...items].sort((a, b) => {
-    const seasonDifference = getSeasonNumber(a) - getSeasonNumber(b);
-    if (seasonDifference !== 0) {
-      return seasonDifference;
-    }
-    if (a.episodeIndex !== undefined && b.episodeIndex !== undefined) {
-      return a.episodeIndex - b.episodeIndex;
-    }
-    const episodeDifference = getEpisodeNumber(a) - getEpisodeNumber(b);
-    return episodeDifference || a.createdAt - b.createdAt;
-  });
+  items
+    .map(item => {
+      // Use a consistent key even when only some rows have episode numbers.
+      const fallback = fallbackEpisodeNumber(item);
+      return {
+        item,
+        season: getSeasonNumber(item),
+        episode:
+          extractEpisodeNumberFromName(item.episodeName, item.seasonTitle) ??
+          (item.episodeIndex !== undefined ? item.episodeIndex + 1 : fallback),
+        fallback,
+      };
+    })
+    .sort((a, b) =>
+      a.season - b.season ||
+      a.episode - b.episode ||
+      (a.item.episodeIndex ?? Infinity) - (b.item.episodeIndex ?? Infinity) ||
+      a.fallback - b.fallback ||
+      a.item.createdAt - b.item.createdAt,
+    )
+    .map(({item}) => item);
 
 export const groupCompletedDownloads = (
   items: DownloadItem[],

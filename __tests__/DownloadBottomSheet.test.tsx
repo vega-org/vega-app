@@ -1,3 +1,6 @@
+jest.mock('../src/lib/downloadRangeProbe', () => ({probeDownload: async () => ({ranges: false})}));
+jest.mock('@dr.pogodin/react-native-fs', () => ({}));
+jest.mock('expo-file-system/legacy', () => ({}));
 import {describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';

@@ -38,6 +38,9 @@ jobs:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
       OTA_REPO: vega-org/vega-ota
+      MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+      ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
+      TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -1,3 +1,7 @@
+jest.mock('../src/lib/zustand/navigationPreferencesStore', () => (select: any) => select({}));
+jest.mock('../src/lib/services/ProviderManager', () => ({}));
+jest.mock('@dr.pogodin/react-native-fs', () => ({}));
+jest.mock('expo-file-system/legacy', () => ({}));
 jest.mock('react-native-mmkv-storage', () => ({
   MMKVLoader: class {
     withInstanceID() {
@@ -66,6 +70,7 @@ jest.mock('react-native-markdown-display', () => {
   const {Text} = require('react-native');
   return {
     __esModule: true,
+    MarkdownIt: () => ({}),
     default: ({children}: {children: React.ReactNode}) =>
       React.createElement(Text, null, children),
   };

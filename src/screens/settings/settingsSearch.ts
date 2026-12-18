@@ -31,6 +31,26 @@ const entries: SearchEntry[] = [
   {label: 'Route torrents via WARP', page: 'Network', route: 'Settings', keywords: 'warp torrent p2p socks5 vpn proxy network', androidOnly: true},
   {label: 'Torrent WARP kill switch', page: 'Network', route: 'Settings', keywords: 'warp torrent kill switch leak ip vpn p2p block pause network', androidOnly: true},
   {label: 'Provider Manager', page: 'Provider tools', route: 'Extensions', keywords: 'extensions install sources repositories'},
+  ...['Combine MAL & AniList', 'Automatic tracking', 'Require per-title opt-in', 'Confirm guessed episodes'].map(
+    (label): SearchEntry => ({label, page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking'}),
+  ),
+  {label: 'Social & Tracking', page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking scrobble account login ratings history'},
+  {
+    label: 'Discord Presence',
+    page: 'Social & Tracking',
+    route: 'DiscordPresence',
+    keywords: 'discord rich presence rpc activity status watching',
+    androidOnly: true,
+  },
+  ...['Discord activity', "Show what I'm watching"].map(
+    (label): SearchEntry => ({
+      label,
+      page: 'Social & Tracking',
+      route: 'DiscordPresence',
+      keywords: 'discord rich presence rpc activity status watching nsfw',
+      androidOnly: true,
+    }),
+  ),
   {label: 'Followed shows', page: 'Updates', route: 'FollowedShows', keywords: 'subscribe follow episode notifications bell schedule'},
   ...['Automatic updates', 'Custom schedule', 'Check on Wi-Fi only', 'Check now', 'Last background check',
     'Unfollow when removed from Library', 'Unfollow when removed from Continue Watching'].map(
@@ -67,9 +87,17 @@ const entries: SearchEntry[] = [
       androidOnly: label === 'Launcher icon',
     }),
   ),
-  ...['Tab bar labels', 'Hide downloads tab', 'Hamburger menu', 'Continue watching'].map(
+  ...['Tab bar labels', 'Hamburger menu', 'Continue watching'].map(
     (label): SearchEntry => ({label, page: 'Appearance', route: 'Appearance'}),
   ),
+  {label: 'Show hero', page: 'Appearance', route: 'Appearance', keywords: 'feed hero banner metadata featured'},
+  {label: 'Show search', page: 'Appearance', route: 'Appearance', keywords: 'feed search bar tmdb'},
+  {
+    label: 'Navigation tabs',
+    page: 'Appearance',
+    route: 'Appearance',
+    keywords: 'rearrange reorder hide downloads tab home feed search library navigation bar',
+  },
   {label: 'Bottom bar style', page: 'Appearance', route: 'Appearance', keywords: 'ios glass material navigation style', phoneOnly: true},
   {label: 'Hide glass bar on subpages', page: 'Appearance', route: 'Appearance', keywords: 'glass bottom bar navigation hide subpages detail pages', phoneOnly: true},
   ...['Preferences', 'Auto update providers', 'Hide NSFW providers', 'Hide NSFW from Continue Watching', 'Provider verification windows', 'Haptic feedback',
@@ -112,6 +140,7 @@ const entries: SearchEntry[] = [
     (label): SearchEntry => ({label, page: 'Player settings', route: 'PlayerSettings', phoneOnly: true}),
   ),
   {label: 'Control layout', page: 'Player settings', route: 'PlayerControlSettings', keywords: 'rearrange buttons player controls'},
+  {label: 'Controls opacity', page: 'Player settings', route: 'PlayerSettings', keywords: 'player controls transparency alpha hdr dv buttons'},
   ...['Subtitle style', 'Font size', 'Font style', 'Text color', 'Edge & shadow effect',
     'Outline & shadow color', 'Outline & shadow size', 'Text opacity', 'Background opacity',
     'Bottom elevation', 'Reset to defaults'].map(

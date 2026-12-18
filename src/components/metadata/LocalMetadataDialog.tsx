@@ -16,18 +16,60 @@ import {isTV} from '../../lib/tv';
 import {TVFocusable, TVFocusGuide} from '../tv';
 import AppText from '../ui/Text';
 
+function LocalMenuRow({
+  label,
+  accessibilityLabel,
+  onPress,
+  color,
+  disabled = false,
+  preferredFocus = false,
+}: {
+  label: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+  color: string;
+  disabled?: boolean;
+  preferredFocus?: boolean;
+}) {
+  return (
+    <TVFocusable
+      hasTVPreferredFocus={preferredFocus}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || label}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        minHeight: 48,
+        paddingHorizontal: 16,
+        justifyContent: 'center',
+      }}>
+      <AppText style={{color}}>{label}</AppText>
+    </TVFocusable>
+  );
+}
+
 export default function LocalMetadataDialog({
   visible,
   onClose,
   title,
   onRescan,
   rescanning = false,
+  externalServiceLabel,
+  onOpenExternal,
+  onShareTitle,
+  onChangeLinkedSource,
+  onUnlinkSource,
 }: {
   visible: boolean;
   onClose: () => void;
   title: LocalTitle;
   onRescan?: () => void;
   rescanning?: boolean;
+  externalServiceLabel?: string;
+  onOpenExternal?: () => void;
+  onShareTitle?: () => void;
+  onChangeLinkedSource?: () => void;
+  onUnlinkSource?: () => void;
 }) {
   const colors = useM3Colors();
   const insets = useSafeAreaInsets();
@@ -99,49 +141,74 @@ export default function LocalMetadataDialog({
               backgroundColor: colors.surfaceContainerHigh,
               elevation: 8,
             }}>
-            <TVFocusable
-              hasTVPreferredFocus={isTV}
-              accessibilityRole="button"
-              accessibilityLabel="Edit metadata"
+            <LocalMenuRow
+              preferredFocus={isTV}
+              label="Edit metadata"
+              color={colors.onSurface}
               onPress={() => setPicker(true)}
-              style={{
-                minHeight: 48,
-                paddingHorizontal: 16,
-                justifyContent: 'center',
-              }}>
-              <AppText style={{color: colors.onSurface}}>Edit metadata</AppText>
-            </TVFocusable>
-            {onRescan && <TVFocusable
-              accessibilityRole="button"
-              accessibilityLabel="Rescan folder"
-              disabled={rescanning}
-              onPress={() => {
-                if (rescanning) return;
-                onClose();
-                onRescan();
-              }}
-              style={{minHeight: 48, paddingHorizontal: 16, justifyContent: 'center'}}>
-              <AppText style={{color: colors.onSurface}}>
-                {rescanning ? 'Rescanning…' : 'Rescan folder'}
-              </AppText>
-            </TVFocusable>}
+            />
+            {onRescan && (
+              <LocalMenuRow
+                accessibilityLabel="Rescan folder"
+                label={rescanning ? 'Rescanningâ€¦' : 'Rescan folder'}
+                disabled={rescanning}
+                color={colors.onSurface}
+                onPress={() => {
+                  if (rescanning) return;
+                  onClose();
+                  onRescan();
+                }}
+              />
+            )}
             {title.metadata && (
-              <TVFocusable
-                accessibilityRole="button"
-                accessibilityLabel="Use folder and file names"
+              <LocalMenuRow
+                label="Use folder and file names"
+                color={colors.onSurface}
                 onPress={() => {
                   update({metadata: undefined, useMetadataTitles: false});
                   onClose();
                 }}
-                style={{
-                  minHeight: 48,
-                  paddingHorizontal: 16,
-                  justifyContent: 'center',
-                }}>
-                <AppText style={{color: colors.onSurface}}>
-                  Use folder and file names
-                </AppText>
-              </TVFocusable>
+              />
+            )}
+            {onOpenExternal && externalServiceLabel && (
+              <LocalMenuRow
+                label={`Open on ${externalServiceLabel}`}
+                color={colors.onSurface}
+                onPress={() => {
+                  onClose();
+                  onOpenExternal();
+                }}
+              />
+            )}
+            {onShareTitle && (
+              <LocalMenuRow
+                label="Share title"
+                color={colors.onSurface}
+                onPress={() => {
+                  onClose();
+                  onShareTitle();
+                }}
+              />
+            )}
+            {onChangeLinkedSource && (
+              <LocalMenuRow
+                label="Change linked source"
+                color={colors.onSurface}
+                onPress={() => {
+                  onClose();
+                  onChangeLinkedSource();
+                }}
+              />
+            )}
+            {onUnlinkSource && (
+              <LocalMenuRow
+                label="Unlink source"
+                color={colors.error || colors.onSurface}
+                onPress={() => {
+                  onClose();
+                  onUnlinkSource();
+                }}
+              />
             )}
           </TVFocusGuide>
         </View>

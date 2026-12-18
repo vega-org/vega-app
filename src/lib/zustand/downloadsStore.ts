@@ -48,7 +48,11 @@ export interface DownloadItem {
   seasonTitle?: string;
   episodeIndex?: number;
   type: 'movie' | 'series';
+  isAnime?: boolean;
   imdbId?: string;
+  tmdbId?: number | string;
+  seasonNumber?: number;
+  episodeNumber?: number;
   url: string;
   poster?: string;
   background?: string;
@@ -97,7 +101,11 @@ export type DownloadMediaInput = Pick<
   | 'seasonTitle'
   | 'episodeIndex'
   | 'type'
+  | 'isAnime'
   | 'imdbId'
+  | 'tmdbId'
+  | 'seasonNumber'
+  | 'episodeNumber'
   | 'poster'
   | 'background'
   | 'synopsis'

@@ -1,9 +1,13 @@
+jest.mock('../src/lib/quickDownload', () => ({queueQuickDownload: jest.fn()}));
+jest.mock('@dr.pogodin/react-native-fs', () => ({}));
+jest.mock('expo-file-system/legacy', () => ({}));
 import {DeviceEventEmitter} from 'react-native';
 
 jest.mock('../src/lib/storage/StorageService', () => {
   const store = new Map<string, unknown>();
   const cacheStore = new Map<string, string>();
   return {
+    registerStorageClearHook: jest.fn(),
     createZustandStorage: () => ({getItem: () => null, setItem: jest.fn(), removeItem: jest.fn()}),
     cacheStorage: {
       __clear: () => cacheStore.clear(),

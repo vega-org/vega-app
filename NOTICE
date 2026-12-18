@@ -1,17 +1,28 @@
-Vega
-Copyright (c) 2026 [LICENSOR NAME]
+Vega Mobile
 
-Starting after commit 9ccc0c8 (2026-10-02), Vega is licensed under the
-PolyForm Noncommercial License 1.0.0. See LICENSE. Commercial licenses are
-available on request.
+Based on Vega, developed by Vega Org and its contributors.
+https://github.com/vega-org/vega-app
 
-Earlier versions, up to and including commit 9ccc0c8, were released under the
-Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0). That license
-still applies to copies of those versions.
+Copyright in each contribution remains with its respective rights holder.
+Contributor history is available at https://github.com/vega-org/vega-app/graphs/contributors
+and in the Git history of the corresponding revision.
 
-Portions of this software were contributed by third parties under the Apache
-License 2.0 and remain under that license. Their copyright belongs to their
-respective authors; see the git history for attribution.
+The Vega Noncommercial Share-Alike License 1.0 applies only to material
+offered under it by the relevant rights holders. See LICENSE. For licensing
+inquiries, contact the project maintainers through https://github.com/vega-org.
 
-This software includes third-party libraries, such as FFmpeg, libtorrent and
-React Native, under their own licenses.
+Licensing history
+
+Versions through commit 9ccc0c8 (2026-10-02) were released under Apache 2.0.
+Apache-licensed contributions retain their original terms and notices.
+See licenses/Apache-2.0.txt.
+
+The transition to PolyForm Noncommercial 1.0.0 began at commit 55ec3cb2.
+Copies released under those terms remain covered by them. The historical
+notice and license are in licenses/PolyForm-Noncommercial-1.0.0-historical.txt.
+The new terms do not retroactively replace either earlier grant.
+
+Third-party components include FFmpeg, libtorrent and React Native.
+See licenses/SOURCES.md for playback component sources and notices.
+Versions that include AniBridge mappings provide the mapping project's
+license in mappings/LICENSE-AniBridge.

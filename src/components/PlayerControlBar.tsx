@@ -16,6 +16,7 @@ import {readableOnColor} from '../theme/seeds';
 import TVFocusPressable from './tv/TVFocusPressable';
 import {PlayerControlId} from '../lib/player/controlLayout';
 import {
+  controlForegroundColor,
   defaultPlayerControlStyle,
   PlayerControlStyle,
 } from '../lib/player/controlStyle';
@@ -127,6 +128,7 @@ export default function PlayerControlBar({
     },
     [onEntryHandle],
   );
+  const controlColor = controlForegroundColor(appearance.controlOpacity);
   const visible = ids
     .map(id => controls.find(control => control.id === id))
     .filter((control): control is PlayerControl => Boolean(control?.visible));
@@ -158,12 +160,16 @@ export default function PlayerControlBar({
             ? 'p-2 items-center justify-center rounded-full'
             : 'flex-row items-center justify-center gap-1.5 px-1.5 py-1'
         }>
-        <PlayerControlIcon control={control} size={24 * appearance.scale} />
+        <PlayerControlIcon
+          control={control}
+          size={24 * appearance.scale}
+          color={controlColor}
+        />
         {!top && appearance.labels !== 'hidden' && (
           <Text
             numberOfLines={1}
             style={{
-              color: PLAYER_CONTROL_COLOR,
+              color: controlColor,
               fontSize: 12 * appearance.scale,
               fontWeight: '500',
               flexShrink: 0,

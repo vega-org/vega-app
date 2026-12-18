@@ -1,52 +1,81 @@
-import React, {useState} from 'react';
+import React from 'react';
 import {
+  Animated,
   Pressable,
   TouchableOpacity,
-  View,
   type TouchableOpacityProps,
 } from 'react-native';
 import {isTV, TV_FOCUS_BORDER_WIDTH} from '../../lib/tv/constants';
+import {useTVFocusAnimation} from '../../lib/tv/useTVFocusAnimation';
 
 export interface TVTouchableProps extends TouchableOpacityProps {
   className?: string;
   focusBorderColor?: string;
   focusBorderRadius?: number;
+  focusScale?: number;
   hasTVPreferredFocus?: boolean;
 }
 
-/**
- * Drop-in TouchableOpacity that shows a focus ring on TV.
- *
- * Uses no theme or navigation context, so it also works inside error
- * boundaries and dialogs mounted outside the providers.
- */
-const TVTouchable = ({
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+const MobileTouchable = ({
   children,
   style,
-  focusBorderColor = '#FFFFFF',
-  focusBorderRadius = 8,
+  focusBorderColor: _focusBorderColor,
+  focusBorderRadius: _focusBorderRadius,
+  focusScale: _focusScale,
+  hasTVPreferredFocus: _hasTVPreferredFocus,
   activeOpacity,
   onFocus,
   onBlur,
   ...props
-}: TVTouchableProps) => {
-  const [focused, setFocused] = useState(false);
+}: TVTouchableProps) => (
+  <TouchableOpacity
+    {...props}
+    activeOpacity={activeOpacity}
+    onFocus={onFocus}
+    onBlur={onBlur}
+    style={style}>
+    {children}
+  </TouchableOpacity>
+);
 
-  if (!isTV) {
-    return (
-      <TouchableOpacity
-        {...props}
-        activeOpacity={activeOpacity}
-        onFocus={onFocus}
-        onBlur={onBlur}
-        style={style}>
-        {children}
-      </TouchableOpacity>
-    );
-  }
+/**
+ * Drop-in TouchableOpacity that shows a smooth focus ring on TV.
+ *
+ * Uses no theme or navigation context, so it also works inside error
+ * boundaries and dialogs mounted outside the providers.
+ */
+const TVTouchableImpl = ({
+  children,
+  style,
+  focusBorderColor = '#FFFFFF',
+  focusBorderRadius = 8,
+  focusScale = 1.03,
+  activeOpacity: _activeOpacity,
+  onFocus,
+  onBlur,
+  onPressIn,
+  onPressOut,
+  ...props
+}: TVTouchableProps) => {
+  const {
+    focused,
+    scale,
+    borderOpacity,
+    handleFocus,
+    handleBlur,
+    handlePressIn,
+    handlePressOut,
+  } = useTVFocusAnimation({
+    focusScale,
+    pressMinScale: 0.94,
+    pressScaleFactor: 0.96,
+    disabled: Boolean(props.disabled),
+  });
 
   return (
-    <Pressable
+    <AnimatedPressable
       {...(props as any)}
       // Keep a focused button focusable when it turns disabled, or focus is
       // lost. Presses stay blocked.
@@ -54,33 +83,46 @@ const TVTouchable = ({
       onPress={props.disabled ? undefined : props.onPress}
       onLongPress={props.disabled ? undefined : props.onLongPress}
       focusable={!props.disabled || focused}
+      onPressIn={event => {
+        handlePressIn();
+        onPressIn?.(event as any);
+      }}
+      onPressOut={event => {
+        handlePressOut();
+        onPressOut?.(event as any);
+      }}
       onFocus={event => {
-        setFocused(true);
+        handleFocus();
         onFocus?.(event);
       }}
       onBlur={event => {
-        setFocused(false);
+        handleBlur();
         onBlur?.(event);
       }}
-      style={style}>
+      style={[
+        style,
+        {transform: [{scale}]},
+        focused ? {zIndex: 999} : undefined,
+      ]}>
       {children}
-      {focused ? (
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            borderRadius: focusBorderRadius,
-            borderWidth: TV_FOCUS_BORDER_WIDTH,
-            borderColor: focusBorderColor,
-          }}
-        />
-      ) : null}
-    </Pressable>
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          borderRadius: focusBorderRadius,
+          borderWidth: TV_FOCUS_BORDER_WIDTH,
+          borderColor: focusBorderColor,
+          opacity: borderOpacity,
+        }}
+      />
+    </AnimatedPressable>
   );
 };
+
+const TVTouchable = isTV ? TVTouchableImpl : MobileTouchable;
 
 export default TVTouchable;

@@ -233,11 +233,18 @@ it('saves style choices immediately and sliders when interaction finishes', () =
   press('Style'); press('Short'); press('Right');
   expect(onSave.mock.calls.at(-1)![2]).toEqual(expect.objectContaining({labels: 'short', alignment: 'right'}));
   onSave.mockClear();
-  const opacity = tree.root.findAllByType('Slider' as any)[0];
-  act(() => opacity.props.onValueChange(0.5));
+  const sliders = tree.root.findAllByType('Slider' as any);
+  const bgOpacity = sliders[0];
+  act(() => bgOpacity.props.onValueChange(0.5));
   expect(onSave).not.toHaveBeenCalled();
-  act(() => opacity.props.onValueChangeFinished());
+  act(() => bgOpacity.props.onValueChangeFinished());
   expect(onSave.mock.calls.at(-1)![2].backgroundOpacity).toBe(0.5);
+  onSave.mockClear();
+  const controlsOpacity = sliders[1];
+  act(() => controlsOpacity.props.onValueChange(0.65));
+  expect(onSave).not.toHaveBeenCalled();
+  act(() => controlsOpacity.props.onValueChangeFinished());
+  expect(onSave.mock.calls.at(-1)![2].controlOpacity).toBe(0.65);
   act(() => tree.unmount());
 });
 

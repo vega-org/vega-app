@@ -2,41 +2,44 @@ import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
 
-const mockStorageMap = new Map<string, any>();
-
 jest.mock('@dr.pogodin/react-native-fs', () => ({}));
 jest.mock('expo-file-system/legacy', () => ({}));
 
-jest.mock('react-native-mmkv-storage', () => ({
-  MMKVLoader: class {
-    withInstanceID() {
-      return this;
-    }
-    initialize() {
-      return {
-        getBool: (key: string, defaultValue = false) => {
-          return mockStorageMap.has(key)
-            ? mockStorageMap.get(key)
-            : defaultValue;
-        },
-        setBool: (key: string, value: boolean) => {
-          mockStorageMap.set(key, value);
-          return true;
-        },
-        getString: (key: string, defaultValue = '') => {
-          return mockStorageMap.has(key)
-            ? mockStorageMap.get(key)
-            : defaultValue;
-        },
-        setString: (key: string, value: string) => {
-          mockStorageMap.set(key, value);
-          return true;
-        },
-        clearStore: () => mockStorageMap.clear(),
-      };
-    }
-  },
-}));
+jest.mock('react-native-mmkv-storage', () => {
+  const mockStorageMap = new Map<string, any>();
+  return {
+    mockStorageMap,
+    MMKVLoader: class {
+      withInstanceID() {
+        return this;
+      }
+      initialize() {
+        return {
+          getBool: (key: string, defaultValue = false) => {
+            return mockStorageMap.has(key)
+              ? mockStorageMap.get(key)
+              : defaultValue;
+          },
+          setBool: (key: string, value: boolean) => {
+            mockStorageMap.set(key, value);
+            return true;
+          },
+          getString: (key: string, defaultValue = '') => {
+            return mockStorageMap.has(key)
+              ? mockStorageMap.get(key)
+              : defaultValue;
+          },
+          setString: (key: string, value: string) => {
+            mockStorageMap.set(key, value);
+            return true;
+          },
+          clearStore: () => mockStorageMap.clear(),
+        };
+      }
+    },
+  };
+});
+
 
 import {Seekbar} from '../src/components/media-console/components/Seekbar';
 import {formatTime, calculateTime} from '../src/components/media-console/utils';

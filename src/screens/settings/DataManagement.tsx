@@ -34,6 +34,8 @@ import {
   clearAllMMKVStorage,
   settingsStorage,
 } from '../../lib/storage';
+import {clearMappings} from '../../lib/tracking/mappings';
+import {clearTrackingStorage} from '../../lib/tracking/storage';
 import {
   clearSyncedWatchProgress,
   syncFromSharedFolder,
@@ -157,7 +159,10 @@ export default function DataManagement({navigation}: Props) {
   }, []);
 
   const eraseAllLocalData = useCallback(async () => {
+    // The database filename depends on the digest stored in MMKV.
+    clearMappings();
     clearAllMMKVStorage();
+    clearTrackingStorage();
     await clearMigrationSnapshot().catch(() => {});
     await reloadApp('All MMKV storage erased');
   }, [reloadApp]);

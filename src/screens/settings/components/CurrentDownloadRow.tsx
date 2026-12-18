@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Image, Text, View} from 'react-native';
 import Animated, {
   Easing,
@@ -8,7 +8,9 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import {Swipeable} from 'react-native-gesture-handler';
 import {TVFocusable} from '../../../components/tv';
+import {isTV} from '../../../lib/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {
   formatDownloadBytes,
@@ -39,6 +41,44 @@ const statusLabels: Record<DownloadStatus, string> = {
   missing: 'Missing',
   canceling: 'Canceling',
 };
+
+const SWIPE_ACTION_WIDTH = 84;
+
+type SwipeActionIcon = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+const renderSwipeAction = (
+  icon: SwipeActionIcon,
+  label: string,
+  color: string,
+  backgroundColor: string,
+  onPress: () => void,
+  testID?: string,
+): React.ReactElement => (
+  <TVFocusable
+    key={testID ?? label}
+    testID={testID}
+    registerScreenFocus={false}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    onPress={onPress}
+    borderRadius={0}
+    style={{
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor,
+      width: SWIPE_ACTION_WIDTH,
+      paddingVertical: 16,
+      paddingHorizontal: 8,
+    }}>
+    <MaterialCommunityIcons name={icon} size={24} color={color} />
+    <Text
+      className="mt-1 text-xs font-medium"
+      numberOfLines={1}
+      style={{color}}>
+      {label}
+    </Text>
+  </TVFocusable>
+);
 
 const getSubtitle = (item: DownloadItem): string => {
   if (item.type === 'movie') {
@@ -111,9 +151,92 @@ const CurrentDownloadRow = ({
     setExpanded(value => !value);
   };
 
-  return (
+  const swipeableRef = useRef<Swipeable>(null);
+
+  const runAndClose = useCallback(
+    (action: () => void) => () => {
+      swipeableRef.current?.close();
+      action();
+    },
+    [],
+  );
+
+  // Build right swipe actions (primary actions - swipe left to reveal)
+  const rightActions = useMemo(() => {
+    const actions: React.ReactElement[] = [];
+    if (
+      item.canPause &&
+      (item.status === 'downloading' || item.status === 'starting')
+    ) {
+      actions.push(
+        renderSwipeAction(
+          'pause',
+          'Pause',
+          colors.onSecondaryContainer,
+          colors.secondaryContainer,
+          runAndClose(onPause),
+          `swipe-pause-${item.id}`,
+        ),
+      );
+    } else if (item.canResume && item.status === 'paused') {
+      actions.push(
+        renderSwipeAction(
+          'play',
+          'Resume',
+          colors.onSecondaryContainer,
+          colors.secondaryContainer,
+          runAndClose(onResume),
+          `swipe-resume-${item.id}`,
+        ),
+      );
+    }
+    if (canCancel) {
+      actions.push(
+        renderSwipeAction(
+          'close',
+          'Cancel',
+          colors.onErrorContainer,
+          colors.errorContainer,
+          runAndClose(onCancel),
+          `swipe-cancel-${item.id}`,
+        ),
+      );
+    }
+    return actions;
+  }, [item.canPause, item.canResume, item.id, item.status, canCancel, colors, onPause, onResume, onCancel, runAndClose]);
+
+  // Build left swipe actions (secondary actions - swipe right to reveal)
+  const leftActions = useMemo(() => {
+    const actions: React.ReactElement[] = [];
+    if (item.status === 'queued') {
+      actions.push(
+        renderSwipeAction(
+          'play-circle-outline',
+          'Start',
+          colors.onSecondaryContainer,
+          colors.secondaryContainer,
+          runAndClose(onStartNow),
+          `swipe-start-${item.id}`,
+        ),
+      );
+    } else if (failed && item.retryable) {
+      actions.push(
+        renderSwipeAction(
+          'refresh',
+          'Retry',
+          colors.onSecondaryContainer,
+          colors.secondaryContainer,
+          runAndClose(onRetry),
+          `swipe-retry-${item.id}`,
+        ),
+      );
+    }
+    return actions;
+  }, [item.id, item.retryable, item.status, failed, colors, onStartNow, onRetry, runAndClose]);
+
+  const card = (
     <View
-      className="mb-3 p-3"
+      className={isTV ? 'mb-3 p-3' : 'p-3'}
       style={{
         backgroundColor: colors.surfaceContainerHigh,
         borderColor: colors.outlineVariant,
@@ -393,6 +516,33 @@ const CurrentDownloadRow = ({
         )}
       </View>
     </View>
+  );
+
+  if (isTV || (rightActions.length === 0 && leftActions.length === 0)) {
+    return isTV ? card : <View className="mb-3">{card}</View>;
+  }
+
+  return (
+    <Swipeable
+      ref={swipeableRef}
+      renderRightActions={
+        rightActions.length > 0
+          ? () => <View style={{flexDirection: 'row'}}>{rightActions}</View>
+          : undefined
+      }
+      renderLeftActions={
+        leftActions.length > 0
+          ? () => <View style={{flexDirection: 'row'}}>{leftActions}</View>
+          : undefined
+      }
+      leftThreshold={SWIPE_ACTION_WIDTH}
+      rightThreshold={SWIPE_ACTION_WIDTH}
+      overshootLeft={false}
+      overshootRight={false}
+      friction={2}
+      containerStyle={{marginBottom: 12, borderRadius: 20, overflow: 'hidden'}}>
+      {card}
+    </Swipeable>
   );
 };
 

@@ -60,6 +60,7 @@ interface SeekButtonProps {
   disabled?: boolean;
   resetControlTimeout?: () => void;
   size?: number;
+  controlOpacity?: number;
   /**
    * Accumulated seek time coming from the double-tap gesture. Drives the
    * label (+10 → +20 → +30) and replays the spring on every change.
@@ -79,6 +80,7 @@ export const SeekButton = ({
   disabled,
   resetControlTimeout,
   size = 54,
+  controlOpacity = 1,
   skipTime = 0,
   visible = true,
 }: SeekButtonProps) => {
@@ -278,7 +280,7 @@ export const SeekButton = ({
   );
 
   const isActive = displaySkip > 0;
-  const color = isActive ? '#FFFFFF' : 'rgba(255,255,255,0.92)';
+  const color = '#FFFFFF';
 
   const labelTextStyle = useMemo(
     () => ({
@@ -303,7 +305,7 @@ export const SeekButton = ({
       <Control
         disabled={disabled}
         callback={handlePress}
-        style={styles.control}
+        style={{opacity: controlOpacity}}
         accessibilityRole="button"
         accessibilityLabel={`${
           isForward ? 'Forward' : 'Rewind'
@@ -334,6 +336,7 @@ interface SeekControlsProps {
   skipFeedbackLeft?: number;
   skipFeedbackRight?: number;
   size?: number;
+  controlOpacity?: number;
 }
 
 /**
@@ -350,6 +353,7 @@ export const SeekControls = ({
   skipFeedbackLeft = 0,
   skipFeedbackRight = 0,
   size = 54,
+  controlOpacity = 1,
 }: SeekControlsProps) => (
   // While the controls are hidden the layer must not swallow taps, otherwise
   // the gesture surface underneath never sees the double tap.
@@ -360,6 +364,7 @@ export const SeekControls = ({
       direction="backward"
       seekSeconds={seekSeconds}
       size={size}
+      controlOpacity={controlOpacity}
       disabled={!showControls}
       visible={showControls || skipFeedbackLeft > 0}
       skipTime={skipFeedbackLeft}
@@ -371,6 +376,7 @@ export const SeekControls = ({
       direction="forward"
       seekSeconds={seekSeconds}
       size={size}
+      controlOpacity={controlOpacity}
       disabled={!showControls}
       visible={showControls || skipFeedbackRight > 0}
       skipTime={skipFeedbackRight}
@@ -396,8 +402,5 @@ const styles = {
   // positions they had inside the PlayPause row.
   spacer: {
     width: '35%' as const,
-  },
-  control: {
-    opacity: 0.94,
   },
 };

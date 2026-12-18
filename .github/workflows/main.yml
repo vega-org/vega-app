@@ -129,6 +129,9 @@ jobs:
       contents: write
     env:
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID }}
+      ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
+      TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
       PROXY_API_URL: ${{ secrets.PROXY_API_URL }}
 
     steps:

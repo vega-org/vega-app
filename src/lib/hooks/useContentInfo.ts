@@ -1,4 +1,5 @@
 import {useEffect} from 'react';
+import type {ExternalListRouteContext} from '../library/externalListTypes';
 import useMetadataOverrideStore, {metadataOverrideKey, applyMetadataOverride} from '../zustand/metadataOverrideStore';
 import useLocalContentStore from '../zustand/localContentStore';
 import {localContentId, localContentInfo} from '../localContent/library';
@@ -46,7 +47,7 @@ export const useContentInfo = (link: string, providerValue: string, enabled = tr
         provider: providerValue,
         signal,
       });
-      if (!data || (!data?.title && !data?.synopsis && !data?.image)) {
+      if (!data || (!data?.title && !data?.synopsis && !data?.image && !data?.linkList?.length)) {
         throw new Error('Error: No data returned from provider');
       }
 
@@ -123,7 +124,9 @@ export const useEnhancedMetadata = (
 };
 
 // Combined hook for both info and metadata
-export const useContentDetails = (link: string, providerValue: string) => {
+export const useContentDetails = (
+  link: string, providerValue: string, imported?: ExternalListRouteContext,
+) => {
   const localId = localContentId(link);
   const localTitle = useLocalContentStore(state => state.titles.find(title => title.id === localId));
   // First, get the basic content info
@@ -136,7 +139,50 @@ export const useContentDetails = (link: string, providerValue: string) => {
   } = useContentInfo(link, providerValue, !localId);
 
   const manualMetadata = useMetadataOverrideStore(state => state.overrides[metadataOverrideKey(providerValue, link)]);
-  const info = providerInfo ? applyMetadataOverride(providerInfo, manualMetadata) : undefined;
+  const source = !localId && !manualMetadata ? imported : undefined;
+  const candidate = source?.tmdbId || (source?.service === 'tmdb' ? Number(source.remoteId) : undefined);
+  const tmdbId = candidate && Number.isSafeInteger(candidate) && candidate > 0 ? candidate : undefined;
+  const sourceImdb = source?.imdbId?.trim().toLowerCase();
+  const exactImdb = sourceImdb && /^tt\d+$/.test(sourceImdb) ? sourceImdb : undefined;
+  // Never substitute a title search result for the user's selected entry.
+  const lookup = source && (tmdbId || exactImdb)
+    ? {...source, imdbId: exactImdb, tmdbId,
+      key: ['import', source.kind, tmdbId || '', exactImdb || ''].join(':')}
+    : undefined;
+  const importedMeta = useQuery({
+    queryKey: ['importMetadata', lookup?.key],
+    enabled: !!lookup,
+    queryFn: ({signal}) => {
+      const api = require('../feed/feedHeroApi') as typeof import('../feed/feedHeroApi');
+      return api.fetchFeedHeroMetadata(lookup!, signal, true);
+    },
+    initialData: () => {
+      if (!lookup) return;
+      const api = require('../feed/feedHeroApi') as typeof import('../feed/feedHeroApi');
+      return api.readStoredFeedHeroMetadata(lookup.key);
+    },
+    initialDataUpdatedAt: 0,
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  });
+  const details = lookup ? importedMeta.data : undefined;
+  const base = providerInfo ? applyMetadataOverride(providerInfo, manualMetadata) : undefined;
+  const rating = Number(details?.rating || source?.rating);
+  const conflictingIds = (tmdbId && base?.tmdbId && String(tmdbId) !== String(base.tmdbId)) ||
+    (exactImdb && base?.imdbId && exactImdb !== base.imdbId);
+  const info = base && source ? {
+    ...base,
+    title: details?.title || source.title || base.title,
+    type: base.type || source.kind,
+    isAnime: source.service === 'myanimelist' || source.service === 'anilist' || base.isAnime,
+    imdbId: exactImdb || details?.imdbId || (conflictingIds ? undefined : base.imdbId),
+    tmdbId: lookup?.tmdbId || details?.tmdbId || (conflictingIds ? undefined : base.tmdbId),
+    poster: details?.poster || source.poster || base.poster,
+    image: details?.background || base.image || source.poster || details?.poster || base.poster || '',
+    logo: details?.logo || base.logo,
+    synopsis: details?.description || base.synopsis,
+    rating: Number.isFinite(rating) && rating > 0 ? rating.toFixed(1) : base.rating,
+  } : base;
   const imdbId = info?.imdbId || '';
   const contentType = info?.type || '';
   const shouldPopulateMeta = !manualMetadata && info?.populateMeta === true;
@@ -148,9 +194,19 @@ export const useContentDetails = (link: string, providerValue: string) => {
     isFetching: enhancedMetaFetching,
     refetch: refetchMeta,
   } = useEnhancedMetadata(imdbId, contentType, shouldPopulateMeta);
-  const meta = manualMetadata ? {...manualMetadata, name: manualMetadata.title, imdbRating: manualMetadata.rating} : shouldPopulateMeta ? enhancedMeta : null;
-  const metaLoading = shouldPopulateMeta && enhancedMetaLoading;
-  const metaFetching = shouldPopulateMeta && enhancedMetaFetching;
+  const fallback = shouldPopulateMeta ? enhancedMeta : null;
+  const meta = manualMetadata
+    ? {...manualMetadata, name: manualMetadata.title, imdbRating: manualMetadata.rating}
+    : source ? {
+        ...fallback,
+        name: info?.title, poster: info?.poster, background: details?.background || fallback?.background,
+        logo: details?.logo || fallback?.logo || info?.logo,
+        description: details?.description || fallback?.description || info?.synopsis,
+        genres: details?.genres?.length ? details.genres : fallback?.genres,
+        year: details?.year || source.year || fallback?.year, imdbRating: info?.rating || fallback?.imdbRating,
+      } : fallback;
+  const metaLoading = importedMeta.isLoading || (shouldPopulateMeta && enhancedMetaLoading);
+  const metaFetching = importedMeta.isFetching || (shouldPopulateMeta && enhancedMetaFetching);
 
   if (localId) {
     return {
@@ -187,6 +243,7 @@ export const useContentDetails = (link: string, providerValue: string) => {
     error: infoError,
     refetch: async () => {
       await refetchInfo();
+      if (lookup) await importedMeta.refetch();
       if (shouldPopulateMeta && imdbId && contentType) {
         await refetchMeta();
       }

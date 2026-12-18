@@ -47,7 +47,6 @@ describe('settings defaults', () => {
     expect(settingsStorage.isSwipeGestureEnabled()).toBe(true);
     expect(settingsStorage.isTelemetryOptIn()).toBe(true);
     expect(settingsStorage.isDohEnabled()).toBe(true);
-    expect(settingsStorage.showTabBarLabels()).toBe(true);
     expect(settingsStorage.isGlassTabBarEnabled()).toBe(true);
     expect(settingsStorage.hideGlassTabBarInSubpages()).toBe(true);
     expect(settingsStorage.showPlayerEpisodeSidebar()).toBe(true);
@@ -57,11 +56,16 @@ describe('settings defaults', () => {
   it('keeps intentional default-off preferences disabled', () => {
     expect(settingsStorage.hideAdultProviders()).toBe(false);
     expect(settingsStorage.hideDownloadsTab()).toBe(false);
+    expect(settingsStorage.showTabBarLabels()).toBe(false);
     expect(settingsStorage.showHeroLibraryButton()).toBe(false);
     expect(settingsStorage.isAutoDownloadEnabled()).toBe(true); // Auto update defaults to on.
     expect(settingsStorage.hideSeekButtons()).toBe(false);
     expect(settingsStorage.isEnable2xGestureEnabled()).toBe(false);
     expect(settingsStorage.isSkipInAppWebview()).toBe(false);
+
+    settingsStorage.setShowTabBarLabels(true);
+    expect(settingsStorage.showTabBarLabels()).toBe(true);
+    expect(mockBooleanValues.get(SettingsKeys.SHOW_TAB_BAR_LABELS)).toBe(true);
   });
 
   it('persists provider auto-updates independently from app update preferences', () => {
@@ -195,12 +199,53 @@ describe('settings defaults', () => {
 
   it('persists player styling, validates saved values, and defaults corrupt JSON', () => {
     const defaults = settingsStorage.getPlayerControlStyle();
-    expect(defaults).toEqual({labels: 'full', rightLabels: 'full', alignment: 'distributed', scale: 1, backgroundOpacity: 0, titleBackground: false, seekbarScale: 1});
-    const style = {...defaults, titleBackground: true, labels: 'hidden' as const, alignment: 'right' as const, scale: 1.2, backgroundOpacity: 0.4, seekbarScale: 1.5};
+    expect(defaults).toEqual({
+      labels: 'full',
+      rightLabels: 'full',
+      alignment: 'distributed',
+      controlOpacity: 1,
+      scale: 1,
+      backgroundOpacity: 0,
+      titleBackground: false,
+      seekbarScale: 1,
+    });
+    const style = {
+      ...defaults,
+      titleBackground: true,
+      labels: 'hidden' as const,
+      alignment: 'right' as const,
+      controlOpacity: 0.65,
+      scale: 1.2,
+      backgroundOpacity: 0.4,
+      seekbarScale: 1.5,
+    };
     settingsStorage.setPlayerControlStyle(style);
     expect(settingsStorage.getPlayerControlStyle()).toEqual(style);
-    mockStringValues.set(SettingsKeys.PLAYER_CONTROL_STYLE, JSON.stringify({labels: 'bad', alignment: 'bad', scale: 100, backgroundOpacity: -1, seekbarScale: 999}));
-    expect(settingsStorage.getPlayerControlStyle()).toEqual({...defaults, scale: 1.4, seekbarScale: 2});
+    mockStringValues.set(
+      SettingsKeys.PLAYER_CONTROL_STYLE,
+      JSON.stringify({
+        labels: 'bad',
+        alignment: 'bad',
+        controlOpacity: 0,
+        scale: 100,
+        backgroundOpacity: -1,
+        seekbarScale: 999,
+      }),
+    );
+    expect(settingsStorage.getPlayerControlStyle()).toEqual({
+      ...defaults,
+      controlOpacity: 0.2,
+      scale: 1.4,
+      seekbarScale: 2,
+    });
+    mockStringValues.set(
+      SettingsKeys.PLAYER_CONTROL_STYLE,
+      JSON.stringify({controlOpacity: 5}),
+    );
+    expect(settingsStorage.getPlayerControlStyle()).toEqual({
+      ...defaults,
+      controlOpacity: 1,
+    });
     mockStringValues.set(SettingsKeys.PLAYER_CONTROL_STYLE, '{broken');
     expect(settingsStorage.getPlayerControlStyle()).toEqual(defaults);
   });
@@ -264,6 +309,53 @@ describe('settings defaults', () => {
 
     expect(settingsStorage.hideDownloadsTab()).toBe(true);
     expect(mockBooleanValues.get(SettingsKeys.HIDE_DOWNLOADS_TAB)).toBe(true);
+    expect(settingsStorage.getHiddenNavigationTabs()).toEqual([
+      'DownloadsStack',
+    ]);
+  });
+
+  it('persists navigation tab order and hidden tabs while preventing Settings from hiding', () => {
+    expect(settingsStorage.getNavigationTabOrder()).toEqual([
+      'HomeStack',
+      'FeedStack',
+      'SearchStack',
+      'WatchListStack',
+      'DownloadsStack',
+      'SettingsStack',
+    ]);
+    expect(settingsStorage.getHiddenNavigationTabs()).toEqual([]);
+
+    settingsStorage.setNavigationTabOrder([
+      'FeedStack',
+      'HomeStack',
+      'SettingsStack',
+    ] as any);
+    expect(settingsStorage.getNavigationTabOrder()).toEqual([
+      'FeedStack',
+      'HomeStack',
+      'SettingsStack',
+      'SearchStack',
+      'WatchListStack',
+      'DownloadsStack',
+    ]);
+
+    settingsStorage.setHiddenNavigationTabs([
+      'FeedStack',
+      'SettingsStack',
+      'DownloadsStack',
+    ] as any);
+    expect(settingsStorage.getHiddenNavigationTabs()).toEqual([
+      'FeedStack',
+      'DownloadsStack',
+    ]);
+    expect(settingsStorage.hideDownloadsTab()).toBe(true);
+  });
+
+  it('migrates legacy hideDownloadsTab flag when hiddenNavigationTabs is unset', () => {
+    mockBooleanValues.set(SettingsKeys.HIDE_DOWNLOADS_TAB, true);
+    expect(settingsStorage.getHiddenNavigationTabs()).toEqual([
+      'DownloadsStack',
+    ]);
   });
 
   it('persists the auto play next episode preference', () => {
