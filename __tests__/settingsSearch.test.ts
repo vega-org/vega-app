@@ -4,6 +4,9 @@ import {searchSettings} from '../src/screens/settings/settingsSearch';
 describe('settingsSearch', () => {
   const androidOnlyLabels = [
     'DNS',
+    'Discord Presence',
+    'Discord activity',
+    "Show what I'm watching",
     'Custom schedule',
     'Check on Wi-Fi only',
     'Last background check',

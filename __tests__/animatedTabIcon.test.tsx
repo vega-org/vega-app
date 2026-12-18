@@ -53,4 +53,9 @@ it('draws on activation and keeps SVG layers mounted across focus transitions', 
   expect(getLayerOpacities()).toEqual([1, 0]);
   act(() => { tree.unmount(); });
   expect(cancelAnimation).toHaveBeenCalled();
+
+  act(() => { tree = renderer.create(<AnimatedTabIcon name="feed" active color="#fff" />); });
+  expect(tree.root.findAllByType(FilledTabIcon)).toHaveLength(1);
+  expect(tree.root.findAllByType(OutlineTabIcon)).toHaveLength(1);
+  act(() => { tree.unmount(); });
 });

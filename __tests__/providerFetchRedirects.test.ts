@@ -20,34 +20,39 @@ jest.mock('../src/lib/sandbox/rateLimiter', () => ({
 
 const mockNativeCancel = jest.fn();
 
-const mockStorageMap = new Map<string, unknown>();
+jest.mock('react-native-mmkv-storage', () => {
+  const mockStorageMap = new Map<string, unknown>();
+  return {
+    mockStorageMap,
+    MMKVLoader: class {
+      private instanceId = 'default';
 
-jest.mock('react-native-mmkv-storage', () => ({
-  MMKVLoader: class {
-    private instanceId = 'default';
+      withInstanceID(instanceId: string) {
+        this.instanceId = instanceId;
+        return this;
+      }
 
-    withInstanceID(instanceId: string) {
-      this.instanceId = instanceId;
-      return this;
-    }
-
-    initialize() {
-      const prefix = `${this.instanceId}::`;
-      return {
-        clearStore: () => mockStorageMap.clear(),
-        getString: (key: string) => mockStorageMap.get(prefix + key),
-        setString: (key: string, value: string) =>
-          mockStorageMap.set(prefix + key, value),
-        removeItem: (key: string) => mockStorageMap.delete(prefix + key),
-        getBool: jest.fn(),
-        getInt: (key: string) => mockStorageMap.get(prefix + key),
-        setBool: jest.fn(),
-        setInt: (key: string, value: number) =>
-          mockStorageMap.set(prefix + key, value),
-      };
-    }
-  },
-}));
+      initialize() {
+        const prefix = `${this.instanceId}::`;
+        return {
+          clearStore: () => mockStorageMap.clear(),
+          getString: (key: string) => mockStorageMap.get(prefix + key),
+          setString: (key: string, value: string) =>
+            mockStorageMap.set(prefix + key, value),
+          removeItem: (key: string) => mockStorageMap.delete(prefix + key),
+          getBool: jest.fn(),
+          getInt: (key: string) => mockStorageMap.get(prefix + key),
+          setBool: jest.fn(),
+          setInt: (key: string, value: number) =>
+            mockStorageMap.set(prefix + key, value),
+        };
+      }
+    },
+  };
+});
+const {mockStorageMap} = jest.requireMock('react-native-mmkv-storage') as {
+  mockStorageMap: Map<string, unknown>;
+};
 
 import {providerFetch} from '../src/lib/sandbox/providerFetch';
 import {storeSetCookies} from '../src/lib/sandbox/providerCookieJar';

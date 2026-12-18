@@ -19,6 +19,53 @@ import {TVFocusable, TVFocusGuide} from '../tv';
 import MetadataEpisodeSwitch from './MetadataEpisodeSwitch';
 import {MetadataPicker} from './MetadataPicker';
 
+interface MenuActionRowProps {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+  label: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+  danger?: boolean;
+  preferredFocus?: boolean;
+  textColor: string;
+}
+
+function MenuActionRow({
+  icon,
+  label,
+  accessibilityLabel,
+  onPress,
+  preferredFocus = false,
+  textColor,
+}: MenuActionRowProps) {
+  return (
+    <TVFocusable
+      hasTVPreferredFocus={preferredFocus}
+      borderRadius={10}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel || label}
+      onPress={onPress}
+      style={{
+        minHeight: 48,
+        paddingHorizontal: 16,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+      }}>
+      <MaterialCommunityIcons name={icon} size={20} color={textColor} />
+      <AppText
+        style={{
+          color: textColor,
+          fontSize: 14,
+          fontWeight: '400',
+          letterSpacing: 0,
+          flex: 1,
+        }}>
+        {label}
+      </AppText>
+    </TVFocusable>
+  );
+}
+
 export default function ProviderMetadataDialog({
   visible,
   onClose,
@@ -26,6 +73,11 @@ export default function ProviderMetadataDialog({
   provider,
   link,
   onSearchTitle,
+  externalServiceLabel,
+  onOpenExternal,
+  onShareTitle,
+  onChangeLinkedSource,
+  onUnlinkSource,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -33,6 +85,11 @@ export default function ProviderMetadataDialog({
   provider: string;
   link: string;
   onSearchTitle?: () => void;
+  externalServiceLabel?: string;
+  onOpenExternal?: () => void;
+  onShareTitle?: () => void;
+  onChangeLinkedSource?: () => void;
+  onUnlinkSource?: () => void;
 }) {
   const colors = useM3Colors();
   const insets = useSafeAreaInsets();
@@ -137,7 +194,10 @@ export default function ProviderMetadataDialog({
               position: 'absolute',
               right: 16,
               top: isTV ? 90 : insets.top + 60,
-              width: metadata ? 232 : 192,
+              width:
+                metadata || onChangeLinkedSource || onUnlinkSource || onOpenExternal
+                  ? 232
+                  : 192,
               paddingVertical: 8,
               borderRadius: 16,
               backgroundColor: colors.surfaceContainerHigh,
@@ -148,102 +208,82 @@ export default function ProviderMetadataDialog({
               shadowOffset: {width: 0, height: 4},
             }}>
             {onSearchTitle && (
-              <TVFocusable
-                hasTVPreferredFocus={isTV}
-                borderRadius={10}
-                accessibilityRole="button"
+              <MenuActionRow
+                icon="magnify"
+                label="Search"
                 accessibilityLabel="Search title"
+                preferredFocus={isTV}
+                textColor={colors.onSurface}
                 onPress={() => {
                   close();
                   onSearchTitle();
                 }}
-                style={{
-                  minHeight: 48,
-                  paddingHorizontal: 16,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                }}>
-                <MaterialCommunityIcons
-                  name="magnify"
-                  size={20}
-                  color={colors.onSurface}
-                />
-                <AppText
-                  style={{
-                    color: colors.onSurface,
-                    fontSize: 14,
-                    fontWeight: '400',
-                    letterSpacing: 0,
-                    flex: 1,
-                  }}>
-                  Search
-                </AppText>
-              </TVFocusable>
-            )}
-            <TVFocusable
-              hasTVPreferredFocus={isTV && !onSearchTitle}
-              borderRadius={10}
-              accessibilityRole="button"
-              accessibilityLabel="Edit metadata"
-              onPress={() => setPicker(true)}
-              style={{
-                minHeight: 48,
-                paddingHorizontal: 16,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
-              }}>
-              <MaterialCommunityIcons
-                name="pencil-outline"
-                size={20}
-                color={colors.onSurface}
               />
-              <AppText
-                style={{
-                  color: colors.onSurface,
-                  fontSize: 14,
-                  fontWeight: '400',
-                  letterSpacing: 0,
-                  flex: 1,
-                }}>
-                Edit metadata
-              </AppText>
-            </TVFocusable>
+            )}
+            <MenuActionRow
+              icon="pencil-outline"
+              label="Edit metadata"
+              preferredFocus={isTV && !onSearchTitle}
+              textColor={colors.onSurface}
+              onPress={() => setPicker(true)}
+            />
             {metadata && (
-              <TVFocusable
-                borderRadius={10}
-                accessibilityRole="button"
-                accessibilityLabel="Use provider metadata"
+              <MenuActionRow
+                icon="restore"
+                label="Use provider metadata"
+                textColor={colors.onSurface}
                 onPress={() => {
                   useMetadataOverrideStore
                     .getState()
                     .setMetadata(provider, link);
                   close();
                 }}
-                style={{
-                  minHeight: 48,
-                  paddingHorizontal: 16,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                }}>
-                <MaterialCommunityIcons
-                  name="restore"
-                  size={20}
-                  color={colors.onSurface}
-                />
-                <AppText
-                  style={{
-                    color: colors.onSurface,
-                    fontSize: 14,
-                    fontWeight: '400',
-                    letterSpacing: 0,
-                    flex: 1,
-                  }}>
-                  Use provider metadata
-                </AppText>
-              </TVFocusable>
+              />
+            )}
+            {onOpenExternal && externalServiceLabel && (
+              <MenuActionRow
+                icon="web"
+                label={`Open on ${externalServiceLabel}`}
+                textColor={colors.onSurface}
+                onPress={() => {
+                  close();
+                  onOpenExternal();
+                }}
+              />
+            )}
+            {onShareTitle && (
+              <MenuActionRow
+                icon="share-variant"
+                label="Share title"
+                textColor={colors.onSurface}
+                onPress={() => {
+                  close();
+                  onShareTitle();
+                }}
+              />
+            )}
+            {onChangeLinkedSource && (
+              <MenuActionRow
+                icon="swap-horizontal"
+                label="Change linked source"
+                textColor={colors.onSurface}
+                onPress={() => {
+                  close();
+                  onChangeLinkedSource();
+                }}
+              />
+            )}
+            {onUnlinkSource && (
+              <MenuActionRow
+                icon="link-variant-off"
+                label="Unlink source"
+                danger
+                textColor={colors.error}
+                onPress={() => {
+                  close();
+                  onUnlinkSource();
+                }}
+              />
             )}
           </TVFocusGuide>
         </View>

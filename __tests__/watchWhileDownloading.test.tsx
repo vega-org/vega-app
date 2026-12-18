@@ -1,3 +1,15 @@
+jest.mock('../src/lib/Mmkv', () => ({MMKV: {getString: jest.fn(), setString: jest.fn()}}));
+jest.mock('../src/components/ui/SettingsChoiceDialog', () => 'ChoiceDialog');
+jest.mock('../src/lib/tv', () => ({isTV: false}));
+jest.mock('react-native-gesture-handler', () => ({Swipeable: 'Swipeable'}));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true, default: {View: require('react-native').View},
+  useSharedValue: (value: number) => ({value}),
+  useAnimatedStyle: (fn: () => object) => fn(),
+  useReducedMotion: () => true,
+  withTiming: (value: number) => value,
+  Easing: {out: jest.fn()},
+}));
 jest.mock('../src/lib/hooks/useSavedSubtitles', () => {
   const savedSubtitles: any[] = [];
   return {useSavedSubtitles: () => ({savedSubtitles, saveSubtitle: jest.fn(), removeSavedSubtitle: jest.fn()})};
@@ -365,7 +377,7 @@ describe('CurrentDownloadsSection', () => {
     mockNavigate.mockReset();
   });
 
-  it('opens the player from an unfinished download', async () => {
+  it('does not render watch actions on unfinished downloads', async () => {
     mockDownloads[download.id] = download;
     mockDownloads.torrent = {
       ...download,
@@ -380,17 +392,15 @@ describe('CurrentDownloadsSection', () => {
       tree = renderer.create(<CurrentDownloadsSection primary="#ffffff" />);
     });
     expect(
+      tree!.root.findAllByProps({accessibilityLabel: `Watch ${download.title}`}),
+    ).toHaveLength(0);
+    expect(
       tree!.root.findAllByProps({accessibilityLabel: 'Watch Torrent movie'}),
     ).toHaveLength(0);
-    act(() =>
-      tree!.root
-        .findByProps({accessibilityLabel: `Watch ${download.title}`})
-        .props.onPress(),
-    );
-    expect(mockNavigate).toHaveBeenCalledWith(
-      'Player',
-      getDownloadPlayerParams(download),
-    );
+    expect(
+      tree!.root.findByProps({accessibilityLabel: `Cancel download ${download.title}`}),
+    ).toBeDefined();
+    expect(mockNavigate).not.toHaveBeenCalled();
     act(() => tree!.unmount());
   });
 });

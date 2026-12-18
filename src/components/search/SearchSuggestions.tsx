@@ -150,9 +150,7 @@ const SearchSuggestions: React.FC<SearchSuggestionsProps> = ({
       itemRefs.current[i] ? findNodeHandle(itemRefs.current[i]) : null,
     );
     setNodeHandles(handles);
-    if (handles[0] && onFirstItemNodeHandle) {
-      onFirstItemNodeHandle(handles[0]);
-    }
+    onFirstItemNodeHandle?.(handles[0] ?? null);
   }, [visibleSuggestions, onFirstItemNodeHandle]);
 
   const handleSelect = useCallback(

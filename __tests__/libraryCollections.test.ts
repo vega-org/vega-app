@@ -1,27 +1,32 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
-const mockStore = new Map<string, unknown>();
+jest.mock('react-native-mmkv-storage', () => {
+  const mockStore = new Map<string, unknown>();
+  return {
+    mockStore,
+    MMKVLoader: class {
+      withInstanceID() {
+        return this;
+      }
 
-jest.mock('react-native-mmkv-storage', () => ({
-  MMKVLoader: class {
-    withInstanceID() {
-      return this;
-    }
-
-    initialize() {
-      return {
-        getString: (key: string) => mockStore.get(key),
-        setString: (key: string, value: string) => mockStore.set(key, value),
-        getBool: (key: string) => mockStore.get(key),
-        setBool: (key: string, value: boolean) => mockStore.set(key, value),
-        getInt: (key: string) => mockStore.get(key),
-        setInt: (key: string, value: number) => mockStore.set(key, value),
-        removeItem: (key: string) => mockStore.delete(key),
-        clearStore: () => mockStore.clear(),
-      };
-    }
-  },
-}));
+      initialize() {
+        return {
+          getString: (key: string) => mockStore.get(key),
+          setString: (key: string, value: string) => mockStore.set(key, value),
+          getBool: (key: string) => mockStore.get(key),
+          setBool: (key: string, value: boolean) => mockStore.set(key, value),
+          getInt: (key: string) => mockStore.get(key),
+          setInt: (key: string, value: number) => mockStore.set(key, value),
+          removeItem: (key: string) => mockStore.delete(key),
+          clearStore: () => mockStore.clear(),
+        };
+      }
+    },
+  };
+});
+const {mockStore} = jest.requireMock('react-native-mmkv-storage') as {
+  mockStore: Map<string, unknown>;
+};
 
 import {
   DEFAULT_COLLECTION_ID,

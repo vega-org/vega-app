@@ -102,6 +102,7 @@ google-services.json
 #env
 .env
 .env.*
+!.env.example
 
 # Source-built and cached FFmpeg ARMv7 output
 .native/

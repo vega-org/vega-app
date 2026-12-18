@@ -1,3 +1,4 @@
+jest.mock('../src/lib/services/ProviderManager', () => ({}));
 jest.mock('react-native-mmkv-storage', () => ({
   MMKVLoader: class {
     withInstanceID() {

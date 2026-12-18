@@ -1,0 +1,471 @@
+import React, {useEffect, useMemo, useState} from 'react';
+import {Image, Linking, useWindowDimensions, View} from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {completeEpisode} from '../../lib/tracking/episode';
+import {cancelPending, submit} from '../../lib/tracking/queue';
+import {trackers as registeredTrackers} from '../../lib/tracking/registry';
+import {accountKey, matchKey, resolveMatch, savedMatch, setTitleEnabled, titleEnabled, write} from '../../lib/tracking/storage';
+import type {Content, Episode, ListStatus, Match, Progress, Suggestion, Target, Tracker} from '../../lib/tracking/types';
+import {useM3Colors} from '../../theme/M3PaletteContext';
+import {TVFocusable} from '../tv';
+import AppText from '../ui/Text';
+import LoadingIndicator from '../ui/LoadingIndicator';
+import {trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
+import {CombinedDialog} from './CombinedDialog';
+import {Login} from './Account';
+import {Button, IconAction, Label, Loading, Panel, Stepper} from './Controls';
+import {Ratings} from './Ratings';
+import {TitleSearch} from './TitleSearch';
+import {TrackerLogo} from './TrackerLogo';
+
+type Props = {
+  tracker: Tracker;
+  content: Content;
+  onClose: () => void;
+  confirmation?: Suggestion;
+  availableTrackers?: readonly Tracker[];
+  onSelectTracker?: (tracker: TrackerChoice) => void;
+};
+
+type MatchedProps = Props & {
+  match: Match;
+  onEdit: () => void;
+  onSwitchTracker?: () => void;
+};
+const pad = (value: number) => String(value).padStart(2, '0');
+const episodeKey = (item: Episode) => item.season + ':' + item.episode;
+const progressKey = (tracker: Tracker, title: Target) => ['tracking', accountKey(tracker), 'progress', title];
+const trackerLabel = (tracker: TrackerChoice) => tracker.shortName ?? tracker.name;
+
+function panelHeight({content, confirmation}: Props) {
+  if (confirmation) return undefined;
+  return content.kind === 'movie' ? 460 : 650;
+}
+
+function Title({match, content, compact}: {match: Match; content: Content; compact: boolean}) {
+  const colors = useM3Colors();
+  const width = compact ? 36 : 60;
+  return <View style={{flexDirection: 'row', alignItems: 'center', gap: 14, height: width * 1.5}}>
+    <View style={{width, height: width * 1.5, backgroundColor: colors.surfaceContainerHighest,
+      alignItems: 'center', justifyContent: 'center', borderRadius: 10, overflow: 'hidden'}}>
+      {match.poster ? <Image style={{height: '100%', width: '100%'}} source={{uri: match.poster}}/> :
+        <MaterialCommunityIcons name="movie-open-outline" size={26} color={colors.primary}/>}
+    </View>
+    <View style={{flex: 1, gap: 3}}>
+      <AppText role={compact ? 'titleMediumEmphasized' : 'titleLargeEmphasized'} numberOfLines={compact ? 1 : 2}
+        style={{color: colors.onSurface}}>{match.title}</AppText>
+      <AppText role="bodySmall" numberOfLines={1} style={{color: colors.onSurfaceVariant}}>
+        {[content.kind === 'movie' ? 'Movie' : 'TV series', match.year, match.status,
+          match.rating ? '★ ' + match.rating.toFixed(1) + '/10' : undefined].filter(Boolean).join('  ·  ')}
+      </AppText>
+    </View>
+  </View>;
+}
+
+function Removal({tracker, content, onClose, match, back}: MatchedProps & {back: () => void}) {
+  const client = useQueryClient();
+  const [history, setHistory] = useState(false);
+  const title = {kind: content.kind, id: match.id};
+  const remove = useMutation({
+    mutationFn: async () => {
+      await cancelPending(tracker, content, history ? match.id : undefined);
+      if (history) {
+        await tracker.deleteHistory?.(title);
+        client.setQueryData<Progress>(progressKey(tracker, title), old => old && {...old, watched: [], movieWatched: false});
+      } else {
+        setTitleEnabled(tracker, content, false);
+        write(matchKey(tracker, content), undefined);
+        client.removeQueries({queryKey: ['tracking', accountKey(tracker), 'match', matchKey(tracker, content)]});
+      }
+    },
+    onSuccess: onClose,
+  });
+  return <>
+    <Title content={content} match={match} compact={false}/>
+    {history ? <>
+      <Label bold>Delete all watch history for {match.title}?</Label>
+      <Label>This removes every play of {content.kind === 'movie' ? 'this movie' : 'all episodes of this show'} from {tracker.name} and clears pending updates. This cannot be undone.</Label>
+      <Button primary label="Delete history" disabled={remove.isPending} onPress={() => remove.mutate()}/>
+      <Button label="Cancel" disabled={remove.isPending} onPress={() => setHistory(false)}/>
+    </> : <>
+      <Label bold>Remove tracking</Label>
+      <Label>Stop tracking this title in Vega and clear its saved match and pending updates. Your history and ratings stay on {trackerLabel(tracker)}.</Label>
+      <Button label="Remove tracking" disabled={remove.isPending} onPress={() => remove.mutate()}/>
+      {tracker.deleteHistory && <Button label={'Delete ' + trackerLabel(tracker) + ' history…'} disabled={remove.isPending}
+        onPress={() => setHistory(true)}/>}
+      <Button label="Cancel" disabled={remove.isPending} onPress={back}/>
+    </>}
+    {remove.isPending && <Loading compact/>}
+    {remove.error && <Label error>{remove.error.message}</Label>}
+  </>;
+}
+
+function Manage(props: MatchedProps) {
+  const {tracker, content, match, confirmation, onClose, onEdit, onSwitchTracker} = props;
+  const label = trackerLabel(tracker);
+  const logo = <TrackerLogo id={tracker.id} size={22}/>;
+  const colors = useM3Colors();
+  const client = useQueryClient();
+  const compact = useWindowDimensions().height < 440;
+  const movie = content.kind === 'movie';
+  const title = {kind: content.kind, id: match.id};
+  const [selection, setSelection] = useState<Partial<Episode> | undefined>(
+    confirmation && tracker.cumulative ? {...confirmation, season: 1} : confirmation);
+  const [bulk, setBulk] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [openingUrl, setOpeningUrl] = useState(false);
+  const [urlError, setUrlError] = useState('');
+  const [enabled, setEnabled] = useState(() => titleEnabled(tracker, content));
+  const progress = useQuery({
+    queryKey: progressKey(tracker, title),
+    queryFn: () => tracker.progress(title),
+    enabled: !confirmation || !!tracker.cumulative, staleTime: 0, retry: false,
+  });
+  const [statusOpen, setStatusOpen] = useState(false);
+  const statusChange = useMutation({
+    mutationFn: (value: ListStatus) => tracker.setStatus!(title, value),
+    onSuccess: async () => {
+      await progress.refetch();
+      setStatusOpen(false);
+    },
+  });
+  const catalog = useQuery({
+    queryKey: ['tracking', accountKey(tracker), 'episodes', match.id],
+    queryFn: () => tracker.episodes!(match.id),
+    enabled: !movie && !!tracker.episodes,
+    staleTime: 30 * 60 * 1000, retry: false,
+  });
+  const data = progress.data;
+  const episodes = catalog.data?.length ? catalog.data : undefined;
+  const available = episodes ?? data?.available;
+  const seasons = useMemo(() => {
+    const groups = new Map<number, number[]>();
+    for (const item of available ?? []) {
+      const numbers = groups.get(item.season) ?? [];
+      numbers.push(item.episode);
+      groups.set(item.season, numbers);
+    }
+    return groups;
+  }, [available]);
+  const current = selection ?? data?.next ?? data?.watched.at(-1) ??
+    available?.find(item => item.season > 0) ?? available?.[0] ?? {season: 1, episode: 1};
+  const episode = movie ? undefined : completeEpisode(current);
+  const numbers = current.season === undefined ? undefined : seasons.get(current.season);
+  const listed = episode && episodes?.find(e => e.season === episode.season && e.episode === episode.episode);
+  const target: Target = {...title, episode, episodeId: listed?.id};
+  const details = useQuery({
+    queryKey: ['tracking', accountKey(tracker), 'episode', target],
+    enabled: !tracker.cumulative && !!episode && !episodes && !catalog.isLoading && (!!confirmation || !progress.isLoading),
+    retry: false, staleTime: 30 * 60 * 1000,
+    queryFn: () => tracker.episodeTitle(target),
+  });
+  const status = details.error && 'status' in details.error ? details.error.status : undefined;
+  const offline = details.isError && status !== 404 && status !== 401 && status !== 422;
+  const valid = movie || (!!episode && (tracker.cumulative ? !!data && (!data.total || episode.episode <= data.total) : episodes ? !!listed : details.isSuccess));
+  const watchedSet = useMemo(() => new Set(data?.watched.map(episodeKey)), [data]);
+  const watched = movie ? data?.movieWatched : !!episode && watchedSet.has(episodeKey(episode));
+  const batch = episode ? (data?.available ?? available)?.filter(item =>
+    (item.season === episode.season && item.episode <= episode.episode ||
+      item.season > 0 && item.season < episode.season) && !watchedSet.has(episodeKey(item))) : undefined;
+  const mutation = useMutation({
+    mutationFn: async (all: boolean) => {
+      await tracker.setWatched(target, all || !watched, all ? batch : undefined);
+    },
+    onSuccess: (_, all) => {
+      setBulk(false);
+      setSelection(current);
+      if (tracker.cumulative) {
+        progress.refetch();
+        return;
+      }
+      client.setQueryData<Progress>(progressKey(tracker, title), previous => {
+        if (!previous) return previous;
+        if (!episode) return {...previous, movieWatched: !watched};
+        const updated = all ? [...previous.watched, ...(batch ?? [])] : watched ?
+          previous.watched.filter(item => episodeKey(item) !== episodeKey(episode)) : [...previous.watched, episode];
+        return {...previous, watched: updated};
+      });
+    },
+  });
+  const change = (value: Partial<Episode>) => {
+    setBulk(false);
+    setSelection({...current, ...value});
+  };
+  const total = episodes?.length ?? data?.total ?? available?.length;
+  const count = data?.watched.length ?? 0;
+  const height = panelHeight(props);
+  const choices = !movie && <>
+    <View style={{flexDirection: 'row', gap: 12}}>
+      {!tracker.cumulative && <Stepper label="Season" minimum={0} value={current.season}
+        options={seasons.size ? [...seasons.keys()] : undefined}
+        onChange={season => change({season, episode: season === undefined ? undefined : seasons.get(season)?.[0] ?? 1})}/>}
+      <Stepper label="Episode" minimum={1} value={current.episode} options={numbers}
+        onChange={number => change({episode: number})}/>
+    </View>
+    <View style={{minHeight: compact || confirmation ? 26 : 40, justifyContent: 'center'}}>
+      {valid && episode ? <AppText role="bodyMediumEmphasized" numberOfLines={compact ? 1 : 2}
+        style={{color: colors.onSurface}}>
+        {tracker.cumulative ? 'Through episode ' + episode.episode + (total ? ' of ' + total : '') : `S${pad(episode.season)}E${pad(episode.episode)} · ${listed?.title ?? details.data}`}
+      </AppText> : !episode ? <Label>{tracker.cumulative ? 'Enter an episode.' : 'Enter a season and episode.'}</Label> :
+        tracker.cumulative && !progress.isLoading ? <Label error>{progress.error?.message || 'Choose an episode in this entry.'}</Label> :
+        episodes ? <Label error>Choose an episode in this series.</Label> :
+        confirmation && offline ? <Label>Episode title unavailable offline — update will sync when online.</Label> :
+        details.error ? <Label error>{details.error.message}</Label> : <Loading compact label="Loading episodes…"/>}
+    </View>
+  </>;
+
+  const canOpenUrl = Boolean(match.url || tracker.resolveUrl);
+  const openWeb = async () => {
+    if (openingUrl || !canOpenUrl) return;
+    setUrlError('');
+    let url = match.url;
+    if (!url && tracker.resolveUrl) {
+      setOpeningUrl(true);
+      try {
+        url = await tracker.resolveUrl(title);
+        if (url) {
+          const updated = {...match, url};
+          const key = matchKey(tracker, content);
+          if (savedMatch(tracker, content)) write(key, updated);
+          client.setQueryData(
+            ['tracking', accountKey(tracker), 'match', key, content.imdbId, content.tmdbId],
+            updated,
+          );
+        }
+      } catch (reason) {
+        setUrlError(reason instanceof Error ? reason.message : String(reason));
+        return;
+      } finally {
+        setOpeningUrl(false);
+      }
+    }
+    if (!url) {
+      setUrlError('No ' + label + ' URL available.');
+      return;
+    }
+    Linking.openURL(url).catch(() => setUrlError('Could not open ' + url));
+  };
+  const web = canOpenUrl ? (
+    <IconAction
+      icon="web"
+      label={'Open on ' + label}
+      disabled={openingUrl}
+      onPress={() => {
+        openWeb().catch(() => {});
+      }}
+    />
+  ) : null;
+  const edit = <IconAction icon="pencil-outline" label="Change match" onPress={onEdit}/>;
+  if (confirmation) {
+    const canConfirm = valid || (!!episode && !episodes && offline);
+    return <Panel title={'Update ' + label + '?'} leading={logo} actions={<>{web}{edit}</>}
+      onClose={onClose} footer={<View style={{flexDirection: 'row', gap: 10}}>
+        <View style={{flex: 1}}><Button label="Skip" onPress={onClose}/></View>
+        <View style={{flex: 1.6}}>
+          <Button primary preferredFocus label="Update" disabled={!canConfirm} onPress={() => {
+            submit(tracker, {content, match, episode, action: 'watched', at: new Date().toISOString(), percent: 100});
+            onClose();
+          }}/>
+        </View>
+      </View>}>
+      <Title match={match} content={content} compact/>
+      {tracker.cumulative && !movie && <Label>Check the anime entry. This includes all earlier episodes.</Label>}
+      {choices}
+      {!!urlError && <Label error>{urlError}</Label>}
+    </Panel>;
+  }
+
+  if (bulk && episode && batch && batch.length > 1) {
+    const cancel = () => {
+      if (mutation.isPending) return;
+      mutation.reset();
+      setBulk(false);
+    };
+    return <Panel key="confirm-batch" title="Mark episodes watched?" onClose={cancel}
+      footer={<View style={{flexDirection: 'row', gap: 10}}>
+        <View style={{flex: 1}}>
+          <Button label="Cancel" preferredFocus disabled={mutation.isPending} onPress={cancel}/>
+        </View>
+        <View style={{flex: 1.5}}>
+          <Button primary label="Mark watched" disabled={mutation.isPending}
+            onPress={() => mutation.mutate(true)}/>
+        </View>
+      </View>}>
+      <Title match={match} content={content} compact/>
+      <Label>{`Mark ${batch.length} unwatched episodes through S${pad(episode.season)}E${pad(episode.episode)} as watched on ${label}?`}</Label>
+      {mutation.isPending && <Loading compact label="Updating watch history…"/>}
+      {(mutation.error || urlError) && <Label error>{mutation.error?.message || urlError}</Label>}
+    </Panel>;
+  }
+
+  if (statusOpen) {
+    const back = () => {if (!statusChange.isPending) setStatusOpen(false);};
+    const statuses: ListStatus[] = ['Watching', 'Completed', 'On hold', 'Dropped', 'Plan to watch', 'Rewatching'];
+    return <Panel title="List status" leading={logo} closeLabel="Back" onClose={back}>
+      <Label bold>{match.title}</Label>
+      <Label>Completed marks all known episodes watched.</Label>
+      {statuses.map(value => <Button key={value} primary={value === data?.listStatus}
+        label={value} disabled={statusChange.isPending} onPress={() => statusChange.mutate(value)}/>)}
+      {statusChange.isPending && <Loading compact label="Updating status…"/>}
+      {statusChange.error && <Label error>{statusChange.error.message}</Label>}
+    </Panel>;
+  }
+
+  if (removing) return <Panel title="Manage tracking" leading={logo} height={height} closeLabel="Back" onClose={() => setRemoving(false)}>
+    <Removal {...props} back={() => setRemoving(false)}/>
+  </Panel>;
+
+  return <Panel title={label} leading={logo} onTitlePress={onSwitchTracker} height={height} onClose={onClose}
+    actions={<>{web}{edit}<IconAction icon="trash-can-outline" label="Delete options" onPress={() => setRemoving(true)}/></>}>
+    <Title match={match} content={content} compact={false}/>
+    <TVFocusable accessibilityLabel={movie ? 'Track this movie' : 'Track this show'} accessibilityRole="switch"
+      accessibilityState={{checked: enabled}} borderRadius={16} onPress={() => {
+        setTitleEnabled(tracker, content, !enabled);
+        if (enabled) cancelPending(tracker, content);
+        else write(matchKey(tracker, content), match);
+        setEnabled(!enabled);
+      }}
+      style={{flexDirection: 'row', alignItems: 'center', borderRadius: 16, height: 52, paddingHorizontal: 14,
+        backgroundColor: enabled ? colors.primaryContainer : colors.surfaceContainerHighest}}>
+      <AppText role="titleSmallEmphasized" style={{flex: 1, color: enabled ? colors.onPrimaryContainer : colors.onSurface}}>
+        {movie ? 'Track this movie' : 'Track this show'}
+      </AppText>
+      <MaterialCommunityIcons name={enabled ? 'toggle-switch' : 'toggle-switch-off-outline'}
+        color={enabled ? colors.onPrimaryContainer : colors.onSurfaceVariant} size={36}/>
+    </TVFocusable>
+    {tracker.setStatus && <Button label={'List status · ' + (data?.listStatus ?? 'Choose status')}
+      disabled={!data || mutation.isPending || progress.isFetching}
+      onPress={() => {statusChange.reset(); setStatusOpen(true);}}/>}
+    <View style={{gap: 7, minHeight: movie ? 22 : 36}}>
+      {progress.isLoading ? <Loading compact label="Loading watch history…"/> : progress.error ?
+        <Button label="Retry watch history" onPress={() => progress.refetch()}/> :
+        <View style={{flexDirection: 'row', alignItems: 'center'}}>
+          <AppText role="labelLargeEmphasized" style={{color: colors.onSurface, flex: 1}}>
+            {movie ? (watched ? 'Watched' : 'Unwatched') : count + ' of ' + (total ?? '–') + ' episodes watched'}
+          </AppText>
+          {!movie && !!total && <Label>{Math.min(100, Math.round(100 * count / total))}%</Label>}
+          {(mutation.isPending || catalog.isFetching) && <LoadingIndicator size={18}/>}
+        </View>}
+      {!movie && <View style={{height: 6, borderRadius: 3, backgroundColor: colors.surfaceContainerHighest}}>
+        <View style={{height: 6, borderRadius: 3, width: total ? `${Math.min(100, 100 * count / total)}%` : 0, backgroundColor: colors.primary}}/>
+      </View>}
+    </View>
+    {choices}
+    <View style={{flexDirection: 'row', gap: 8, alignItems: 'center'}}>
+      <View style={{flex: 1}}>
+        <Button primary label={tracker.cumulative && !movie && !watched ? 'Set progress' : watched ? 'Mark unwatched' : 'Mark watched'}
+          disabled={!valid || !data || mutation.isPending || progress.isFetching ||
+            (!!tracker.cumulative && !movie && watched && episode?.episode !== count)}
+          onPress={() => {
+            if (tracker.cumulative && batch && batch.length > 1) setBulk(true);
+            else mutation.mutate(false);
+          }}/>
+      </View>
+      {!tracker.cumulative && valid && !!batch && batch.length > 1 && <View style={{flex: 1}}>
+        <Button label="Mark through here" disabled={mutation.isPending || progress.isFetching}
+          onPress={() => {
+            mutation.reset();
+            setBulk(true);
+          }}/>
+      </View>}
+    </View>
+    {(mutation.error || urlError) && <Label error>{mutation.error?.message || urlError}</Label>}
+    <Ratings tracker={tracker} target={valid ? target : title}/>
+  </Panel>;
+}
+
+function TrackingDialogBody(
+  props: Props & {openSwitcher?: () => void},
+) {
+  const {tracker, content, confirmation, onClose, openSwitcher} = props;
+  const client = useQueryClient();
+  const [connected, setConnected] = useState(!!tracker.account());
+  const [editing, setEditing] = useState(false);
+  const key = matchKey(tracker, content);
+  const queryKey = ['tracking', accountKey(tracker), 'match', key, content.imdbId, content.tmdbId];
+  const lookup = useQuery({
+    queryKey, queryFn: async () => (await resolveMatch(tracker, content)) ?? null,
+    enabled: connected, retry: false,
+  });
+  if (!connected) {
+    return (
+      <Login
+        tracker={tracker}
+        onConnected={() => setConnected(true)}
+        onClose={onClose}
+        onTitlePress={openSwitcher}
+      />
+    );
+  }
+  const match = lookup.data;
+  if (match && !editing) {
+    return (
+      <Manage
+        key={match.id}
+        {...props}
+        match={match}
+        onEdit={() => setEditing(true)}
+        onSwitchTracker={openSwitcher}
+      />
+    );
+  }
+  const failed = !!lookup.error && !editing;
+  const back = editing && match;
+  const height = panelHeight(props);
+  const label = trackerLabel(tracker);
+  return <Panel title={lookup.isLoading || failed ? label : 'Search ' + label}
+    leading={<TrackerLogo id={tracker.id} size={22}/>}
+    onTitlePress={openSwitcher}
+    height={height} closeLabel={back ? 'Back' : confirmation ? 'Skip' : 'Close'}
+    onClose={back ? () => setEditing(false) : onClose}>
+    {lookup.isLoading ? <Loading label={'Finding ' + content.title + '…'}/> : failed ? <>
+      <Label error>{lookup.error?.message}</Label>
+      <Button primary label="Retry" onPress={() => lookup.refetch()}/>
+      <Button label="Search manually" onPress={() => setEditing(true)}/>
+    </> : <TitleSearch tracker={tracker} content={content} onSelect={result => {
+      if (match && result.id !== match.id) cancelPending(tracker, content);
+      write(key, result);
+      client.setQueryData(queryKey, result);
+      setEditing(false);
+    }}/>}
+  </Panel>;
+}
+
+export function TrackingDialog(props: Omit<Props, 'tracker'> & {tracker: TrackerChoice}) {
+  const [switching, setSwitching] = useState(false);
+  const [selected, setSelected] = useState(props.tracker);
+  useEffect(() => {
+    setSelected(props.tracker);
+  }, [props.tracker]);
+  const current = props.onSelectTracker ? props.tracker : selected;
+  const switchTracker = props.onSelectTracker ?? setSelected;
+  const choices = trackingChoices(props.availableTrackers ?? registeredTrackers);
+  const openSwitcher = !props.confirmation && choices.length > 1 ? () => setSwitching(true) : undefined;
+  if (switching) {
+    return (
+      <Panel title="Switch tracker" closeLabel="Back" onClose={() => setSwitching(false)}>
+        {choices.map(service => (
+          <Button
+            key={service.id}
+            leading={<TrackerLogo id={service.id} size={22} />}
+            label={trackerLabel(service)}
+            primary={service.id === current.id}
+            preferredFocus={service.id === current.id}
+            onPress={() => {
+              setSwitching(false);
+              if (service.id !== current.id) {
+                switchTracker(service);
+              }
+            }}
+          />
+        ))}
+      </Panel>
+    );
+  }
+  if (!('lookup' in current)) {
+    return <CombinedDialog content={props.content} confirmation={props.confirmation}
+      onClose={props.onClose} openSwitcher={openSwitcher}/>;
+  }
+  return <TrackingDialogBody key={current.id} {...props} tracker={current} openSwitcher={openSwitcher}/>;
+}

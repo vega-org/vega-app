@@ -136,7 +136,11 @@ type PendingDownload = {
   seasonTitle?: string;
   episodeIndex?: number;
   mediaType: 'movie' | 'series';
+  isAnime?: boolean;
   imdbId?: string;
+  tmdbId?: number | string;
+  seasonNumber?: number;
+  episodeNumber?: number;
   poster?: string;
   background?: string;
   synopsis?: string;
@@ -167,7 +171,11 @@ const DownloadComponent = ({
   episodeName,
   seasonTitle,
   episodeIndex,
+  isAnime,
   imdbId,
+  tmdbId,
+  seasonNumber,
+  episodeNumber,
   poster,
   background,
   synopsis,
@@ -186,7 +194,11 @@ const DownloadComponent = ({
   episodeName?: string;
   seasonTitle?: string;
   episodeIndex?: number;
+  isAnime?: boolean;
   imdbId?: string;
+  tmdbId?: number | string;
+  seasonNumber?: number;
+  episodeNumber?: number;
   poster?: string;
   background?: string;
   synopsis?: string;
@@ -478,7 +490,11 @@ const DownloadComponent = ({
       seasonTitle,
       episodeIndex,
       mediaType,
+      isAnime,
       imdbId,
+      tmdbId,
+      seasonNumber,
+      episodeNumber,
       poster,
       background,
       synopsis,
@@ -517,7 +533,11 @@ const DownloadComponent = ({
         seasonTitle,
         episodeIndex,
         mediaType,
+        isAnime,
         imdbId,
+        tmdbId,
+        seasonNumber,
+        episodeNumber,
         poster,
         background,
         synopsis,
@@ -820,7 +840,11 @@ const DownloadComponent = ({
             episodeName,
             seasonTitle,
             mediaType,
+            isAnime,
             imdbId,
+            tmdbId,
+            seasonNumber,
+            episodeNumber,
             poster,
             background,
             synopsis,

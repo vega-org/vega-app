@@ -10,7 +10,7 @@ jest.mock('../src/components/Skeleton', () => 'Skeleton');
 jest.mock('../src/lib/tv/useTVFocusBorderColor', () => ({useTVFocusBorderColor: () => '#fff'}));
 jest.mock('../src/lib/tv', () => ({isTV: false}));
 jest.mock('../src/lib/zustand/tvNavigationStore', () => ({__esModule: true, default: {getState: () => ({})}}));
-jest.mock('../src/components/tv', () => ({TVFocusable: 'Focusable'}));
+jest.mock('../src/components/tv', () => ({TVFocusable: 'Focusable', TVFocusGuide: 'Guide'}));
 
 const synopsis = 'An imported series with a full synopsis. '.repeat(15);
 function ImportedSeries() {
@@ -21,13 +21,12 @@ function ImportedSeries() {
     onBack={() => {}} onSearchTitle={() => {}} onToggleLibrary={() => {}} />;
 }
 
-it('keeps imported series Read more in the Synopsis header and expands/collapses the complete text', () => {
+it('keeps imported series Read more inline and expands/collapses the complete text', () => {
   let tree!: renderer.ReactTestRenderer;
   act(() => {tree = renderer.create(<ImportedSeries />);});
   const button = tree.root.findByProps({accessibilityLabel: 'Read more synopsis'});
   expect(button.props.accessibilityState.expanded).toBe(false);
-  // The expansion control shares the heading row, rather than following text.
-  expect(button.parent?.findAll(node => node.props.children === 'Synopsis').length).toBeGreaterThan(0);
+  expect(button.parent?.props.children[0]).toBe(synopsis.slice(0, 240).trimEnd() + '...');
   expect(JSON.stringify(tree.toJSON())).not.toContain(synopsis);
   act(() => button.props.onPress());
   expect(tree.root.findByProps({accessibilityLabel: 'Show less synopsis'}).props.accessibilityState.expanded).toBe(true);

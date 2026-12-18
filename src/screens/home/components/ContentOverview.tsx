@@ -44,6 +44,9 @@ interface ContentOverviewProps {
   isLoading: boolean;
   logo?: string;
   onBack: () => void;
+  onTrack?: () => void;
+  trackingLabel?: string;
+  isTracked?: boolean;
   onFollowShow?: () => void;
   onOpenMenu?: () => void;
   backButtonRef?: React.RefObject<View | null>;
@@ -72,7 +75,7 @@ const HeaderIconButton = ({
   onPress,
   focusRef,
   onLayout,
-  preferredFocus = true,
+  preferredFocus = false,
 }: {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   label: string;
@@ -81,7 +84,6 @@ const HeaderIconButton = ({
   onLayout?: () => void;
   preferredFocus?: boolean;
 }) => {
-  const colors = useM3Colors();
 
   return (
     <TVFocusable
@@ -117,17 +119,20 @@ const InfoAction = ({
   label,
   onPress,
   focusRef,
+  preferredFocus = false,
 }: {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   label: string;
   onPress: () => void;
   focusRef?: React.RefObject<View | null>;
+  preferredFocus?: boolean;
 }) => {
   const colors = useM3Colors();
 
   return (
     <TVFocusable
       ref={focusRef}
+      hasTVPreferredFocus={isTV && preferredFocus}
       onFocus={() => {
         if (isTV && focusRef?.current) {
           const handle = findNodeHandle(focusRef.current);
@@ -191,6 +196,9 @@ const ContentOverview = ({
   isLoading,
   logo,
   onBack,
+  onTrack,
+  trackingLabel,
+  isTracked = false,
   onFollowShow,
   onOpenMenu,
   backButtonRef,
@@ -429,36 +437,65 @@ const ContentOverview = ({
             marginHorizontal: -4,
             marginTop: 18,
           }}>
+          {onTrack && <InfoAction icon={isTracked ? 'check-circle' : 'chart-timeline-variant'} label={trackingLabel || 'Track'} onPress={onTrack}/>}
           {onFollowShow ? (
             <InfoAction
               icon={isFollowing ? 'bell-ring' : 'bell-plus-outline'}
               label={isFollowing ? 'Following' : 'Follow'}
+              preferredFocus={true}
               onPress={onFollowShow}
             />
           ) : null}
           {showSearchInline && onSearchTitle ? (
-            <InfoAction icon="magnify" label="Search" onPress={onSearchTitle} />
+            <InfoAction
+              icon="magnify"
+              label="Search"
+              preferredFocus={!onFollowShow}
+              onPress={onSearchTitle}
+            />
           ) : null}
           {onOpenWeb ? (
-            <InfoAction icon="web" label="Web" onPress={onOpenWeb} />
+            <InfoAction
+              icon="web"
+              label="Web"
+              preferredFocus={!onFollowShow && !(showSearchInline && onSearchTitle)}
+              onPress={onOpenWeb}
+            />
           ) : null}
           {onOpenStory ? (
             <InfoAction
               icon="book-open-page-variant-outline"
               label="Explore"
               focusRef={exploreRef}
+              preferredFocus={
+                !onFollowShow &&
+                !(showSearchInline && onSearchTitle) &&
+                !onOpenWeb
+              }
               onPress={onOpenStory}
             />
           ) : trimmedTrailerUrl ? (
             <InfoAction
               icon="movie-play-outline"
               label="Trailer"
+              preferredFocus={
+                !onFollowShow &&
+                !(showSearchInline && onSearchTitle) &&
+                !onOpenWeb
+              }
               onPress={() => Linking.openURL(trimmedTrailerUrl)}
             />
           ) : null}
           <InfoAction
             icon={inLibrary ? 'bookmark-check' : 'bookmark-plus-outline'}
             label={inLibrary ? 'Saved' : 'Save'}
+            preferredFocus={
+              !onFollowShow &&
+              !(showSearchInline && onSearchTitle) &&
+              !onOpenWeb &&
+              !onOpenStory &&
+              !trimmedTrailerUrl
+            }
             onPress={onToggleLibrary}
           />
         </TVFocusGuide>

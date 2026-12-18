@@ -55,13 +55,13 @@ const ProviderDrawer = ({
   const [firstProviderNode, setFirstProviderNode] = React.useState<number | null>(null);
 
   const handleClose = React.useCallback(() => {
-    if (Date.now() - mountTimeRef.current < 350) return;
+    if (!isTV && Date.now() - mountTimeRef.current < 350) return;
     onClose();
   }, [onClose]);
 
   const handleSelectProvider = React.useCallback(
     (item: any) => {
-      if (Date.now() - mountTimeRef.current < 350) return;
+      if (!isTV && Date.now() - mountTimeRef.current < 350) return;
       if (onSelectProvider) onSelectProvider(item);
       else {
         setProvider(item);

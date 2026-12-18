@@ -206,8 +206,8 @@ it('distinguishes duplicate servers without showing their signed query', () => {
   act(() => { tree = renderer.create(<PlayerSourceMenu {...props} streams={duplicates} />); });
   const rows = tree.root.findAllByType(PlayerMenuRow).filter(row => row.props.title.startsWith('CF Worker'));
   expect(rows.map(row => [row.props.title, row.props.detail])).toEqual([
-    ['CF Worker 1', 'media.example · .mkv.zip'],
-    ['CF Worker 2', 'media.example · .mkv'],
+    ['CF Worker 1', 'media.example · .mkv.zip · MP4'],
+    ['CF Worker 2', 'media.example · .mkv · MP4'],
   ]);
   act(() => rows[1].props.onPress());
   expect(props.onSelectStream).toHaveBeenCalledWith(duplicates[1]);

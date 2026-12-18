@@ -214,6 +214,7 @@ const AppDialogCompose = ({
                 <RNHostView matchContents>
                   <ScrollView nestedScrollEnabled style={{maxHeight: 300, width: 280}}>
                     <ReactNativeText
+                      testID="app-dialog-message"
                       style={{color: colors.onSurfaceVariant, fontSize: 14}}>
                       {message}
                     </ReactNativeText>

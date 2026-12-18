@@ -11,7 +11,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Text from '../ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
-import {TVFocusable} from '../tv';
+import {TVFocusable, TVFocusGuide} from '../tv';
 
 interface SeasonSearchSortBarProps {
   searchText: string;
@@ -79,15 +79,11 @@ export const SeasonSearchSortBar: React.FC<SeasonSearchSortBarProps> = ({
                 {searchText || 'Find episode'}
               </Text>
               {searchText ? (
-                <TouchableOpacity
-                  onPress={() => setSearchText('')}
-                  hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-                  <MaterialCommunityIcons
-                    name="close-circle"
-                    size={20}
-                    color={colors.onSurfaceVariant}
-                  />
-                </TouchableOpacity>
+                <MaterialCommunityIcons
+                  name="filter-variant"
+                  size={18}
+                  color={colors.primary}
+                />
               ) : null}
             </View>
           )}
@@ -184,10 +180,16 @@ export const SeasonSearchSortBar: React.FC<SeasonSearchSortBarProps> = ({
         <Modal
           visible={showTVSearchModal}
           transparent
+          statusBarTranslucent
           animationType="fade"
           onRequestClose={() => setShowTVSearchModal(false)}>
           <View style={styles.tvModalBackdrop}>
-            <View
+            <TVFocusGuide
+              autoFocus
+              trapFocusLeft
+              trapFocusRight
+              trapFocusUp
+              trapFocusDown
               style={[
                 styles.tvModalCard,
                 {
@@ -233,15 +235,6 @@ export const SeasonSearchSortBar: React.FC<SeasonSearchSortBarProps> = ({
                     marginLeft: 10,
                   }}
                 />
-                {searchText ? (
-                  <TouchableOpacity onPress={() => setSearchText('')}>
-                    <MaterialCommunityIcons
-                      name="close-circle"
-                      size={22}
-                      color={colors.onSurfaceVariant}
-                    />
-                  </TouchableOpacity>
-                ) : null}
               </View>
               <View style={styles.tvModalActions}>
                 {searchText ? (
@@ -285,7 +278,7 @@ export const SeasonSearchSortBar: React.FC<SeasonSearchSortBarProps> = ({
                   </Text>
                 </TVFocusable>
               </View>
-            </View>
+            </TVFocusGuide>
           </View>
         </Modal>
       )}

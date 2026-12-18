@@ -33,7 +33,11 @@ export const downloadManager = async ({
   seasonTitle,
   episodeIndex,
   mediaType,
+  isAnime,
   imdbId,
+  tmdbId,
+  seasonNumber,
+  episodeNumber,
   poster,
   background,
   synopsis,
@@ -58,7 +62,11 @@ export const downloadManager = async ({
   seasonTitle?: string;
   episodeIndex?: number;
   mediaType: 'movie' | 'series';
+  isAnime?: boolean;
   imdbId?: string;
+  tmdbId?: number | string;
+  seasonNumber?: number;
+  episodeNumber?: number;
   poster?: string;
   background?: string;
   synopsis?: string;
@@ -98,7 +106,11 @@ export const downloadManager = async ({
     seasonTitle,
     episodeIndex,
     type: mediaType,
+    isAnime,
     imdbId,
+    tmdbId,
+    seasonNumber,
+    episodeNumber,
     poster,
     background,
     synopsis,

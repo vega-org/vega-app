@@ -62,6 +62,7 @@ export function getLocalPlayerParams(title: LocalTitle, uri: string) {
   const episodes = title.episodes.filter(item => item.folder === episode.folder);
   return {
     localContent: true,
+    imdbId: title.metadata?.imdbId,
     providerValue: 'local',
     infoUrl: localContentLink(title.id),
     primaryTitle: title.metadata?.title || title.name,
