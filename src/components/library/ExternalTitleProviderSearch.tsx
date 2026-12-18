@@ -22,6 +22,72 @@ interface ExternalTitleProviderSearchProps {
   onSelectPost: (attachment: Omit<ExternalItemAttachment, 'attachedAt'>) => void;
 }
 
+const SEASON_SUFFIX =
+  /\s*(?:[-:]\s*)?(?:\b(?:season|part|cour)\s*\d+\b|\b\d+(?:st|nd|rd|th)\s+(?:season|part|cour)\b|\bs\d{1,2}\b|\bfinal\s+season\b|\bthe\s+movie\b|\bmovie\b|\bova\b|\bona\b|\bspecials?\b|\b(?:ii|iii|iv|v|vi)\b)\s*$/i;
+
+/** Strip year, season, part and subtitle details, leaving the series name. */
+export function baseTitle(title: string): string {
+  let base = title
+    .replace(/\s*[([]\s*\d{4}\s*[)\]]/g, '')
+    .replace(/\s+\b(?:19|20)\d{2}\b\s*$/, '');
+  for (let i = 0; i < 4; i++) {
+    const next = base.replace(SEASON_SUFFIX, '');
+    if (next === base) break;
+    base = next;
+  }
+  base = base.split(/\s*[:：]\s+|\s+[-–—]\s+/)[0];
+  return base.replace(/[\s:\-–—,.]+$/, '').trim();
+}
+
+export function titleSuggestions(title: string, altTitle?: string): string[] {
+  const seen = new Set([title.trim().toLowerCase()]);
+  const out: string[] = [];
+  for (const candidate of [altTitle, baseTitle(title), altTitle && baseTitle(altTitle)]) {
+    const clean = candidate?.trim();
+    if (!clean || seen.has(clean.toLowerCase())) continue;
+    seen.add(clean.toLowerCase());
+    out.push(clean);
+  }
+  return out;
+}
+
+type TestState = {status: 'testing' | 'ok' | 'fail'; message: string};
+
+/** Open the post, then resolve the first playable link to at least one stream. */
+export async function testProviderPost(
+  providerValue: string,
+  link: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const info = await providerManager.getMetaData({link, provider: providerValue, signal});
+  const linkList = info?.linkList ?? [];
+  if (linkList.length === 0) throw new Error('No episodes or links found');
+  let streamLink: string | undefined;
+  for (const entry of linkList) {
+    streamLink = entry.directLinks?.find(direct => direct.link)?.link;
+    if (streamLink) break;
+    if (entry.episodesLink) {
+      const episodes = await providerManager.getEpisodes({
+        url: entry.episodesLink,
+        providerValue,
+        signal,
+        silent: true,
+      });
+      streamLink = episodes.find(episode => episode.link)?.link;
+      if (streamLink) break;
+    }
+  }
+  if (!streamLink) throw new Error('No playable link found');
+  const streams = await providerManager.getStream({
+    link: streamLink,
+    type: info.type || 'movie',
+    providerValue,
+    signal,
+  });
+  if (!streams?.length) throw new Error('No streams found');
+  return `Works · ${streams.length} stream${streams.length === 1 ? '' : 's'}`;
+}
+
 const ExternalTitleProviderSearch = ({
   item,
   provider,
@@ -37,6 +103,32 @@ const ExternalTitleProviderSearch = ({
   const [searchError, setSearchError] = useState('');
   const [searchAttempt, setSearchAttempt] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
+  const suggestions = titleSuggestions(item.title, item.altTitle);
+  const [tests, setTests] = useState<Record<string, TestState>>({});
+  const testAborts = useRef<AbortController[]>([]);
+
+  useEffect(() => {
+    testAborts.current.forEach(controller => controller.abort());
+    testAborts.current = [];
+    setTests({});
+  }, [provider.value, submittedQuery]);
+
+  useEffect(() => () => testAborts.current.forEach(controller => controller.abort()), []);
+
+  const runTest = (link: string) => {
+    const controller = new AbortController();
+    testAborts.current.push(controller);
+    setTests(prev => ({...prev, [link]: {status: 'testing', message: 'Testing…'}}));
+    testProviderPost(provider.value, link, controller.signal)
+      .then(message => ({status: 'ok' as const, message}))
+      .catch(reason => ({
+        status: 'fail' as const,
+        message: reason instanceof Error ? reason.message : 'Test failed',
+      }))
+      .then(result => {
+        if (!controller.signal.aborted) setTests(prev => ({...prev, [link]: result}));
+      });
+  };
 
   useEffect(() => {
     setSearchQuery(item.title);
@@ -145,13 +237,16 @@ const ExternalTitleProviderSearch = ({
         </TVFocusable>
       </View>
 
-      {item.altTitle ? (
+      {suggestions.length > 0 ? (
+        <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
+          {suggestions.map(suggestion => (
         <TVFocusable
+          key={suggestion}
           accessibilityRole="button"
-          accessibilityLabel={`Try ${item.altTitle}`}
+          accessibilityLabel={`Try ${suggestion}`}
           onPress={() => {
-            setSearchQuery(item.altTitle!);
-            setSubmittedQuery(item.altTitle!);
+            setSearchQuery(suggestion);
+            setSubmittedQuery(suggestion);
           }}
           registerScreenFocus={false}
           borderRadius={12}
@@ -166,9 +261,11 @@ const ExternalTitleProviderSearch = ({
             paddingVertical: 5,
           }}>
           <AppText role="labelSmall" numberOfLines={1} style={{color: colors.primary}}>
-            Try: {item.altTitle}
+            Try: {suggestion}
           </AppText>
         </TVFocusable>
+          ))}
+        </View>
       ) : null}
 
       <ScrollView
@@ -217,9 +314,14 @@ const ExternalTitleProviderSearch = ({
             </AppText>
           </View>
         ) : (
-          results.map((post, index) => (
+          results.map((post, index) => {
+            const test = tests[post.link];
+            const testColor = test?.status === 'ok' ? colors.primary
+              : test?.status === 'fail' ? colors.error : colors.onSurfaceVariant;
+            return (
+            <View key={`${post.link}:${index}`}
+              style={{alignItems: 'center', flexDirection: 'row', gap: 8}}>
             <TVFocusable
-              key={`${post.link}:${index}`}
               accessibilityRole="button"
               accessibilityLabel={`Select ${post.title}`}
               hasTVPreferredFocus={isTV && index === 0}
@@ -239,6 +341,7 @@ const ExternalTitleProviderSearch = ({
                 alignItems: 'center',
                 backgroundColor: colors.surfaceContainerHighest,
                 borderRadius: 16,
+                flex: 1,
                 flexDirection: 'row',
                 gap: 12,
                 padding: 10,
@@ -269,7 +372,7 @@ const ExternalTitleProviderSearch = ({
               </View>
               <View style={{flex: 1, gap: 2}}>
                 <AppText
-                  role="bodyLarge"
+                  role="bodyMedium"
                   numberOfLines={2}
                   style={{color: colors.onSurface}}>
                   {post.title}
@@ -282,9 +385,45 @@ const ExternalTitleProviderSearch = ({
                     {post.tag}
                   </AppText>
                 ) : null}
+                {test ? (
+                  <AppText role="labelSmall" numberOfLines={2} style={{color: testColor}}>
+                    {test.message}
+                  </AppText>
+                ) : null}
               </View>
             </TVFocusable>
-          ))
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel={`Test ${post.title}`}
+              disabled={test?.status === 'testing'}
+              onPress={() => runTest(post.link)}
+              registerScreenFocus={false}
+              borderRadius={14}
+              focusBorderColor={focusBorderColor}
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surfaceContainerHighest,
+                borderRadius: 14,
+                gap: 2,
+                justifyContent: 'center',
+                alignSelf: 'stretch',
+                paddingHorizontal: 10,
+              }}>
+              {test?.status === 'testing' ? <LoadingIndicator size={20}/> : (
+                <MaterialCommunityIcons
+                  name={test?.status === 'ok' ? 'check-circle-outline'
+                    : test?.status === 'fail' ? 'alert-circle-outline' : 'play-circle-outline'}
+                  size={22}
+                  color={test ? testColor : colors.primary}
+                />
+              )}
+              <AppText role="labelSmall" style={{color: colors.onSurfaceVariant}}>
+                Test
+              </AppText>
+            </TVFocusable>
+            </View>
+            );
+          })
         )}
       </ScrollView>
     </View>
