@@ -114,11 +114,10 @@ const StreamingTabButton = React.memo(({
         showFocusBorder={false}
         style={{
           alignItems: 'center',
-          height: showLabels ? 72 : 56,
+          height: showLabels ? 60 : 44,
           justifyContent: 'center',
           minWidth: 48,
-          width: 88,
-          marginVertical: 4,
+          width: 64,
         }}>
         {({focused}) => (
           <>
@@ -440,6 +439,36 @@ const StreamingTabBar = ({
       />
     );
   });
+
+  if (isTV) {
+    return (
+      <View
+        style={{
+          backgroundColor: 'transparent',
+          height: '100%',
+          justifyContent: 'center',
+          paddingLeft: insets.left + 4,
+          paddingRight: 4,
+          width: 96 + insets.left,
+        }}>
+        <View
+          style={{
+            alignItems: 'center',
+            alignSelf: 'center',
+            backgroundColor: colors.surfaceContainerHigh,
+            borderColor: colors.outlineVariant,
+            borderRadius: 28,
+            borderWidth: StyleSheet.hairlineWidth,
+            flexDirection: 'column',
+            gap: 4,
+            paddingHorizontal: 4,
+            paddingVertical: 8,
+          }}>
+          {tabs}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View
