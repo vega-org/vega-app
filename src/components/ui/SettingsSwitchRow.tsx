@@ -1,15 +1,13 @@
 import {SettingsSearchAnchor} from './SettingsSearchTarget';
 import React, {useCallback, useRef, useState} from 'react';
-import {findNodeHandle, I18nManager, Platform, Pressable, Switch, View} from 'react-native';
+import {findNodeHandle, I18nManager, Platform, Pressable, View} from 'react-native';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
 import {settingsStorage} from '../../lib/storage/SettingsStorage';
 import {TVFocusable} from '../tv';
 import AppText from './Text';
-import {ChromeNative} from './ChromeNative';
-import {isLightHex} from '../../theme/seeds';
-import {getSwitchColors} from './switchColors';
+import BitChordSwitch from './BitChordSwitch';
 
 interface SettingsSwitchRowProps {
   title: string;
@@ -57,29 +55,6 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
     [onValueChange],
   );
 
-  const toggle = !isTV && ChromeNative ? (
-    <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-      <ChromeNative
-        kind="switch"
-        light={isLightHex(colors.background)}
-        checked={value}
-        style={{width: 64, height: 48}}
-      />
-    </View>
-  ) : (
-    <Switch
-      accessibilityLabel={title}
-      value={value}
-      disabled={isTV}
-      accessible={Platform.OS !== 'ios'}
-      focusable={false}
-      pointerEvents={isTV ? 'none' : 'auto'}
-      importantForAccessibility={isTV ? 'no' : 'auto'}
-      onValueChange={isTV || Platform.OS === 'ios' ? undefined : handleToggle}
-      {...getSwitchColors(colors, value)}
-    />
-  );
-
   const renderContent = (isFocused: boolean) => (
     <SettingsSearchAnchor label={title}>
       <View
@@ -106,13 +81,7 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
             </AppText>
           ) : null}
         </View>
-        {Platform.OS === 'ios' ? (
-          // The row handles touch and VoiceOver. A directly touched UISwitch
-          // can produce its own feedback outside Vega's haptics preference.
-          <View pointerEvents="none" accessibilityElementsHidden>
-            {toggle}
-          </View>
-        ) : toggle}
+        <BitChordSwitch value={value} />
       </View>
     </SettingsSearchAnchor>
   );

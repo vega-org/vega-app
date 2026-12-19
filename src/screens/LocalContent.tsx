@@ -4,7 +4,7 @@ import {
 } from '../components/metadata/MetadataPicker';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import LibraryIcon from '../components/library/LibraryIcon';
-import {Host, Switch} from '../platform/controls';
+import BitChordSwitch from '../components/ui/BitChordSwitch';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
@@ -21,7 +21,7 @@ import type {WatchListStackParamList} from '../App';
 import AppText from '../components/ui/Text';
 import {TVFocusable, TVFocusGuide} from '../components/tv';
 import {isTV} from '../lib/tv/constants';
-import {useM3Colors, useM3HostTheme} from '../theme/M3PaletteContext';
+import {useM3Colors} from '../theme/M3PaletteContext';
 import {listLocalFolder, pickLocalFolder} from '../lib/localContent/files';
 import {prepareLocalImport, type LocalTitle} from '../lib/localContent/model';
 import useLocalContentStore from '../lib/zustand/localContentStore';
@@ -54,7 +54,6 @@ function ImportReview({
   focusEpoch: number;
 }) {
   const colors = useM3Colors();
-  const hostTheme = useM3HostTheme();
   const [useMetadataTitles, setUseMetadataTitles] = useState(
     title.useMetadataTitles,
   );
@@ -192,26 +191,7 @@ function ImportReview({
               names.
             </AppText>
           </View>
-          <View
-            pointerEvents={isTV ? 'none' : 'auto'}
-            importantForAccessibility={isTV ? 'no-hide-descendants' : 'auto'}
-            style={{width: 52, height: 48}}>
-            <Host matchContents {...hostTheme} style={{width: 52, height: 48}}>
-              <Switch
-                enabled={!isTV}
-                value={useMetadataTitles}
-                onCheckedChange={setUseMetadataTitles}
-                colors={{
-                  checkedTrackColor: colors.primary,
-                  checkedThumbColor: colors.onPrimary,
-                  checkedBorderColor: colors.primary,
-                  uncheckedTrackColor: colors.surfaceContainerHighest,
-                  uncheckedThumbColor: colors.outline,
-                  uncheckedBorderColor: colors.outline,
-                }}
-              />
-            </Host>
-          </View>
+          <BitChordSwitch value={useMetadataTitles} />
         </TVFocusable>
         <View style={{gap: 14}}>
           <AppText role="titleMedium" style={{color: colors.onSurface}}>

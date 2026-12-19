@@ -166,7 +166,7 @@ module.exports = () => {
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : appVersion,
-      runtimeVersion: '5.8.0-preview.236',
+      runtimeVersion: '5.8.0-preview.237',
       updates: {
         enabled: false,
         url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
@@ -190,7 +190,7 @@ module.exports = () => {
           ? {googleServicesFile: androidGoogleServicesFile}
           : {}),
         package: PACKAGE_NAME,
-        versionCode: 236,
+        versionCode: 237,
         icon: './assets/vega.png',
         permissions: [
           'FOREGROUND_SERVICE',

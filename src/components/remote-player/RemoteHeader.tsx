@@ -1,12 +1,12 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useState} from 'react';
-import {Host, Switch} from '../../platform/controls';
+import BitChordSwitch from '../ui/BitChordSwitch';
 import {Clipboard, Pressable, View} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import IconButton from '../ui/IconButton';
 import AppText from '../ui/Text';
 import {useRemoteStore} from '../../lib/remote/remoteStore';
-import {useM3Colors, useM3HostTheme} from '../../theme/M3PaletteContext';
+import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
 import {remotePlaybackManager} from '../../lib/remote/remotePlaybackManager';
 import {RemoteSheet, RemoteSheetSectionLabel} from './RemoteSheet';
@@ -131,14 +131,14 @@ export const RemoteHeader: React.FC<RemoteHeaderProps> = ({
           title="HLS for Google Cast"
           detail="Lets the Chromecast seek by itself. Applies to the next video or audio change."
           onPress={() => toggleCastHls(!castHls)}
-          right={<M3Switch value={castHls} onChange={toggleCastHls} />}
+          checked={castHls}
         />
         <MenuRow
           icon="volume-vibrate"
           title="Volume keys control the TV"
           detail="Phone volume buttons change the receiver volume while Vega is open."
           onPress={() => toggleVolumeKeys(!volumeKeys)}
-          right={<M3Switch value={volumeKeys} onChange={toggleVolumeKeys} />}
+          checked={volumeKeys}
         />
         <MenuRow
           icon="link-variant"
@@ -155,40 +155,19 @@ export const RemoteHeader: React.FC<RemoteHeaderProps> = ({
   );
 };
 
-const M3Switch: React.FC<{value: boolean; onChange: (value: boolean) => void}> = ({
-  value,
-  onChange,
-}) => {
-  const colors = useM3Colors();
-  const hostTheme = useM3HostTheme();
-  return (
-    <Host matchContents {...hostTheme}>
-      <Switch
-        value={value}
-        onCheckedChange={onChange}
-        colors={{
-          checkedThumbColor: colors.onPrimary,
-          checkedTrackColor: colors.primary,
-          uncheckedThumbColor: colors.outline,
-          uncheckedTrackColor: colors.surfaceContainerHighest,
-          uncheckedBorderColor: colors.outline,
-        }}
-      />
-    </Host>
-  );
-};
-
 const MenuRow: React.FC<{
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   title: string;
   detail?: string;
   onPress: () => void;
-  right?: React.ReactNode;
-}> = ({icon, title, detail, onPress, right}) => {
+  checked?: boolean;
+}> = ({icon, title, detail, onPress, checked}) => {
   const colors = useM3Colors();
   return (
     <Pressable
-      accessibilityRole="button"
+      accessibilityRole={checked === undefined ? 'button' : 'switch'}
+      accessibilityState={checked === undefined ? undefined : {checked}}
+      accessibilityLabel={title}
       onPress={onPress}
       android_ripple={{color: colors.onSurfaceVariant}}
       style={{
@@ -210,7 +189,7 @@ const MenuRow: React.FC<{
           </AppText>
         ) : null}
       </View>
-      {right}
+      {checked !== undefined && <BitChordSwitch value={checked} />}
     </Pressable>
   );
 };

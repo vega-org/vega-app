@@ -1,5 +1,5 @@
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, Switch as NativeSwitch, View, type ViewProps, type ViewStyle, type StyleProp} from 'react-native';
+import {ActivityIndicator, View, type ViewProps, type ViewStyle, type StyleProp} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import {NavigationContext} from '@react-navigation/native';
 
@@ -11,9 +11,6 @@ export const Host = ({children, style, pointerEvents, accessibilityLabel}: HostP
     <View pointerEvents={pointerEvents} style={style}>{children}</View>
   </HostAccessibilityContext.Provider>
 );
-type SwitchProps = {value: boolean; enabled?: boolean; onCheckedChange?: (value: boolean) => void; colors?: Record<string, string>};
-export const Switch = ({value, enabled = true, onCheckedChange, colors = {}}: SwitchProps) =>
-  <NativeSwitch value={value} disabled={!enabled} onValueChange={onCheckedChange} trackColor={{true: colors.checkedTrackColor, false: colors.uncheckedTrackColor}} thumbColor={value ? colors.checkedThumbColor : colors.uncheckedThumbColor} />;
 export const LoadingIndicator = ({color, modifiers}: {color?: string; modifiers?: ViewStyle[]}) => <ActivityIndicator color={color} style={modifiers} />;
 
 const THUMB_SIZE = 24;
