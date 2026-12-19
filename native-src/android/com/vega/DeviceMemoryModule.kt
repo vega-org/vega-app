@@ -34,4 +34,9 @@ class DeviceMemoryModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod(isBlockingSynchronousMethod = true)
     fun getTotalRamMB(): Int = memoryInfo()["totalRamMB"] as Int
+
+    @ReactMethod
+    fun trimImageMemoryCache(clearAll: Boolean) {
+        VegaFrescoConfig.trimImageCaches(clearAll)
+    }
 }

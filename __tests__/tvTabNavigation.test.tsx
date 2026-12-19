@@ -11,6 +11,7 @@ jest.mock('react-native-haptic-feedback', () => ({
 jest.mock('../src/components/navigation/AnimatedTabIcon', () => ({
   AnimatedTabIcon: 'AnimatedTabIcon',
 }));
+jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('../src/components/navigation/GlassTabBar', () => ({
   GlassTabBar: 'GlassTabBar',
 }));

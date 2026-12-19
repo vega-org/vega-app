@@ -6,6 +6,11 @@ const managedByParent = () => {};
 export function usePlayerControlAnimations(visible: boolean, duration = 350) {
   const progress = useRef(new Animated.Value(visible ? 1 : 0)).current;
   useEffect(() => {
+    if (duration === 0) {
+      // Avoid animating a full-screen translucent layer over playing video.
+      progress.setValue(visible ? 1 : 0);
+      return;
+    }
     const animation = Animated.timing(progress, {toValue: visible ? 1 : 0, duration,
       easing: Easing.inOut(Easing.quad), useNativeDriver: true});
     animation.start();

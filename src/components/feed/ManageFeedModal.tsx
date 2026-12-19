@@ -1,12 +1,14 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   type LayoutChangeEvent,
   Modal,
   Pressable,
   ScrollView,
+  UIManager,
   useWindowDimensions,
   View,
+  findNodeHandle,
 } from 'react-native';
 import {
   Gesture,
@@ -65,6 +67,36 @@ const ManageFeedModal = ({
   const dragFrom = useSharedValue(-1);
   const dragY = useSharedValue(0);
 
+  const closeRef = useRef<View | null>(null);
+  const showHeroRef = useRef<View | null>(null);
+  const showSearchRef = useRef<View | null>(null);
+  const addRef = useRef<View | null>(null);
+  const restoreRef = useRef<View | null>(null);
+  const [closeHandle, setCloseHandle] = useState<number | null>(null);
+  const [showHeroHandle, setShowHeroHandle] = useState<number | null>(null);
+  const [showSearchHandle, setShowSearchHandle] = useState<number | null>(null);
+  const [addHandle, setAddHandle] = useState<number | null>(null);
+  const [restoreHandle, setRestoreHandle] = useState<number | null>(null);
+
+  const bindHandle = useCallback(
+    (
+      targetRef: React.MutableRefObject<View | null>,
+      setter: React.Dispatch<React.SetStateAction<number | null>>,
+    ) =>
+      (node: View | null) => {
+        targetRef.current = node;
+        if (!isTV) return;
+        const h = node ? findNodeHandle(node) : null;
+        setter(prev => (prev === h ? prev : h));
+      },
+    [],
+  );
+  const setCloseRef = useMemo(() => bindHandle(closeRef, setCloseHandle), [bindHandle]);
+  const setShowHeroRef = useMemo(() => bindHandle(showHeroRef, setShowHeroHandle), [bindHandle]);
+  const setShowSearchRef = useMemo(() => bindHandle(showSearchRef, setShowSearchHandle), [bindHandle]);
+  const setAddRef = useMemo(() => bindHandle(addRef, setAddHandle), [bindHandle]);
+  const setRestoreRef = useMemo(() => bindHandle(restoreRef, setRestoreHandle), [bindHandle]);
+
   useLayoutEffect(() => {
     if (!dragging) {
       setOrder(catalogs);
@@ -122,6 +154,29 @@ const ManageFeedModal = ({
   const menuIndex = menuTarget
     ? order.findIndex(item => item.id === menuTarget.id)
     : -1;
+
+  const subPanelOpen = Boolean(renameTarget || menuTarget);
+  const wasSubPanelOpenRef = useRef(false);
+  useEffect(() => {
+    if (!isTV) return;
+    if (!visible) {
+      wasSubPanelOpenRef.current = false;
+      return;
+    }
+    if (wasSubPanelOpenRef.current && !subPanelOpen) {
+      wasSubPanelOpenRef.current = false;
+      const timer = setTimeout(() => {
+        const handle = showHeroRef.current
+          ? findNodeHandle(showHeroRef.current)
+          : null;
+        if (handle) {
+          UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+        }
+      }, 60);
+      return () => clearTimeout(timer);
+    }
+    wasSubPanelOpenRef.current = subPanelOpen;
+  }, [visible, subPanelOpen]);
 
   const confirmRestoreDefaults = () => {
     showAppDialog({
@@ -198,6 +253,15 @@ const ManageFeedModal = ({
                   : 'Manage catalogs'}
             </AppText>
             <TVFocusable
+              ref={setCloseRef}
+              onLayout={() => {
+                if (!isTV) return;
+                const h = closeRef.current ? findNodeHandle(closeRef.current) : null;
+                setCloseHandle(prev => (prev === h ? prev : h));
+              }}
+              nextFocusUp={closeHandle ?? undefined}
+              nextFocusLeft={closeHandle ?? undefined}
+              nextFocusRight={closeHandle ?? undefined}
               accessibilityRole="button"
               accessibilityLabel="Close manage catalogs"
               onPress={handleBackOrClose}
@@ -269,22 +333,33 @@ const ManageFeedModal = ({
                   backgroundColor: colors.surfaceContainerHighest,
                   borderRadius: 18,
                   marginBottom: 12,
-                  paddingHorizontal: 14,
+                  paddingHorizontal: 6,
                   paddingVertical: 6,
                 }}>
                 <TVFocusable
+                  ref={setShowHeroRef}
+                  onLayout={() => {
+                    if (!isTV) return;
+                    const h = showHeroRef.current ? findNodeHandle(showHeroRef.current) : null;
+                    setShowHeroHandle(prev => (prev === h ? prev : h));
+                  }}
+                  hasTVPreferredFocus={isTV}
+                  nextFocusLeft={showHeroHandle ?? undefined}
+                  nextFocusRight={showHeroHandle ?? undefined}
                   accessibilityRole="switch"
                   accessibilityLabel="Show hero"
                   accessibilityState={{checked: showHero}}
                   onPress={() => setShowHero(!showHero)}
                   registerScreenFocus={false}
                   borderRadius={12}
+                  focusScale={1}
                   focusBorderColor={focusBorderColor}
                   style={{
                     alignItems: 'center',
                     flexDirection: 'row',
                     gap: 10,
-                    paddingVertical: 7,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
                   }}>
                   <View style={{flex: 1}}>
                     <AppText role="labelLargeEmphasized" style={{color: colors.onSurface}}>
@@ -300,20 +375,38 @@ const ManageFeedModal = ({
                     color={showHero ? colors.primary : colors.onSurfaceVariant}
                   />
                 </TVFocusable>
-                <View style={{height: 1, backgroundColor: colors.outlineVariant, opacity: 0.45}} />
+                <View
+                  style={{
+                    height: 1,
+                    backgroundColor: colors.outlineVariant,
+                    marginHorizontal: 8,
+                    marginVertical: 2,
+                    opacity: 0.45,
+                  }}
+                />
                 <TVFocusable
+                  ref={setShowSearchRef}
+                  onLayout={() => {
+                    if (!isTV) return;
+                    const h = showSearchRef.current ? findNodeHandle(showSearchRef.current) : null;
+                    setShowSearchHandle(prev => (prev === h ? prev : h));
+                  }}
+                  nextFocusLeft={showSearchHandle ?? undefined}
+                  nextFocusRight={showSearchHandle ?? undefined}
                   accessibilityRole="switch"
                   accessibilityLabel="Show search"
                   accessibilityState={{checked: showSearch}}
                   onPress={() => setShowSearch(!showSearch)}
                   registerScreenFocus={false}
                   borderRadius={12}
+                  focusScale={1}
                   focusBorderColor={focusBorderColor}
                   style={{
                     alignItems: 'center',
                     flexDirection: 'row',
                     gap: 10,
-                    paddingVertical: 7,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
                   }}>
                   <View style={{flex: 1}}>
                     <AppText role="labelLargeEmphasized" style={{color: colors.onSurface}}>
@@ -333,6 +426,8 @@ const ManageFeedModal = ({
 
               <GestureDetector gesture={scrollGesture}>
                 <ScrollView
+                  focusable={false}
+                  accessible={false}
                   scrollEnabled={!dragging}
                   showsVerticalScrollIndicator={false}
                   style={{maxHeight: screenHeight * 0.42}}>
@@ -370,6 +465,14 @@ const ManageFeedModal = ({
 
               <View style={{gap: 8, marginTop: 14}}>
                 <TVFocusable
+                  ref={setAddRef}
+                  onLayout={() => {
+                    if (!isTV) return;
+                    const h = addRef.current ? findNodeHandle(addRef.current) : null;
+                    setAddHandle(prev => (prev === h ? prev : h));
+                  }}
+                  nextFocusLeft={addHandle ?? undefined}
+                  nextFocusRight={addHandle ?? undefined}
                   accessibilityRole="button"
                   accessibilityLabel="Add catalog"
                   onPress={() => {
@@ -378,6 +481,7 @@ const ManageFeedModal = ({
                   }}
                   registerScreenFocus={false}
                   borderRadius={16}
+                  focusScale={1}
                   focusBorderColor={focusBorderColor}
                   style={{
                     alignItems: 'center',
@@ -401,11 +505,21 @@ const ManageFeedModal = ({
                 </TVFocusable>
 
                 <TVFocusable
+                  ref={setRestoreRef}
+                  onLayout={() => {
+                    if (!isTV) return;
+                    const h = restoreRef.current ? findNodeHandle(restoreRef.current) : null;
+                    setRestoreHandle(prev => (prev === h ? prev : h));
+                  }}
+                  nextFocusDown={restoreHandle ?? undefined}
+                  nextFocusLeft={restoreHandle ?? undefined}
+                  nextFocusRight={restoreHandle ?? undefined}
                   accessibilityRole="button"
                   accessibilityLabel="Restore defaults"
                   onPress={confirmRestoreDefaults}
                   registerScreenFocus={false}
                   borderRadius={16}
+                  focusScale={1}
                   focusBorderColor={focusBorderColor}
                   style={{
                     alignItems: 'center',

@@ -56,6 +56,7 @@ import {useM3Colors} from '../theme/M3PaletteContext';
 import {useThemeBackdrop} from '../theme/ThemeBackdropContext';
 import {isLightHex} from '../theme/seeds';
 import {isTV} from '../lib/tv';
+import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {TVFocusable, TVFocusGuide} from '../components/tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
 import useTVNavigationStore from '../lib/zustand/tvNavigationStore';
@@ -500,6 +501,7 @@ const Library = () => {
   const renderChips = () => (
     <ScrollView
       horizontal
+      scrollAnimationEnabled={tvScrollAnimationEnabled}
       showsHorizontalScrollIndicator={false}
       style={{flexGrow: 0, marginBottom: 14}}
       contentContainerStyle={{
@@ -1017,11 +1019,14 @@ const Library = () => {
             onOpenConnectAccounts={openConnectAccounts}
           />
         ) : visibleItems.length > 0 ? (isTV ? (
-          <ScrollView style={{flex: 1}} showsVerticalScrollIndicator={false}
+          <ScrollView
+            style={{flex: 1}}
+            scrollAnimationEnabled={tvScrollAnimationEnabled}
+            showsVerticalScrollIndicator={false}
             contentContainerStyle={{paddingTop: isSelectionMode ? 14 : 0, paddingBottom: isSelectionMode ? 120 : 50}}>
             <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: itemSpacing}}>
               {visibleItems.map((item, index) => (
-                <React.Fragment key={JSON.stringify([item.provider, item.link])}>
+                <React.Fragment key={`${item.provider}\0${item.link}`}>
                   {renderLibraryCard({item, index})}
                 </React.Fragment>
               ))}
@@ -1033,7 +1038,7 @@ const Library = () => {
             key={`library-cols-${numColumns}-${filter}`}
             data={visibleItems}
             renderItem={renderLibraryCard}
-            keyExtractor={item => JSON.stringify([item.provider, item.link])}
+            keyExtractor={item => `${item.provider}\0${item.link}`}
             windowSize={isTV ? 21 : 7}
             maxToRenderPerBatch={isTV ? 10 : 8}
             initialNumToRender={isTV ? 10 : numColumns * 4}
@@ -1230,54 +1235,60 @@ const Library = () => {
         />
       )}
 
-      <LibrarySourcePickerModal
-        visible={sourcePickerVisible}
-        activeSource={activeSource}
-        localCount={watchList.length}
-        connectedTrackers={connectedTrackers}
-        importedLists={importedLists}
-        hasDisconnectedTrackers={hasDisconnectedTrackers}
-        onSelect={selectLibrarySource}
-        onOpenImport={() => setImportDialogVisible(true)}
-        onOpenConnectAccounts={openConnectAccounts}
-        onRemoveImported={list => {
-          setSourcePickerVisible(false);
-          showAppDialog({
-            title: `Remove ${list.name}?`,
-            message: 'Remove this imported list from Library? Any linked titles keep their saved links if you re-import it later.',
-            variant: 'warning',
-            actions: [
-              {label: 'Cancel'},
-              {
-                label: 'Remove',
-                variant: 'destructive',
-                onPress: () => removeImportedList(list.id),
-              },
-            ],
-          });
-        }}
-        onClose={() => setSourcePickerVisible(false)}
-      />
+      {sourcePickerVisible && (
+        <LibrarySourcePickerModal
+          visible={sourcePickerVisible}
+          activeSource={activeSource}
+          localCount={watchList.length}
+          connectedTrackers={connectedTrackers}
+          importedLists={importedLists}
+          hasDisconnectedTrackers={hasDisconnectedTrackers}
+          onSelect={selectLibrarySource}
+          onOpenImport={() => setImportDialogVisible(true)}
+          onOpenConnectAccounts={openConnectAccounts}
+          onRemoveImported={list => {
+            setSourcePickerVisible(false);
+            showAppDialog({
+              title: `Remove ${list.name}?`,
+              message: 'Remove this imported list from Library? Any linked titles keep their saved links if you re-import it later.',
+              variant: 'warning',
+              actions: [
+                {label: 'Cancel'},
+                {
+                  label: 'Remove',
+                  variant: 'destructive',
+                  onPress: () => removeImportedList(list.id),
+                },
+              ],
+            });
+          }}
+          onClose={() => setSourcePickerVisible(false)}
+        />
+      )}
 
-      <ImportExternalListDialog
-        visible={importDialogVisible}
-        onClose={() => setImportDialogVisible(false)}
-        onImported={created => {
-          setImportDialogVisible(false);
-          selectLibrarySource({type: 'imported', id: created.id});
-        }}
-      />
+      {importDialogVisible && (
+        <ImportExternalListDialog
+          visible={importDialogVisible}
+          onClose={() => setImportDialogVisible(false)}
+          onImported={created => {
+            setImportDialogVisible(false);
+            selectLibrarySource({type: 'imported', id: created.id});
+          }}
+        />
+      )}
 
-      <LibraryCollectionDialog
-        visible={editor.visible}
-        collection={editor.visible ? editor.collection : undefined}
-        onClose={() => setEditor({visible: false})}
-        onSaved={collection => {
-          if (!editor.visible || !editor.collection) {
-            setFilter(collection.id);
-          }
-        }}
-      />
+      {editor.visible && (
+        <LibraryCollectionDialog
+          visible={editor.visible}
+          collection={editor.collection}
+          onClose={() => setEditor({visible: false})}
+          onSaved={collection => {
+            if (!editor.collection) {
+              setFilter(collection.id);
+            }
+          }}
+        />
+      )}
     </TVFocusGuide>
   );
 };

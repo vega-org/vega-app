@@ -51,8 +51,14 @@ describe('withCustomNativeModules.injectTrimMemoryFrescoClear', () => {
     'import android.content.res.Configuration',
     '',
     'class MainApplication : Application() {',
+    '  override fun onCreate() {',
+    '    super.onCreate()',
+    '    ApplicationLifecycleDispatcher.onApplicationCreate(this)',
+    '  }',
+    '',
     '  override fun onConfigurationChanged(newConfig: Configuration) {',
     '    super.onConfigurationChanged(newConfig)',
+    '    ApplicationLifecycleDispatcher.onConfigurationChanged(this, newConfig)',
     '  }',
     '}',
     '',
@@ -60,15 +66,16 @@ describe('withCustomNativeModules.injectTrimMemoryFrescoClear', () => {
 
   const sampleMainAppCrlf = sampleMainAppLf.replace(/\n/g, '\r\n');
 
-  it('injects Fresco imports and onTrimMemory into LF MainApplication.kt idempotently', () => {
+  it('injects proxy process guard and VegaFrescoConfig.onTrimMemory into LF MainApplication.kt idempotently', () => {
     const once = withCustomNativeModules.injectTrimMemoryFrescoClear(sampleMainAppLf);
     const twice = withCustomNativeModules.injectTrimMemoryFrescoClear(once);
 
-    expect(once).toContain('import android.content.ComponentCallbacks2');
-    expect(once).toContain('import com.facebook.drawee.backends.pipeline.Fresco');
+    expect(once).toContain('private fun isProxyProcess(): Boolean = getProcessName().endsWith(":proxy")');
+    expect(once).toContain('if (isProxyProcess()) {');
+    expect(once).toContain('OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))');
+    expect(once).toContain('if (!isProxyProcess()) {');
     expect(once).toContain('override fun onTrimMemory(level: Int)');
-    expect(once).toContain('ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && Fresco.hasBeenInitialized()');
-    expect(once).toContain('Fresco.getImagePipeline().clearMemoryCaches()');
+    expect(once).toContain('VegaFrescoConfig.onTrimMemory(level)');
     expect(twice).toBe(once);
   });
 
@@ -78,6 +85,7 @@ describe('withCustomNativeModules.injectTrimMemoryFrescoClear', () => {
     expect(output).toContain('\r\n');
     expect(output.replace(/\r\n/g, '')).not.toContain('\n');
     expect(output).toContain('override fun onTrimMemory(level: Int)');
+    expect(output).toContain('VegaFrescoConfig.onTrimMemory(level)');
     expect(withCustomNativeModules.injectTrimMemoryFrescoClear(output)).toBe(output);
   });
 });

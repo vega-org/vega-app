@@ -335,6 +335,7 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
           style={{backgroundColor: colors.background}}>
           {seasonOptions.length > 0 ? (
             <DropdownField
+              placeholder="Select Season"
               options={seasonOptions}
               value={seasonOptions.find(
                 option => option.title === selectedSeason,

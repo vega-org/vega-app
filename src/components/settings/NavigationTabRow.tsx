@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {memo} from 'react';
-import {type LayoutChangeEvent, View} from 'react-native';
+import React, {memo, useCallback, useRef, useState} from 'react';
+import {type LayoutChangeEvent, View, findNodeHandle} from 'react-native';
 import type {NativeGesture} from 'react-native-gesture-handler';
 import Animated, {type SharedValue} from 'react-native-reanimated';
 import {
@@ -51,6 +51,38 @@ const NavigationTabRow = memo(
     const colors = useM3Colors();
     const focusBorderColor = useTVFocusBorderColor();
     const meta = NAVIGATION_TAB_META[tabId];
+    const moveUpRef = useRef<View | null>(null);
+    const moveDownRef = useRef<View | null>(null);
+    const toggleRef = useRef<View | null>(null);
+    const [moveUpHandle, setMoveUpHandle] = useState<number | null>(null);
+    const [moveDownHandle, setMoveDownHandle] = useState<number | null>(null);
+    const [toggleHandle, setToggleHandle] = useState<number | null>(null);
+
+    const bindHandle = useCallback(
+      (
+        targetRef: React.MutableRefObject<View | null>,
+        setter: React.Dispatch<React.SetStateAction<number | null>>,
+      ) =>
+        (node: View | null) => {
+          targetRef.current = node;
+          if (!isTV) return;
+          const handle = node ? findNodeHandle(node) : null;
+          setter(prev => (prev === handle ? prev : handle));
+        },
+      [],
+    );
+    const setMoveUpRef = useCallback(
+      (node: View | null) => bindHandle(moveUpRef, setMoveUpHandle)(node),
+      [bindHandle],
+    );
+    const setMoveDownRef = useCallback(
+      (node: View | null) => bindHandle(moveDownRef, setMoveDownHandle)(node),
+      [bindHandle],
+    );
+    const setToggleRef = useCallback(
+      (node: View | null) => bindHandle(toggleRef, setToggleHandle)(node),
+      [bindHandle],
+    );
     const {pan, animatedRowStyle} = useReorderableDragHandle({
       index,
       count,
@@ -111,6 +143,19 @@ const NavigationTabRow = memo(
           {isTV ? (
             <View style={{flexDirection: 'row', gap: 4}}>
               <TVFocusable
+                ref={setMoveUpRef}
+                onLayout={() => {
+                  const handle = moveUpRef.current
+                    ? findNodeHandle(moveUpRef.current)
+                    : null;
+                  setMoveUpHandle(prev => (prev === handle ? prev : handle));
+                }}
+                nextFocusLeft={moveUpHandle ?? undefined}
+                nextFocusRight={
+                  !meta.canHide && index === count - 1
+                    ? (moveUpHandle ?? undefined)
+                    : undefined
+                }
                 accessibilityRole="button"
                 accessibilityLabel={`Move ${meta.label} up`}
                 disabled={index === 0}
@@ -132,6 +177,19 @@ const NavigationTabRow = memo(
                 />
               </TVFocusable>
               <TVFocusable
+                ref={setMoveDownRef}
+                onLayout={() => {
+                  const handle = moveDownRef.current
+                    ? findNodeHandle(moveDownRef.current)
+                    : null;
+                  setMoveDownHandle(prev => (prev === handle ? prev : handle));
+                }}
+                nextFocusLeft={
+                  index === 0 ? (moveDownHandle ?? undefined) : undefined
+                }
+                nextFocusRight={
+                  !meta.canHide ? (moveDownHandle ?? undefined) : undefined
+                }
                 accessibilityRole="button"
                 accessibilityLabel={`Move ${meta.label} down`}
                 disabled={index === count - 1}
@@ -173,6 +231,14 @@ const NavigationTabRow = memo(
             </View>
           ) : (
             <TVFocusable
+              ref={setToggleRef}
+              onLayout={() => {
+                const handle = toggleRef.current
+                  ? findNodeHandle(toggleRef.current)
+                  : null;
+                setToggleHandle(prev => (prev === handle ? prev : handle));
+              }}
+              nextFocusRight={toggleHandle ?? undefined}
               accessibilityRole="switch"
               accessibilityLabel={
                 hidden ? `Show ${meta.label} tab` : `Hide ${meta.label} tab`

@@ -1,5 +1,6 @@
 package com.vega
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -149,10 +150,23 @@ class CommonProxyService : Service() {
          * Pushes updated DoH/WARP/ByeDPI settings to `:proxy` if [CommonProxyService] is
          * already running, without starting it when idle.
          */
+        private fun isProxyProcessRunning(appCtx: Context): Boolean {
+            val targetName = "${appCtx.packageName}:proxy"
+            return try {
+                val manager = appCtx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                manager?.runningAppProcesses?.any { it.processName == targetName } == true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
         fun syncConfigIfRunning(context: Context) {
             // A foreground relay can outlive the UI process. Bind without auto-create
             // so a restarted UI can update it without launching an idle service.
             val appCtx = context.applicationContext
+            if (!isProxyProcessRunning(appCtx)) {
+                return
+            }
             configExecutor.execute {
                 val intent = Intent(appCtx, CommonProxyService::class.java)
                 try {
@@ -255,6 +269,10 @@ class CommonProxyService : Service() {
 
         private fun stopInProxyProcess(context: Context, slot: KeepAliveSlot, txCode: Int, label: String) {
             val appCtx = context.applicationContext
+            if (!isProxyProcessRunning(appCtx)) {
+                releaseKeepAliveBinding(appCtx, slot)
+                return
+            }
             val intent = Intent(appCtx, CommonProxyService::class.java)
             try {
                 withProxyService(appCtx, intent, 0, SYNC_BIND_TIMEOUT_MS) { serviceBinder, data, reply ->
@@ -271,6 +289,9 @@ class CommonProxyService : Service() {
 
         private fun getStatusInProxyProcess(context: Context, txCode: Int): Pair<Boolean, Int?> {
             val appCtx = context.applicationContext
+            if (!isProxyProcessRunning(appCtx)) {
+                return Pair(false, null)
+            }
             val intent = Intent(appCtx, CommonProxyService::class.java)
             return try {
                 withProxyService(appCtx, intent, 0, SYNC_BIND_TIMEOUT_MS) { serviceBinder, data, reply ->

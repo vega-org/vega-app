@@ -197,7 +197,11 @@ export function getPlayerControlStyleRows({
   );
   const content = (
     <View>
-      <View style={{padding: 10, backgroundColor: '#343a40', borderRadius: 12}}>
+      <View
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden={true}
+        style={{padding: 10, backgroundColor: '#343a40', borderRadius: 12}}>
         <Text
           numberOfLines={1}
           style={{
@@ -213,6 +217,7 @@ export function getPlayerControlStyleRows({
           right={['speed']}
           controls={PREVIEW}
           appearance={value}
+          interactive={false}
           onEdit={() => {}}
           getTVFocusProps={() => ({})}
         />

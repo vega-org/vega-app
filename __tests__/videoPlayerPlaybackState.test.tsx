@@ -177,15 +177,15 @@ const makeAnimations = () =>
     hideControlAnimation: jest.fn(),
   }) as any;
 
-const originalIsTV = Platform.isTV;
+const originalIsTV = Object.getOwnPropertyDescriptor(Platform, 'isTV')!;
 
 beforeEach(() => {
   jest.useFakeTimers();
-  (Platform as any).isTV = false;
+  Object.defineProperty(Platform, 'isTV', {configurable: true, writable: true, value: false});
 });
 
 afterEach(() => {
-  (Platform as any).isTV = originalIsTV;
+  Object.defineProperty(Platform, 'isTV', originalIsTV);
   jest.useRealTimers();
 });
 
@@ -264,6 +264,63 @@ describe('VideoPlayer playback state sync', () => {
     };
     return {tree, video, gestures, load};
   };
+
+  it('keeps reporting hidden TV progress and restores the last sample on reveal', () => {
+    (Platform as any).isTV = true;
+    const onProgress = jest.fn();
+    const {tree, video, load} = mountPlayer({showControls: false, onProgress});
+    const controls = () => tree.root.findByType('MockBottomControls' as any);
+    try {
+      load();
+      for (const time of [10, 25, 42]) {
+        act(() => video().props.onProgress({currentTime: time, playableDuration: 72}));
+      }
+      expect(onProgress).toHaveBeenCalledTimes(3);
+      expect(controls().props.currentTime).toBe(0);
+      act(() => tree.update(
+        <VideoPlayer source={{uri: 'https://example.com/video.mp4'}}
+          showControls paused={false} onProgress={onProgress} />,
+      ));
+      expect(controls().props.currentTime).toBe(42);
+      act(() => video().props.onProgress({currentTime: 43, playableDuration: 76}));
+      expect(controls().props.currentTime).toBe(43);
+    } finally {
+      act(() => tree.unmount());
+    }
+  });
+
+  it('uses the latest hidden TV position for a relative seek', () => {
+    (Platform as any).isTV = true;
+    const {tree, video, load, gestures} = mountPlayer({showControls: false});
+    try {
+      load();
+      act(() => video().props.onProgress({currentTime: 38, playableDuration: 66}));
+      act(() => gestures().props.forward(15));
+      expect(tree.root.findByType('MockBottomControls' as any).props.currentTime).toBe(53);
+    } finally {
+      act(() => tree.unmount());
+    }
+  });
+
+  it('keeps the built-in timeline idle while the TV player provides its own controls', () => {
+    const originalOS = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
+    (Platform as any).isTV = true;
+    const onProgress = jest.fn();
+    const {tree, video, load} = mountPlayer({hideAllControlls: true, onProgress});
+    try {
+      load();
+      const before = video().props;
+      expect(before.animatedProps).toBeUndefined();
+      act(() => video().props.onProgress({currentTime: 51, playableDuration: 71}));
+      expect(onProgress).toHaveBeenCalledWith(expect.objectContaining({currentTime: 51}));
+      expect(video().props).toBe(before);
+      expect(tree.root.findAllByType('MockBottomControls' as any)).toHaveLength(0);
+    } finally {
+      Object.defineProperty(Platform, 'OS', {configurable: true, value: originalOS});
+      act(() => tree.unmount());
+    }
+  });
 
   it('stays playing when ExoPlayer emits playbackRate=0 right before onBuffer(true)', () => {
     const {tree, video, load} = mountPlayer();

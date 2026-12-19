@@ -55,6 +55,8 @@ const AppearancePreference = () => {
   const primary = useThemeStore(state => state.primary);
   const setPrimary = useThemeStore(state => state.setPrimary);
   const mode = useThemeStore(state => state.mode);
+  const glassTabBar = useNavigationPreferencesStore(state => state.glassTabBar);
+  const showBlurSettings = !isTV && glassTabBar;
   const setMode = useThemeStore(state => state.setMode);
   const backgroundStyle =
     useThemeStore(state => state.backgroundStyle) ?? 'default';
@@ -468,7 +470,7 @@ const AppearancePreference = () => {
           setDynamicInfoAccentEnabled(enabled);
           settingsStorage.setDynamicInfoAccentEnabled(enabled);
         }}
-        divider
+        divider={showBlurSettings}
       />
       <BlurSettings />
     </SettingsSection>
@@ -485,7 +487,7 @@ const BlurSettings = () => {
   const lightMode = isLightHex(colors.background);
   // Blur only applies to the glass tab bar; the Material bar has nothing behind it to blur.
   const glassTabBar = useNavigationPreferencesStore(state => state.glassTabBar);
-  if (!glassTabBar) return null;
+  if (isTV || !glassTabBar) return null;
   return (
     <>
       <SettingsSwitchRow

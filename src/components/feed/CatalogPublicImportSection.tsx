@@ -1,5 +1,5 @@
 import React from 'react';
-import {TextInput, View} from 'react-native';
+import {View} from 'react-native';
 import type {
   FeedCatalogDraft,
   FeedCatalogSource,
@@ -10,6 +10,7 @@ import type {ExternalListService} from '../../lib/library/externalListTypes';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable} from '../tv';
+import TVTextField from '../tv/TVTextField';
 import AppText from '../ui/Text';
 import type {AddCatalogDbService} from './addCatalogHelpers';
 
@@ -125,8 +126,9 @@ const CatalogPublicImportSection = ({
         List URL, ID or username
       </AppText>
       <View style={{flexDirection: 'row', gap: 8, alignItems: 'center'}}>
-        <TextInput
+        <TVTextField
           accessibilityLabel="Public list input"
+          focusBorderColor={focusBorderColor}
           autoCapitalize="none"
           autoCorrect={false}
           placeholder={importPlaceholder(service)}
@@ -151,6 +153,7 @@ const CatalogPublicImportSection = ({
           onPress={handleFind}
           registerScreenFocus={false}
           borderRadius={14}
+          focusScale={1}
           focusBorderColor={focusBorderColor}
           style={{
             backgroundColor: colors.secondaryContainer,

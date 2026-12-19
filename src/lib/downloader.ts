@@ -97,7 +97,14 @@ export const downloadManager = async ({
   }
   settingsStorage.setDownloadLocation(downloadLocation);
 
-  const outputFileType = fileType === 'm3u8' ? 'mp4' : fileType;
+  // Torrent downloads save the video inside the torrent, not a .torrent file.
+  // MKV covers most torrent releases, and players read the real container.
+  const outputFileType =
+    fileType === 'm3u8'
+      ? 'mp4'
+      : getSourceType(url, fileType) === 'torrent'
+        ? 'mkv'
+        : fileType;
   const media: DownloadMediaInput = {
     id: downloadId,
     title,

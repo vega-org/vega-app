@@ -8,6 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {FilledTabIcon, OutlineTabIcon} from './AnimatedTabIconParts';
+import {isLowMemoryTV} from '../../lib/tv/performance';
 
 const AnimatedG = Animated.createAnimatedComponent(G);
 
@@ -37,6 +38,12 @@ export const AnimatedTabIcon = React.memo(function AnimatedTabIcon({
   const wasActive = useRef(active);
 
   useEffect(() => {
+    if (isLowMemoryTV) {
+      cancelAnimation(progress);
+      progress.value = 1;
+      wasActive.current = active;
+      return;
+    }
     if (active && !wasActive.current) {
       progress.value = 0;
       progress.value = withTiming(1, {
