@@ -118,3 +118,53 @@ it('stays mounted without subscribing when hidden and catches up when shown', ()
     act(() => tree.unmount());
   }
 });
+
+it('bails out on sub-second VOD ticks and uses GPU translateX fill after track layout', () => {
+  const clock = createPlaybackClock();
+  const commit = jest.fn();
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(
+      <React.Profiler id="timeline" onRender={commit}>
+        <TVPlayerTimeline
+          clock={clock}
+          window={playbackTimeline({}, 200)}
+          scrubPosition={null}
+          showTimeRemaining={false}
+          appearance={defaultPlayerControlStyle()}
+          primary="#ff0000"
+          handle={3}
+          onHandle={jest.fn()}
+          nextUp={2}
+          nextDown={4}
+          focusProps={{focusable: true}}
+          onPress={jest.fn()}
+        />
+      </React.Profiler>,
+    );
+  });
+  try {
+    act(() => clock.set(50.1));
+    commit.mockClear();
+    act(() => clock.set(50.8));
+    expect(commit).not.toHaveBeenCalled();
+
+    const views = tree.root.findAll(
+      node =>
+        typeof node.type === 'string' &&
+        typeof node.props.onLayout === 'function' &&
+        node.props.style?.overflow === 'hidden',
+    );
+    expect(views.length).toBe(1);
+    act(() => views[0].props.onLayout({nativeEvent: {layout: {width: 400}}}));
+    act(() => clock.set(50.9));
+    commit.mockClear();
+    act(() => clock.set(100.2));
+    expect(commit).toHaveBeenCalledTimes(1);
+    const fill = views[0].findAll(node => node.props.style?.backgroundColor === '#ff0000')[0];
+    expect(fill.props.style.width).toBe(400);
+    expect(fill.props.style.transform).toEqual([{translateX: -200}]);
+  } finally {
+    act(() => tree.unmount());
+  }
+});

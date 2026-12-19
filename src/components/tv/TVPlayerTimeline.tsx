@@ -1,5 +1,5 @@
 import React, {useSyncExternalStore} from 'react';
-import {findNodeHandle, Text, View} from 'react-native';
+import {findNodeHandle, Text, View, type LayoutChangeEvent} from 'react-native';
 import type {PlayerControlStyle} from '../../lib/player/controlStyle';
 import {liveTimeLabel, type PlaybackTimeline} from '../../lib/player/liveTimeline';
 import TVFocusPressable from './TVFocusPressable';
@@ -60,9 +60,18 @@ export function TVPlayerTimeline({
   handle, onHandle, onTopInset, nextUp, nextDown, focusProps, onPress, visible = true,
 }: Props) {
   const ref = React.useRef<View>(null);
+  const [trackWidth, setTrackWidth] = React.useState(0);
+  const handleTrackLayout = React.useCallback((event: LayoutChangeEvent) => {
+    const next = event.nativeEvent.layout.width;
+    if (next > 0) setTrackWidth(prev => (prev === next ? prev : next));
+  }, []);
+  const getDisplayTime = React.useCallback(
+    () => (window.isLive ? clock.getSnapshot() : Math.floor(Math.max(0, clock.getSnapshot()))),
+    [clock, window.isLive],
+  );
   const time = useSyncExternalStore(
     visible && scrubPosition === null ? clock.subscribe : noopSubscribe,
-    clock.getSnapshot,
+    getDisplayTime,
   );
   const position = scrubPosition ?? time;
   const {duration, isLive, canSeek} = window;
@@ -99,17 +108,27 @@ export function TVPlayerTimeline({
       height,
       borderRadius: height / 2,
       backgroundColor: 'rgba(255,255,255,0.35)',
+      overflow: 'hidden' as const,
     }),
     [height],
   );
   const fillStyle = React.useMemo(
-    () => ({
-      height,
-      width: `${percent}%` as const,
-      borderRadius: height / 2,
-      backgroundColor: primary,
-    }),
-    [height, percent, primary],
+    () =>
+      trackWidth > 0
+        ? {
+            height,
+            width: trackWidth,
+            borderRadius: height / 2,
+            backgroundColor: primary,
+            transform: [{translateX: -trackWidth * (1 - percent / 100)}],
+          }
+        : {
+            height,
+            width: `${percent}%` as const,
+            borderRadius: height / 2,
+            backgroundColor: primary,
+          },
+    [height, percent, primary, trackWidth],
   );
   const textStyle = React.useMemo(
     () => ({
@@ -145,7 +164,7 @@ export function TVPlayerTimeline({
       accessibilityValue={{text: isLive ? liveTimeLabel(position, window) : elapsed + ' of ' + accessibilityTime}}
       onPress={onPress}
       style={containerStyle}>
-      <View style={trackStyle}>
+      <View onLayout={handleTrackLayout} style={trackStyle}>
         <View style={fillStyle} />
       </View>
       {!isLive && (

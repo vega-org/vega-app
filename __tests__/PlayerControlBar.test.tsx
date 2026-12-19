@@ -200,7 +200,8 @@ it('shows both bottom groups only when both contain visible controls', () => {
   let tree!: renderer.ReactTestRenderer;
 
   act(() => {tree = renderer.create(bottom(['speed'], ['sleep']));});
-  const bars = () => tree.root.findAllByType(PlayerControlBar);
+  const BarType = (PlayerControlBar as any).type ?? PlayerControlBar;
+  const bars = () => tree.root.findAllByType(BarType);
   expect(bars().map(node => node.props.ids)).toEqual([['speed'], ['sleep']]);
   expect(bars().every(node => node.props.compact)).toBe(true);
 
@@ -275,7 +276,8 @@ it('renders the bottom right group with its own label style', () => {
   );
   let tree!: renderer.ReactTestRenderer;
   act(() => {tree = renderer.create(bottom(['speed'], ['sleep']));});
-  const bars = () => tree.root.findAllByType(PlayerControlBar);
+  const BarType = (PlayerControlBar as any).type ?? PlayerControlBar;
+  const bars = () => tree.root.findAllByType(BarType);
   expect(bars().map(node => node.props.appearance.labels)).toEqual(['full', 'hidden']);
   // A lone right group still uses the right label style.
   act(() => tree.update(bottom([], ['sleep'])));

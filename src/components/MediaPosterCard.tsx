@@ -1,5 +1,5 @@
 import {isLowMemoryTV} from '../lib/tv/performance';
-import {NativeTVFocusRing} from './tv/NativeTVFocusRing';
+import {NativeTVFocusRing, nativeFocusRingAnimated} from './tv/NativeTVFocusRing';
 import {NavigationContext} from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
@@ -520,6 +520,7 @@ const TVMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
               ringColor={focusBorderColor}
               ringWidth={2.5}
               focusScale={resolvedFocusScale}
+              animateFocus={nativeFocusRingAnimated && !reducedMotion}
               style={{
                 position: 'absolute',
                 top: selected ? 4 : 0,

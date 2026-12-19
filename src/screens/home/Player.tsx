@@ -752,7 +752,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     bottomStyle: controlsStyle,
     opacityStyle: controlsOpacityStyle,
     animations: sharedControlAnimations,
-  } = usePlayerControlAnimations(showControls, isLowMemoryTV ? 0 : isTV ? 220 : 350);
+  } = usePlayerControlAnimations(showControls, isLowMemoryTV ? 0 : isTV ? 150 : 350);
   const useSharedControlAnimations = useCallback(
     () => sharedControlAnimations,
     [sharedControlAnimations],

@@ -1,6 +1,6 @@
 import React, {forwardRef} from 'react';
 import {Animated, Pressable, StyleSheet, View} from 'react-native';
-import {NativeTVFocusRing} from './NativeTVFocusRing';
+import {NativeTVFocusRing, nativeFocusRingAnimated} from './NativeTVFocusRing';
 import {isTV} from '../../lib/tv/constants';
 import {isLowMemoryTV} from '../../lib/tv/performance';
 import {useTVFocusAnimation} from '../../lib/tv/useTVFocusAnimation';
@@ -144,6 +144,7 @@ const NativeFocusPressable = forwardRef<View, Props>(
         ringRadius={focusRadius}
         ringWidth={focusWidth}
         focusScale={focusScale}
+        animateFocus={nativeFocusRingAnimated}
       />
     );
     return (

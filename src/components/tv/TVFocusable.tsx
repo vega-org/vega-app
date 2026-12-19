@@ -37,6 +37,7 @@ import {
 } from '../../lib/tv/useTVNavFocusMemory';
 
 import {isLowMemoryTV} from '../../lib/tv/performance';
+import {NativeTVFocusRing, nativeFocusRingAnimated} from './NativeTVFocusRing';
 
 const FocusBorder = isLowMemoryTV ? View : Animated.View;
 const AnimatedPressable = isTV && !isLowMemoryTV
@@ -326,7 +327,141 @@ const MobileFocusable = React.forwardRef<View, TVFocusableProps>(
   },
 );
 
-export const TVFocusable = isTV ? TVFocusableImpl : MobileFocusable;
+const NativeTVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
+  (
+    {
+      children,
+      onPress,
+      onLongPress,
+      onFocus,
+      onBlur,
+      onLayout,
+      style,
+      disabled = false,
+      hasTVPreferredFocus = false,
+      nextFocusUp,
+      nextFocusDown,
+      nextFocusLeft,
+      nextFocusRight,
+      focusScale = 1.03,
+      focusBorderColor,
+      showFocusBorder = true,
+      borderRadius = 8,
+      registerScreenFocus = true,
+      testID,
+      accessibilityLabel,
+      accessibilityRole,
+      accessibilityState,
+    },
+    forwardedRef,
+  ) => {
+    const effectiveFocusBorderColor = useTVFocusBorderColor(focusBorderColor);
+    const reducedMotion = useSafeReducedMotion();
+    const resolvedFocusScale = reducedMotion ? 1 : focusScale;
+    const isNavFocused = useSafeIsNavFocused();
+    const isCurrentlyFocusable = !disabled && isNavFocused;
+    const buttonRef = useRef<View>(null);
+    React.useImperativeHandle(forwardedRef, () => buttonRef.current as View);
+    const {
+      preferredFocus,
+      onFocus: rememberFocus,
+      onBlur: forgetFocus,
+    } = useTVNavFocusMemory({
+      ref: buttonRef,
+      isNavFocused,
+      hasTVPreferredFocus,
+      registerScreenFocus,
+    });
+    const isFocusedRef = useRef(false);
+    const [holdDisabledFocus, setHoldDisabledFocus] = React.useState(false);
+
+    React.useEffect(() => {
+      if (!isNavFocused) {
+        isFocusedRef.current = false;
+        setHoldDisabledFocus(prev => (prev ? false : prev));
+      } else if (disabled && isFocusedRef.current) {
+        setHoldDisabledFocus(prev => (prev ? prev : true));
+      } else if (!disabled) {
+        setHoldDisabledFocus(prev => (prev ? false : prev));
+      }
+    }, [disabled, isNavFocused]);
+
+    const nativeFocusable =
+      isCurrentlyFocusable || (isTV && isNavFocused && disabled && holdDisabledFocus);
+    const lastPressTime = useRef<number>(0);
+
+    const handlePress = useCallback(() => {
+      if (!isCurrentlyFocusable) return;
+      if (isTV) {
+        const now = Date.now();
+        if (now - lastPressTime.current < 200) return;
+        lastPressTime.current = now;
+      }
+      onPress?.();
+    }, [isCurrentlyFocusable, onPress]);
+
+    const handleFocus = useCallback(() => {
+      if (!isCurrentlyFocusable) return;
+      isFocusedRef.current = true;
+      rememberFocus();
+      onFocus?.();
+    }, [onFocus, isCurrentlyFocusable, rememberFocus]);
+
+    const handleBlur = useCallback(() => {
+      isFocusedRef.current = false;
+      setHoldDisabledFocus(prev => (prev ? false : prev));
+      forgetFocus();
+      onBlur?.();
+    }, [onBlur, forgetFocus]);
+
+    return (
+      <Pressable
+        ref={buttonRef as any}
+        onLayout={onLayout}
+        onPress={isCurrentlyFocusable ? handlePress : undefined}
+        onLongPress={isCurrentlyFocusable ? onLongPress : undefined}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        disabled={!nativeFocusable}
+        hasTVPreferredFocus={preferredFocus && !disabled}
+        nextFocusUp={nextFocusUp ?? undefined}
+        nextFocusDown={nextFocusDown ?? undefined}
+        nextFocusLeft={nextFocusLeft ?? undefined}
+        nextFocusRight={nextFocusRight ?? undefined}
+        focusable={nativeFocusable}
+        isTVSelectable={nativeFocusable}
+        testID={testID}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityRole={accessibilityRole as any}
+        accessibilityState={accessibilityState}
+        style={style}>
+        {children as React.ReactNode}
+        {NativeTVFocusRing ? (
+          <NativeTVFocusRing
+            pointerEvents="none"
+            style={StyleSheet.absoluteFill}
+            ringColor={effectiveFocusBorderColor}
+            ringRadius={borderRadius}
+            ringWidth={showFocusBorder ? TV_FOCUS_BORDER_WIDTH : 0}
+            focusScale={resolvedFocusScale}
+            animateFocus={nativeFocusRingAnimated && !reducedMotion}
+          />
+        ) : null}
+      </Pressable>
+    );
+  },
+);
+
+const TVFocusableRouter = React.forwardRef<View, TVFocusableProps>(
+  (props, ref) =>
+    NativeTVFocusRing && !props.focusedStyle && typeof props.children !== 'function' ? (
+      <NativeTVFocusableImpl {...props} ref={ref} />
+    ) : (
+      <TVFocusableImpl {...props} ref={ref} />
+    ),
+);
+
+export const TVFocusable = isTV ? TVFocusableRouter : MobileFocusable;
 
 const styles = StyleSheet.create({
   focusBorder: {

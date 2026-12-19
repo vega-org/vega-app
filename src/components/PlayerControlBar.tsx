@@ -2,6 +2,7 @@ import {topControlPillStyle} from '../lib/player/topControlPillStyle';
 import React, {useCallback} from 'react';
 import {
   ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -111,7 +112,7 @@ type Props = {
   onEntryHandle?: (handle: number | null) => void;
 };
 
-export default function PlayerControlBar({
+const PlayerControlBar = React.memo(function PlayerControlBar({
   ids,
   controls,
   top,
@@ -149,18 +150,14 @@ export default function PlayerControlBar({
         onLongPress={onEdit}
         delayLongPress={500}
         style={[
+          top ? styles.topButton : styles.bottomButton,
           focusProps.style,
           top && {...topControlPillStyle(appearance.scale), width: 24 * appearance.scale + 8},
           !top && {
             minHeight: Math.max(44, 44 * appearance.scale),
             flexShrink: 0,
           },
-        ]}
-        className={
-          top
-            ? 'p-2 items-center justify-center rounded-full'
-            : 'flex-row items-center justify-center gap-1.5 px-1.5 py-1'
-        }>
+        ]}>
         <PlayerControlIcon
           control={control}
           size={24 * appearance.scale}
@@ -199,14 +196,14 @@ export default function PlayerControlBar({
   return (
     <View
       testID="player-control-row-background"
-      style={[backgroundStyle, compact ? {maxWidth: '100%'} : {width: '100%'}]}>
+      style={[backgroundStyle, compact ? styles.compactRow : styles.fullWidth]}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
         bounces={false}
         scrollAnimationEnabled={tvScrollAnimationEnabled}
-        style={compact ? {flexGrow: 0} : {width: '100%'}}
+        style={compact ? styles.compactScroll : styles.fullWidth}
         contentContainerStyle={{
           alignItems: 'center',
           justifyContent:
@@ -223,14 +220,11 @@ export default function PlayerControlBar({
         <View
           testID="player-control-row"
           style={[
+            styles.controlRow,
             {
-              flexDirection: 'row',
-              alignItems: 'center',
-              flexShrink: 0,
               flexGrow: !compact && appearance.alignment === 'distributed' ? 1 : 0,
               justifyContent: visible.length === 1 ? 'center' : 'space-between',
               columnGap: 20 * appearance.scale,
-              paddingHorizontal: BOTTOM_EDGE_PADDING,
             },
           ]}>
           {children}
@@ -238,7 +232,9 @@ export default function PlayerControlBar({
       </ScrollView>
     </View>
   );
-}
+});
+
+export default PlayerControlBar;
 
 
 type BottomBarProps = Omit<Props, 'ids' | 'top' | 'compact'> & {
@@ -256,7 +252,7 @@ const SPLIT_ALIGNMENT: Record<
   right: 'flex-end',
 };
 
-export function PlayerBottomControlBar({left, right, ...props}: BottomBarProps) {
+export const PlayerBottomControlBar = React.memo(function PlayerBottomControlBar({left, right, ...props}: BottomBarProps) {
   const hasVisibleControls = (ids: PlayerControlId[]) =>
     props.controls.some(control => control.visible && ids.includes(control.id));
   const leftVisible = hasVisibleControls(left);
@@ -277,19 +273,54 @@ export function PlayerBottomControlBar({left, right, ...props}: BottomBarProps) 
   return (
     <View
       testID="player-split-bottom-controls"
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: SPLIT_ALIGNMENT[alignment],
-        gap: 12,
-        width: '100%',
-      }}>
-      <View style={{flexShrink: 1, minWidth: 0}}>
+      style={[styles.splitRow, {justifyContent: SPLIT_ALIGNMENT[alignment]}]}>
+      <View style={styles.splitSide}>
         <PlayerControlBar {...props} ids={left} compact />
       </View>
-      <View style={{flexShrink: 1, minWidth: 0}}>
+      <View style={styles.splitSide}>
         <PlayerControlBar {...props} ids={right} appearance={rightAppearance} compact onEntryHandle={undefined} />
       </View>
     </View>
   );
-}
+});
+
+const styles = StyleSheet.create({
+  topButton: {
+    padding: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9999,
+  },
+  bottomButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  compactRow: {
+    maxWidth: '100%',
+  },
+  compactScroll: {
+    flexGrow: 0,
+  },
+  fullWidth: {
+    width: '100%',
+  },
+  controlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    paddingHorizontal: BOTTOM_EDGE_PADDING,
+  },
+  splitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+  },
+  splitSide: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+});
