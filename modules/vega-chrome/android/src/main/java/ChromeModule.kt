@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.music.bitchord.ui.components.LocalAppBackdrop
+import com.music.bitchord.ui.components.liquidGlass
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.lightweightLiquidGlass
 import com.music.bitchord.ui.components.liquidGlassRim
@@ -73,6 +75,7 @@ class ChromeModule : Module() {
         View(ChromeView::class) {
             Events("onChoose")
             Prop("kind") { view: ChromeView, value: String -> view.kind = value }
+            Prop("targetTag") { view: ChromeView, value: Int -> view.targetTag = value }
             Prop("checked") { view: ChromeView, value: Boolean -> view.checked = value }
             Prop("light") { view: ChromeView, value: Boolean -> view.light = value }
             Prop("labels") { view: ChromeView, value: List<String> -> view.labels = value }
@@ -110,6 +113,7 @@ class ChromeView(context: Context, appContext: AppContext) : ExpoView(context, a
     var kind by mutableStateOf("")
     var labels by mutableStateOf(emptyList<String>())
     var glyphs by mutableStateOf(emptyList<String>())
+    var targetTag by mutableStateOf(0)
     var checked by mutableStateOf(false)
     var light by mutableStateOf(false)
 
@@ -154,8 +158,16 @@ class ChromeView(context: Context, appContext: AppContext) : ExpoView(context, a
                         }
                         "glass", "rim" -> CompositionLocalProvider(LocalLiquidGlassEnabled provides true) {
                             val base = Modifier.fillMaxSize()
-                            Box(if (kind == "rim") base.liquidGlassRim(CircleShape)
-                                else base.lightweightLiquidGlass(CircleShape, scheme.surfaceVariant))
+                            when {
+                                kind == "rim" -> Box(base.liquidGlassRim(CircleShape))
+                                targetTag > 0 && android.os.Build.VERSION.SDK_INT >= 31 -> {
+                                    val layer = remember(targetTag) { VegaBackdrop(this@ChromeView, targetTag) }
+                                    CompositionLocalProvider(LocalAppBackdrop provides layer) {
+                                        Box(base.liquidGlass(CircleShape))
+                                    }
+                                }
+                                else -> Box(base.lightweightLiquidGlass(CircleShape, scheme.surfaceVariant))
+                            }
                         }
                         else -> Icon(glyph(kind), null, Modifier.fillMaxSize(), tint = scheme.onBackground)
                     }

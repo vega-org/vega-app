@@ -4,6 +4,7 @@ import type {ViewProps} from 'react-native';
 export type ChromeProps = ViewProps & {
   kind: string;
   light: boolean;
+  targetTag?: number;
   checked?: boolean;
   labels?: string[];
   glyphs?: string[];

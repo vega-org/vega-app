@@ -139,7 +139,7 @@ export function EpisodeTile({
 }) {
   const w = Math.min(useWindowDimensions().width * 0.61, 370);
   const title =
-    item.title.replace(/^(?:episode|ep\.?)\s*\d+\s*[-:.–]\s*/i, '') ||
+    item.title.replace(/^(?:episode|ep\.?)\s*\d+\s*(?:-|:|\.|–)\s*/i, '') ||
     item.title;
   return (
     <View

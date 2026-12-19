@@ -18,6 +18,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {
+  findNodeHandle,
   I18nManager,
   Keyboard,
   type LayoutChangeEvent,
@@ -81,10 +82,15 @@ const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
     () => (blurTarget ? {current: blurTarget} : undefined),
     [blurTarget],
   );
+  const targetTag =
+    ChromeNative && Platform.OS === 'android' && Number(Platform.Version) >= 31 &&
+    blurActive && blurTarget && !gradientColors
+      ? (findNodeHandle(blurTarget) ?? 0)
+      : 0;
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {blurActive && (Platform.OS === 'ios' || blurTarget) && (
+      {!targetTag && blurActive && (Platform.OS === 'ios' || blurTarget) && (
         <BlurView
           style={StyleSheet.absoluteFill}
           tint={
@@ -100,6 +106,7 @@ const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
         <ChromeNative
           pointerEvents="none"
           kind="glass"
+          targetTag={targetTag}
           light={isLight}
           style={StyleSheet.absoluteFill}
         />
