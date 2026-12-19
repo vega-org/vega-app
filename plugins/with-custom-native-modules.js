@@ -12,6 +12,25 @@ function injectTrimMemoryFrescoClear(contents) {
   const newline = contents.includes('\r\n') ? '\r\n' : '\n';
   let updated = contents;
 
+  const providerImport = 'import com.facebook.react.modules.network.OkHttpClientProvider';
+  const factoryLine =
+    'OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))';
+  if (!updated.includes(providerImport)) {
+    updated = updated.replace(
+      /^package .+$/m,
+      match => [match, '', providerImport].join(newline),
+    );
+  }
+
+  // The proxy returns early, so its registration cannot cover the main process.
+  const loadIndex = updated.indexOf('loadReactNative(this)');
+  if (loadIndex >= 0 && !updated.includes(factoryLine, loadIndex)) {
+    updated = updated.replace(
+      'loadReactNative(this)',
+      match => match + newline + '    ' + factoryLine,
+    );
+  }
+
   if (!updated.includes('private fun isProxyProcess(): Boolean')) {
     const proxyHelper = [
       '  private fun isProxyProcess(): Boolean = getProcessName().endsWith(":proxy")',
@@ -29,7 +48,7 @@ function injectTrimMemoryFrescoClear(contents) {
       match =>
         `${match}${[
           '    if (isProxyProcess()) {',
-          '      OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))',
+          '      ' + factoryLine,
           '      return',
           '    }',
         ].join(newline)}${newline}`,
@@ -394,31 +413,6 @@ allprojects {
           match => `${match}              add(${pkg})\n`,
         );
       }
-    }
-
-    // Register DohOkHttpFactory with OkHttpClientProvider in onCreate
-    const factoryLine =
-      'OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))';
-    if (!currentContents.includes('setOkHttpClientFactory')) {
-      // Add the import if missing
-      if (
-        !currentContents.includes(
-          'import com.facebook.react.modules.network.OkHttpClientProvider',
-        )
-      ) {
-        currentContents = currentContents.replace(
-          /^(package .+\n)/m,
-          match =>
-            `${match}\nimport com.facebook.react.modules.network.OkHttpClientProvider\n`,
-        );
-      }
-
-      // Inject factory registration after loadReactNative(this)
-      currentContents = currentContents.replace(
-        /loadReactNative\(this\)\n/,
-        match =>
-          `${match}    OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))\n`,
-      );
     }
 
     cfg.modResults.contents = currentContents;

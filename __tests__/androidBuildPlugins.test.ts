@@ -53,6 +53,7 @@ describe('withCustomNativeModules.injectTrimMemoryFrescoClear', () => {
     'class MainApplication : Application() {',
     '  override fun onCreate() {',
     '    super.onCreate()',
+    '    loadReactNative(this)',
     '    ApplicationLifecycleDispatcher.onApplicationCreate(this)',
     '  }',
     '',
@@ -65,6 +66,14 @@ describe('withCustomNativeModules.injectTrimMemoryFrescoClear', () => {
   ].join('\n');
 
   const sampleMainAppCrlf = sampleMainAppLf.replace(/\n/g, '\r\n');
+
+  it('imports OkHttp once and registers it in both processes on clean prebuild', () => {
+    const output = withCustomNativeModules.injectTrimMemoryFrescoClear(sampleMainAppLf);
+    expect(output.match(/^import com\.facebook\.react\.modules\.network\.OkHttpClientProvider$/gm)).toHaveLength(1);
+    const factory = 'OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))';
+    expect(output).toContain('if (isProxyProcess()) {\n      ' + factory + '\n      return');
+    expect(output).toContain('loadReactNative(this)\n    ' + factory);
+  });
 
   it('injects proxy process guard and VegaFrescoConfig.onTrimMemory into LF MainApplication.kt idempotently', () => {
     const once = withCustomNativeModules.injectTrimMemoryFrescoClear(sampleMainAppLf);
