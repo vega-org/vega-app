@@ -2,21 +2,14 @@ import LinearGradient from 'react-native-linear-gradient';
 import {Share} from 'react-native';
 import {RoundAction} from '../components/ui/Cinema';
 import ScreenSafeArea from '../components/ui/ScreenSafeArea';
-import {View, Pressable, useWindowDimensions} from 'react-native';
-import React, {
-  useEffect,
-  useState,
-  useRef,
-  useMemo,
-  useCallback,
-  memo,
-} from 'react';
-import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {HomeStackParamList, SearchStackParamList} from '../App';
-import {Post} from '../lib/providers/types';
-import {Image} from 'react-native';
-import {useNavigation} from '@react-navigation/native';
-import {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import { Animated, Pressable, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useState, useRef, useMemo, useCallback, memo } from 'react';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { HomeStackParamList, SearchStackParamList } from '../App';
+import { Post } from '../lib/providers/types';
+import { Image } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {useBrowsingProvider} from '../lib/hooks/useVisibleProviders';
 import {settingsStorage} from '../lib/storage';
 import {FlashList} from '@shopify/flash-list';
@@ -25,15 +18,18 @@ import SkeletonLoader from '../components/Skeleton';
 import {providerManager} from '../lib/services/ProviderManager';
 import IconButton from '../components/ui/IconButton';
 import AppText from '../components/ui/Text';
-import {useM3Colors} from '../theme/M3PaletteContext';
-import {parseAspectRatio} from '../components/MediaPosterCard';
-import {isTV, useTVRemote} from '../lib/tv';
-import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
+import { useM3Colors } from '../theme/M3PaletteContext';
+import { parseAspectRatio } from '../components/MediaPosterCard';
+import { isTV, useTVRemote } from '../lib/tv';
+import { useTVFocusAnimation } from '../lib/tv/useTVFocusAnimation';
+import { useTVFocusBorderColor } from '../lib/tv/useTVFocusBorderColor';
 import {
   useSafeIsNavFocused,
   useTVNavFocusMemory,
 } from '../lib/tv/useTVNavFocusMemory';
 import {useFloatingTabBarInset} from '../components/navigation/FloatingTabBarInsetContext';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 type Props = NativeStackScreenProps<HomeStackParamList, 'ScrollList'>;
 
@@ -48,48 +44,210 @@ const GRID_SCREEN_PADDING = 16;
 const GRID_ITEM_MARGIN = isTV ? 12 : 4;
 const GRID_POSTER_ASPECT_RATIO = GRID_POSTER_HEIGHT / GRID_POSTER_WIDTH;
 
-const ScrollListCard = memo(
-  ({
+interface ScrollListCardProps {
+  item: Post;
+  viewType: number;
+  gridPosterWidth: number;
+  dominantRatio: number;
+  hasTVPreferredFocus: boolean;
+  onPress: () => void;
+  onTVFocus?: () => void;
+}
+
+const getScrollListCardLayout = (
+  item: Post,
+  viewType: number,
+  gridPosterWidth: number,
+  dominantRatio: number,
+) => {
+  const itemRatio = parseAspectRatio(item.aspectRatio, dominantRatio);
+  const cardHeight = Math.round(gridPosterWidth / itemRatio);
+  const activeBorderRadius =
+    typeof item.borderRadius === 'number' && item.borderRadius >= 0
+      ? item.borderRadius
+      : 10;
+  const rawTag =
+    item.cornerTag ??
+    item.tag ??
+    (item as any).badge ??
+    (item as any).rating;
+  const activeTag = rawTag != null ? String(rawTag).trim() : '';
+  const listWidth = itemRatio > 1.2 ? 110 : LIST_POSTER_WIDTH;
+  const listHeight = Math.round(listWidth / itemRatio);
+  const posterWidth = viewType === 1 ? gridPosterWidth : listWidth;
+  return {
+    posterWidth,
+    posterHeight: viewType === 1 ? cardHeight : listHeight,
+    activeBorderRadius,
+    activeTag,
+  };
+};
+
+const ScrollListCardBody = ({
+  item,
+  viewType,
+  gridPosterWidth,
+  posterWidth,
+  posterHeight,
+  activeBorderRadius,
+  activeTag,
+  isFocused,
+  borderOverlay,
+}: {
+  item: Post;
+  viewType: number;
+  gridPosterWidth: number;
+  posterWidth: number;
+  posterHeight: number;
+  activeBorderRadius: number;
+  activeTag: string;
+  isFocused: boolean;
+  borderOverlay?: React.ReactNode;
+}) => {
+  const colors = useM3Colors();
+  return (
+    <>
+      <View
+        style={{
+          position: 'relative',
+          width: posterWidth,
+          height: posterHeight,
+          borderRadius: activeBorderRadius,
+          overflow: 'hidden',
+          backgroundColor: colors.surfaceContainerHigh,
+          borderWidth: 1,
+          borderColor: colors.outlineVariant,
+        }}>
+        <Image
+          source={{
+            uri:
+              item.image ||
+              'https://placehold.jp/24/363636/ffffff/100x150.png?text=Vega',
+          }}
+          resizeMode="cover"
+          resizeMethod="resize"
+          style={{
+            width: '100%',
+            height: '100%',
+          }}
+        />
+        {activeTag.length > 0 ? (
+          <PosterCornerTag
+            tag={activeTag}
+            posterWidth={posterWidth}
+            posterBorderRadius={activeBorderRadius}
+            zIndex={10}
+          />
+        ) : null}
+        {borderOverlay}
+      </View>
+      {(isTV || viewType !== 1) && (<AppText
+        role={viewType === 1 ? 'bodySmall' : 'bodyLargeEmphasized'}
+        numberOfLines={2}
+        style={
+          viewType === 1
+            ? { width: gridPosterWidth, marginTop: 6 }
+            : undefined
+        }
+        className={
+          viewType === 1
+            ? `text-center text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
+            : `ml-3.5 flex-1 text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
+        }>
+        {item.title}
+      </AppText>)}
+    </>
+  );
+};
+
+const MobileScrollListCard = ({
+  item,
+  viewType,
+  gridPosterWidth,
+  dominantRatio,
+  onPress,
+}: ScrollListCardProps) => {
+  const lastPressTime = useRef<number>(0);
+  const handlePress = useCallback(() => {
+    const now = Date.now();
+    if (now - lastPressTime.current < 300) return;
+    lastPressTime.current = now;
+    onPress();
+  }, [onPress]);
+
+  const layout = getScrollListCardLayout(
     item,
     viewType,
     gridPosterWidth,
     dominantRatio,
+  );
+
+  return (
+    <Pressable
+      accessibilityLabel={item.title}
+      onPress={handlePress}
+      style={{zIndex: 1}}
+      className={
+        viewType === 1
+          ? 'flex flex-col m-3 items-center'
+          : 'flex-row m-3 items-center'
+      }>
+      <ScrollListCardBody
+        item={item}
+        viewType={viewType}
+        gridPosterWidth={gridPosterWidth}
+        {...layout}
+        isFocused={false}
+      />
+    </Pressable>
+  );
+};
+
+const TVScrollListCard = ({
+  item,
+  viewType,
+  gridPosterWidth,
+  dominantRatio,
+  hasTVPreferredFocus,
+  onPress,
+  onTVFocus,
+}: ScrollListCardProps) => {
+  const focusBorderColor = useTVFocusBorderColor();
+  const pressableRef = useRef<View>(null);
+  const {
+    focused: isFocused,
+    scale,
+    borderOpacity,
+    handleFocus,
+    handleBlur,
+    handlePressIn,
+    handlePressOut,
+  } = useTVFocusAnimation({
+    focusScale: 1.05,
+    pressMinScale: 0.95,
+    pressScaleFactor: 0.95,
+  });
+  const isNavFocused = useSafeIsNavFocused();
+  const {
+    preferredFocus,
+    onFocus: rememberFocus,
+    onBlur: forgetFocus,
+  } = useTVNavFocusMemory({
+    ref: pressableRef,
+    isNavFocused,
     hasTVPreferredFocus,
-    onPress,
-    onTVFocus,
-  }: {
-    item: Post;
-    viewType: number;
-    gridPosterWidth: number;
-    dominantRatio: number;
-    hasTVPreferredFocus: boolean;
-    onPress: () => void;
-    onTVFocus?: () => void;
-  }) => {
-    const colors = useM3Colors();
-    const focusBorderColor = useTVFocusBorderColor();
-    const [isFocused, setIsFocused] = useState(false);
-    const pressableRef = useRef<View>(null);
-    const isNavFocused = useSafeIsNavFocused();
-    const {
-      preferredFocus,
-      onFocus: rememberFocus,
-      onBlur: forgetFocus,
-    } = useTVNavFocusMemory({
-      ref: pressableRef,
-      isNavFocused,
-      hasTVPreferredFocus,
-    });
+  });
 
-    const lastPressTime = useRef<number>(0);
-    const handlePress = useCallback(() => {
-      const now = Date.now();
-      if (now - lastPressTime.current < 300) return;
-      lastPressTime.current = now;
-      onPress();
-    }, [onPress]);
+  const lastPressTime = useRef<number>(0);
+  const handlePress = useCallback(() => {
+    const now = Date.now();
+    if (now - lastPressTime.current < 200) return;
+    lastPressTime.current = now;
+    onPress();
+  }, [onPress]);
 
-    useTVRemote(evt => {
+  useTVRemote(
+    evt => {
       if (
         isFocused &&
         (evt.eventType === 'select' || evt.eventType === 'playPause') &&
@@ -97,143 +255,73 @@ const ScrollListCard = memo(
       ) {
         handlePress();
       }
-    }, isTV && isFocused);
+    },
+    isTV && isFocused,
+  );
 
-    const itemRatio = parseAspectRatio(item.aspectRatio, dominantRatio);
-    const cardHeight = Math.round(gridPosterWidth / itemRatio);
-    const activeBorderRadius =
-      typeof item.borderRadius === 'number' && item.borderRadius >= 0
-        ? item.borderRadius
-        : isTV
-          ? 10
-          : 5;
-    const extra = item as Post & {
-      rating?: string | number;
-      badge?: string;
-      language?: string;
-    };
-    const language =
-      extra.language ||
-      item.title.match(
-        /\[(Hindi|English|Tamil|Telugu|Malayalam|Kannada|Punjabi|Multilingual|Dubbed)\]/i,
-      )?.[1];
-    const rawTag =
-      item.cornerTag ??
-      item.tag ??
-      extra.badge ??
-      (isTV ? extra.rating : language);
-    const activeTag = rawTag != null ? String(rawTag).trim() : '';
+  const layout = getScrollListCardLayout(
+    item,
+    viewType,
+    gridPosterWidth,
+    dominantRatio,
+  );
 
-    const listWidth = itemRatio > 1.2 ? 110 : LIST_POSTER_WIDTH;
-    const listHeight = Math.round(listWidth / itemRatio);
-    const posterWidth = viewType === 1 ? gridPosterWidth : listWidth;
-
-    return (
-      <Pressable
-        ref={pressableRef}
-        accessibilityLabel={item.title}
-        focusable={true}
-        isTVSelectable={true}
-        hasTVPreferredFocus={preferredFocus}
-        onFocus={() => {
-          setIsFocused(true);
-          rememberFocus();
-          onTVFocus?.();
-        }}
-        onBlur={() => {
-          setIsFocused(false);
-          forgetFocus();
-        }}
-        onPress={handlePress}
-        style={{
-          zIndex: isFocused ? 999 : 1,
-          transform: [{scale: isFocused ? 1.05 : 1}],
-        }}
-        className={
-          viewType === 1
-            ? isTV
-              ? 'flex flex-col m-3 items-center'
-              : 'flex flex-col mx-1 my-2 items-center'
-            : 'flex-row m-3 items-center'
-        }>
-        <View
-          style={{
-            position: 'relative',
-            width: posterWidth,
-            height: viewType === 1 ? cardHeight : listHeight,
-            borderRadius: activeBorderRadius,
-            overflow: 'hidden',
-            backgroundColor: colors.surfaceContainerHigh,
-            // Fixed width so focus does not shrink the poster.
-            borderWidth: isTV ? 3 : 1,
-            borderColor: isFocused ? focusBorderColor : colors.outlineVariant,
-          }}>
-          <Image
-            source={{
-              uri:
-                item.image ||
-                'https://placehold.jp/24/363636/ffffff/100x150.png?text=Vega',
-            }}
-            resizeMode="cover"
-            resizeMethod="resize"
+  return (
+    <AnimatedPressable
+      ref={pressableRef as any}
+      focusable={true}
+      isTVSelectable={true}
+      hasTVPreferredFocus={preferredFocus}
+      onFocus={() => {
+        handleFocus();
+        rememberFocus();
+        onTVFocus?.();
+      }}
+      onBlur={() => {
+        handleBlur();
+        forgetFocus();
+      }}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      onPress={handlePress}
+      style={[
+        {zIndex: isFocused ? 999 : 1},
+        {transform: [{scale}]},
+      ]}
+      className={
+        viewType === 1
+          ? 'flex flex-col m-3 items-center'
+          : 'flex-row m-3 items-center'
+      }>
+      <ScrollListCardBody
+        item={item}
+        viewType={viewType}
+        gridPosterWidth={gridPosterWidth}
+        {...layout}
+        isFocused={isFocused}
+        borderOverlay={
+          <Animated.View
+            pointerEvents="none"
             style={{
-              width: '100%',
-              height: '100%',
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              borderRadius: layout.activeBorderRadius,
+              borderWidth: 3,
+              borderColor: focusBorderColor,
+              zIndex: 20,
+              opacity: borderOpacity,
             }}
           />
-          {!isTV && extra.rating != null && (
-            <AppText
-              style={{
-                position: 'absolute',
-                bottom: 4,
-                right: 5,
-                fontSize: 13,
-                color: '#FFDA82',
-                fontWeight: '600',
-                textShadowRadius: 6,
-                textShadowColor: '#000',
-              }}>
-              {String(extra.rating)}
-            </AppText>
-          )}
-          {activeTag.length > 0 ? (
-            <PosterCornerTag
-              tag={activeTag}
-              posterWidth={posterWidth}
-              posterBorderRadius={activeBorderRadius}
-              zIndex={10}
-            />
-          ) : null}
-        </View>
-        {(isTV || viewType !== 1) && (
-          <AppText
-            role={viewType === 1 ? 'bodySmall' : 'bodyLargeEmphasized'}
-            numberOfLines={2}
-            style={
-              viewType === 1
-                ? {
-                    width: gridPosterWidth,
-                    marginTop: 6,
-                    ...(!isTV && {
-                      fontSize: 13,
-                      lineHeight: 17,
-                      textAlign: 'left' as const,
-                    }),
-                  }
-                : undefined
-            }
-            className={
-              viewType === 1
-                ? `text-center text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
-                : `ml-3.5 flex-1 text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
-            }>
-            {item.title}
-          </AppText>
-        )}
-      </Pressable>
-    );
-  },
-);
+        }
+      />
+    </AnimatedPressable>
+  );
+};
+
+const ScrollListCard = memo(isTV ? TVScrollListCard : MobileScrollListCard);
 
 const ScrollList = ({route}: Props): React.ReactElement => {
   const colors = useM3Colors();
@@ -242,7 +330,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
   const navigation =
     useNavigation<NativeStackNavigationProp<SearchStackParamList>>();
   const [posts, setPosts] = useState<Post[]>([]);
-  const {filter, providerValue} = route.params;
+  const { filter, filters, providerValue } = route.params;
   const [page, setPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isEnd, setIsEnd] = useState<boolean>(false);
@@ -320,6 +408,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
           })
         : providerManager.getPosts({
             filter,
+            filters: filters as Record<string, unknown> | undefined,
             page,
             providerValue: activeProviderValue,
             signal,
@@ -358,7 +447,7 @@ const ScrollList = ({route}: Props): React.ReactElement => {
       cancelled = true;
       controller.abort();
     };
-  }, [page, filter, activeProviderValue, isSearch]);
+  }, [page, filter, filters, activeProviderValue, isSearch]);
 
   const onEndReached = async () => {
     // Don't trigger more loading if we're already loading, at the end, or initial posts haven't arrived

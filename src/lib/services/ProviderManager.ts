@@ -8,6 +8,7 @@ import {
   EpisodeLink,
   Info,
   Post,
+  ProviderDetails,
   Stream,
   SettingsField,
 } from '../providers/types';
@@ -117,6 +118,15 @@ export class ProviderManager {
       : undefined;
   }
 
+  private getPostsOrCatalogModule(
+    providerValue: string,
+  ): ProviderCode | undefined {
+    return (
+      this.getModule(providerValue, 'posts') ??
+      this.getModule(providerValue, 'catalog')
+    );
+  }
+
   private executeModule<T>(
     module: ProviderCode,
     providerValue: string,
@@ -151,6 +161,19 @@ export class ProviderManager {
       );
     }
     return value as T[];
+  }
+  private sanitizeCatalogList(value: unknown): Catalog[] {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+    return value.filter(
+      (entry): entry is Catalog =>
+        Boolean(entry) &&
+        typeof entry === 'object' &&
+        typeof (entry as Catalog).title === 'string' &&
+        (entry as Catalog).title.trim().length > 0 &&
+        typeof (entry as Catalog).filter === 'string',
+    );
   }
   getCatalog = async ({
     providerValue,
@@ -192,9 +215,12 @@ export class ProviderManager {
   };
   getGenres = async ({
     providerValue,
+    signal,
   }: {
     providerValue: string;
+    signal?: AbortSignal;
   }): Promise<Catalog[]> => {
+    throwIfProviderAborted(signal);
     const catalogModule = this.getModule(providerValue, 'catalog');
     if (!catalogModule) {
       return [];
@@ -202,14 +228,59 @@ export class ProviderManager {
     try {
       const moduleExports = await this.executeModule<{
         genres?: Catalog[] | (() => Promise<Catalog[]> | Catalog[]);
-      }>(catalogModule, providerValue);
+      }>(catalogModule, providerValue, undefined, {}, signal);
       let genres = moduleExports?.genres;
       if (typeof genres === 'function') {
         genres = await (genres as any)();
       }
       return this.requireArray<Catalog>(genres ?? [], providerValue, 'genres');
     } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
       console.error('Error loading genres:', error);
+      throw new Error(
+        getErrorMessage(
+          error,
+          `Invalid catalog module for provider: ${providerValue}`,
+        ),
+      );
+    }
+  };
+  getCatalogAndGenres = async ({
+    providerValue,
+    signal,
+  }: {
+    providerValue: string;
+    signal?: AbortSignal;
+  }): Promise<{catalog: Catalog[]; genres: Catalog[]}> => {
+    throwIfProviderAborted(signal);
+    const catalogModule = this.getModule(providerValue, 'catalog');
+    if (!catalogModule) {
+      return {catalog: [], genres: []};
+    }
+    try {
+      const moduleExports = await this.executeModule<{
+        catalog?: Catalog[] | (() => Promise<Catalog[]> | Catalog[]);
+        genres?: Catalog[] | (() => Promise<Catalog[]> | Catalog[]);
+      }>(catalogModule, providerValue, undefined, {}, signal);
+      let catalog = moduleExports?.catalog;
+      if (typeof catalog === 'function') {
+        catalog = await (catalog as any)();
+      }
+      let genres = moduleExports?.genres;
+      if (typeof genres === 'function') {
+        genres = await (genres as any)();
+      }
+      return {
+        catalog: this.sanitizeCatalogList(catalog),
+        genres: this.sanitizeCatalogList(genres),
+      };
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+      console.error('Error loading catalog and genres:', error);
       throw new Error(
         getErrorMessage(
           error,
@@ -221,16 +292,18 @@ export class ProviderManager {
   getPosts = async ({
     filter,
     page,
+    filters,
     providerValue,
     signal,
   }: {
     filter: string;
     page: number;
+    filters?: Record<string, unknown>;
     providerValue: string;
     signal: AbortSignal;
   }): Promise<Post[]> => {
     throwIfProviderAborted(signal);
-    const getPostsModule = this.getModule(providerValue, 'posts');
+    const getPostsModule = this.getPostsOrCatalogModule(providerValue);
     if (!getPostsModule) {
       throw new Error(`No posts module found for provider: ${providerValue}`);
     }
@@ -239,7 +312,12 @@ export class ProviderManager {
         getPostsModule,
         providerValue,
         'getPosts',
-        {filter, page, providerValue},
+        {
+          filter,
+          page,
+          providerValue,
+          ...(filters && Object.keys(filters).length > 0 ? {filters} : {}),
+        },
         signal,
       );
       return this.requireArray<Post>(posts, providerValue, 'getPosts');
@@ -256,6 +334,46 @@ export class ProviderManager {
       );
     }
   };
+  getDetails = async ({
+    id,
+    link,
+    providerValue,
+    signal,
+  }: {
+    id?: string;
+    link?: string;
+    providerValue: string;
+    signal?: AbortSignal;
+  }): Promise<ProviderDetails | undefined> => {
+    throwIfProviderAborted(signal);
+    const candidates = [
+      this.getModule(providerValue, 'catalog'),
+      this.getModule(providerValue, 'posts'),
+    ].filter((mod): mod is ProviderCode => Boolean(mod));
+    for (const mod of candidates) {
+      try {
+        const result = await this.executeModule<ProviderDetails | undefined>(
+          mod,
+          providerValue,
+          'getDetails',
+          {id, link, providerValue},
+          signal,
+        );
+        if (result && typeof result === 'object') {
+          return result;
+        }
+        return undefined;
+      } catch (error) {
+        throwIfProviderAborted(signal);
+        const msg = getErrorMessage(error, '');
+        if (/does not export getDetails/i.test(msg)) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    return undefined;
+  };
   getSearchPosts = async ({
     searchQuery,
     page,
@@ -268,7 +386,7 @@ export class ProviderManager {
     signal: AbortSignal;
   }): Promise<Post[]> => {
     throwIfProviderAborted(signal);
-    const getPostsModule = this.getModule(providerValue, 'posts');
+    const getPostsModule = this.getPostsOrCatalogModule(providerValue);
     if (!getPostsModule) {
       throw new Error(`No posts module found for provider: ${providerValue}`);
     }

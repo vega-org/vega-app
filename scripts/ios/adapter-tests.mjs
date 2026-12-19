@@ -157,9 +157,30 @@ test('Finalizing an iOS download preserves an existing same-named file',async()=
 test('Empty downloads cannot be finalized',async()=>{disk.set(destination.stagingPath,'');await assert.rejects(output.finalizeDownloadOutput(finish),/empty/);});
 test('HLS finalization uses native package size without Android SAF',async()=>{const result=await output.finalizeDownloadOutput({...finish,directFinalDocumentUri:'file:///library/offline.movpkg',nativeOutputSize:1024});assert.equal(result.size,1024);});
 test('Discarding a local offline package uses local deletion',async()=>{disk.set('/library/offline.movpkg',null);await output.discardDownloadDestination('job',{...destination,directFinalDocumentUri:'file:///library/offline.movpkg'});assert.equal(disk.has('/library/offline.movpkg'),false);});
+const installedPlayers = new Set(['vlc-x-callback://', 'infuse://', 'movento://']);
 let choice='vlc-x-callback', opened,shareCount=0;
-const external=await load('src/lib/externalApps.ios.ts',{'react-native':{Linking:{canOpenURL:async()=>true,openURL:async url=>{opened=url;}},Share:{share:async()=>{shareCount++;return {action:'shared'};},dismissedAction:'dismissed'},ActionSheetIOS:{showActionSheetWithOptions:(options,callback)=>callback(options.cancelButtonIndex)}},'./storage':{mainStorage:{getString:()=>choice},settingsStorage:{getBool:()=>true}},'../platform/iosFiles':{iosFiles:()=>({shareFile:async()=>{shareCount++;return true;}})}});
-test('External player receives the fully encoded video URL',async()=>{const url='https://example.test/movie?q=a&token=b#x';await external.openExternalApp('player',url,null);assert.equal(new URL(opened).searchParams.get('url'),url);});
+const external=await load('src/lib/externalApps.ios.ts',{'react-native':{Linking:{canOpenURL:async url=>installedPlayers.has(url),openURL:async url=>{opened=url;}},Share:{share:async()=>{shareCount++;return {action:'shared'};},dismissedAction:'dismissed'},ActionSheetIOS:{showActionSheetWithOptions:(options,callback)=>callback(options.cancelButtonIndex)}},'./storage':{mainStorage:{getString:()=>choice},settingsStorage:{getBool:()=>true}},'../platform/iosFiles':{iosFiles:()=>({shareFile:async()=>{shareCount++;return true;}})}});
+for (const [scheme, action] of [['vlc-x-callback', 'stream'], ['infuse', 'play'], ['movento', 'play']]) {
+  test(`${scheme} receives the fully encoded video URL`, async () => {
+    choice = scheme;
+    const url = 'https://example.test/a%20b?q=a+b&token=b#x';
+    await external.openExternalApp('player', url, null);
+    assert.equal(opened, `${scheme}://x-callback-url/${action}?url=${encodeURIComponent(url)}`);
+  });
+}
+test('Removing Movento hides it and prompts for a replacement', async () => {
+  choice = 'movento';
+  opened = undefined;
+  installedPlayers.delete('movento://');
+  try {
+    const apps = await external.listExternalApps('player');
+    assert.equal(apps.some(app => app.packageName === 'movento'), false);
+    assert.equal(await external.openExternalApp('player', 'https://example.test/video', null), false);
+    assert.equal(opened, undefined);
+  } finally {
+    installedPlayers.add('movento://');
+  }
+});
 test('Header-dependent streams fail explicitly instead of launching a broken external link',async()=>{await assert.rejects(external.openExternalApp('player','https://example.test/movie',null,{Cookie:'session=secret'}),/request headers/);});
 test('External-app cancellation returns false and does not open anything',async()=>{choice='ask';opened=undefined;assert.equal(await external.openExternalApp('player','https://example.test/movie',null),false);assert.equal(opened,undefined);});
 test('Local video export opens the native share sheet',async()=>{await external.openExternalApp('player','file:///documents/a.mp4',null);assert.equal(shareCount,1);});

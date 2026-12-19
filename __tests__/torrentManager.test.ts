@@ -231,7 +231,10 @@ describe('torrentManager session controls', () => {
     expect(kotlinSource).toContain('lifecycleExecutor.execute');
     expect(kotlinSource).toContain('enable_incoming_tcp');
     expect(kotlinSource).toContain('enable_incoming_utp');
-    expect(kotlinSource).toContain('upload_rate_limit.swigValue(), 1');
+    expect(kotlinSource).not.toContain('upload_rate_limit.swigValue(), 1');
+    expect(kotlinSource).toContain('upload_rate_limit.swigValue(), 0');
+    expect(kotlinSource).toContain('unchoke_slots_limit.swigValue(), 0');
+    expect(kotlinSource).toContain('allowed_fast_set_size.swigValue(), 0');
     expect(kotlinSource).toContain('active_seeds.swigValue(), 0');
     expect(kotlinSource).toMatch(
       /private fun checkStreams\(\)[\s\S]*?synchronized\(sessionLock\)\s*\{\s*if \(isKillSwitchBlockedLocked\(\)\) return/,

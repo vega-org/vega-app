@@ -701,6 +701,18 @@ const About = ({navigation}: any) => {
             />
           </SettingsSection>
         )}
+
+        <AppText
+          role="bodySmall"
+          style={{
+            color: colors.onSurfaceVariant,
+            paddingHorizontal: 16,
+            paddingVertical: 24,
+            textAlign: 'center',
+          }}>
+          Vega uses TMDB and the TMDB APIs but is not endorsed, certified, or
+          otherwise approved by TMDB.
+        </AppText>
       </SettingsSearchScrollView>
       {blurElement}
       {(!isPlayStore || internalUnlocked) && channelChooserOpen && (

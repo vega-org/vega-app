@@ -10,7 +10,10 @@ import AppText from './Text';
 import {rippleColor} from './rippleColor';
 
 import useTVNavigationStore from '../../lib/zustand/tvNavigationStore';
-import {useSafeIsNavFocused} from '../../lib/tv/useTVNavFocusMemory';
+import {
+  useSafeIsNavFocused,
+  useTVNavFocusMemory,
+} from '../../lib/tv/useTVNavFocusMemory';
 
 interface SettingsRowProps {
   title: string;
@@ -46,46 +49,23 @@ const SettingsRowContent = ({
 }: SettingsRowContentProps) => (
   <SettingsSearchAnchor label={title}>
     <View
-      className="flex-row items-center px-4 py-3"
+      className="min-h-16 flex-row items-center px-4 py-3"
       style={{
-        minHeight: isTV ? 64 : 52,
         backgroundColor: isFocused
           ? colors.surfaceContainerHighest
           : 'transparent',
         borderRadius: isFocused ? 12 : 0,
         borderBottomColor: divider ? colors.outlineVariant : 'transparent',
-        borderBottomWidth: isTV && divider ? 1 : 0,
+        borderBottomWidth: divider ? 1 : 0,
       }}>
-      {!isTV && divider && (
-        <View
-          style={{
-            position: 'absolute',
-            start: icon ? 52 : 16,
-            end: 0,
-            bottom: 0,
-            height: 0.5,
-            backgroundColor: colors.outlineVariant,
-          }}
-        />
-      )}
       {icon ? (
         <View
-          className="items-center justify-center"
-          style={
-            isTV
-              ? {
-                  backgroundColor: colors.secondaryContainer,
-                  width: 40,
-                  height: 40,
-                  borderRadius: 20,
-                  marginRight: 16,
-                }
-              : {width: 22, marginRight: 14}
-          }>
+          className="mr-4 h-10 w-10 items-center justify-center rounded-full"
+          style={{backgroundColor: colors.secondaryContainer}}>
           <MaterialCommunityIcons
             name={icon}
-            size={isTV ? 21 : 22}
-            color={isTV ? colors.onSecondaryContainer : colors.onBackground}
+            size={21}
+            color={colors.onSecondaryContainer}
             pointerEvents="none"
           />
         </View>
@@ -95,7 +75,9 @@ const SettingsRowContent = ({
           {title}
         </AppText>
         {description ? (
-          <AppText role="bodySmall" className="mt-1 text-m3-on-surface-variant">
+          <AppText
+            role="bodySmall"
+            className="mt-1 text-m3-on-surface-variant">
             {description}
           </AppText>
         ) : null}
@@ -113,90 +95,95 @@ const SettingsRowContent = ({
   </SettingsSearchAnchor>
 );
 
-const TVSettingsRow = React.forwardRef<View, SettingsRowProps>(
-  (
-    {
-      title,
-      description,
-      icon,
-      onPress,
-      onFocus,
-      trailing,
-      divider = true,
-      hasTVPreferredFocus,
-    }: SettingsRowProps,
-    ref,
-  ) => {
-    const colors = useM3Colors();
-    const internalRowRef = React.useRef<View>(null);
-    const rowRef = (ref as React.RefObject<View>) || internalRowRef;
-    const [rowHandle, setRowHandle] = React.useState<number | null>(null);
-    const isNavFocused = useSafeIsNavFocused();
+const TVSettingsRow = React.forwardRef<View, SettingsRowProps>(({
+  title,
+  description,
+  icon,
+  onPress,
+  onFocus,
+  trailing,
+  divider = true,
+  hasTVPreferredFocus,
+}: SettingsRowProps, ref) => {
+  const colors = useM3Colors();
+  const internalRowRef = React.useRef<View>(null);
+  const rowRef = (ref as React.RefObject<View>) || internalRowRef;
+  const [rowHandle, setRowHandle] = React.useState<number | null>(null);
+  const isNavFocused = useSafeIsNavFocused();
+  const {
+    preferredFocus,
+    onFocus: rememberFocus,
+    onBlur: forgetFocus,
+  } = useTVNavFocusMemory({
+    ref: rowRef,
+    isNavFocused,
+    hasTVPreferredFocus: Boolean(hasTVPreferredFocus),
+  });
 
-    const onLayout = React.useCallback(() => {
-      if (rowRef.current) {
-        const handle = findNodeHandle(rowRef.current);
-        setRowHandle(handle);
-        if (hasTVPreferredFocus && handle && isNavFocused) {
-          useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
-        }
+  const onLayout = React.useCallback(() => {
+    if (rowRef.current) {
+      const handle = findNodeHandle(rowRef.current);
+      setRowHandle(handle);
+      if (
+        hasTVPreferredFocus &&
+        handle &&
+        isNavFocused &&
+        !useTVNavigationStore.getState().activeScreenFocusHandle
+      ) {
+        useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
       }
-    }, [rowRef, hasTVPreferredFocus, isNavFocused]);
+    }
+  }, [rowRef, hasTVPreferredFocus, isNavFocused]);
 
-    const handleFocus = React.useCallback(() => {
-      if (rowRef.current) {
-        const handle = findNodeHandle(rowRef.current);
-        if (handle) {
-          useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
-        }
-      }
-      onFocus?.();
-    }, [onFocus, rowRef]);
+  const handleFocus = React.useCallback(() => {
+    rememberFocus();
+    onFocus?.();
+  }, [onFocus, rememberFocus]);
 
-    if (!onPress) {
-      return (
+  if (!onPress) {
+    return (
+      <SettingsRowContent
+        title={title}
+        description={description}
+        icon={icon}
+        trailing={trailing}
+        divider={divider}
+        isFocused={false}
+        showChevron={false}
+        colors={colors}
+      />
+    );
+  }
+
+  return (
+    <TVFocusable
+      ref={rowRef}
+      onLayout={onLayout}
+      onPress={onPress}
+      onFocus={handleFocus}
+      onBlur={forgetFocus}
+      hasTVPreferredFocus={preferredFocus}
+      nextFocusRight={rowHandle}
+      focusScale={1.02}
+      borderRadius={12}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={{width: '100%'}}>
+      {({focused}) => (
         <SettingsRowContent
           title={title}
           description={description}
           icon={icon}
           trailing={trailing}
           divider={divider}
-          isFocused={false}
-          showChevron={false}
+          isFocused={focused}
+          showChevron={true}
           colors={colors}
         />
-      );
-    }
-
-    return (
-      <TVFocusable
-        ref={rowRef}
-        onLayout={onLayout}
-        onPress={onPress}
-        onFocus={handleFocus}
-        hasTVPreferredFocus={hasTVPreferredFocus}
-        nextFocusRight={rowHandle}
-        focusScale={1.02}
-        borderRadius={12}
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        style={{width: '100%'}}>
-        {({focused}) => (
-          <SettingsRowContent
-            title={title}
-            description={description}
-            icon={icon}
-            trailing={trailing}
-            divider={divider}
-            isFocused={focused}
-            showChevron={true}
-            colors={colors}
-          />
-        )}
-      </TVFocusable>
-    );
-  },
-);
+      )}
+    </TVFocusable>
+  );
+});
 
 const MobileSettingsRow = React.forwardRef<View, SettingsRowProps>(
   (

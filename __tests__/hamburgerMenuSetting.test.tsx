@@ -194,6 +194,10 @@ jest.mock('../src/components/ui/SearchField', () => {
 jest.mock('../src/components/search/SearchSuggestions', () => () => null);
 jest.mock('../src/components/library/LibraryCollectionDialog', () => () => null);
 jest.mock('../src/components/ui/SettingsChoiceDialog', () => () => null);
+jest.mock('../src/lib/zustand/feedStore', () => {
+  const state = {showHero: false, showSearch: false, setShowHero: jest.fn(), setShowSearch: jest.fn()};
+  return (select: (value: typeof state) => unknown) => select(state);
+});
 jest.mock('../src/screens/settings/components/AppearancePreference', () => () => null);
 jest.mock('../src/components/navigation/FloatingTabBarInsetContext', () => ({
   useFloatingTabBarInset: () => 0,

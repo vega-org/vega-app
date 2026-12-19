@@ -13,7 +13,6 @@ import {isExcludedQuality} from '../../lib/streamQuality';
 import {
   useFocusEffect,
   useIsFocused,
-  useNavigation,
 } from '@react-navigation/native';
 import {
   NativeStackNavigationProp,
@@ -21,25 +20,21 @@ import {
 } from '@react-navigation/native-stack';
 import {StatusBar} from 'expo-status-bar';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {
-  Platform,
-  BackHandler,
-  FlatList,
-  Image,
-  Linking,
-  RefreshControl,
-  UIManager,
-  View,
-  findNodeHandle,
-  useWindowDimensions,
-} from 'react-native';
+import {Platform, BackHandler, FlatList, Image, Linking, RefreshControl, UIManager, View, findNodeHandle, useWindowDimensions} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
+import type {WatchListStackParamList} from '../../App';
+import ExternalTitleAttachModal from '../../components/library/ExternalTitleAttachModal';
 import {
-  HomeStackParamList,
-  RootStackParamList,
-  TabStackParamList,
-} from '../../App';
+  canonicalAttachmentKeys,
+  externalServiceLabel,
+  importedForProvider,
+  resolveExternalAttachment,
+} from '../../lib/library/externalListTypes';
+import useExternalListStore, {
+  linkExternalItemToTracker,
+} from '../../lib/zustand/externalListStore';
+import {HomeStackParamList, RootStackParamList} from '../../App';
 import {downloadOutputExists} from '../../lib/downloadDestination';
 import {
   buildOfflinePlayerParamsForDownload,
@@ -58,6 +53,10 @@ import {useContentDetails} from '../../lib/hooks/useContentInfo';
 import {useArtworkShape} from '../../lib/hooks/useHomePageData';
 import {useInfoAccent} from '../../lib/hooks/useInfoAccent';
 import type {EpisodeLink, Link} from '../../lib/providers/types';
+import {
+  navigateToSettingsScreen,
+  navigateToTabDestination,
+} from '../../lib/navigation/navigationTabs';
 import {settingsStorage} from '../../lib/storage';
 import {createFollowedShowId} from '../../lib/storage/FollowedShowsStorage';
 import useContentStore from '../../lib/zustand/contentStore';
@@ -91,6 +90,16 @@ import ContentOverview, {
 import InfoStoryModal from './components/InfoStoryModal';
 import LibraryCollectionDialog from '../../components/library/LibraryCollectionDialog';
 import FollowShowDialog from '../../components/FollowShowDialog';
+import {automaticEnabled, titleEnabled, subscribeTrackingStorage} from '../../lib/tracking/storage';
+import {TrackingDialog} from '../../components/tracking/TrackingDialog';
+import {Button as TrackingButton, Panel} from '../../components/tracking/Controls';
+import {mappedAnime, resolveAnimeImdb} from '../../lib/tracking/mappings';
+import {visibleFor} from '../../lib/tracking/storage';
+import {TrackerLogo} from '../../components/tracking/TrackerLogo';
+import {trackers} from '../../lib/tracking/registry';
+import {trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
+import type {Content} from '../../lib/tracking/types';
+import {isAdultProvider} from '../../lib/providers/adultProvider';
 import ProviderMetadataDialog from '../../components/metadata/ProviderMetadataDialog';
 import LocalMetadataDialog from '../../components/metadata/LocalMetadataDialog';
 import InfoSkeleton from './components/InfoSkeleton';
@@ -110,8 +119,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const [collapsed, setCollapsed] = useState(false);
   const {height: viewportHeight} = useWindowDimensions();
   const floatingTabBarInset = useFloatingTabBarInset();
-  const searchNavigation =
-    useNavigation<NativeStackNavigationProp<TabStackParamList>>();
   const provider = useContentStore(state => state.provider);
   const installedProviders = useContentStore(state => state.installedProviders);
   const setItemCollections = useWatchListStore(
@@ -123,6 +130,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     state.collections.length === 1 ? state.collections[0].id : undefined,
   );
   const providerValue = route.params.provider || provider.value;
+  const attachments = useExternalListStore(state => state.attachments);
+  const externalItem = useMemo(() => route.params.externalItem ??
+    importedForProvider(attachments, providerValue, route.params.link),
+  [attachments, providerValue, route.params.externalItem, route.params.link]);
   const {
     info,
     meta,
@@ -132,7 +143,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     error,
     refetch,
     localTitle,
-  } = useContentDetails(route.params.link, providerValue);
+  } = useContentDetails(route.params.link, providerValue, externalItem);
   const remoteInLibrary = useWatchListStore(state =>
     state.watchList.some(item => item.link === route.params.link),
   );
@@ -149,7 +160,12 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const [activeSeasonEpisodes, setActiveSeasonEpisodes] = useState<
     EpisodeLink[]
   >([]);
+  const [tracking, setTracking] = useState<TrackerChoice | 'choose'>();
   const [metadataMenuVisible, setMetadataMenuVisible] = useState(false);
+  const [externalAttachVisible, setExternalAttachVisible] = useState(false);
+  const externalAttachment = useExternalListStore(state =>
+    externalItem ? resolveExternalAttachment(state.attachments, externalItem) : undefined,
+  );
   const [readMore, setReadMore] = useState(false);
   const [storyVisible, setStoryVisible] = useState(false);
   const screenFocused = useIsFocused();
@@ -450,21 +466,23 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   );
 
   const openFollowedShowsSettings = useCallback(() => {
-    searchNavigation.navigate('SettingsStack', {
-      screen: 'FollowedShows',
-      initial: false,
-    } as never);
-  }, [searchNavigation]);
+    navigateToSettingsScreen(navigation, 'FollowedShows');
+  }, [navigation]);
 
   const searchTitle = useCallback(() => {
     if (!displayTitle) {
       return;
     }
-    searchNavigation.navigate('SearchStack', {
-      screen: 'SearchResults',
-      params: {filter: displayTitle},
-    } as never);
-  }, [displayTitle, searchNavigation]);
+    navigateToTabDestination(
+      navigation as any,
+      'SearchStack',
+      {
+        screen: 'SearchResults',
+        params: {filter: displayTitle},
+      },
+      settingsStorage.getHiddenNavigationTabs?.(),
+    );
+  }, [displayTitle, navigation]);
 
   const handleOpenWeb = useCallback(() => {
     if (!webUrl) {
@@ -482,6 +500,77 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       navigation.navigate('Webview', {link: webUrl});
     }
   }, [navigation, webUrl]);
+
+  const externalUrl = externalItem?.url?.trim();
+  const safeExternalUrl =
+    externalUrl && isSafeExternalUrl(externalUrl) ? externalUrl : undefined;
+  const externalServiceName = externalItem
+    ? externalServiceLabel(externalItem.service)
+    : undefined;
+  const handleOpenExternalUrl = useCallback(() => {
+    if (!safeExternalUrl) {
+      return;
+    }
+    Linking.openURL(safeExternalUrl).catch(() => {
+      Toast.show('Failed to open browser', Toast.SHORT);
+    });
+  }, [safeExternalUrl]);
+
+  const shareTitleText = displayTitle || externalItem?.title || localTitle?.name;
+  const shareUrl =
+    safeExternalUrl ||
+    (webUrl && isSafeExternalUrl(webUrl) ? webUrl : undefined);
+  const handleShareTitle = useCallback(() => {
+    if (!shareTitleText) {
+      return;
+    }
+    const message = shareUrl ? `${shareTitleText}\n${shareUrl}` : shareTitleText;
+    Share.share({
+      title: shareTitleText,
+      message,
+      ...(shareUrl ? {url: shareUrl} : {}),
+    }).catch(() => {});
+  }, [shareTitleText, shareUrl]);
+
+  const originalTrackingContent = useMemo<Content | undefined>(
+    () =>
+      info
+        ? {
+            provider: localTitle ? 'local' : providerValue,
+            link: route.params.link,
+            title: displayTitle || info.title,
+            kind: info.type === 'movie' ? 'movie' : 'series',
+            isAnime: info.isAnime,
+            imdbId: info.imdbId,
+            tmdbId: info.tmdbId,
+          }
+        : undefined,
+    [displayTitle, info, localTitle, providerValue, route.params.link],
+  );
+  const [trackingRevision, setTrackingRevision] = useState(0);
+  useEffect(
+    () => subscribeTrackingStorage(() => setTrackingRevision(value => value + 1)),
+    [],
+  );
+  useEffect(() => {
+    if (originalTrackingContent) resolveAnimeImdb(originalTrackingContent).catch(() => {});
+  }, [originalTrackingContent]);
+  const trackingContent = useMemo(() => {
+    if (trackingRevision >= 0 && originalTrackingContent && !originalTrackingContent.isAnime && mappedAnime(originalTrackingContent)) {
+      return {...originalTrackingContent, isAnime: true};
+    }
+    return originalTrackingContent;
+  }, [originalTrackingContent, trackingRevision]);
+  const visibleTrackers = trackingChoices(trackers.filter(t => trackingContent && visibleFor(t, trackingContent)));
+  const isTracked = useMemo(
+    () =>
+      Boolean(
+        trackingRevision >= 0 &&
+          trackingContent &&
+          trackers.some(t => visibleFor(t, trackingContent) && automaticEnabled(t) && titleEnabled(t, trackingContent)),
+      ),
+    [trackingContent, trackingRevision],
+  );
 
   if (error && !info) {
     const downloads = useDownloadsStore.getState().downloads;
@@ -679,6 +768,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                       </View>
                     ) : null}
                     <ContentOverview
+                  trackingLabel={visibleTrackers.length === 1 ? (visibleTrackers[0].shortName ?? visibleTrackers[0].name) : 'Track'}
+                  isTracked={isTracked}
+                  onTrack={trackingContent && (localTitle || !isAdultProvider(providerValue))
+                    ? () => setTracking(visibleTrackers.length === 1 ? visibleTrackers[0] : 'choose') : undefined}
                       onPlayEpisode={
                         !isTV &&
                         !localTitle &&
@@ -781,9 +874,12 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                             logo: displayLogo,
                             poster: posterImage,
                             background: backgroundImage,
+                            metaPoster: meta?.poster,
                           }}
                           type={info?.type || 'series'}
                           metaTitle={displayTitle}
+                          isAnime={info?.isAnime}
+                          tmdbId={info?.tmdbId}
                           imdbId={info?.imdbId}
                           synopsis={synopsis}
                           routeParams={route.params}
@@ -799,10 +895,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                           year={meta?.year}
                           runtime={meta?.runtime}
                           search={filter =>
-                            searchNavigation.navigate('SearchStack', {
+                            navigateToTabDestination(navigation as any, 'SearchStack', {
                               screen: 'SearchResults',
                               params: {filter},
-                            } as never)
+                            }, settingsStorage.getHiddenNavigationTabs?.())
                           }
                         />
                         <View
@@ -814,6 +910,12 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                             backgroundColor: 'black',
                           }}>
                           {[
+                            {
+                              title: visibleTrackers.length === 1 ? visibleTrackers[0].name : 'Track',
+                              action: trackingContent && (localTitle || !isAdultProvider(providerValue))
+                                ? () => setTracking(visibleTrackers.length === 1 ? visibleTrackers[0] : 'choose')
+                                : undefined,
+                            },
                             {
                               title: 'More options',
                               action: () => setMetadataMenuVisible(true),
@@ -1002,25 +1104,99 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               provider: providerValue,
             }}
           />
-          {localTitle && (
-            <LocalMetadataDialog
-              visible={metadataMenuVisible}
-              onClose={() => setMetadataMenuVisible(false)}
-              title={localTitle}
-              onRescan={handleRefresh}
-              rescanning={refreshing}
+          {tracking === 'choose' ? (
+            <Panel title="Tracking" onClose={() => setTracking(undefined)}>
+              {visibleTrackers.map(service => <TrackingButton leading={<TrackerLogo id={service.id}/>} preferredFocus={service.id === "trakt"} key={service.id} label={service.shortName ?? service.name} onPress={() => setTracking(service)}/>)}
+            </Panel>
+          ) : tracking && trackingContent ? (
+            <TrackingDialog
+              tracker={tracking}
+              availableTrackers={trackers}
+              onSelectTracker={setTracking}
+              onClose={() => setTracking(undefined)}
+              content={trackingContent}
             />
-          )}
-          {info && !localTitle && (
-            <ProviderMetadataDialog
-              visible={metadataMenuVisible}
-              onClose={() => setMetadataMenuVisible(false)}
-              info={info}
-              provider={providerValue}
-              link={route.params.link}
-              onSearchTitle={showSearchInline ? undefined : searchTitle}
+          ) : null}
+          {localTitle && <LocalMetadataDialog
+            visible={metadataMenuVisible}
+            onClose={() => setMetadataMenuVisible(false)}
+            title={localTitle}
+            onRescan={handleRefresh}
+            rescanning={refreshing}
+            externalServiceLabel={externalServiceName}
+            onOpenExternal={safeExternalUrl ? handleOpenExternalUrl : undefined}
+            onShareTitle={shareTitleText ? handleShareTitle : undefined}
+            onChangeLinkedSource={externalItem ? () => setExternalAttachVisible(true) : undefined}
+            onUnlinkSource={externalItem ? () => {
+              useExternalListStore.getState().detachItem(
+                externalItem.key,
+                canonicalAttachmentKeys(externalItem),
+              );
+              navigation.goBack();
+            } : undefined}
+          />}
+          {info && !localTitle && <ProviderMetadataDialog
+            visible={metadataMenuVisible}
+            onClose={() => setMetadataMenuVisible(false)}
+            info={info}
+            provider={providerValue}
+            link={route.params.link}
+            onSearchTitle={showSearchInline ? undefined : searchTitle}
+            externalServiceLabel={externalServiceName}
+            onOpenExternal={safeExternalUrl ? handleOpenExternalUrl : undefined}
+            onShareTitle={shareTitleText ? handleShareTitle : undefined}
+            onChangeLinkedSource={externalItem ? () => setExternalAttachVisible(true) : undefined}
+            onUnlinkSource={externalItem ? () => {
+              useExternalListStore.getState().detachItem(
+                externalItem.key,
+                canonicalAttachmentKeys(externalItem),
+              );
+              navigation.goBack();
+            } : undefined}
+          />}
+          {externalItem ? (
+            <ExternalTitleAttachModal
+              visible={externalAttachVisible}
+              item={externalItem}
+              currentAttachment={externalAttachment}
+              onClose={() => setExternalAttachVisible(false)}
+              onImportLocalFolder={target => {
+                setExternalAttachVisible(false);
+                const routeNames: readonly string[] | undefined =
+                  navigation.getState?.()?.routeNames;
+                if (routeNames?.includes('LocalContent')) {
+                  (
+                    navigation as unknown as NativeStackNavigationProp<WatchListStackParamList>
+                  ).navigate('LocalContent', {attachExternalItem: target});
+                } else {
+                  navigateToTabDestination(
+                    navigation as any,
+                    'WatchListStack',
+                    {
+                      screen: 'LocalContent',
+                      params: {attachExternalItem: target},
+                    },
+                    settingsStorage.getHiddenNavigationTabs?.(),
+                  );
+                }
+              }}
+              onAttach={draft => {
+                useExternalListStore.getState().attachItem(
+                  externalItem.key,
+                  {...draft, imported: externalItem},
+                  canonicalAttachmentKeys(externalItem),
+                );
+                linkExternalItemToTracker(externalItem, draft);
+                setExternalAttachVisible(false);
+                navigation.replace('Info', {
+                  link: draft.link,
+                  provider: draft.provider,
+                  poster: draft.poster || externalItem.poster,
+                  externalItem,
+                });
+              }}
             />
-          )}
+          ) : null}
           {!localTitle && filteredLinkList.length > 0 && (
             <FollowShowDialog
               visible={followDialogVisible}

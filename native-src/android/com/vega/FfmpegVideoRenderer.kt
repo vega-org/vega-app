@@ -25,6 +25,8 @@ class FfmpegVideoRenderer(
 
     private var nativeRendererHandle: Long = 0L
     private var activeDecoder: FfmpegVideoDecoder? = null
+    private var colorMatrix = 0
+    private var fullRange = false
     private var outputMode: Int = C.VIDEO_OUTPUT_MODE_SURFACE_YUV
 
     override fun getName(): String = "FfmpegVideoRenderer"
@@ -44,6 +46,14 @@ class FfmpegVideoRenderer(
     }
 
     override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?): FfmpegVideoDecoder {
+        // Pass stream metadata through Media3 rather than depending on private AVFrame offsets.
+        colorMatrix = when (format.colorInfo?.colorSpace) {
+            C.COLOR_SPACE_BT601 -> 601
+            C.COLOR_SPACE_BT709 -> 709
+            C.COLOR_SPACE_BT2020 -> 2020
+            else -> 0
+        }
+        fullRange = format.colorInfo?.colorRange == C.COLOR_RANGE_FULL
         return FfmpegVideoDecoder(nativeLibDir, format).also {
             it.outputMode = outputMode
             activeDecoder = it
@@ -69,6 +79,8 @@ class FfmpegVideoRenderer(
                     nativeRendererHandle,
                     outputBuffer.decoderPrivate,
                     surface,
+                    colorMatrix,
+                    fullRange,
                 )
             ) {
                 throw FfmpegVideoDecoderException("Failed to render FFmpeg frame to surface")

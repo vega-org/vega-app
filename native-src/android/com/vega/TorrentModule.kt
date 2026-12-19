@@ -33,7 +33,7 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             "udp://tracker.openbittorrent.com:6969/announce"
         )
         private const val WATCHDOG_INTERVAL_MS = 2_000L
-        private const val METADATA_TIMEOUT_SECONDS = 30
+        private const val METADATA_TIMEOUT_SECONDS = 60
         private const val STALL_REANNOUNCE_MS = 10_000L
         private const val STALL_RECONNECT_MS = 30_000L
         private const val REANNOUNCE_GAP_MS = 20_000L
@@ -141,26 +141,24 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                     sp.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), true)
                     sp.setBoolean(settings_pack.bool_types.enable_incoming_tcp.swigValue(), true)
                     sp.setBoolean(settings_pack.bool_types.enable_incoming_utp.swigValue(), true)
-                    sp.listenInterfaces("0.0.0.0:0")
+                    sp.listenInterfaces("0.0.0.0:0,[::]:0")
                 }
             }
 
-            // fixed_slots_choker honors unchoke_slots_limit = 0 cleanly; upload_rate_limit = 1
-            // and active_seeds = 0 also prevent optimistic unchoking and seeding finished torrents.
+            // The session upload limiter also covers handshakes and metadata requests.
+            // Restrict piece uploads via the choker, leaving control traffic unthrottled.
+            sp.setInteger(settings_pack.int_types.upload_rate_limit.swigValue(), 0)
             sp.setInteger(
                 settings_pack.int_types.choking_algorithm.swigValue(),
                 settings_pack.choking_algorithm_t.fixed_slots_choker.swigValue(),
             )
             if (disableSeeding) {
                 sp.setInteger(settings_pack.int_types.unchoke_slots_limit.swigValue(), 0)
-                sp.setInteger(settings_pack.int_types.upload_rate_limit.swigValue(), 1)
-                sp.setBoolean(settings_pack.bool_types.rate_limit_ip_overhead.swigValue(), false)
                 sp.setInteger(settings_pack.int_types.active_seeds.swigValue(), 0)
                 sp.setInteger(settings_pack.int_types.allowed_fast_set_size.swigValue(), 0)
                 sp.setBoolean(settings_pack.bool_types.seeding_outgoing_connections.swigValue(), false)
             } else {
                 sp.setInteger(settings_pack.int_types.unchoke_slots_limit.swigValue(), 8)
-                sp.setInteger(settings_pack.int_types.upload_rate_limit.swigValue(), 0)
                 sp.setInteger(settings_pack.int_types.active_seeds.swigValue(), 5)
                 sp.setInteger(settings_pack.int_types.allowed_fast_set_size.swigValue(), 5)
                 sp.setBoolean(settings_pack.bool_types.seeding_outgoing_connections.swigValue(), true)
@@ -266,7 +264,7 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             val sp = SettingsPack()
             sp.setEnableDht(true)
             sp.setEnableLsd(true)
-            sp.listenInterfaces("0.0.0.0:0")
+            sp.listenInterfaces("0.0.0.0:0,[::]:0")
             sp.setDhtBootstrapNodes("router.bittorrent.com:6881,dht.transmissionbt.com:6881,router.utorrent.com:6881,dht.aelitis.com:6881")
             // Streaming waits on single pieces, so a slow peer must not hold a block for
             // libtorrent's default 20 s (piece) or 60 s (request) before it is re-requested.
@@ -352,7 +350,9 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 }
                 if (received < h.received) h.received = received
                 val stalled = now - h.lastProgressAt
-                val reconnect = stalled >= STALL_RECONNECT_MS && now - h.lastReconnectAt >= RECONNECT_GAP_MS
+                // Give magnets a fresh connection attempt before the metadata deadline.
+                val reconnectAfter = if (!st.hasMetadata() && st.numPeers() == 0) 15_000L else STALL_RECONNECT_MS
+                val reconnect = stalled >= reconnectAfter && now - h.lastReconnectAt >= RECONNECT_GAP_MS
                 val reannounce = stalled >= STALL_REANNOUNCE_MS && now - h.lastReannounceAt >= REANNOUNCE_GAP_MS
                 if (!reconnect && !reannounce) return@synchronized
                 h.recoveries++
@@ -404,6 +404,33 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             }
         }
         return builder.toString()
+    }
+
+    private fun loadTorrentInfo(source: String): TorrentInfo {
+        if (!source.startsWith("https://", true) && !source.startsWith("http://", true)) {
+            require(source.length <= 4096 && !source.contains(0.toChar())) { "Invalid torrent file path" }
+            return TorrentInfo(File(source))
+        }
+        val port = synchronized(sessionLock) {
+            if (isKillSwitchBlockedLocked()) throw KillSwitchBlockedException(KILL_SWITCH_ERROR_MESSAGE)
+            effectiveWarpPort()
+        }
+        val proxy = if (port == null) java.net.Proxy.NO_PROXY else
+            java.net.Proxy(java.net.Proxy.Type.SOCKS, java.net.InetSocketAddress("127.0.0.1", port))
+        val client = okhttp3.OkHttpClient.Builder()
+            .proxy(proxy)
+            .callTimeout(30, TimeUnit.SECONDS)
+            .build()
+        val request = okhttp3.Request.Builder().url(source).build()
+        client.newCall(request).execute().use { response ->
+            require(response.isSuccessful) { "Torrent metadata request failed (HTTP ${response.code})" }
+            val body = requireNotNull(response.body) { "Empty torrent response" }
+            val limit = 16L * 1024 * 1024
+            require(body.contentLength() <= limit && !body.source().request(limit + 1)) {
+                "Torrent metadata exceeds 16 MiB"
+            }
+            return TorrentInfo(body.bytes())
+        }
     }
 
     private fun sanitizeMagnet(magnet: String): String? {
@@ -528,30 +555,34 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     fun addTorrent(magnetOrUrl: String, outputFolder: String?, fileName: String?, promise: Promise) {
         Thread {
             try {
-                val expectedHash = if (magnetOrUrl.startsWith("magnet:")) {
-                    Regex("btih:([a-fA-F0-9]{40})", RegexOption.IGNORE_CASE)
-                        .find(magnetOrUrl)?.groupValues?.get(1)?.lowercase()
+                val source = magnetOrUrl.trim()
+                val magnet = if (source.startsWith("magnet:", true)) {
+                    sanitizeMagnet(source) ?: return@Thread promise.reject(
+                        "TORRENT_INVALID_MAGNET", "The magnet link is malformed")
                 } else null
+                val info = if (magnet == null) loadTorrentInfo(source) else null
+                val expectedHash = info?.infoHash()?.toHex()?.lowercase()
+                    ?: Regex("btih:([a-fA-F0-9]{40})", RegexOption.IGNORE_CASE)
+                        .find(requireNotNull(magnet))?.groupValues?.get(1)?.lowercase()
+                    ?: return@Thread promise.reject("TORRENT_INVALID_MAGNET", "Missing torrent info hash")
 
                 val sm = ensureSession()
                 val server = ensureServer()
                 val downloadDir = outputFolder ?: streamCacheDir().absolutePath
                 File(downloadDir).mkdirs()
 
-                if (expectedHash != null) {
-                    userPaused.remove(expectedHash)
-                    if (removing.remove(expectedHash) != null) {
-                        var waits = 0
-                        while (waits < 50 && sm.find(Sha1Hash.parseHex(expectedHash))?.isValid == true) {
-                            Thread.sleep(100)
-                            waits++
-                        }
+                userPaused.remove(expectedHash)
+                if (removing.remove(expectedHash) != null) {
+                    var waits = 0
+                    while (waits < 50 && sm.find(Sha1Hash.parseHex(expectedHash))?.isValid == true) {
+                        Thread.sleep(100)
+                        waits++
                     }
                 }
 
                 // Check both our Map and the actual C++ session manager
-                var existing = if (expectedHash != null) torrentHandles[expectedHash] else null
-                if (existing == null && expectedHash != null) {
+                var existing = torrentHandles[expectedHash]
+                if (existing == null) {
                     existing = sm.find(Sha1Hash.parseHex(expectedHash))
                     if (existing != null && existing.isValid) {
                         torrentHandles[expectedHash] = existing
@@ -563,13 +594,13 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                     takeControl(existing)
                     try {
                         if (existing.status().hasMetadata()) {
-                            expectedHash?.let { health.putIfAbsent(it, StreamHealth()) }
-                            server.registerTorrent(expectedHash!!, File(downloadDir))
+                            health.putIfAbsent(expectedHash, StreamHealth())
+                            server.registerTorrent(expectedHash, File(downloadDir))
                             promise.resolve(buildTorrentInfo(existing))
                             return@Thread
                         }
                     } catch (e: Exception) {
-                        torrentHandles.remove(expectedHash!!)
+                        torrentHandles.remove(expectedHash)
                         torrentSavePaths.remove(expectedHash)
                     }
                 }
@@ -588,8 +619,8 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                                     return
                                 }
                                 val th = alert.handle()
-                                val alertHash = try { th.infoHash().toHex() } catch(_: Exception) { return }
-                                if (expectedHash != null && alertHash != expectedHash) return
+                                val alertHash = try { th.infoHash().toHex().lowercase() } catch(_: Exception) { return }
+                                if (alertHash != expectedHash) return
                                 VegaLog.d(TAG, "Alert: AddTorrentAlert for $alertHash")
 
                                 try {
@@ -605,27 +636,27 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                                 } catch(_: Exception) {}
                             }
                             is MetadataReceivedAlert -> {
-                                val alertHash = try { alert.handle().infoHash().toHex() } catch(_: Exception) { return }
-                                if (expectedHash != null && alertHash != expectedHash) return
+                                val alertHash = try { alert.handle().infoHash().toHex().lowercase() } catch(_: Exception) { return }
+                                if (alertHash != expectedHash) return
                                 VegaLog.d(TAG, "Alert: MetadataReceivedAlert for $alertHash")
                                 metadataLatch.countDown()
                             }
                             is MetadataFailedAlert -> {
-                                val alertHash = try { alert.handle().infoHash().toHex() } catch(_: Exception) { return }
-                                if (expectedHash != null && alertHash != expectedHash) return
+                                val alertHash = try { alert.handle().infoHash().toHex().lowercase() } catch(_: Exception) { return }
+                                if (alertHash != expectedHash) return
                                 VegaLog.d(TAG, "Alert: MetadataFailedAlert for $alertHash")
-                                addError = "Failed to fetch magnet metadata"
-                                metadataLatch.countDown()
+                                // A bad metadata block is recoverable. Libtorrent retries other peers.
+                                VegaLog.w(TAG, "Invalid metadata received, waiting for another peer")
                             }
                             is TorrentErrorAlert -> {
-                                val alertHash = try { alert.handle().infoHash().toHex() } catch(_: Exception) { return }
-                                if (expectedHash != null && alertHash == expectedHash) {
+                                val alertHash = try { alert.handle().infoHash().toHex().lowercase() } catch(_: Exception) { return }
+                                if (alertHash == expectedHash) {
                                     VegaLog.e(TAG, "Alert: TorrentErrorAlert for $alertHash - ${alert.error().message}")
                                 }
                             }
                             is TorrentRemovedAlert -> {
-                                val alertHash = try { alert.handle().infoHash().toHex() } catch(_: Exception) { return }
-                                if (expectedHash != null && alertHash == expectedHash) {
+                                val alertHash = try { alert.handle().infoHash().toHex().lowercase() } catch(_: Exception) { return }
+                                if (alertHash == expectedHash) {
                                     VegaLog.d(TAG, "Alert: TorrentRemovedAlert for $alertHash")
                                 }
                             }
@@ -635,40 +666,21 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
                 sm.addListener(listener)
 
-                VegaLog.d(TAG, "Starting download: $magnetOrUrl -> $downloadDir")
-                if (magnetOrUrl.startsWith("magnet:") ||
-                    magnetOrUrl.startsWith("http://") ||
-                    magnetOrUrl.startsWith("https://")) {
-                    val source =
-                        if (magnetOrUrl.startsWith("magnet:")) {
-                            val safeMagnet = sanitizeMagnet(magnetOrUrl)
-                            if (safeMagnet == null) {
-                                sm.removeListener(listener)
-                                promise.reject(
-                                    "TORRENT_INVALID_MAGNET",
-                                    "The magnet link is malformed",
-                                )
-                                return@Thread
-                            }
-                            withPublicTrackers(safeMagnet)
-                        } else {
-                            magnetOrUrl
-                        }
-                    if (expectedHash != null) health.putIfAbsent(expectedHash, StreamHealth())
-                    sm.download(source, File(downloadDir), TorrentFlags.AUTO_MANAGED)
-                } else {
-                    if (magnetOrUrl.length > 4096 || magnetOrUrl.indexOf('\u0000') >= 0) {
-                        sm.removeListener(listener)
-                        promise.reject("TORRENT_INVALID_FILE", "The torrent file path is invalid")
-                        return@Thread
+                health.putIfAbsent(expectedHash, StreamHealth())
+                try {
+                    if (info != null) {
+                        sm.download(info, File(downloadDir))
+                    } else {
+                        sm.download(withPublicTrackers(requireNotNull(magnet)), File(downloadDir), TorrentFlags.AUTO_MANAGED)
                     }
-                    val ti = TorrentInfo(File(magnetOrUrl))
-                    if (expectedHash != null) health.putIfAbsent(expectedHash, StreamHealth())
-                    sm.download(ti, File(downloadDir))
+                } catch (e: Exception) {
+                    sm.removeListener(listener)
+                    health.remove(expectedHash)
+                    throw e
                 }
 
                 // download() ignores a torrent already in the session, so take control here too.
-                val added = expectedHash?.let { sm.find(Sha1Hash.parseHex(it)) }
+                val added = sm.find(Sha1Hash.parseHex(expectedHash))
                 takeControl(added)
                 if (added?.status()?.hasMetadata() == true) {
                     metadataLatch.countDown()
@@ -679,9 +691,9 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 for (waited in 5..METADATA_TIMEOUT_SECONDS step 5) {
                     if (synchronized(sessionLock) { isKillSwitchBlockedLocked() }) {
                         sm.removeListener(listener)
-                        val stale = expectedHash?.let { sm.find(Sha1Hash.parseHex(it)) }
+                        val stale = sm.find(Sha1Hash.parseHex(expectedHash))
                         if (stale != null) try { sm.remove(stale) } catch (_: Exception) {}
-                        expectedHash?.let {
+                        expectedHash.let {
                             health.remove(it)
                             torrentHandles.remove(it)
                             torrentSavePaths.remove(it)
@@ -689,7 +701,11 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                         promise.reject(KILL_SWITCH_ERROR_CODE, KILL_SWITCH_ERROR_MESSAGE)
                         return@Thread
                     }
-                    if (metadataLatch.await(5, TimeUnit.SECONDS)) {
+                    val notified = metadataLatch.await(5, TimeUnit.SECONDS)
+                    if (addError != null) break
+                    // Alert delivery can race listener registration or a second add of the same hash.
+                    val current = sm.find(Sha1Hash.parseHex(expectedHash))
+                    if (notified || current?.status(true)?.hasMetadata() == true) {
                         gotMetadata = true
                         break
                     }
@@ -699,16 +715,19 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 sm.removeListener(listener)
 
                 if (addError != null) {
-                    expectedHash?.let { health.remove(it) }
+                    health.remove(expectedHash)
                     promise.reject("ADD_ERROR", addError)
                     return@Thread
                 }
 
                 if (!gotMetadata) {
-                    val stale = expectedHash?.let { sm.find(Sha1Hash.parseHex(it)) }
-                    val known = try { stale?.status()?.let { maxOf(it.listPeers(), it.numPeers()) } ?: 0 } catch (_: Exception) { 0 }
+                    val stale = sm.find(Sha1Hash.parseHex(expectedHash))
+                    val status = runCatching { stale?.status(true) }.getOrNull()
+                    val connected = status?.numPeers() ?: 0
+                    val known = maxOf(status?.listPeers() ?: 0, connected)
+                    VegaLog.w(TAG, "Metadata timeout: known=$known connected=$connected dht=${sm.dhtNodes()}")
                     if (stale != null) try { sm.remove(stale) } catch (_: Exception) {}
-                    expectedHash?.let {
+                    expectedHash.let {
                         health.remove(it)
                         torrentHandles.remove(it)
                         torrentSavePaths.remove(it)
@@ -716,12 +735,12 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                     if (known == 0) {
                         promise.reject("NO_PEERS", "No peers found for this torrent in $METADATA_TIMEOUT_SECONDS s")
                     } else {
-                        promise.reject("TIMEOUT", "$known peers were found but did not send the torrent info in $METADATA_TIMEOUT_SECONDS s")
+                        promise.reject("TIMEOUT", "Torrent metadata timed out after $METADATA_TIMEOUT_SECONDS s ($connected connected, $known known peers)")
                     }
                     return@Thread
                 }
 
-                val finalHashHex = expectedHash ?: return@Thread promise.reject("INVALID_HANDLE", "Could not determine infoHash")
+                val finalHashHex = expectedHash
                 
                 val th = sm.find(Sha1Hash.parseHex(finalHashHex))
                 VegaLog.d(TAG, "Found handle for $finalHashHex: valid=${th?.isValid}, hasMetadata=${try { th?.status()?.hasMetadata() } catch(_:Exception) { "error" }}")
@@ -1160,7 +1179,7 @@ class TorrentModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     private fun buildTorrentInfo(th: TorrentHandle): WritableMap {
         val hasMeta = try { th.status().hasMetadata() } catch(e: Exception) { false }
-        val infoHash = try { th.infoHash().toHex() } catch(e: Exception) { "" }
+        val infoHash = try { th.infoHash().toHex().lowercase() } catch(e: Exception) { "" }
         
         val result = WritableNativeMap().apply {
             putString("infoHash", infoHash)

@@ -1,3 +1,4 @@
+jest.mock('../src/components/feed/CatalogEditorModal', () => 'CatalogEditorModal');
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import Home from '../src/screens/home/Home';

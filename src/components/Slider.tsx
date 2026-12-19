@@ -147,6 +147,9 @@ const Slider = ({
   error,
   deferPosts = false,
   enableHoldPreview = false,
+  onPressFilter,
+  filters,
+  hasActiveFilters = false,
 }: {
   isLoading: boolean;
   title: string;
@@ -158,6 +161,9 @@ const Slider = ({
   error?: string;
   deferPosts?: boolean;
   enableHoldPreview?: boolean;
+  onPressFilter?: () => void;
+  filters?: import('../lib/feed/feedTypes').FeedCatalogFilters;
+  hasActiveFilters?: boolean;
 }): React.ReactElement => {
   // Explicit row providers must not subscribe recycled/offscreen rows to the
   // global selection change before Home supplies their new data.
@@ -212,6 +218,7 @@ const Slider = ({
     navigation.navigate('ScrollList', {
       title: title,
       filter: filter,
+      filters,
       providerValue: providerValue || posts[0]?.provider || fallbackProviderValue,
       isSearch: isSearch,
     });
@@ -219,6 +226,7 @@ const Slider = ({
     navigation,
     title,
     filter,
+    filters,
     providerValue,
     posts,
     fallbackProviderValue,
@@ -306,6 +314,7 @@ const Slider = ({
         overflow: 'visible',
       }}>
       {!isTV ? (
+        <View style={{flexDirection: "row", alignItems: "center", paddingRight: 20}}>
         <Pressable
           disabled={filter === 'recent'}
           accessibilityRole={filter === 'recent' ? 'header' : 'button'}
@@ -314,6 +323,7 @@ const Slider = ({
           style={{
             flexDirection: 'row',
             alignItems: 'center',
+            flex: 1,
             paddingHorizontal: 20,
           }}>
           <AppText
@@ -336,6 +346,33 @@ const Slider = ({
             />
           )}
         </Pressable>
+        {onPressFilter ? (
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel={`Filter ${title}`}
+              onPress={onPressFilter}
+              borderRadius={18}
+              focusScale={1.1}
+              focusBorderColor={focusBorderColor}
+              style={{
+                alignItems: 'center',
+                backgroundColor: hasActiveFilters
+                  ? colors.primaryContainer
+                  : colors.surfaceContainerHigh,
+                borderRadius: 18,
+                flexShrink: 0,
+                height: 36,
+                justifyContent: 'center',
+                width: 36,
+              }}>
+              <MaterialCommunityIcons
+                name="tune"
+                color={hasActiveFilters ? colors.onPrimaryContainer : colors.primary}
+                size={18}
+              />
+            </TVFocusable>
+          ) : null}
+        </View>
       ) : (
         <View
           style={{
@@ -355,6 +392,32 @@ const Slider = ({
             numberOfLines={1}>
             {title}
           </AppText>
+          {onPressFilter ? (
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel={`Filter ${title}`}
+              onPress={onPressFilter}
+              borderRadius={18}
+              focusScale={1.1}
+              focusBorderColor={focusBorderColor}
+              style={{
+                alignItems: 'center',
+                backgroundColor: hasActiveFilters
+                  ? colors.primaryContainer
+                  : colors.surfaceContainerHigh,
+                borderRadius: 18,
+                flexShrink: 0,
+                height: 36,
+                justifyContent: 'center',
+                width: 36,
+              }}>
+              <MaterialCommunityIcons
+                name="tune"
+                color={hasActiveFilters ? colors.onPrimaryContainer : colors.primary}
+                size={18}
+              />
+            </TVFocusable>
+          ) : null}
           {filter !== 'recent' && (
             <TVFocusable
               accessibilityRole="button"

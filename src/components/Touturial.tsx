@@ -18,6 +18,10 @@ import {
 } from '@react-navigation/native';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 import {settingsStorage} from '../lib/storage';
+import {
+  navigateToSettingsScreen,
+  navigateToTabDestination,
+} from '../lib/navigation/navigationTabs';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {RootStackParamList} from '../App';
 import {useM3Colors} from '../theme/M3PaletteContext';
@@ -148,11 +152,17 @@ const Tutorial = () => {
     screen: string,
   ) => {
     triggerClickHaptic();
-    const targetNav = navigation.getParent() ?? navigation;
-    (targetNav as any).navigate(tab, {
-      screen,
-      initial: false,
-    });
+    if (tab === 'SettingsStack') {
+      navigateToSettingsScreen(navigation as any, screen);
+      return;
+    }
+    const hidden = settingsStorage.getHiddenNavigationTabs?.();
+    navigateToTabDestination(
+      navigation as any,
+      'WatchListStack',
+      {screen, initial: false},
+      hidden,
+    );
   };
 
   const handleGoToExtensions = () => {

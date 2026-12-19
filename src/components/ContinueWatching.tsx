@@ -21,7 +21,7 @@ import {useM3Colors} from '../theme/M3PaletteContext';
 import MediaPosterCard from './MediaPosterCard';
 import AppText from './ui/Text';
 import {isTV} from '../lib/tv/constants';
-import {TVFocusable} from './tv';
+import {TVFocusable, TVFocusGuide} from './tv';
 import useLocalContentStore from '../lib/zustand/localContentStore';
 import {localContentId, localContentInfo, localContentLink} from '../lib/localContent/library';
 import {getLocalContinueWatching} from '../lib/localContent/playback';
@@ -287,7 +287,9 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
                 accessibilityRole="button"
                 accessibilityLabel="Exit Continue Watching selection"
                 onPress={handleExitSelection}
-                style={{padding: 6}}>
+                borderRadius={12}
+                focusScale={1.08}
+                style={{padding: 6, borderRadius: 12}}>
                 <MaterialCommunityIcons
                   name="close"
                   size={22}
@@ -330,8 +332,11 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
                 accessibilityRole="button"
                 accessibilityLabel="Select all Continue Watching items"
                 onPress={handleToggleSelectAll}
+                borderRadius={12}
+                focusScale={1.08}
                 style={{
                   alignItems: 'center',
+                  borderRadius: 12,
                   justifyContent: 'center',
                   padding: 6,
                 }}>
@@ -368,6 +373,8 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
                 accessibilityLabel="Clear selected Continue Watching items"
                 disabled={selectedIds.size === 0}
                 onPress={handleDeletePress}
+                borderRadius={10}
+                focusScale={1.08}
                 style={{
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -409,6 +416,8 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
             accessibilityRole="button"
             accessibilityLabel="Select Continue Watching items"
             onPress={handleStartSelection}
+            borderRadius={12}
+            focusScale={1.05}
             style={{
               paddingHorizontal: 12,
               paddingVertical: 8,
@@ -424,31 +433,33 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
         ) : null}
       </View>
 
-      <FlatList
-        initialNumToRender={isTV ? 10 : 6}
-        windowSize={isTV ? 21 : 5}
-        maxToRenderPerBatch={8}
-        horizontal
-        data={items}
-        keyExtractor={item => item.id}
-        showsHorizontalScrollIndicator={false}
-        style={{overflow: 'visible'}}
-        contentContainerStyle={{
-          paddingVertical: 12,
-          paddingHorizontal: 20,
-          overflow: 'visible',
-        }}
-        ItemSeparatorComponent={() => <View style={{width: 14}} />}
-        renderItem={({item}) => (
-          <ContinueWatchingCard
-            item={item}
-            selected={selectedIds.has(item.id)}
-            selectionMode={isSelectionMode}
-            onOpen={handleCardPress}
-            onLongPress={handleCardLongPress}
-          />
-        )}
-      />
+      <TVFocusGuide autoFocus={true}>
+        <FlatList
+          initialNumToRender={isTV ? 10 : 6}
+          windowSize={isTV ? 21 : 5}
+          maxToRenderPerBatch={8}
+          horizontal
+          data={items}
+          keyExtractor={item => item.id}
+          showsHorizontalScrollIndicator={false}
+          style={{overflow: 'visible'}}
+          contentContainerStyle={{
+            paddingVertical: 12,
+            paddingHorizontal: 20,
+            overflow: 'visible',
+          }}
+          ItemSeparatorComponent={() => <View style={{width: 14}} />}
+          renderItem={({item}) => (
+            <ContinueWatchingCard
+              item={item}
+              selected={selectedIds.has(item.id)}
+              selectionMode={isSelectionMode}
+              onOpen={handleCardPress}
+              onLongPress={handleCardLongPress}
+            />
+          )}
+        />
+      </TVFocusGuide>
     </View>
   );
 };

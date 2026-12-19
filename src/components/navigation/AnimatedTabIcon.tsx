@@ -13,6 +13,7 @@ const AnimatedG = Animated.createAnimatedComponent(G);
 
 export type AnimatedTabIconName =
   | 'home'
+  | 'feed'
   | 'search'
   | 'watchlist'
   | 'download'

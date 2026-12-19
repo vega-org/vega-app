@@ -1,3 +1,4 @@
+import type {ExternalListRouteContext} from './lib/library/externalListTypes';
 import {getPlayerOrientation} from './lib/player/playerOrientation';
 import type {SettingsSearchParams} from './components/ui/SettingsSearchTarget';
 import {
@@ -11,6 +12,8 @@ import {
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import './global.css';
 import Home from './screens/home/Home';
+import Feed from './screens/feed/Feed';
+import FeedCatalog from './screens/feed/FeedCatalog';
 import Info from './screens/home/Info';
 import Player from './screens/home/Player';
 import {getInitialVideoIntent, subscribeVideoIntent, setVideoIntentsEnabled, supportsVideoIntents, videoIntentPlayerParams, type VideoIntentPayload} from './lib/services/videoIntent';
@@ -22,6 +25,7 @@ import {isTV} from './lib/tv';
 import ScrollList from './screens/ScrollList';
 import {
   NavigationContainer,
+  type NavigatorScreenParams,
   createNavigationContainerRef,
 } from '@react-navigation/native';
 import {BlurTargetView} from 'expo-blur';
@@ -47,6 +51,11 @@ import PlayerControlSettings from './screens/settings/PlayerControlSettings';
 import Appearance from './screens/settings/Appearance';
 import DataManagement from './screens/settings/DataManagement';
 import FollowedShows from './screens/settings/FollowedShows';
+import {Toast} from './platform/feedback';
+import {combinedSetting} from './lib/tracking/combined';
+import {onWatchedUpdateFailure} from './lib/tracking/queue';
+import {retryTracking} from './lib/tracking/registry';
+import DiscordPresence from './screens/settings/DiscordPresence';
 import {M3ThemeProvider, useM3Colors, useM3HostTheme} from './theme/M3ThemeProvider';
 import {AppState, Linking, LogBox, Platform, useWindowDimensions, View} from 'react-native';
 import {vegaCastService} from './lib/remote/vegaCastService';
@@ -68,6 +77,7 @@ import {
 import {settingsStorage, migrateWatchProgressFromCacheStorage} from './lib/storage';
 import {SettingsKeys} from './lib/storage/settingsKeys';
 import {syncParallelStreaming} from './lib/parallelStreaming';
+import {clearDiscordPresence, setExploringPresence} from './lib/discord/discordPresence';
 import {updateProvidersService} from './lib/services/UpdateProviders';
 import {checkStartupNotice} from './lib/services/startupNotice';
 import {checkAndEnforceMandatoryUpdate} from './lib/services/mandatoryUpdate';
@@ -116,6 +126,11 @@ import useNavigationPreferencesStore from './lib/zustand/navigationPreferencesSt
 import useThemeStore from './lib/zustand/themeStore';
 import {syncTabVisibility, useTabVisibilityStore} from './lib/zustand/tabVisibilityStore';
 import {
+  getVisibleNavigationTabs,
+  isNavigationTabHidden,
+  type NavigationTabId,
+} from './lib/navigation/navigationTabs';
+import {
   initializeSyncService,
   publishSyncManifest,
   syncFromSharedFolder,
@@ -152,6 +167,8 @@ const NAVIGATION_PREF_KEYS = new Set<string>([
   SettingsKeys.HIDE_GLASS_TAB_BAR_IN_SUBPAGES,
   SettingsKeys.SHOW_TAB_BAR_LABELS,
   SettingsKeys.HIDE_DOWNLOADS_TAB,
+  SettingsKeys.NAVIGATION_TAB_ORDER,
+  SettingsKeys.HIDDEN_NAVIGATION_TABS,
   SettingsKeys.SHOW_CONTINUE_WATCHING,
   SettingsKeys.SHOW_HERO_LIBRARY_BUTTON,
   SettingsKeys.HIDE_ADULT_PROVIDERS,
@@ -224,8 +241,15 @@ const applyRemoteDefaultChanges = (changedKeys: string[]) => {
 
 export type HomeStackParamList = {
   Home: undefined;
-  Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
+  Info: {
+    link: string;
+    provider?: string;
+    poster?: string;
+    refreshToken?: number;
+    externalItem?: ExternalListRouteContext;
+  };
   ScrollList: {
+    filters?: import('./lib/feed/feedTypes').FeedCatalogFilters;
     filter: string;
     title?: string;
     providerValue?: string;
@@ -249,6 +273,9 @@ export type RootStackParamList = {
   Player: {
     linkIndex: number;
     episodeList: EpisodeLink[];
+    isAnime?: boolean;
+    imdbId?: string;
+    tmdbId?: number | string;
     directUrl?: string;
     localContent?: boolean;
     externalVideo?: {mimeType: string};
@@ -259,6 +286,7 @@ export type RootStackParamList = {
       logo?: string;
       poster?: string;
       background?: string;
+      metaPoster?: string;
     };
     file?: string;
     providerValue?: string;
@@ -272,6 +300,7 @@ export type RootStackParamList = {
 export type SearchStackParamList = {
   Search: undefined;
   ScrollList: {
+    filters?: import('./lib/feed/feedTypes').FeedCatalogFilters;
     filter: string;
     title?: string;
     providerValue?: string;
@@ -282,9 +311,19 @@ export type SearchStackParamList = {
 };
 
 export type WatchListStackParamList = {
-  LocalContent: {editId?: string; collectionId?: string} | undefined;
+  LocalContent: {
+    editId?: string;
+    collectionId?: string;
+    attachExternalItem?: ExternalListRouteContext;
+  } | undefined;
   WatchList: undefined;
-  Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
+  Info: {
+    link: string;
+    provider?: string;
+    poster?: string;
+    refreshToken?: number;
+    externalItem?: ExternalListRouteContext;
+  };
 };
 
 export type SettingsStackParamList = {
@@ -297,9 +336,14 @@ export type SettingsStackParamList = {
   PlayerControlSettings: undefined;
   SubTitlesPreferences: SettingsSearchParams;
   Extensions: {addSource?: string; requestId?: number} | undefined;
+  HomeStack: NavigatorScreenParams<HomeStackParamList> | undefined;
+  FeedStack: NavigatorScreenParams<FeedStackParamList> | undefined;
+  SearchStack: NavigatorScreenParams<SearchStackParamList> | undefined;
+  WatchListStack: NavigatorScreenParams<WatchListStackParamList> | undefined;
   DownloadsStack: undefined;
   DataManagement: SettingsSearchParams;
   FollowedShows: SettingsSearchParams;
+  DiscordPresence: SettingsSearchParams;
   Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
 };
 
@@ -309,8 +353,26 @@ export type DownloadsStackParamList = {
   Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
 };
 
+export type FeedStackParamList = {
+  Feed: undefined;
+  FeedCatalog: {catalogId: string};
+  LocalContent: {
+    editId?: string;
+    collectionId?: string;
+    attachExternalItem?: ExternalListRouteContext;
+  } | undefined;
+  Info: {
+    link: string;
+    provider?: string;
+    poster?: string;
+    refreshToken?: number;
+    externalItem?: ExternalListRouteContext;
+  };
+};
+
 export type TabStackParamList = {
   HomeStack: undefined;
+  FeedStack: NavigatorScreenParams<FeedStackParamList> | undefined;
   SearchStack: undefined;
   WatchListStack: undefined;
   DownloadsStack: undefined;
@@ -320,6 +382,7 @@ const Tab = createBottomTabNavigator<TabStackParamList>();
 // Navigators and their screen components live at module scope. Created inside
 // App, every App render made new component types and remounted all tabs.
 const HomeStack = createNativeStackNavigator<HomeStackParamList>();
+const FeedStack = createNativeStackNavigator<FeedStackParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const SearchStack = createNativeStackNavigator<SearchStackParamList>();
 const WatchListStack = createNativeStackNavigator<WatchListStackParamList>();
@@ -358,7 +421,12 @@ export const openDownloadsScreen = (): void => {
     return;
   }
   pendingDownloadsNavigation = false;
-  if (settingsStorage.hideDownloadsTab()) {
+  if (
+    isNavigationTabHidden(
+      'DownloadsStack',
+      settingsStorage.getHiddenNavigationTabs(),
+    )
+  ) {
     navigationRef.navigate('TabStack', {
       screen: 'SettingsStack',
       params: {screen: 'DownloadsStack', initial: false},
@@ -379,6 +447,19 @@ export const openInfoScreen = (params: {
     return;
   }
   pendingInfoNavigation = undefined;
+  if (
+    isNavigationTabHidden('HomeStack', settingsStorage.getHiddenNavigationTabs())
+  ) {
+    navigationRef.navigate('TabStack', {
+      screen: 'SettingsStack',
+      params: {
+        screen: 'Info',
+        params,
+        initial: false,
+      },
+    });
+    return;
+  }
   navigationRef.navigate('TabStack', {
     screen: 'HomeStack',
     params: {
@@ -496,6 +577,10 @@ const homeTabOptions = {
   title: 'Home',
   tabBarIcon: makeTabIcon('home-variant', 'home-variant-outline'),
 };
+const feedTabOptions = {
+  title: 'Feed',
+  tabBarIcon: makeTabIcon('compass', 'compass-outline'),
+};
 const searchTabOptions = {
   title: 'Search',
   tabBarIcon: makeTabIcon('magnify', 'magnify'),
@@ -552,6 +637,19 @@ function HomeStackScreen() {
       <HomeStack.Screen name="ScrollList" component={ScrollList} />
       <HomeStack.Screen name="Webview" component={WebView} />
     </HomeStack.Navigator>
+  );
+}
+
+function FeedStackScreen() {
+  return (
+    <FeedStack.Navigator
+      screenListeners={navigationWorkListeners}
+      screenOptions={menuStackScreenOptions}>
+      <FeedStack.Screen name="Feed" component={Feed} />
+      <FeedStack.Screen name="FeedCatalog" component={FeedCatalog} />
+      <FeedStack.Screen name="LocalContent" component={LocalContent} />
+      <FeedStack.Screen name="Info" component={Info} />
+    </FeedStack.Navigator>
   );
 }
 
@@ -635,6 +733,11 @@ function SettingsStackScreen() {
         options={subpageOptions}
       />
       <SettingsStack.Screen
+        name="DiscordPresence"
+        component={DiscordPresence}
+        options={subpageOptions}
+      />
+      <SettingsStack.Screen
         name="Info"
         component={Info}
         options={Platform.OS === 'ios' ? undefined : subpageOptions}
@@ -648,6 +751,22 @@ function SettingsStackScreen() {
         name="Extensions"
         component={Extensions}
         options={subpageOptions}
+      />
+      <SettingsStack.Screen
+        name="HomeStack"
+        component={HomeStackScreen}
+      />
+      <SettingsStack.Screen
+        name="FeedStack"
+        component={FeedStackScreen}
+      />
+      <SettingsStack.Screen
+        name="SearchStack"
+        component={SearchStackScreen}
+      />
+      <SettingsStack.Screen
+        name="WatchListStack"
+        component={WatchListStackScreen}
       />
       <SettingsStack.Screen
         name="DownloadsStack"
@@ -666,14 +785,42 @@ type TabScreenLayoutProps = Parameters<
   NonNullable<React.ComponentProps<typeof Tab.Navigator>['screenLayout']>
 >[0];
 
+const TAB_SCREEN_COMPONENTS: Record<
+  NavigationTabId,
+  React.ComponentType<any>
+> = {
+  HomeStack: HomeStackScreen,
+  FeedStack: FeedStackScreen,
+  SearchStack: SearchStackScreen,
+  WatchListStack: WatchListStackScreen,
+  DownloadsStack: DownloadsStackScreen,
+  SettingsStack: SettingsStackScreen,
+};
+
+const TAB_SCREEN_OPTIONS: Record<NavigationTabId, object> = {
+  HomeStack: homeTabOptions,
+  FeedStack: feedTabOptions,
+  SearchStack: searchTabOptions,
+  WatchListStack: watchListTabOptions,
+  DownloadsStack: downloadsTabOptions,
+  SettingsStack: settingsTabOptions,
+};
+
 function TabStack() {
   // Native tab retention can leave inactive Screen roots above Home on Android.
   // On iOS, detaching or fading tabs during fast tab switches can blank nested stacks.
   const insets = useSafeAreaInsets();
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
   const isLargeScreen = isTV || Math.min(windowWidth, windowHeight) >= 600;
-  const hideDownloadsTab = useNavigationPreferencesStore(
-    state => state.hideDownloadsTab,
+  const navigationTabOrder = useNavigationPreferencesStore(
+    state => state.navigationTabOrder,
+  );
+  const hiddenNavigationTabs = useNavigationPreferencesStore(
+    state => state.hiddenNavigationTabs,
+  );
+  const visibleTabs = useMemo(
+    () => getVisibleNavigationTabs(navigationTabOrder, hiddenNavigationTabs),
+    [navigationTabOrder, hiddenNavigationTabs],
   );
   const glassTabBar = useNavigationPreferencesStore(state => state.glassTabBar);
   const hideGlassTabBarInSubpages = useNavigationPreferencesStore(
@@ -690,7 +837,7 @@ function TabStack() {
       : 0;
   const screenOptions = useMemo(
     () => ({
-      animation: isTV ? ('shift' as const) : ('none' as const),
+      animation: isTV ? ('fade' as const) : ('none' as const),
       popToTopOnBlur: isTV ? true : false,
       tabBarPosition: isLargeScreen ? ('left' as const) : ('bottom' as const),
       headerShown: false,
@@ -742,33 +889,14 @@ function TabStack() {
       screenLayout={renderScreenLayout}
       tabBar={renderTabBar}
       screenOptions={screenOptions}>
-      <Tab.Screen
-        name="HomeStack"
-        component={HomeStackScreen}
-        options={homeTabOptions}
-      />
-      <Tab.Screen
-        name="SearchStack"
-        component={SearchStackScreen}
-        options={searchTabOptions}
-      />
-      <Tab.Screen
-        name="WatchListStack"
-        component={WatchListStackScreen}
-        options={watchListTabOptions}
-      />
-      {!hideDownloadsTab && (
+      {visibleTabs.map(tabId => (
         <Tab.Screen
-          name="DownloadsStack"
-          component={DownloadsStackScreen}
-          options={downloadsTabOptions}
+          key={tabId}
+          name={tabId}
+          component={TAB_SCREEN_COMPONENTS[tabId]}
+          options={TAB_SCREEN_OPTIONS[tabId]}
         />
-      )}
-      <Tab.Screen
-        name="SettingsStack"
-        component={SettingsStackScreen}
-        options={settingsTabOptions}
-      />
+      ))}
     </Tab.Navigator>
   );
 
@@ -911,8 +1039,14 @@ const App = () => {
   // One AppState listener and one timer. They were registered twice, so every
   // foreground, background and 30 s tick ran the sync twice.
   useEffect(() => {
+    if (AppState.currentState === 'active') {
+      retryTracking();
+      void setExploringPresence();
+    }
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
+        retryTracking();
+        void setExploringPresence();
         endUIInteraction('app-background');
         cancelScheduledMigrationSnapshotSync();
         reconcileCompletedDownloadOutputs().catch(error =>
@@ -924,6 +1058,7 @@ const App = () => {
           );
         }
       } else {
+        void clearDiscordPresence();
         beginUIInteraction('app-background');
         flushInteractionCommits();
         if (settingsStorage.isSyncEnabled()) {
@@ -943,6 +1078,7 @@ const App = () => {
       subscription.remove();
       clearInterval(interval);
       cancelScheduledMigrationSnapshotSync();
+      void clearDiscordPresence();
     };
   }, []);
 
@@ -1169,6 +1305,11 @@ const App = () => {
     };
   }, []);
 
+  useEffect(() => onWatchedUpdateFailure((tracker, willRetry) => {
+    if (!tracker.animeList || !combinedSetting()) return;
+    const name = tracker.shortName ?? tracker.name;
+    Toast.show(willRetry ? name + ' update queued for retry.' : name + ' update failed. Check the matched entry.', Toast.LONG);
+  }), []);
   useEffect(() => subscribeSourceIntent(openAddSourceScreen), []);
   useEffect(() => subscribeVideoIntent(openVideoIntent), []);
   useEffect(() => {
@@ -1187,6 +1328,10 @@ const App = () => {
     }
     // Hide bootsplash
     await hideBootSplash({fade: true});
+    if (AppState.currentState === 'active') {
+      retryTracking();
+      void setExploringPresence();
+    }
     const initialSource = pendingAddSource ?? (await getInitialSourceIntent());
     if (initialSource) {
       openAddSourceScreen(initialSource);

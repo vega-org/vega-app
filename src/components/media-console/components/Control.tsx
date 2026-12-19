@@ -33,13 +33,15 @@ export const Control = ({
       ? flattenedStyle.borderRadius
       : 20;
 
-  const focusedStyle = focused && Platform.isTV
+  const focusedStyle = Platform.isTV
     ? {
-        borderColor: focusBorderColor,
+        borderColor: focused ? focusBorderColor : flattenedStyle.borderColor || 'transparent',
         borderWidth: 2.5,
         borderRadius,
-        backgroundColor: 'rgba(255, 255, 255, 0.16)',
-        transform: [{scale: 1.18}],
+        backgroundColor: focused
+          ? 'rgba(255, 255, 255, 0.16)'
+          : flattenedStyle.backgroundColor,
+        transform: [{scale: focused ? 1.16 : 1}],
         opacity: 1,
       }
     : focused ? {opacity: 1} : {};

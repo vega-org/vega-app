@@ -138,6 +138,28 @@ https://reactnative.dev/docs/signed-apk-android
 > [!IMPORTANT]
 > Vega App does not host, store, or provide any media content. It is not affiliated with or connected to any external providers or extensions. All content accessed through the app is managed and sourced directly by the user via third-party tools or integrations. Vega App has no control over it.
 
+***
+
+## Trakt Integration
+Vega uses Trakt but is not endorsed or certified by Trakt
+
+
+## License and attribution
+
+Vega Mobile is source-available under the [Vega Noncommercial Share-Alike
+License 1.0](LICENSE). You can use and modify it privately for noncommercial
+purposes. Commercial use and monetization require separate written permission.
+
+If you share a build or fork, publish the matching source under the same
+license, identify your changes and keep the required credits. Include working
+links to the original project and your version's source in the app.
+
+> Based on Vega, developed by Vega Org and its contributors.
+> [Original project](https://github.com/vega-org/vega-app)
+
+See [NOTICE](NOTICE) for attribution and prior terms, [branding](TRADEMARK.md)
+for naming forks and [contributing](CONTRIBUTING.md) for submissions.
+
 ## Leave a star if this was helpful
 
 <a href="https://www.star-history.com/?repos=vega-org%2Fvega-app&type=date&legend=top-left">

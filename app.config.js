@@ -17,6 +17,8 @@ const hasIosGooglePlist = fs.existsSync(
 );
 const tmdbApiKey =
   process.env.TMDB_API_KEY || process.env.EXPO_PUBLIC_TMDB_API_KEY || '';
+const traktClientId =
+  process.env.TRAKT_CLIENT_ID || process.env.EXPO_PUBLIC_TRAKT_CLIENT_ID || '';
 const proxyApiUrl =
   process.env.PROXY_API_URL ||
   process.env.EXPO_PUBLIC_PROXY_API_URL ||
@@ -253,6 +255,9 @@ module.exports = () => {
         startupNoticeBuild: DISTRIBUTION_CHANNEL,
         isTV: IS_TV,
         tmdbApiKey,
+        malClientId: process.env.MAL_CLIENT_ID,
+        anilistClientId: process.env.ANILIST_CLIENT_ID,
+        traktClientId,
         proxyApiUrl,
         buildCommitSha: process.env.GITHUB_SHA || '',
       },

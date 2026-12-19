@@ -130,6 +130,23 @@ describe('localProviderBundle', () => {
     mockGetDocumentAsync.mockReset();
   });
 
+  it('installs saved single-file catalogs and keeps capabilities until update', async () => {
+    const result = await importLocalProviderBundle(JSON.stringify({
+      providers: ['charts', 'charts2'].map(value => ({
+        value, display_name: value, capabilities: ['catalog'], version: '1.0',
+        modules: {catalog: 'exports.catalog=[];exports.getPosts=async()=>[];'},
+      })),
+    }), 'charts.json');
+    const provider = result.providers[0];
+    await extensionManager.installProvider(provider);
+    const next = {...provider, version: '2.0', capabilities: undefined};
+    extensionStorage.setAvailableProviders(result.source.author, [next]);
+    const installed = () => extensionStorage.getInstalledProviders().find(p => p.value === provider.value);
+    expect(installed()?.capabilities).toEqual(['catalog']);
+    extensionStorage.installProvider(next);
+    expect(installed()?.capabilities).toBeUndefined();
+  });
+
   it('imports hybrid JSON with remote update URL, loads bundled version locally, and fetches newer versions remotely', async () => {
     const bundle = {
       format: 'vega-provider-bundle',

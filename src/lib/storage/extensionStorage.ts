@@ -4,6 +4,7 @@ import {
   normalizeSourceName,
   resolveSelectedProviderSources,
 } from '../providers/providerSources';
+import type {ProviderCapability} from '../providers/capabilities';
 
 /**
  * Provider Source
@@ -30,6 +31,7 @@ export interface ProviderExtension {
   icon: string;
   disabled: boolean;
   adult?: boolean;
+  capabilities?: ProviderCapability[];
   type: 'global' | 'english' | 'india' | 'italy' | 'anime' | 'drama';
   installed: boolean;
   hasSettings?: boolean;
@@ -386,13 +388,18 @@ export class ExtensionStorage {
       this.scopedKey(ExtensionKeys.AVAILABLE_PROVIDERS, author),
       providers,
     );
-    const flags = new Map(providers.map(provider => [provider.value, provider.adult === true]));
+    const availableByValue = new Map(
+      providers.map(provider => [provider.value, provider]),
+    );
     const installed = this.getInstalledProviders();
     let changed = false;
     const updated = installed.map(provider => {
-      const adult = flags.get(provider.value);
-      if (provider.source?.author !== author || adult === undefined ||
-          adult === (provider.adult === true)) return provider;
+      if (provider.source?.author !== author) return provider;
+      const available = availableByValue.get(provider.value);
+      if (!available) return provider;
+      const adult = available.adult === true;
+      // Capabilities must change atomically with the installed code.
+      if (adult === (provider.adult === true)) return provider;
       changed = true;
       return {...provider, adult};
     });
@@ -413,6 +420,7 @@ export class ExtensionStorage {
     if (existing) {
       // Update existing provider
       existing.version = provider.version;
+      existing.capabilities = provider.capabilities;
       existing.source = provider.source;
       existing.hasSettings = provider.hasSettings ?? existing.hasSettings;
       existing.adult = provider.adult ?? existing.adult;

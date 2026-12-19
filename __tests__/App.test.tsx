@@ -6,6 +6,8 @@ import {checkAndEnforceMandatoryUpdate} from '../src/lib/services/mandatoryUpdat
 
 // Exercise the actual root component and its effects without mounting native screens.
 jest.mock('../src/screens/home/Home', () => 'Home');
+jest.mock('../src/screens/feed/Feed', () => 'Feed');
+jest.mock('../src/screens/feed/FeedCatalog', () => 'FeedCatalog');
 jest.mock('../src/screens/home/Info', () => 'Info');
 jest.mock('../src/screens/home/Player', () => 'Player');
 jest.mock('../src/screens/settings/Settings', () => 'Settings');
@@ -23,6 +25,7 @@ jest.mock('../src/screens/settings/PlayerControlSettings', () => 'PlayerControlS
 jest.mock('../src/screens/settings/Appearance', () => 'Appearance');
 jest.mock('../src/screens/settings/DataManagement', () => 'DataManagement');
 jest.mock('../src/screens/settings/FollowedShows', () => 'FollowedShows');
+jest.mock('../src/screens/settings/DiscordPresence', () => 'DiscordPresence');
 jest.mock('../src/screens/downloads/Downloads', () => 'Downloads');
 jest.mock('../src/screens/downloads/DownloadedDetails', () => 'DownloadedDetails');
 jest.mock('../src/screens/settings/SubtitleSettings', () => 'SubtitleSettings');

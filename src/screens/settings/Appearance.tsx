@@ -16,7 +16,10 @@ import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
+import NavigationTabsModal from '../../components/settings/NavigationTabsModal';
+import {formatNavigationTabsSummary} from '../../lib/navigation/navigationTabs';
 import {isTV} from '../../lib/tv';
+import useFeedStore from '../../lib/zustand/feedStore';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 
 type Props = NativeStackScreenProps<SettingsStackParamList, 'Appearance'>;
@@ -36,6 +39,7 @@ const Appearance = ({navigation}: Props) => {
   const floatingTabBarInset = useFloatingTabBarInset();
   const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
   const [showBottomBarStyles, setShowBottomBarStyles] = useState(false);
+  const [showNavigationTabs, setShowNavigationTabs] = useState(false);
   const showTabBarLabels = useNavigationPreferencesStore(
     state => state.showTabBarLabels,
   );
@@ -56,10 +60,18 @@ const Appearance = ({navigation}: Props) => {
   const setHideGlassTabBarInSubpages = useNavigationPreferencesStore(
     state => state.setHideGlassTabBarInSubpages,
   );
-  const hideDownloadsTab = useNavigationPreferencesStore(state => state.hideDownloadsTab);
-  const setHideDownloadsTab = useNavigationPreferencesStore(state => state.setHideDownloadsTab);
+  const navigationTabOrder = useNavigationPreferencesStore(
+    state => state.navigationTabOrder,
+  );
+  const hiddenNavigationTabs = useNavigationPreferencesStore(
+    state => state.hiddenNavigationTabs,
+  );
   const showContinueWatching = useNavigationPreferencesStore(state => state.showContinueWatching);
   const setShowContinueWatching = useNavigationPreferencesStore(state => state.setShowContinueWatching);
+  const showFeedHero = useFeedStore(state => state.showHero);
+  const setShowFeedHero = useFeedStore(state => state.setShowHero);
+  const showFeedSearch = useFeedStore(state => state.showSearch);
+  const setShowFeedSearch = useFeedStore(state => state.setShowSearch);
 
   // Register only while this screen is focused. A hidden screen in a
   // mounted tab or stack must not swallow back presses.
@@ -147,11 +159,13 @@ const Appearance = ({navigation}: Props) => {
             value={showTabBarLabels}
             onValueChange={setShowTabBarLabels}
           />
-          <SettingsSwitchRow
-            title="Hide downloads tab"
-            description="Move Downloads from the tab bar to Settings"
-            value={hideDownloadsTab}
-            onValueChange={setHideDownloadsTab}
+          <SettingsRow
+            title="Navigation tabs"
+            description={formatNavigationTabsSummary(
+              navigationTabOrder,
+              hiddenNavigationTabs,
+            )}
+            onPress={() => setShowNavigationTabs(true)}
             divider={false}
           />
         </SettingsSection>
@@ -170,6 +184,21 @@ const Appearance = ({navigation}: Props) => {
             divider={false}
           />
         </SettingsSection>
+        <SettingsSection title="Feed">
+          <SettingsSwitchRow
+            title="Show hero"
+            description="Show a featured hero banner on Feed using metadata API"
+            value={showFeedHero}
+            onValueChange={setShowFeedHero}
+          />
+          <SettingsSwitchRow
+            title="Show search"
+            description="Show a TMDB search bar on Feed"
+            value={showFeedSearch}
+            onValueChange={setShowFeedSearch}
+            divider={false}
+          />
+        </SettingsSection>
       </SettingsSearchScrollView>
       {blurElement}
       {showBottomBarStyles && (
@@ -182,6 +211,12 @@ const Appearance = ({navigation}: Props) => {
             setShowBottomBarStyles(false);
           }}
           onDismiss={() => setShowBottomBarStyles(false)}
+        />
+      )}
+      {showNavigationTabs && (
+        <NavigationTabsModal
+          visible
+          onClose={() => setShowNavigationTabs(false)}
         />
       )}
     </TVFocusGuide>

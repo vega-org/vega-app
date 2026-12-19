@@ -64,7 +64,11 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
       accessibilityLabel={item.accessibilityLabel || item.label}
       accessibilityActions={[{name: 'activate'}]}
       onAccessibilityAction={handleAccessibilityActivate}
-      style={[styles.tabItem, showLabels && styles.tabItemWithLabel]}>
+      style={[
+        styles.tabItem,
+        showLabels && styles.tabItemWithLabel,
+        showLabels && compactText && styles.tabItemCompact,
+      ]}>
       <Animated.View style={[styles.itemContent, contentOpacityStyle]}>
         {ChromeNative ? (
           <ChromeNative
@@ -118,6 +122,9 @@ const styles = StyleSheet.create({
   tabItemWithLabel: {
     paddingHorizontal: 6,
     paddingBottom: 1,
+  },
+  tabItemCompact: {
+    paddingHorizontal: 3,
   },
   itemContent: {
     width: '100%',

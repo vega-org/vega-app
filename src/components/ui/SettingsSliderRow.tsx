@@ -229,6 +229,7 @@ const SettingsSliderRow = ({
                   setIncreaseHandle(findNodeHandle(increaseRef.current))
                 }
                 nextFocusLeft={decreaseHandle}
+                nextFocusRight={increaseHandle ?? undefined}
                 onPress={() => {
                   const s = step && step > 0 ? step : 1;
                   const next = Math.min(max, Math.round((value + s) * 100) / 100);

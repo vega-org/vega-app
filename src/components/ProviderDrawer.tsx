@@ -11,7 +11,7 @@ import {TVFocusable, TVFocusGuide} from './tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
 import ProviderIcon from './ProviderIcon';
 import ProviderAdultBadge from './ProviderAdultBadge';
-import {useBrowsingProvider, useVisibleInstalledProviders} from '../lib/hooks/useVisibleProviders';
+import {useBrowsingProvider, useHomeInstalledProviders} from '../lib/hooks/useVisibleProviders';
 import ReorderableProviderList from './ReorderableProviderList';
 import {useFloatingTabBarInset} from './navigation/FloatingTabBarInsetContext';
 import {BlurView} from 'expo-blur';
@@ -36,7 +36,7 @@ const ProviderDrawer = ({
 }: ProviderDrawerProps) => {
   const provider = useBrowsingProvider();
   const setProvider = useContentStore(state => state.setProvider);
-  const installedProviders = useVisibleInstalledProviders();
+  const installedProviders = useHomeInstalledProviders();
   const hasSelectedProvider = installedProviders.some(
     item => item.value === provider.value,
   );
@@ -55,13 +55,13 @@ const ProviderDrawer = ({
   const [firstProviderNode, setFirstProviderNode] = React.useState<number | null>(null);
 
   const handleClose = React.useCallback(() => {
-    if (Date.now() - mountTimeRef.current < 350) return;
+    if (!isTV && Date.now() - mountTimeRef.current < 350) return;
     onClose();
   }, [onClose]);
 
   const handleSelectProvider = React.useCallback(
     (item: any) => {
-      if (Date.now() - mountTimeRef.current < 350) return;
+      if (!isTV && Date.now() - mountTimeRef.current < 350) return;
       if (onSelectProvider) onSelectProvider(item);
       else {
         setProvider(item);

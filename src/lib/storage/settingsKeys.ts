@@ -10,6 +10,8 @@ export enum SettingsKeys {
   GLASS_TAB_BAR = 'glassTabBar',
   HIDE_GLASS_TAB_BAR_IN_SUBPAGES = 'hideGlassTabBarInSubpages',
   HIDE_DOWNLOADS_TAB = 'hideDownloadsTab',
+  NAVIGATION_TAB_ORDER = 'navigationTabOrder',
+  HIDDEN_NAVIGATION_TABS = 'hiddenNavigationTabs',
   SHOW_CONTINUE_WATCHING = 'showContinueWatching',
   SHOW_HERO_LIBRARY_BUTTON = 'showHeroLibraryButton',
   HIDE_ADULT_PROVIDERS = 'hideAdultProviders',
@@ -20,6 +22,8 @@ export enum SettingsKeys {
   ACCENT_SOURCE = 'accentSource',
   LAUNCHER_ICON = 'launcherIcon',
   DYNAMIC_INFO_ACCENT = 'dynamicInfoAccent',
+  DISCORD_PRESENCE = 'discordPresence',
+  DISCORD_PRESENCE_DETAILS = 'discordPresenceDetails',
   // Feedback settings
   HAPTIC_FEEDBACK = 'hapticFeedback',
   NOTIFICATIONS_ENABLED = 'notificationsEnabled',
