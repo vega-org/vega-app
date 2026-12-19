@@ -1,13 +1,13 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
-  TextInput,
   useWindowDimensions,
   View,
+  findNodeHandle,
 } from 'react-native';
 import {
   feedServiceLabel,
@@ -22,6 +22,7 @@ import {isTV} from '../../lib/tv';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../tv';
+import TVTextField from '../tv/TVTextField';
 import AppText from '../ui/Text';
 import type {AddCatalogDbService} from './addCatalogHelpers';
 import CatalogFilterControls from './CatalogFilterControls';
@@ -62,6 +63,31 @@ const CatalogEditorModal = ({
   const [publicInput, setPublicInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const closeRef = useRef<View | null>(null);
+  const cancelRef = useRef<View | null>(null);
+  const saveRef = useRef<View | null>(null);
+  const [closeHandle, setCloseHandle] = useState<number | null>(null);
+  const [cancelHandle, setCancelHandle] = useState<number | null>(null);
+  const [saveHandle, setSaveHandle] = useState<number | null>(null);
+
+  const setCloseNodeRef = useCallback((node: View | null) => {
+    closeRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setCloseHandle(prev => (prev === h ? prev : h));
+  }, []);
+  const setCancelNodeRef = useCallback((node: View | null) => {
+    cancelRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setCancelHandle(prev => (prev === h ? prev : h));
+  }, []);
+  const setSaveNodeRef = useCallback((node: View | null) => {
+    saveRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setSaveHandle(prev => (prev === h ? prev : h));
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
@@ -204,6 +230,15 @@ const CatalogEditorModal = ({
                   : 'Customize catalog'}
             </AppText>
             <TVFocusable
+              ref={setCloseNodeRef}
+              onLayout={() => {
+                if (!isTV) return;
+                const h = closeRef.current ? findNodeHandle(closeRef.current) : null;
+                setCloseHandle(prev => (prev === h ? prev : h));
+              }}
+              nextFocusUp={closeHandle ?? undefined}
+              nextFocusLeft={closeHandle ?? undefined}
+              nextFocusRight={closeHandle ?? undefined}
               accessibilityRole="button"
               accessibilityLabel="Close editor"
               onPress={onClose}
@@ -223,6 +258,8 @@ const CatalogEditorModal = ({
           </View>
 
           <ScrollView
+            focusable={false}
+            accessible={false}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{gap: 14, paddingBottom: 8}}>
             {isPublicImport && publicImportService ? (
@@ -242,8 +279,9 @@ const CatalogEditorModal = ({
               <AppText role="labelLarge" style={{color: colors.onSurfaceVariant}}>
                 Catalog name
               </AppText>
-              <TextInput
+              <TVTextField
                 accessibilityLabel="Catalog name"
+                focusBorderColor={focusBorderColor}
                 placeholder={isPublicImport ? 'Optional custom name' : 'Enter catalog name'}
                 placeholderTextColor={colors.onSurfaceVariant}
                 value={name}
@@ -288,6 +326,15 @@ const CatalogEditorModal = ({
               marginTop: 14,
             }}>
             <TVFocusable
+              ref={setCancelNodeRef}
+              onLayout={() => {
+                if (!isTV) return;
+                const h = cancelRef.current ? findNodeHandle(cancelRef.current) : null;
+                setCancelHandle(prev => (prev === h ? prev : h));
+              }}
+              nextFocusDown={cancelHandle ?? undefined}
+              nextFocusLeft={cancelHandle ?? undefined}
+              nextFocusRight={saveHandle ?? undefined}
               accessibilityRole="button"
               accessibilityLabel="Cancel editing catalog"
               onPress={onClose}
@@ -305,6 +352,15 @@ const CatalogEditorModal = ({
               </AppText>
             </TVFocusable>
             <TVFocusable
+              ref={setSaveNodeRef}
+              onLayout={() => {
+                if (!isTV) return;
+                const h = saveRef.current ? findNodeHandle(saveRef.current) : null;
+                setSaveHandle(prev => (prev === h ? prev : h));
+              }}
+              nextFocusDown={saveHandle ?? undefined}
+              nextFocusRight={saveHandle ?? undefined}
+              nextFocusLeft={cancelHandle ?? undefined}
               accessibilityRole="button"
               accessibilityLabel={editingCatalog ? 'Save catalog' : 'Add to Feed'}
               hasTVPreferredFocus={isTV}

@@ -1,5 +1,5 @@
 import React from 'react';
-import {ScrollView, TextInput, View} from 'react-native';
+import {ScrollView, View} from 'react-native';
 import {
   CONTENT_TYPE_OPTIONS,
   SEASON_OPTIONS,
@@ -19,6 +19,7 @@ import type {
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable} from '../tv';
+import TVTextField from '../tv/TVTextField';
 import AppText from '../ui/Text';
 
 interface CatalogFilterControlsProps {
@@ -165,8 +166,9 @@ const CatalogFilterControls = ({
               );
             })}
           </View>
-          <TextInput
+          <TVTextField
             accessibilityLabel="Season year"
+            focusBorderColor={focusBorderColor}
             keyboardType="number-pad"
             maxLength={4}
             placeholder={String(currentSeason.seasonYear)}
@@ -198,6 +200,8 @@ const CatalogFilterControls = ({
           </AppText>
           <ScrollView
             horizontal
+            focusable={false}
+            accessible={false}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{gap: 8}}>
             {renderChip('genre-all', 'Any', !filters.genre, () =>
@@ -221,8 +225,9 @@ const CatalogFilterControls = ({
           <AppText role="labelLarge" style={{color: colors.onSurfaceVariant}}>
             Year (optional)
           </AppText>
-          <TextInput
+          <TVTextField
             accessibilityLabel="Release year"
+            focusBorderColor={focusBorderColor}
             keyboardType="number-pad"
             maxLength={4}
             placeholder="e.g. 2024"
@@ -254,6 +259,8 @@ const CatalogFilterControls = ({
           </AppText>
           <ScrollView
             horizontal
+            focusable={false}
+            accessible={false}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{gap: 8}}>
             {renderChip('lang-any', 'Any', !filters.language, () =>
@@ -279,6 +286,8 @@ const CatalogFilterControls = ({
           </AppText>
           <ScrollView
             horizontal
+            focusable={false}
+            accessible={false}
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{gap: 8}}>
             {sortOptions.map(opt => {
@@ -328,6 +337,8 @@ const CatalogFilterControls = ({
             </AppText>
             <ScrollView
               horizontal
+              focusable={false}
+              accessible={false}
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{gap: 8}}>
               {options.map(opt => {

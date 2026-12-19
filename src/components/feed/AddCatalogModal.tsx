@@ -1,11 +1,12 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Modal,
   Pressable,
   ScrollView,
   useWindowDimensions,
   View,
+  findNodeHandle,
 } from 'react-native';
 import {
   feedServiceLabel,
@@ -46,6 +47,140 @@ interface AddCatalogModalProps {
   onClose: () => void;
 }
 
+const AddCatalogOptionRow = ({
+  label,
+  subtitle,
+  onPress,
+  icon = 'chevron-right',
+}: {
+  label: string;
+  subtitle?: string;
+  onPress: () => void;
+  icon?: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+}) => {
+  const colors = useM3Colors();
+  const focusBorderColor = useTVFocusBorderColor();
+  const rowRef = useRef<View | null>(null);
+  const [rowHandle, setRowHandle] = useState<number | null>(null);
+  const setRowNodeRef = useCallback((node: View | null) => {
+    rowRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setRowHandle(prev => (prev === h ? prev : h));
+  }, []);
+
+  return (
+    <TVFocusable
+      ref={setRowNodeRef}
+      onLayout={() => {
+        if (!isTV) return;
+        const h = rowRef.current ? findNodeHandle(rowRef.current) : null;
+        setRowHandle(prev => (prev === h ? prev : h));
+      }}
+      nextFocusLeft={rowHandle ?? undefined}
+      nextFocusRight={rowHandle ?? undefined}
+      accessibilityRole="button"
+      accessibilityLabel={subtitle ? `${label}, ${subtitle}` : label}
+      onPress={onPress}
+      registerScreenFocus={false}
+      borderRadius={16}
+      focusScale={1.02}
+      focusBorderColor={focusBorderColor}
+      style={{
+        alignItems: 'center',
+        backgroundColor: colors.surfaceContainerHighest,
+        borderRadius: 16,
+        flexDirection: 'row',
+        gap: 12,
+        minHeight: 50,
+        paddingHorizontal: 14,
+      }}>
+      <View style={{flex: 1}}>
+        <AppText role="bodyLarge" numberOfLines={1} style={{color: colors.onSurface}}>
+          {label}
+        </AppText>
+        {subtitle ? (
+          <AppText
+            role="bodySmall"
+            numberOfLines={1}
+            style={{color: colors.onSurfaceVariant}}>
+            {subtitle}
+          </AppText>
+        ) : null}
+      </View>
+      <MaterialCommunityIcons name={icon} size={20} color={colors.onSurfaceVariant} />
+    </TVFocusable>
+  );
+};
+
+const ServiceTabButton = ({
+  tab,
+  selected,
+  isFirst,
+  isLast,
+  onPress,
+}: {
+  tab: (typeof SERVICE_TABS)[number];
+  selected: boolean;
+  isFirst: boolean;
+  isLast: boolean;
+  onPress: () => void;
+}) => {
+  const colors = useM3Colors();
+  const focusBorderColor = useTVFocusBorderColor();
+  const tabRef = useRef<View | null>(null);
+  const [tabHandle, setTabHandle] = useState<number | null>(null);
+  const setTabNodeRef = useCallback((node: View | null) => {
+    tabRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setTabHandle(prev => (prev === h ? prev : h));
+  }, []);
+
+  return (
+    <TVFocusable
+      ref={setTabNodeRef}
+      onLayout={() => {
+        if (!isTV) return;
+        const h = tabRef.current ? findNodeHandle(tabRef.current) : null;
+        setTabHandle(prev => (prev === h ? prev : h));
+      }}
+      nextFocusLeft={isFirst ? (tabHandle ?? undefined) : undefined}
+      nextFocusRight={isLast ? (tabHandle ?? undefined) : undefined}
+      accessibilityRole="tab"
+      accessibilityState={{selected}}
+      accessibilityLabel={tab.label}
+      hasTVPreferredFocus={isTV && isFirst}
+      onPress={onPress}
+      registerScreenFocus={false}
+      borderRadius={16}
+      focusScale={1.03}
+      focusBorderColor={focusBorderColor}
+      style={{
+        alignItems: 'center',
+        backgroundColor: selected
+          ? colors.secondaryContainer
+          : colors.surfaceContainerHighest,
+        borderColor: selected ? colors.secondary : colors.outlineVariant,
+        borderRadius: 16,
+        borderWidth: 1,
+        flex: 1,
+        height: 44,
+        justifyContent: 'center',
+      }}>
+      {tab.id === 'provider' ? (
+        <MaterialCommunityIcons
+          name="puzzle-outline"
+          size={24}
+          color={selected ? colors.onSecondaryContainer : colors.primary}
+        />
+      ) : (
+        <TrackerLogo id={tab.id} size={24} />
+      )}
+    </TVFocusable>
+  );
+};
+
 const AddCatalogModal = ({
   visible,
   onSelectDraft,
@@ -64,6 +199,22 @@ const AddCatalogModal = ({
   const [remoteTabs, setRemoteTabs] = useState<
     Partial<Record<ExternalListService, ExternalListTab[]>>
   >({});
+  const backRef = useRef<View | null>(null);
+  const closeRef = useRef<View | null>(null);
+  const [backHandle, setBackHandle] = useState<number | null>(null);
+  const [closeHandle, setCloseHandle] = useState<number | null>(null);
+  const setBackNodeRef = useCallback((node: View | null) => {
+    backRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setBackHandle(prev => (prev === h ? prev : h));
+  }, []);
+  const setCloseNodeRef = useCallback((node: View | null) => {
+    closeRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setCloseHandle(prev => (prev === h ? prev : h));
+  }, []);
 
   useEffect(
     () => subscribeTrackingStorage(() => setTrackingRev(rev => rev + 1)),
@@ -120,39 +271,13 @@ const AddCatalogModal = ({
     onPress: () => void,
     icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'] = 'chevron-right',
   ) => (
-    <TVFocusable
+    <AddCatalogOptionRow
       key={key}
-      accessibilityRole="button"
-      accessibilityLabel={subtitle ? `${label}, ${subtitle}` : label}
+      label={label}
+      subtitle={subtitle}
       onPress={onPress}
-      registerScreenFocus={false}
-      borderRadius={16}
-      focusScale={1.02}
-      focusBorderColor={focusBorderColor}
-      style={{
-        alignItems: 'center',
-        backgroundColor: colors.surfaceContainerHighest,
-        borderRadius: 16,
-        flexDirection: 'row',
-        gap: 12,
-        minHeight: 50,
-        paddingHorizontal: 14,
-      }}>
-      <View style={{flex: 1}}>
-        <AppText role="bodyLarge" numberOfLines={1} style={{color: colors.onSurface}}>
-          {label}
-        </AppText>
-        {subtitle ? (
-          <AppText
-            role="bodySmall"
-            numberOfLines={1}
-            style={{color: colors.onSurfaceVariant}}>
-            {subtitle}
-          </AppText>
-        ) : null}
-      </View>
-      <MaterialCommunityIcons name={icon} size={20} color={colors.onSurfaceVariant} />
-    </TVFocusable>
+      icon={icon}
+    />
   );
 
   return (
@@ -204,6 +329,14 @@ const AddCatalogModal = ({
             }}>
             {view === 'library' ? (
               <TVFocusable
+                ref={setBackNodeRef}
+                onLayout={() => {
+                  if (!isTV) return;
+                  const h = backRef.current ? findNodeHandle(backRef.current) : null;
+                  setBackHandle(prev => (prev === h ? prev : h));
+                }}
+                nextFocusUp={backHandle ?? undefined}
+                nextFocusLeft={backHandle ?? undefined}
                 accessibilityRole="button"
                 accessibilityLabel="Back to catalogs"
                 onPress={() => setView('browse')}
@@ -231,6 +364,17 @@ const AddCatalogModal = ({
               {view === 'library' ? 'From Library' : 'Add catalog'}
             </AppText>
             <TVFocusable
+              ref={setCloseNodeRef}
+              onLayout={() => {
+                if (!isTV) return;
+                const h = closeRef.current ? findNodeHandle(closeRef.current) : null;
+                setCloseHandle(prev => (prev === h ? prev : h));
+              }}
+              nextFocusUp={closeHandle ?? undefined}
+              nextFocusRight={closeHandle ?? undefined}
+              nextFocusLeft={
+                (view === 'library' ? backHandle : closeHandle) ?? undefined
+              }
               accessibilityRole="button"
               accessibilityLabel="Close add catalog"
               onPress={onClose}
@@ -252,40 +396,16 @@ const AddCatalogModal = ({
           {view === 'browse' ? (
             <>
               <View style={{flexDirection: 'row', gap: 8, marginBottom: 8}}>
-                {SERVICE_TABS.map((tab, index) => {
-                  const selected = service === tab.id;
-                  return (
-                    <TVFocusable
-                      key={tab.id}
-                      accessibilityRole="tab"
-                      accessibilityState={{selected}}
-                      accessibilityLabel={tab.label}
-                      hasTVPreferredFocus={isTV && index === 0}
-                      onPress={() => setService(tab.id)}
-                      registerScreenFocus={false}
-                      borderRadius={16}
-                      focusScale={1.03}
-                      focusBorderColor={focusBorderColor}
-                      style={{
-                        alignItems: 'center',
-                        backgroundColor: selected
-                          ? colors.secondaryContainer
-                          : colors.surfaceContainerHighest,
-                        borderColor: selected ? colors.secondary : colors.outlineVariant,
-                        borderRadius: 16,
-                        borderWidth: 1,
-                        flex: 1,
-                        height: 44,
-                        justifyContent: 'center',
-                      }}>
-                      {tab.id === 'provider' ? (
-                        <MaterialCommunityIcons name="puzzle-outline" size={24} color={selected ? colors.onSecondaryContainer : colors.primary} />
-                      ) : (
-                        <TrackerLogo id={tab.id} size={24} />
-                      )}
-                    </TVFocusable>
-                  );
-                })}
+                {SERVICE_TABS.map((tab, index) => (
+                  <ServiceTabButton
+                    key={tab.id}
+                    tab={tab}
+                    selected={service === tab.id}
+                    isFirst={index === 0}
+                    isLast={index === SERVICE_TABS.length - 1}
+                    onPress={() => setService(tab.id)}
+                  />
+                ))}
               </View>
               <AppText
                 role="labelLargeEmphasized"
@@ -298,6 +418,8 @@ const AddCatalogModal = ({
           ) : null}
 
           <ScrollView
+            focusable={false}
+            accessible={false}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{gap: 14, paddingBottom: 8}}>
             {view === 'library' ? (

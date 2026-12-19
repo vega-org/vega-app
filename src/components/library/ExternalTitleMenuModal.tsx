@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {
   Linking,
   Modal,
@@ -7,6 +7,7 @@ import {
   Share,
   useWindowDimensions,
   View,
+  findNodeHandle,
 } from 'react-native';
 import {
   externalServiceLabel,
@@ -31,39 +32,40 @@ interface ExternalTitleMenuModalProps {
   onClose: () => void;
 }
 
-const ExternalTitleMenuModal = ({
-  visible,
-  item,
-  attachment,
-  providerLabel,
-  onChangeSource,
-  onOpenTitle,
-  onSaveToLibrary,
-  onRemoveAttachment,
-  onClose,
-}: ExternalTitleMenuModalProps) => {
+const ExternalMenuButton = ({
+  icon,
+  label,
+  onPress,
+  danger = false,
+  preferredFocus = false,
+}: {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+  label: string;
+  onPress: () => void;
+  danger?: boolean;
+  preferredFocus?: boolean;
+}) => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
-  const {width: screenWidth} = useWindowDimensions();
+  const btnRef = useRef<View | null>(null);
+  const [btnHandle, setBtnHandle] = useState<number | null>(null);
+  const setBtnNodeRef = useCallback((node: View | null) => {
+    btnRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setBtnHandle(prev => (prev === h ? prev : h));
+  }, []);
 
-  if (!item) return null;
-
-  const dialogWidth = Math.min(screenWidth - 36, isTV ? 480 : 380);
-
-  const MenuButton = ({
-    icon,
-    label,
-    onPress,
-    danger = false,
-    preferredFocus = false,
-  }: {
-    icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
-    label: string;
-    onPress: () => void;
-    danger?: boolean;
-    preferredFocus?: boolean;
-  }) => (
+  return (
     <TVFocusable
+      ref={setBtnNodeRef}
+      onLayout={() => {
+        if (!isTV) return;
+        const h = btnRef.current ? findNodeHandle(btnRef.current) : null;
+        setBtnHandle(prev => (prev === h ? prev : h));
+      }}
+      nextFocusLeft={btnHandle ?? undefined}
+      nextFocusRight={btnHandle ?? undefined}
       accessibilityRole="button"
       accessibilityLabel={label}
       hasTVPreferredFocus={isTV && preferredFocus}
@@ -99,6 +101,26 @@ const ExternalTitleMenuModal = ({
       </AppText>
     </TVFocusable>
   );
+};
+
+const ExternalTitleMenuModal = ({
+  visible,
+  item,
+  attachment,
+  providerLabel,
+  onChangeSource,
+  onOpenTitle,
+  onSaveToLibrary,
+  onRemoveAttachment,
+  onClose,
+}: ExternalTitleMenuModalProps) => {
+  const colors = useM3Colors();
+  const {width: screenWidth} = useWindowDimensions();
+
+  if (!item) return null;
+
+  const dialogWidth = Math.min(screenWidth - 36, isTV ? 480 : 380);
+  const MenuButton = ExternalMenuButton;
 
   return (
     <Modal

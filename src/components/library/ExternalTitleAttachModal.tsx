@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Image,
   Linking,
@@ -8,6 +8,7 @@ import {
   ScrollView,
   useWindowDimensions,
   View,
+  findNodeHandle,
 } from 'react-native';
 import {useStreamingInstalledProviders} from '../../lib/hooks/useVisibleProviders';
 import {
@@ -70,6 +71,14 @@ const ExternalTitleAttachModal = ({
 
   const [view, setView] = useState<ModalView>('sources');
   const [selectedProvider, setSelectedProvider] = useState<ProviderExtension>();
+  const closeRef = useRef<View | null>(null);
+  const [closeHandle, setCloseHandle] = useState<number | null>(null);
+  const setCloseNodeRef = useCallback((node: View | null) => {
+    closeRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setCloseHandle(prev => (prev === h ? prev : h));
+  }, []);
 
   const orderedProviders = useMemo(
     () => [
@@ -261,7 +270,18 @@ const ExternalTitleAttachModal = ({
               </TVFocusable>
             ) : null}
 
-            <TVFocusable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose}
+            <TVFocusable
+              ref={setCloseNodeRef}
+              onLayout={() => {
+                if (!isTV) return;
+                const h = closeRef.current ? findNodeHandle(closeRef.current) : null;
+                setCloseHandle(prev => (prev === h ? prev : h));
+              }}
+              nextFocusUp={closeHandle ?? undefined}
+              nextFocusRight={closeHandle ?? undefined}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              onPress={onClose}
               registerScreenFocus={false} borderRadius={18} focusBorderColor={focusBorderColor}
               style={{alignItems: 'center', height: 36, justifyContent: 'center', width: 36}}>
               <MaterialCommunityIcons name="close" size={22} color={colors.onSurfaceVariant} />
@@ -293,7 +313,12 @@ const ExternalTitleAttachModal = ({
                 </View>
               </View>
 
-              <ScrollView style={{flexGrow: 0, maxHeight: maxBodyHeight}} contentContainerStyle={{gap: 8}} showsVerticalScrollIndicator={false}>
+              <ScrollView
+                focusable={false}
+                accessible={false}
+                style={{flexGrow: 0, maxHeight: maxBodyHeight}}
+                contentContainerStyle={{gap: 8}}
+                showsVerticalScrollIndicator={false}>
                 <AppText role="labelMediumEmphasized" style={{color: colors.onSurfaceVariant, paddingHorizontal: 4}}>
                   Local
                 </AppText>

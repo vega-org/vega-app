@@ -1,6 +1,7 @@
-import React from 'react';
-import {View} from 'react-native';
+import React, {memo, useCallback, useRef, useState} from 'react';
+import {View, findNodeHandle} from 'react-native';
 import type {FeedItem} from '../../lib/feed/feedTypes';
+import {isTV} from '../../lib/tv';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import MediaPosterCard from '../MediaPosterCard';
@@ -19,6 +20,63 @@ export function chunkSearchItems(
   }
   return rows;
 }
+
+const FeedSearchGridCard = memo(
+  ({
+    item,
+    itemWidth,
+    isLast,
+    getCardDisplay,
+    onPressItem,
+    onMenuItem,
+  }: {
+    item: FeedItem;
+    itemWidth: number;
+    isLast: boolean;
+    getCardDisplay: (item: FeedItem) => {
+      title: string;
+      poster?: string;
+      subtitle?: string;
+      borderRadius?: number;
+      cornerTag?: string;
+    };
+    onPressItem: (item: FeedItem) => void;
+    onMenuItem: (item: FeedItem) => void;
+  }) => {
+    const cardRef = useRef<View | null>(null);
+    const [cardHandle, setCardHandle] = useState<number | null>(null);
+    const setCardNodeRef = useCallback(
+      (node: View | null) => {
+        cardRef.current = node;
+        if (!isTV || !isLast) return;
+        const h = node ? findNodeHandle(node) : null;
+        setCardHandle(prev => (prev === h ? prev : h));
+      },
+      [isLast],
+    );
+    const onCardLayout = useCallback(() => {
+      if (!isTV || !isLast) return;
+      const h = cardRef.current ? findNodeHandle(cardRef.current) : null;
+      setCardHandle(prev => (prev === h ? prev : h));
+    }, [isLast]);
+    const display = getCardDisplay(item);
+    return (
+      <MediaPosterCard
+        ref={isTV && isLast ? setCardNodeRef : undefined}
+        onLayout={isTV && isLast ? onCardLayout : undefined}
+        nextFocusRight={isTV && isLast ? (cardHandle ?? undefined) : undefined}
+        title={display.title}
+        poster={display.poster}
+        subtitle={display.subtitle}
+        borderRadius={display.borderRadius}
+        cornerTag={display.cornerTag}
+        width={itemWidth}
+        onPress={() => onPressItem(item)}
+        onLongPress={() => onMenuItem(item)}
+      />
+    );
+  },
+);
 
 export function FeedTmdbSearchGridRow({
   items,
@@ -51,22 +109,17 @@ export function FeedTmdbSearchGridRow({
         paddingHorizontal: horizontalInset,
         paddingTop: 12,
       }}>
-      {items.map(item => {
-        const display = getCardDisplay(item);
-        return (
-          <MediaPosterCard
-            key={item.key}
-            title={display.title}
-            poster={display.poster}
-            subtitle={display.subtitle}
-            borderRadius={display.borderRadius}
-            cornerTag={display.cornerTag}
-            width={itemWidth}
-            onPress={() => onPressItem(item)}
-            onLongPress={() => onMenuItem(item)}
-          />
-        );
-      })}
+      {items.map((item, index) => (
+        <FeedSearchGridCard
+          key={item.key}
+          item={item}
+          itemWidth={itemWidth}
+          isLast={index === items.length - 1}
+          getCardDisplay={getCardDisplay}
+          onPressItem={onPressItem}
+          onMenuItem={onMenuItem}
+        />
+      ))}
     </View>
   );
 }

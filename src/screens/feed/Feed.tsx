@@ -1,14 +1,17 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import {useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  BackHandler,
   FlatList,
   Platform,
   RefreshControl,
+  UIManager,
   useWindowDimensions,
   View,
+  findNodeHandle,
   type ViewToken,
 } from 'react-native';
 import ReactNativeHapticFeedback, {
@@ -51,6 +54,7 @@ import {useFeedPersonalTrackingSync} from '../../lib/feed/useFeedCatalog';
 import {navigateToSettingsScreen} from '../../lib/navigation/navigationTabs';
 import {settingsStorage} from '../../lib/storage';
 import {isTV} from '../../lib/tv';
+import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import useContentStore from '../../lib/zustand/contentStore';
 import useFeedStore from '../../lib/zustand/feedStore';
@@ -115,6 +119,41 @@ const Feed = () => {
   const [heroVisible, setHeroVisible] = useState(true);
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
 
+  const searchBtnRef = useRef<View | null>(null);
+  const clearBtnRef = useRef<View | null>(null);
+  const manageBtnRef = useRef<View | null>(null);
+  const [searchBtnHandle, setSearchBtnHandle] = useState<number | null>(null);
+  const [clearBtnHandle, setClearBtnHandle] = useState<number | null>(null);
+  const [manageBtnHandle, setManageBtnHandle] = useState<number | null>(null);
+  const [watchNowHandle, setWatchNowHandle] = useState<number | null>(null);
+
+  const bindHandle = useCallback(
+    (
+      targetRef: React.MutableRefObject<View | null>,
+      setter: React.Dispatch<React.SetStateAction<number | null>>,
+    ) =>
+      (node: View | null) => {
+        targetRef.current = node;
+        if (!isTV) return;
+        const handle = node ? findNodeHandle(node) : null;
+        setter(prev => (prev === handle ? prev : handle));
+      },
+    [],
+  );
+  const setSearchBtnRef = useMemo(
+    () => bindHandle(searchBtnRef, setSearchBtnHandle),
+    [bindHandle],
+  );
+  const setClearBtnRef = useMemo(
+    () => bindHandle(clearBtnRef, setClearBtnHandle),
+    [bindHandle],
+  );
+  const setManageBtnRef = useMemo(
+    () => bindHandle(manageBtnRef, setManageBtnHandle),
+    [bindHandle],
+  );
+  const topFocusNode = (showSearch ? searchBtnHandle : null) ?? manageBtnHandle ?? undefined;
+
   const flatListRef = useRef<FlatList<FeedListRow>>(null);
   const titleActions = useFeedTitleActions(navigation);
 
@@ -125,8 +164,37 @@ const Feed = () => {
     }
   }, [showSearch]);
 
+  const wasSearchOpenRef = useRef(false);
+  useEffect(() => {
+    if (!isTV) return;
+    if (wasSearchOpenRef.current && !searchOpen) {
+      wasSearchOpenRef.current = false;
+      const timer = setTimeout(() => {
+        const handle = searchBtnRef.current
+          ? findNodeHandle(searchBtnRef.current)
+          : null;
+        if (handle) {
+          UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+        }
+      }, 70);
+      return () => clearTimeout(timer);
+    }
+    wasSearchOpenRef.current = searchOpen;
+  }, [searchOpen]);
+
   const isSearching = showSearch && searchQuery.trim().length > 0;
   const heroOverlayMode = showHero && !isSearching;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isTV || !isSearching) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        setSearchQuery('');
+        return true;
+      });
+      return () => sub.remove();
+    }, [isSearching]),
+  );
   const tmdbSearch = useFeedTmdbSearch(showSearch, searchQuery);
 
   const wasSearchingRef = useRef(false);
@@ -261,6 +329,7 @@ const Feed = () => {
           catalog={item.catalog}
           enabled={item.index < INITIAL_ACTIVE_ROWS || activatedIds.has(item.catalog.id)}
           trackingRev={trackingRev}
+          nextFocusUp={item.index === 0 && !heroOverlayMode ? topFocusNode : undefined}
           getCardDisplay={titleActions.getCardDisplay}
           onOpenCatalog={openCatalog}
           onPressItem={titleActions.handleItemPress}
@@ -273,6 +342,7 @@ const Feed = () => {
     },
     [
       activatedIds,
+      heroOverlayMode,
       openCatalog,
       openExtensions,
       openPreferences,
@@ -281,6 +351,7 @@ const Feed = () => {
       searchPadding,
       searchSpacing,
       titleActions,
+      topFocusNode,
       trackingRev,
     ],
   );
@@ -319,8 +390,22 @@ const Feed = () => {
     icon: 'magnify' | 'pencil-outline',
     label: string,
     onPress: () => void,
+    focusConfig?: {
+      ref?: (node: View | null) => void;
+      onLayout?: () => void;
+      nextFocusUp?: number;
+      nextFocusRight?: number;
+      nextFocusLeft?: number;
+      nextFocusDown?: number;
+    },
   ) => (
     <TVFocusable
+      ref={focusConfig?.ref}
+      onLayout={focusConfig?.onLayout}
+      nextFocusUp={focusConfig?.nextFocusUp}
+      nextFocusRight={focusConfig?.nextFocusRight}
+      nextFocusLeft={focusConfig?.nextFocusLeft}
+      nextFocusDown={focusConfig?.nextFocusDown}
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => {
@@ -342,58 +427,108 @@ const Feed = () => {
     </TVFocusable>
   );
 
+  const headerBar = (
+    <View
+      pointerEvents="box-none"
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: 12,
+        paddingHorizontal: headerHorizontal,
+        paddingTop: headerTopPadding,
+        paddingBottom: 6,
+        ...(heroOverlayMode
+          ? {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30}
+          : {}),
+      }}>
+      {!showHero && !showSearch && (
+        <AppText
+          role="headlineLargeEmphasized"
+          numberOfLines={1}
+          style={{flex: 1, color: colors.onBackground}}>
+          Feed
+        </AppText>
+      )}
+      {showSearch && (
+        <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8}}>
+          {headerAction('magnify', 'Search TMDB', () => setSearchOpen(true), {
+            ref: setSearchBtnRef,
+            onLayout: () => {
+              if (!isTV) return;
+              const h = searchBtnRef.current
+                ? findNodeHandle(searchBtnRef.current)
+                : null;
+              setSearchBtnHandle(prev => (prev === h ? prev : h));
+            },
+            nextFocusUp: searchBtnHandle ?? undefined,
+            nextFocusRight: (isSearching ? clearBtnHandle : manageBtnHandle) ?? undefined,
+            nextFocusDown: heroOverlayMode ? (watchNowHandle ?? undefined) : undefined,
+          })}
+          {isSearching && (
+            <>
+              <AppText role="titleMedium" numberOfLines={1} style={{flex: 1, color: colors.onBackground}}>
+                {searchQuery}
+              </AppText>
+              <TVFocusable
+                ref={setClearBtnRef}
+                onLayout={() => {
+                  if (!isTV) return;
+                  const h = clearBtnRef.current
+                    ? findNodeHandle(clearBtnRef.current)
+                    : null;
+                  setClearBtnHandle(prev => (prev === h ? prev : h));
+                }}
+                nextFocusUp={clearBtnHandle ?? undefined}
+                nextFocusLeft={searchBtnHandle ?? undefined}
+                nextFocusRight={manageBtnHandle ?? undefined}
+                accessibilityRole="button"
+                accessibilityLabel="Clear results"
+                borderRadius={headerButtonRadius}
+                onPress={() => setSearchQuery('')}
+                style={{width: headerButtonSize, height: headerButtonSize, alignItems: 'center', justifyContent: 'center'}}>
+                <MaterialCommunityIcons name="close" size={headerIconSize} color={headerIconColor} />
+              </TVFocusable>
+            </>
+          )}
+        </View>
+      )}
+      {headerAction('pencil-outline', 'Manage catalogs', () => setManageVisible(true), {
+        ref: setManageBtnRef,
+        onLayout: () => {
+          if (!isTV) return;
+          const h = manageBtnRef.current
+            ? findNodeHandle(manageBtnRef.current)
+            : null;
+          setManageBtnHandle(prev => (prev === h ? prev : h));
+        },
+        nextFocusUp: manageBtnHandle ?? undefined,
+        nextFocusRight: manageBtnHandle ?? undefined,
+        nextFocusLeft:
+          (isSearching
+            ? clearBtnHandle
+            : showSearch
+              ? searchBtnHandle
+              : undefined) ?? undefined,
+        nextFocusDown: heroOverlayMode ? (watchNowHandle ?? undefined) : undefined,
+      })}
+    </View>
+  );
+
   const listHeader = (
     <View>
-      <View
-        pointerEvents="box-none"
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'flex-end',
-          gap: 12,
-          paddingHorizontal: headerHorizontal,
-          paddingTop: headerTopPadding,
-          paddingBottom: 6,
-          ...(heroOverlayMode
-            ? {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1}
-            : {}),
-        }}>
-        {!showHero && !showSearch && (
-          <AppText
-            role="headlineLargeEmphasized"
-            numberOfLines={1}
-            style={{flex: 1, color: colors.onBackground}}>
-            Feed
-          </AppText>
-        )}
-        {showSearch && (
-          <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8}}>
-            {headerAction('magnify', 'Search TMDB', () => setSearchOpen(true))}
-            {isSearching && (
-              <>
-                <AppText role="titleMedium" numberOfLines={1} style={{flex: 1, color: colors.onBackground}}>
-                  {searchQuery}
-                </AppText>
-                <TVFocusable accessibilityRole="button" accessibilityLabel="Clear results"
-                  borderRadius={headerButtonRadius} onPress={() => setSearchQuery('')}
-                  style={{width: headerButtonSize, height: headerButtonSize, alignItems: 'center', justifyContent: 'center'}}>
-                  <MaterialCommunityIcons name="close" size={headerIconSize} color={headerIconColor} />
-                </TVFocusable>
-              </>
-            )}
-          </View>
-        )}
-        {headerAction('pencil-outline', 'Manage catalogs', () => setManageVisible(true))}
-      </View>
       {heroOverlayMode && (
         <FeedHero
           items={heroItems}
           loadingPool={loadingHeroPool}
           isVisible={heroVisible}
           paused={modalPaused}
+          topFocusNode={topFocusNode}
+          onWatchNowNode={setWatchNowHandle}
           onPressItem={titleActions.handleItemPress}
         />
       )}
+      {headerBar}
     </View>
   );
 
@@ -458,6 +593,7 @@ const Feed = () => {
 
       <FlatList
         ref={flatListRef}
+        scrollAnimationEnabled={tvScrollAnimationEnabled}
         data={listData}
         renderItem={renderRow}
         keyExtractor={item =>
@@ -466,7 +602,7 @@ const Feed = () => {
         viewabilityConfig={viewabilityConfig}
         onViewableItemsChanged={onViewableItemsChanged}
         onScroll={handleScroll}
-        scrollEventThrottle={16}
+        scrollEventThrottle={isTV ? 100 : 16}
         onEndReached={() => {
           if (isSearching && tmdbSearch.hasNextPage && !tmdbSearch.isFetchingNextPage) {
             tmdbSearch.fetchNextPage().catch(() => {});
@@ -482,15 +618,17 @@ const Feed = () => {
           paddingBottom: 42 + floatingTabBarInset,
         }}
         refreshControl={
-          <RefreshControl
-            colors={[colors.primary]}
-            progressBackgroundColor={colors.surfaceContainer}
-            progressViewOffset={
-              heroOverlayMode && Platform.OS === 'android' ? insets.top : 0
-            }
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-          />
+          isTV ? undefined : (
+            <RefreshControl
+              colors={[colors.primary]}
+              progressBackgroundColor={colors.surfaceContainer}
+              progressViewOffset={
+                heroOverlayMode && Platform.OS === 'android' ? insets.top : 0
+              }
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+            />
+          )
         }
       />
 

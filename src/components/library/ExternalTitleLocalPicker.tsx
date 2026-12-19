@@ -31,6 +31,8 @@ const ExternalTitleLocalPicker = ({
 
   return (
     <ScrollView
+      focusable={false}
+      accessible={false}
       style={{flexGrow: 0, maxHeight: maxBodyHeight}}
       contentContainerStyle={{gap: 8}}
       showsVerticalScrollIndicator={false}>
