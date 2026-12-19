@@ -375,6 +375,7 @@ const Settings = ({navigation}: Props) => {
     <ScreenSafeArea className="bg-m3-background" {...(Platform.OS === 'ios' && !isTV ? {edges: ['left', 'right'] as const} : {})}>
       <TVFocusGuide
         autoFocus={true}
+        trapFocusUp={true}
         trapFocusRight={true}
         trapFocusDown={true}
         style={{flex: 1}}>

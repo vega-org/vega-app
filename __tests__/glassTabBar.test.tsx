@@ -33,6 +33,7 @@ const mockRace = jest.fn((pan: unknown, tap: unknown) => ({
 }));
 
 jest.mock('expo-blur', () => ({BlurView: 'BlurView'}));
+jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
 jest.mock('react-native-haptic-feedback', () => ({
   __esModule: true,

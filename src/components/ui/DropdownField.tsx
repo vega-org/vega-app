@@ -84,7 +84,7 @@ const TVDropdownField = <T,>({
   }, [expanded]);
 
   const dialogTitle =
-    placeholder && placeholder !== 'Select' ? placeholder : 'Select Season';
+    placeholder && placeholder !== 'Select' ? placeholder : 'Select option';
 
   return (
     <View style={[{width: '100%', minHeight: 56}, style]}>

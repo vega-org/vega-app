@@ -2,10 +2,13 @@ import React from 'react';
 import {
   Animated,
   Pressable,
+  StyleSheet,
   TouchableOpacity,
   type TouchableOpacityProps,
 } from 'react-native';
 import {isTV, TV_FOCUS_BORDER_WIDTH} from '../../lib/tv/constants';
+import {isLowMemoryTV} from '../../lib/tv/performance';
+import {NativeTVFocusRing, nativeFocusRingAnimated} from './NativeTVFocusRing';
 import {useTVFocusAnimation} from '../../lib/tv/useTVFocusAnimation';
 
 export interface TVTouchableProps extends TouchableOpacityProps {
@@ -102,7 +105,7 @@ const TVTouchableImpl = ({
       style={[
         style,
         {transform: [{scale}]},
-        focused ? {zIndex: 999} : undefined,
+        !isLowMemoryTV && focused ? {zIndex: 999} : undefined,
       ]}>
       {children}
       <Animated.View
@@ -123,6 +126,67 @@ const TVTouchableImpl = ({
   );
 };
 
-const TVTouchable = isTV ? TVTouchableImpl : MobileTouchable;
+const NativeTVTouchable = ({
+  children,
+  style,
+  focusBorderColor = '#FFFFFF',
+  focusBorderRadius = 8,
+  focusScale = 1.03,
+  activeOpacity: _activeOpacity,
+  onFocus,
+  onBlur,
+  ...props
+}: TVTouchableProps) => {
+  const isFocusedRef = React.useRef(false);
+  const [holdDisabledFocus, setHoldDisabledFocus] = React.useState(false);
+
+  React.useEffect(() => {
+    if (props.disabled && isFocusedRef.current) {
+      setHoldDisabledFocus(prev => (prev ? prev : true));
+    } else if (!props.disabled) {
+      setHoldDisabledFocus(prev => (prev ? false : prev));
+    }
+  }, [props.disabled]);
+
+  const nativeDisabled = Boolean(props.disabled && !holdDisabledFocus);
+
+  return (
+    <Pressable
+      {...(props as any)}
+      disabled={nativeDisabled}
+      onPress={props.disabled ? undefined : props.onPress}
+      onLongPress={props.disabled ? undefined : props.onLongPress}
+      focusable={!nativeDisabled}
+      onFocus={event => {
+        isFocusedRef.current = true;
+        onFocus?.(event);
+      }}
+      onBlur={event => {
+        isFocusedRef.current = false;
+        setHoldDisabledFocus(prev => (prev ? false : prev));
+        onBlur?.(event);
+      }}
+      style={style}>
+      {children}
+      {NativeTVFocusRing ? (
+        <NativeTVFocusRing
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          ringColor={focusBorderColor}
+          ringRadius={focusBorderRadius}
+          ringWidth={TV_FOCUS_BORDER_WIDTH}
+          focusScale={focusScale}
+          animateFocus={nativeFocusRingAnimated}
+        />
+      ) : null}
+    </Pressable>
+  );
+};
+
+const TVTouchable = !isTV
+  ? MobileTouchable
+  : NativeTVFocusRing
+    ? NativeTVTouchable
+    : TVTouchableImpl;
 
 export default TVTouchable;

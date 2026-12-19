@@ -9,38 +9,60 @@ const {
 } = require('expo/config-plugins');
 
 function injectTrimMemoryFrescoClear(contents) {
-  if (contents.includes('override fun onTrimMemory(level: Int)')) {
-    return contents;
-  }
-
   const newline = contents.includes('\r\n') ? '\r\n' : '\n';
   let updated = contents;
-  for (const importLine of [
-    'import android.content.ComponentCallbacks2',
-    'import com.facebook.drawee.backends.pipeline.Fresco',
-  ]) {
-    if (!updated.includes(importLine)) {
-      updated = updated.replace(
-        /^(package .+\r?\n)/m,
-        match => `${match}${newline}${importLine}${newline}`,
-      );
-    }
+
+  if (!updated.includes('private fun isProxyProcess(): Boolean')) {
+    const proxyHelper = [
+      '  private fun isProxyProcess(): Boolean = getProcessName().endsWith(":proxy")',
+      '',
+    ].join(newline);
+    updated = updated.replace(
+      /^([ \t]*override fun onCreate\(\))/m,
+      match => `${proxyHelper}${match}`,
+    );
   }
 
-  const methodBlock = [
-    '',
-    '  override fun onTrimMemory(level: Int) {',
-    '    super.onTrimMemory(level)',
-    '    if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && Fresco.hasBeenInitialized()) {',
-    '      try {',
-    '        Fresco.getImagePipeline().clearMemoryCaches()',
-    '      } catch (_: Exception) {',
-    '      }',
-    '    }',
-    '  }',
-  ].join(newline);
+  if (!updated.includes('if (isProxyProcess()) {')) {
+    updated = updated.replace(
+      /(override fun onCreate\(\) \{\r?\n[ \t]*super\.onCreate\(\)\r?\n)/,
+      match =>
+        `${match}${[
+          '    if (isProxyProcess()) {',
+          '      OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))',
+          '      return',
+          '    }',
+        ].join(newline)}${newline}`,
+    );
+  }
 
-  return updated.replace(/\r?\n\}\s*$/, `${methodBlock}${newline}}`);
+  if (!updated.includes('if (!isProxyProcess()) {\n      ApplicationLifecycleDispatcher.onConfigurationChanged') &&
+      !updated.includes('if (!isProxyProcess()) {\r\n      ApplicationLifecycleDispatcher.onConfigurationChanged')) {
+    updated = updated.replace(
+      /^([ \t]*)ApplicationLifecycleDispatcher\.onConfigurationChanged\(this, newConfig\)/m,
+      (_, indent) =>
+        [
+          `${indent}if (!isProxyProcess()) {`,
+          `${indent}  ApplicationLifecycleDispatcher.onConfigurationChanged(this, newConfig)`,
+          `${indent}}`,
+        ].join(newline),
+    );
+  }
+
+  if (!updated.includes('override fun onTrimMemory(level: Int)')) {
+    const methodBlock = [
+      '',
+      '  override fun onTrimMemory(level: Int) {',
+      '    super.onTrimMemory(level)',
+      '    if (!isProxyProcess()) {',
+      '      VegaFrescoConfig.onTrimMemory(level)',
+      '    }',
+      '  }',
+    ].join(newline);
+    updated = updated.replace(/\r?\n\}\s*$/, `${methodBlock}${newline}}`);
+  }
+
+  return updated;
 }
 
 const LEGACY_PACKAGE = 'com.vega';
@@ -362,6 +384,7 @@ allprojects {
       'AnimatedSplashPackage()',
       'EpisodeCheckPackage()',
       'TvCursorPackage()',
+      'VegaFrescoPackage()',
     ];
 
     for (const pkg of packagesToAdd) {

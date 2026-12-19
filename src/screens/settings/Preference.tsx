@@ -336,9 +336,10 @@ const Preferences = ({navigation}: any) => {
           </View>
           <TmdbApiKeyPreference draft={{inputKey: tmdbInputKey, setInputKey: setTmdbInputKey}} />
 
-          <DownloadLocationPreference primary={colors.primary} />
-
-          <DownloadConcurrencyPreference primary={colors.primary} />
+          <SettingsSection title="Downloads">
+            <DownloadLocationPreference primary={colors.primary} embedded />
+            <DownloadConcurrencyPreference primary={colors.primary} embedded />
+          </SettingsSection>
 
       </SettingsPage>
     </TVFocusGuide>

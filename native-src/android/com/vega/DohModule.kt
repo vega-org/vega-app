@@ -122,6 +122,45 @@ class DohModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaMod
     }
 
     @ReactMethod
+    fun configure(
+        enabled: Boolean,
+        providerName: String,
+        customUrl: String?,
+        webViewProxyEnabled: Boolean,
+        externalPlayerProxyEnabled: Boolean,
+        promise: Promise,
+    ) {
+        try {
+            val factory = getFactory()
+            if (factory == null) {
+                promise.reject("DOH_ERROR", "DohOkHttpFactory not registered")
+                return
+            }
+            factory.webViewProxyEnabled = webViewProxyEnabled
+            factory.externalPlayerProxyEnabled = externalPlayerProxyEnabled
+            factory.enabled = enabled
+            if (enabled && providerName.equals("custom", ignoreCase = true) && !customUrl.isNullOrBlank()) {
+                factory.customUrl = customUrl
+            } else {
+                factory.customUrl = null
+                val provider = DohProvider.values().find {
+                    it.name.equals(providerName, ignoreCase = true)
+                }
+                if (provider != null) {
+                    factory.currentProvider = provider
+                } else if (enabled) {
+                    promise.reject("DOH_ERROR", "Unknown provider: $providerName")
+                    return
+                }
+            }
+            flushConnections()
+            promise.resolve(enabled)
+        } catch (e: Exception) {
+            promise.reject("DOH_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
     fun getProviders(promise: Promise) {
         try {
             val providers = DohProvider.values().map { it.name.lowercase() }

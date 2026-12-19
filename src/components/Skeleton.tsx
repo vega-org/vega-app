@@ -1,3 +1,4 @@
+import {isLowMemoryTV} from '../lib/tv/performance';
 import React, {useEffect, useMemo} from 'react';
 import {Animated, Easing, StyleSheet, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
@@ -68,7 +69,7 @@ const SkeletonLoader = ({
   const visible = !(children && !show);
 
   useEffect(() => {
-    if (!visible) {
+    if (!visible || isLowMemoryTV) {
       return;
     }
     acquireShimmer();
@@ -106,14 +107,14 @@ const SkeletonLoader = ({
         {backgroundColor: resolvedBaseColor, width, height, marginVertical},
         style,
       ]}>
-      <Animated.View style={[styles.shimmer, {transform: [{translateX}]}]}>
+      {!isLowMemoryTV && <Animated.View style={[styles.shimmer, {transform: [{translateX}]}]}>
         <LinearGradient
           colors={colors}
           start={GRADIENT_START}
           end={GRADIENT_END}
           style={styles.gradient}
         />
-      </Animated.View>
+      </Animated.View>}
     </View>
   );
 };

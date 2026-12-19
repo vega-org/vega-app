@@ -42,7 +42,8 @@ export default function ExternalAppPreference({kind}: {kind: ExternalAppKind}) {
     }, [kind]),
   );
 
-  const label = kind === 'player' ? 'External player' : 'External downloader';
+  const pickerLabel =
+    kind === 'player' ? 'External player app' : 'External downloader app';
   const choices = [
     {packageName: 'ask', name: 'Ask every time'},
     ...apps,
@@ -52,7 +53,7 @@ export default function ExternalAppPreference({kind}: {kind: ExternalAppKind}) {
     <>
       <TVFocusable
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={`${pickerLabel}, ${current?.name || selected}`}
         onPress={() => {
           setVisible(true);
           setError('');
@@ -63,7 +64,7 @@ export default function ExternalAppPreference({kind}: {kind: ExternalAppKind}) {
         borderRadius={16}
         style={{padding: 16, gap: 6}}>
         <AppText role="titleMedium" style={{color: colors.onSurface}}>
-          {label}
+          {pickerLabel}
         </AppText>
         <View style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
           {current?.icon ? (
@@ -86,7 +87,7 @@ export default function ExternalAppPreference({kind}: {kind: ExternalAppKind}) {
         <AppText
           role="titleLarge"
           style={{color: colors.onSurface, marginBottom: 16}}>
-          {label}
+          {pickerLabel}
         </AppText>
         <ScrollView style={{maxHeight: 400}} contentContainerStyle={{gap: 4}}>
           {choices.map(app => (

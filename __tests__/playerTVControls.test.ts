@@ -134,6 +134,50 @@ describe('TV remote key-up deduplication', () => {
     jest.useRealTimers();
   });
 
+  it('routes keys from the current focus without rerendering the player or losing focus to a late blur', () => {
+    let controls!: ReturnType<typeof usePlayerTVControls>;
+    const renderPlayer = jest.fn();
+    const setShowControls = jest.fn();
+    function VisiblePlayer() {
+      renderPlayer();
+      controls = usePlayerTVControls({
+        playerRef: {current: {seek}},
+        videoPositionRef: {current: {position: 100, duration: 1000}},
+        showSettings: false,
+        setShowSettings: jest.fn(),
+        showControls: true,
+        setShowControls,
+        primaryColor: '#fff',
+      });
+      return null;
+    }
+    let tree!: renderer.ReactTestRenderer;
+    act(() => { tree = renderer.create(React.createElement(VisiblePlayer)); });
+    try {
+      const count = renderPlayer.mock.calls.length;
+      act(() => {
+        controls.getTVFocusProps('play_pause').onFocus?.();
+        controls.getTVFocusProps('episodes').onFocus?.();
+        controls.getTVFocusProps('play_pause').onBlur?.();
+        mockRemoteHandler?.({eventType: 'right', eventKeyAction: 1});
+        jest.advanceTimersByTime(400);
+      });
+      expect(seek).not.toHaveBeenCalled();
+      expect(renderPlayer).toHaveBeenCalledTimes(count);
+      act(() => {
+        controls.getTVFocusProps('timeline').onFocus?.();
+        mockRemoteHandler?.({eventType: 'right', eventKeyAction: 1});
+      });
+      expect(controls.scrubPosition).toBe(130);
+      act(() => controls.confirmScrub());
+      expect(seek).toHaveBeenCalledWith(130);
+      act(() => jest.advanceTimersByTime(8100));
+      expect(setShowControls).toHaveBeenLastCalledWith(false);
+    } finally {
+      act(() => tree.unmount());
+    }
+  });
+
   it('handles release-only events (eventKeyAction: 1) for standard Android TV remote presses', () => {
     let tree: renderer.ReactTestRenderer;
     act(() => {

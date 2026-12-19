@@ -185,11 +185,8 @@ const useTVFocusMemory = ({
       });
       if (recentFocus.length > RECENT_LIMIT) recentFocus.shift();
     }
-    if (registerScreenFocus && isNavFocused) {
-      const handle = findNodeHandle(ref.current);
-      if (handle) {
-        useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
-      }
+    if (registerScreenFocus && isNavFocused && ownHandle) {
+      useTVNavigationStore.getState().setActiveScreenFocusHandle(ownHandle);
     }
   }, [isNavFocused, ref, registerScreenFocus]);
 

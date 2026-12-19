@@ -5,6 +5,7 @@ import {useM3Colors} from '../../theme/M3PaletteContext';
 import AppText from '../ui/Text';
 import Button from '../ui/Button';
 import {isTV} from '../../lib/tv/constants';
+import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useFloatingTabBarInset} from '../navigation/FloatingTabBarInsetContext';
 
@@ -304,6 +305,7 @@ const SearchHistory: React.FC<SearchHistoryProps> = ({
       ) : (
         <ScrollView
           ref={scrollViewRef}
+          scrollAnimationEnabled={tvScrollAnimationEnabled}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{paddingBottom: 20 + floatingTabBarInset}}>

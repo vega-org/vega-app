@@ -29,7 +29,11 @@ export const isTorrentWarpKillSwitchError = (error: unknown): boolean =>
 export const isTorrentUrl = (url?: string | null): boolean => {
   if (!url) return false;
   const trimmed = url.trim().toLowerCase();
-  return trimmed.startsWith('magnet:') || /\.torrent(?:[?#]|$)/.test(trimmed);
+  if (trimmed.startsWith('magnet:')) return true;
+  // Older torrent downloads were saved as video files named `.torrent`.
+  // A local file is never a torrent source, so play it directly.
+  if (/^(file|content):|^\//.test(trimmed)) return false;
+  return /\.torrent(?:[?#]|$)/.test(trimmed);
 };
 
 export const isTorrentStream = (stream?: {link?: string | null; type?: string | null}) =>

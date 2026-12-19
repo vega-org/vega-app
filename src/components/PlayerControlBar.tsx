@@ -2,6 +2,7 @@ import {topControlPillStyle} from '../lib/player/topControlPillStyle';
 import React, {useCallback} from 'react';
 import {
   ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -12,6 +13,7 @@ import {
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {isTV} from '../lib/tv/constants';
+import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {readableOnColor} from '../theme/seeds';
 import TVFocusPressable from './tv/TVFocusPressable';
 import {PlayerControlId} from '../lib/player/controlLayout';
@@ -102,6 +104,7 @@ type Props = {
   controls: PlayerControl[];
   top?: boolean;
   compact?: boolean;
+  interactive?: boolean;
   appearance?: PlayerControlStyle;
   onEdit: () => void;
   getTVFocusProps: (id: string) => {style?: StyleProp<ViewStyle>};
@@ -110,11 +113,12 @@ type Props = {
   onEntryHandle?: (handle: number | null) => void;
 };
 
-export default function PlayerControlBar({
+const PlayerControlBar = React.memo(function PlayerControlBar({
   ids,
   controls,
   top,
   compact,
+  interactive = true,
   appearance = defaultPlayerControlStyle(),
   onEdit,
   getTVFocusProps,
@@ -134,32 +138,17 @@ export default function PlayerControlBar({
     .filter((control): control is PlayerControl => Boolean(control?.visible));
   const children = visible.map((control, index) => {
     const focusProps = getTVFocusProps(control.id);
-    return (
-      <Button
-        key={control.id}
-        ref={isTV && index === 0 ? entryRef : undefined}
-        {...focusProps}
-        nextFocusDown={isTV ? nextFocusDown : undefined}
-        nextFocusUp={isTV ? nextFocusUp : undefined}
-        accessibilityRole="button"
-        accessibilityLabel={`${control.title}, ${control.label}`}
-        accessibilityHint="Hold to edit player controls"
-        onPress={control.onPress}
-        onLongPress={onEdit}
-        delayLongPress={500}
-        style={[
-          focusProps.style,
-          top && {...topControlPillStyle(appearance.scale), width: 24 * appearance.scale + 8},
-          !top && {
-            minHeight: Math.max(44, 44 * appearance.scale),
-            flexShrink: 0,
-          },
-        ]}
-        className={
-          top
-            ? 'p-2 items-center justify-center rounded-full'
-            : 'flex-row items-center justify-center gap-1.5 px-1.5 py-1'
-        }>
+    const slotStyle = [
+      top ? styles.topButton : styles.bottomButton,
+      focusProps.style,
+      top && {...topControlPillStyle(appearance.scale), width: 24 * appearance.scale + 8},
+      !top && {
+        minHeight: Math.max(44, 44 * appearance.scale),
+        flexShrink: 0,
+      },
+    ];
+    const slotContent = (
+      <>
         <PlayerControlIcon
           control={control}
           size={24 * appearance.scale}
@@ -179,6 +168,34 @@ export default function PlayerControlBar({
               : control.label}
           </Text>
         )}
+      </>
+    );
+    if (!interactive) {
+      return (
+        <View
+          key={control.id}
+          focusable={false}
+          accessible={false}
+          style={slotStyle}>
+          {slotContent}
+        </View>
+      );
+    }
+    return (
+      <Button
+        key={control.id}
+        ref={isTV && index === 0 ? entryRef : undefined}
+        {...focusProps}
+        nextFocusDown={isTV ? nextFocusDown : undefined}
+        nextFocusUp={isTV ? nextFocusUp : undefined}
+        accessibilityRole="button"
+        accessibilityLabel={`${control.title}, ${control.label}`}
+        accessibilityHint="Hold to edit player controls"
+        onPress={control.onPress}
+        onLongPress={onEdit}
+        delayLongPress={500}
+        style={slotStyle}>
+        {slotContent}
       </Button>
     );
   });
@@ -187,9 +204,19 @@ export default function PlayerControlBar({
     overflow: 'hidden' as const,
     borderRadius: 28 * appearance.scale,
   };
+  const nonInteractiveProps = !interactive
+    ? ({
+        pointerEvents: 'none',
+        importantForAccessibility: 'no-hide-descendants',
+        accessibilityElementsHidden: true,
+      } as const)
+    : undefined;
   if (top)
     return (
-      <View testID="player-top-control-row" collapsable={false}
+      <View
+        testID="player-top-control-row"
+        collapsable={false}
+        {...nonInteractiveProps}
         style={[{flexDirection: 'row', alignItems: 'center', gap: 20 * appearance.scale, paddingHorizontal: BOTTOM_EDGE_PADDING}, backgroundStyle,
           {height: 40 * appearance.scale, borderRadius: 20 * appearance.scale}, isTV && {overflow: 'visible'}]}>
         {children}
@@ -198,13 +225,17 @@ export default function PlayerControlBar({
   return (
     <View
       testID="player-control-row-background"
-      style={[backgroundStyle, compact ? {maxWidth: '100%'} : {width: '100%'}]}>
+      {...nonInteractiveProps}
+      style={[backgroundStyle, compact ? styles.compactRow : styles.fullWidth]}>
       <ScrollView
         horizontal
+        focusable={interactive ? undefined : false}
+        scrollEnabled={interactive}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
         bounces={false}
-        style={compact ? {flexGrow: 0} : {width: '100%'}}
+        scrollAnimationEnabled={tvScrollAnimationEnabled}
+        style={compact ? styles.compactScroll : styles.fullWidth}
         contentContainerStyle={{
           alignItems: 'center',
           justifyContent:
@@ -221,14 +252,11 @@ export default function PlayerControlBar({
         <View
           testID="player-control-row"
           style={[
+            styles.controlRow,
             {
-              flexDirection: 'row',
-              alignItems: 'center',
-              flexShrink: 0,
               flexGrow: !compact && appearance.alignment === 'distributed' ? 1 : 0,
               justifyContent: visible.length === 1 ? 'center' : 'space-between',
               columnGap: 20 * appearance.scale,
-              paddingHorizontal: BOTTOM_EDGE_PADDING,
             },
           ]}>
           {children}
@@ -236,7 +264,9 @@ export default function PlayerControlBar({
       </ScrollView>
     </View>
   );
-}
+});
+
+export default PlayerControlBar;
 
 
 type BottomBarProps = Omit<Props, 'ids' | 'top' | 'compact'> & {
@@ -254,7 +284,7 @@ const SPLIT_ALIGNMENT: Record<
   right: 'flex-end',
 };
 
-export function PlayerBottomControlBar({left, right, ...props}: BottomBarProps) {
+export const PlayerBottomControlBar = React.memo(function PlayerBottomControlBar({left, right, ...props}: BottomBarProps) {
   const hasVisibleControls = (ids: PlayerControlId[]) =>
     props.controls.some(control => control.visible && ids.includes(control.id));
   const leftVisible = hasVisibleControls(left);
@@ -275,19 +305,59 @@ export function PlayerBottomControlBar({left, right, ...props}: BottomBarProps) 
   return (
     <View
       testID="player-split-bottom-controls"
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: SPLIT_ALIGNMENT[alignment],
-        gap: 12,
-        width: '100%',
-      }}>
-      <View style={{flexShrink: 1, minWidth: 0}}>
+      pointerEvents={props.interactive === false ? 'none' : undefined}
+      importantForAccessibility={
+        props.interactive === false ? 'no-hide-descendants' : undefined
+      }
+      accessibilityElementsHidden={props.interactive === false ? true : undefined}
+      style={[styles.splitRow, {justifyContent: SPLIT_ALIGNMENT[alignment]}]}>
+      <View style={styles.splitSide}>
         <PlayerControlBar {...props} ids={left} compact />
       </View>
-      <View style={{flexShrink: 1, minWidth: 0}}>
+      <View style={styles.splitSide}>
         <PlayerControlBar {...props} ids={right} appearance={rightAppearance} compact onEntryHandle={undefined} />
       </View>
     </View>
   );
-}
+});
+
+const styles = StyleSheet.create({
+  topButton: {
+    padding: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9999,
+  },
+  bottomButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  compactRow: {
+    maxWidth: '100%',
+  },
+  compactScroll: {
+    flexGrow: 0,
+  },
+  fullWidth: {
+    width: '100%',
+  },
+  controlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    paddingHorizontal: BOTTOM_EDGE_PADDING,
+  },
+  splitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+  },
+  splitSide: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+});

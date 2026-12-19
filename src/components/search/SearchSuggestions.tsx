@@ -5,6 +5,7 @@ import {useM3Colors} from '../../theme/M3PaletteContext';
 import AppText from '../ui/Text';
 import type {IMDbSuggestion} from '../../lib/services/imdbSuggestions';
 import {isTV} from '../../lib/tv/constants';
+import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useFloatingTabBarInset} from '../navigation/FloatingTabBarInsetContext';
 
@@ -205,6 +206,7 @@ const SearchSuggestions: React.FC<SearchSuggestionsProps> = ({
       ) : (
         <ScrollView
           ref={scrollViewRef}
+          scrollAnimationEnabled={tvScrollAnimationEnabled}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{paddingBottom: 20 + floatingTabBarInset}}>
