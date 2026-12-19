@@ -13,6 +13,7 @@ interface OSSupport {
   containerStyles: StyleProp<ViewStyle>;
   onScreenTouch: () => void;
   showControls: boolean;
+  disableTVEventHandler?: boolean;
   testID?: string;
 }
 
@@ -21,15 +22,18 @@ export const PlatformSupport = ({
   onScreenTouch,
   containerStyles,
   showControls,
+  disableTVEventHandler = false,
   testID,
 }: OSSupport) => {
   if (Platform.isTV) {
     return (
       <>
-        <TVOSSupport
-          showControls={showControls}
-          onScreenTouch={onScreenTouch}
-        />
+        {!disableTVEventHandler && (
+          <TVOSSupport
+            showControls={showControls}
+            onScreenTouch={onScreenTouch}
+          />
+        )}
         {children}
       </>
     );

@@ -6,6 +6,7 @@ import {
   type TouchableOpacityProps,
 } from 'react-native';
 import {isTV, TV_FOCUS_BORDER_WIDTH} from '../../lib/tv/constants';
+import {isLowMemoryTV} from '../../lib/tv/performance';
 import {useTVFocusAnimation} from '../../lib/tv/useTVFocusAnimation';
 
 export interface TVTouchableProps extends TouchableOpacityProps {
@@ -102,7 +103,7 @@ const TVTouchableImpl = ({
       style={[
         style,
         {transform: [{scale}]},
-        focused ? {zIndex: 999} : undefined,
+        !isLowMemoryTV && focused ? {zIndex: 999} : undefined,
       ]}>
       {children}
       <Animated.View

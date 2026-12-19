@@ -1,3 +1,4 @@
+import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import SoftTopBlur from '../../components/ui/SoftTopBlur';
 import {useSafeAreaInsets as useInfoInsets} from 'react-native-safe-area-context';
@@ -656,9 +657,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             ) : null}
           </View>
           {screenFocused && <StatusBar style={isLightHex(detailColors.background) && statusBarScrimVisible ? 'dark' : 'light'} />}
-          <TVFocusGuide autoFocus={true} trapFocusDown={true} trapFocusRight={true} style={{flex: 1}}>
+          <TVFocusGuide autoFocus={true} trapFocusUp={true} trapFocusDown={true} trapFocusRight={true} style={{flex: 1}}>
           <ScreenOverlayHost>
           <FlatList
+            scrollAnimationEnabled={tvScrollAnimationEnabled}
             contentInsetAdjustmentBehavior="never"
             style={{backgroundColor: 'transparent'}}
             data={[]}

@@ -1,6 +1,8 @@
+import {isLowMemoryTV} from '../../lib/tv/performance';
 import {iosFiles} from '../../platform/iosFiles';
 import {topControlPillStyle} from '../../lib/player/topControlPillStyle';
-import {playbackTimeline, liveTimeLabel, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
+import {createPlaybackClock, TVPlayerTimeline} from '../../components/tv/TVPlayerTimeline';
+import {playbackTimeline, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
 import {findSavedSubtitle, savedSubtitleLabel} from '../../lib/subtitles/savedSubtitles';
 import RemovableSubtitleRow from '../../components/RemovableSubtitleRow';
 import {getPlaybackQuality} from '../../lib/player/playbackQuality';
@@ -117,6 +119,7 @@ import {
 } from '../../lib/utils/episodeIdentity';
 import {takePersistableUriPermission} from '../../lib/uriPermission';
 import AnimatedHourglass from '../../components/AnimatedHourglass';
+import {trimImageMemoryCache} from '../../lib/deviceMemory';
 import PlayerMenuRow from '../../components/PlayerMenuRow';
 import PlayerDelayControl from '../../components/PlayerDelayControl';
 import PlayerSpeedControl from '../../components/PlayerSpeedControl';
@@ -253,19 +256,6 @@ const getResumePosition = (position: number, duration: number) => {
   }
 
   return position;
-};
-
-const formatTVTimelineTime = (time: number): string => {
-  if (!Number.isFinite(time) || time < 0) return '00:00';
-  const seconds = Math.floor(time);
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const remainder = seconds % 60;
-  const minuteText = minutes.toString().padStart(2, '0');
-  const secondText = remainder.toString().padStart(2, '0');
-  return hours > 0
-    ? `${hours}:${minuteText}:${secondText}`
-    : `${minuteText}:${secondText}`;
 };
 
 const EditControlsButton = isTV ? TVFocusPressable : TouchableOpacity;
@@ -753,8 +743,6 @@ const Player = ({route}: Props): React.JSX.Element => {
   } = usePlayerSettings();
 
   // Shared values for animations
-  const loadingOpacity = useSharedValue(1);
-  const loadingScale = useSharedValue(1);
   const lockButtonTranslateY = useSharedValue(-150);
   const lockButtonOpacity = useSharedValue(0);
   const textVisibility = useSharedValue(0);
@@ -764,16 +752,18 @@ const Player = ({route}: Props): React.JSX.Element => {
     bottomStyle: controlsStyle,
     opacityStyle: controlsOpacityStyle,
     animations: sharedControlAnimations,
-  } = usePlayerControlAnimations(showControls, isTV ? 220 : 350);
+  } = usePlayerControlAnimations(showControls, isLowMemoryTV ? 0 : isTV ? 220 : 350);
   const useSharedControlAnimations = useCallback(
     () => sharedControlAnimations,
     [sharedControlAnimations],
   );
   const toastOpacity = useSharedValue(0);
+  const [toastMounted, setToastMounted] = useState(false);
   const sidebarTranslateX = useSharedValue(400);
   const sidebarBackdropOpacity = useSharedValue(0);
 
   const [showEpisodeSidebar, setShowEpisodeSidebar] = useState(false);
+  const [episodeSidebarMounted, setEpisodeSidebarMounted] = useState(false);
   const episodeListRef = useRef<FlatList>(null);
   const hasMultipleEpisodes = useMemo(
     () =>
@@ -782,11 +772,6 @@ const Player = ({route}: Props): React.JSX.Element => {
       route.params?.type !== 'movie',
     [route.params?.episodeList, route.params?.type],
   );
-
-  const loadingContainerStyle = useAnimatedStyle(() => ({
-    opacity: loadingOpacity.value,
-    transform: [{scale: loadingScale.value}],
-  }));
 
   const LockAnimatedView = isPlayerLocked ? Animated.View : NativeAnimated.View;
   const lockButtonStyle = useAnimatedStyle(() => ({
@@ -924,8 +909,12 @@ const Player = ({route}: Props): React.JSX.Element => {
   } = useVideoSettings();
   const isFullScreenRef = useRef(isFullScreen);
   const playerFocusedRef = useRef(false);
-  const syncedContinueWatching = useContinueWatchingStore(state =>
-    state.items.find(item => item.id === continueWatchingId),
+  const syncedContinueWatching = useMemo(
+    () =>
+      useContinueWatchingStore
+        .getState()
+        .items.find(item => item.id === continueWatchingId),
+    [continueWatchingId, activeEpisodeKey, syncReady],
   );
   const syncedEpisodeMatches =
     Boolean(syncedContinueWatching) &&
@@ -1045,22 +1034,18 @@ const Player = ({route}: Props): React.JSX.Element => {
     ],
   );
 
-  // currentPlaybackTime is render state. The video reports progress every
-  // second, but this screen is large, so the state only changes when a value
-  // rendered from it changes (skip button, Next button) or while the TV
-  // timeline is visible. playbackTimeRef always holds the latest position.
+  // Only the timeline subscribes to every progress tick. The screen needs
+  // updates at skip interval boundaries and when Next becomes available.
+  const [clock] = useState(createPlaybackClock);
   const [currentPlaybackTime, setCurrentPlaybackTime] = useState(0);
-  const playbackTimeRef = useRef(0);
   const playbackRenderKeyRef = useRef('');
   const combinedSkipsRef = useRef<SkipInterval[]>([]);
-  const liveTimelineRef = useRef(false);
   useEffect(() => {
-    playbackTimeRef.current = 0;
+    clock.set(0);
     playbackRenderKeyRef.current = '';
     setCurrentPlaybackTime(0);
-  }, [activeEpisodeKey]);
+  }, [clock, activeEpisodeKey]);
   const [settingsCloseFocused, setSettingsCloseFocused] = useState(false);
-  const timelineRef = useRef<View>(null);
   const [timelineFocusHandle, setTimelineFocusHandle] = useState<number | null>(
     null,
   );
@@ -1179,32 +1164,6 @@ const Player = ({route}: Props): React.JSX.Element => {
     audioTracks.length,
     textTracks.length,
     videoTracks.length,
-  ]);
-
-  useEffect(() => {
-    if (
-      !isTV ||
-      showControls ||
-      showSettings ||
-      showEpisodeSidebar ||
-      editingControls ||
-      streamLoading ||
-      isPlayerLocked
-    )
-      return;
-    const timer = setTimeout(() => {
-      const handle = findNodeHandle(videoSurfaceTVRef.current);
-      if (handle)
-        UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
-    }, 100);
-    return () => clearTimeout(timer);
-  }, [
-    showControls,
-    showSettings,
-    editingControls,
-    showEpisodeSidebar,
-    streamLoading,
-    isPlayerLocked,
   ]);
 
   const [playbackWindow, setPlaybackWindow] = useState(() => playbackTimeline({}));
@@ -1439,7 +1398,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           recordLivePlayback(continueWatchingId, activeEpisode);
         }
         videoPositionRef.current = {position: e.currentTime, duration: next.duration};
-        playbackTimeRef.current = e.currentTime;
+        clock.set(e.currentTime);
         setCurrentPlaybackTime(e.currentTime);
         checkSleepTimer();
         return;
@@ -1448,11 +1407,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       trackProgress(e.currentTime, e.seekableDuration);
       checkSleepTimer();
       prefetchNextEpisode(e.currentTime, e.seekableDuration);
-      playbackTimeRef.current = e.currentTime;
-      if (liveTimelineRef.current) {
-        setCurrentPlaybackTime(e.currentTime);
-        return;
-      }
+      clock.set(e.currentTime);
       const renderKey = getPlaybackRenderKey(
         e.currentTime,
         combinedSkipsRef.current,
@@ -1463,17 +1418,9 @@ const Player = ({route}: Props): React.JSX.Element => {
         setCurrentPlaybackTime(e.currentTime);
       }
     },
-    [handleProgress, trackProgress, videoPositionRef, checkSleepTimer, prefetchNextEpisode, isPaused,
+    [clock, handleProgress, trackProgress, videoPositionRef, checkSleepTimer, prefetchNextEpisode, isPaused,
       route.params.localContent, isAdultContent, continueWatchingId, activeEpisode, recordLivePlayback],
   );
-
-  // The TV timeline shows the running time, so it needs every progress tick.
-  useEffect(() => {
-    liveTimelineRef.current = isTV && showControls;
-    if (liveTimelineRef.current) {
-      setCurrentPlaybackTime(playbackTimeRef.current);
-    }
-  }, [showControls]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -1584,12 +1531,12 @@ const Player = ({route}: Props): React.JSX.Element => {
   useEffect(() => {
     combinedSkipsRef.current = combinedSkips;
     playbackRenderKeyRef.current = getPlaybackRenderKey(
-      playbackTimeRef.current,
+      clock.getSnapshot(),
       combinedSkips,
       videoPositionRef.current.duration,
     );
-    setCurrentPlaybackTime(playbackTimeRef.current);
-  }, [combinedSkips, videoPositionRef]);
+    setCurrentPlaybackTime(clock.getSnapshot());
+  }, [clock, combinedSkips, videoPositionRef]);
 
   // Currently active skip interval based on playback position
   const activeSkip = useMemo(() => {
@@ -1610,9 +1557,9 @@ const Player = ({route}: Props): React.JSX.Element => {
       });
     }
     playerRef.current?.seek(activeSkip.to);
-    playbackTimeRef.current = activeSkip.to;
+    clock.set(activeSkip.to);
     setCurrentPlaybackTime(activeSkip.to);
-  }, [activeSkip]);
+  }, [activeSkip, clock]);
 
   const handleRemoteSkip = useCallback((seconds: number) => {
     if (settingsStorage.isHapticFeedbackEnabled()) {
@@ -1727,6 +1674,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   // amount, so both reset when the stream changes.
   const [subtitleStyle, setSubtitleStyle] = useState(readSubtitleStyle);
   const [bottomControlHeight, setBottomControlHeight] = useState(44);
+  const [tvTimelineInset, setTVTimelineInset] = useState(0);
   useFocusEffect(useCallback(() => {
     const nextStyle = readSubtitleStyle();
     setSubtitleStyle(previous =>
@@ -1795,6 +1743,62 @@ const Player = ({route}: Props): React.JSX.Element => {
     !Platform.isTV && !selectedStream?.drm && (Boolean(remoteMediaClient) || isRemoteActive);
   const isRemoteActiveRef = useRef(isRemoteActive);
   isRemoteActiveRef.current = isRemoteActive;
+
+  useEffect(() => {
+    if (
+      !isTV ||
+      showControls ||
+      autoNextVisible ||
+      showSettings ||
+      showEpisodeSidebar ||
+      editingControls ||
+      streamLoading ||
+      isPlayerLocked
+    )
+      return;
+    const timer = setTimeout(() => {
+      const handle = findNodeHandle(videoSurfaceTVRef.current);
+      if (handle)
+        UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [
+    showControls,
+    autoNextVisible,
+    showSettings,
+    editingControls,
+    showEpisodeSidebar,
+    streamLoading,
+    isPlayerLocked,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isTV ||
+      !showControls ||
+      showSettings ||
+      showEpisodeSidebar ||
+      editingControls ||
+      streamLoading ||
+      isPlayerLocked ||
+      isCasting
+    )
+      return;
+    const timer = setTimeout(() => {
+      const handle = findNodeHandle(playPauseTVRef.current);
+      if (handle)
+        UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [
+    showControls,
+    showSettings,
+    editingControls,
+    showEpisodeSidebar,
+    streamLoading,
+    isPlayerLocked,
+    isCasting,
+  ]);
 
   const screenOrientation = getPlayerOrientation({
     isTV,
@@ -3194,25 +3198,20 @@ const Player = ({route}: Props): React.JSX.Element => {
     setSelectedTextTrackIndex,
   ]);
 
-  // Cleanup timer on unmount
+  // Cleanup timer on unmount and trim image memory caches around playback.
   useEffect(() => {
+    trimImageMemoryCache(false);
     return () => {
       if (unlockButtonTimerRef.current) {
         clearTimeout(unlockButtonTimerRef.current);
       }
+      trimImageMemoryCache(true);
     };
   }, [unlockButtonTimerRef]);
 
   // Animation effects
   useEffect(() => {
-    // Loading animations
-    if (streamLoading || isResolvingStream || !processedStreamUrl) {
-      loadingOpacity.value = withTiming(1, {duration: 250});
-      loadingScale.value = withTiming(1, {duration: 250});
-    }
-  }, [isResolvingStream, streamLoading, processedStreamUrl]);
-
-  useEffect(() => {
+    if (!isPlayerLocked && isLowMemoryTV) return;
     // Lock button animations
     const shouldShow =
       (isPlayerLocked && showUnlockButton) || (!isPlayerLocked && showControls);
@@ -3225,6 +3224,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   }, [isPlayerLocked, showUnlockButton, showControls]);
 
   useEffect(() => {
+    if (isTV) return;
     // 2x speed text visibility
     textVisibility.value = withTiming(isTextVisible ? 1 : 0, {duration: 250});
 
@@ -3244,9 +3244,18 @@ const Player = ({route}: Props): React.JSX.Element => {
   }, [isTextVisible]);
 
   useEffect(() => {
-    // Toast visibility
-    toastOpacity.value = withTiming(showToast ? 1 : 0, {duration: 250});
-  }, [showToast]);
+    if (isLowMemoryTV) return;
+    if (showToast) {
+      setToastMounted(true);
+      toastOpacity.value = withTiming(1, {duration: 250});
+      return;
+    }
+    toastOpacity.value = withTiming(0, {duration: 250});
+    const timer = setTimeout(() => {
+      setToastMounted(false);
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [showToast, toastOpacity]);
 
   // The settings sheet hides the HUD but only renders in normal playback.
   // Close it when it cannot render, so the HUD never stays hidden.
@@ -3257,18 +3266,38 @@ const Player = ({route}: Props): React.JSX.Element => {
   }, [isCasting, isPlayerLocked, setShowSettings, showSettings, streamLoading]);
 
   useEffect(() => {
-    // Episode sidebar visibility
+    if (showEpisodeSidebar) {
+      setEpisodeSidebarMounted(true);
+      sidebarTranslateX.set(
+        withTiming(0, {
+          duration: isTV ? 240 : 250,
+        }),
+      );
+      sidebarBackdropOpacity.set(
+        withTiming(1, {
+          duration: isTV ? 220 : 250,
+        }),
+      );
+      return;
+    }
+    if (!episodeSidebarMounted) {
+      return;
+    }
     sidebarTranslateX.set(
-      withTiming(showEpisodeSidebar ? 0 : 400, {
+      withTiming(400, {
         duration: isTV ? 240 : 250,
       }),
     );
     sidebarBackdropOpacity.set(
-      withTiming(showEpisodeSidebar ? 1 : 0, {
+      withTiming(0, {
         duration: isTV ? 220 : 250,
       }),
     );
-  }, [showEpisodeSidebar, sidebarTranslateX, sidebarBackdropOpacity]);
+    const timer = setTimeout(() => {
+      setEpisodeSidebarMounted(false);
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [showEpisodeSidebar, episodeSidebarMounted, sidebarTranslateX, sidebarBackdropOpacity]);
 
   useEffect(() => {
     if (showEpisodeSidebar && route.params?.episodeList?.length) {
@@ -3448,13 +3477,14 @@ const Player = ({route}: Props): React.JSX.Element => {
   );
 
   // Memoized video player props
+  const videoPlayerShowControls = isTV ? false : showControls;
   const videoPlayerProps = useMemo(
     () => ({
       disableGesture: isPlayerLocked || !enableSwipeGesture,
       doubleTapTime: 200,
       disableSeekButtons: isPlayerLocked || hideSeekButtons,
-      showControls,
-      showOnStart: showControls,
+      showControls: videoPlayerShowControls,
+      showOnStart: videoPlayerShowControls,
       // TV visibility and its idle timer are owned by usePlayerTVControls.
       alwaysShowControls: isTV,
       source: {
@@ -3590,7 +3620,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       reloadStartMs,
       enableSwipeGesture,
       hideSeekButtons,
-      showControls,
+      videoPlayerShowControls,
       useSharedControlAnimations,
       forwardBufferMB,
       backBufferMB,
@@ -3890,12 +3920,20 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   const subtitleControlsVisible = showControls && !isCasting && !isPlayerLocked &&
     !showSettings && !showEpisodeSidebar && !editingControls;
-  const playbackSubtitleStyle = {
+  const showTVPlaybackSurface =
+    isTV &&
+    !isCasting &&
+    !streamLoading &&
+    !isPlayerLocked &&
+    !showSettings &&
+    !showEpisodeSidebar;
+  const tvSurfaceActive = !showControls && !autoNextVisible;
+  const playbackSubtitleStyle = useMemo(() => ({
     ...subtitleStyle,
     paddingBottom: subtitleControlsVisible
       ? Math.max(subtitleStyle.paddingBottom, Math.ceil(10 + bottomControlHeight + 40 * controlStyle.scale))
       : subtitleStyle.paddingBottom,
-  };
+  }), [subtitleStyle, subtitleControlsVisible, bottomControlHeight, controlStyle.scale]);
 
 
   // Ask for a local file before touching the network.
@@ -3984,14 +4022,12 @@ const Player = ({route}: Props): React.JSX.Element => {
             false, // ripple shows at tap location
           )}>
           <View className="w-full h-full justify-center items-center">
-            <Animated.View
-              style={[loadingContainerStyle]}
-              className="justify-center items-center">
+            <View className="justify-center items-center">
               <View className="mb-2">
                 <AnimatedHourglass sandColor={hourglassSandColor} />
               </View>
               <Text className="text-white text-lg mt-4">Loading stream...</Text>
-            </Animated.View>
+            </View>
           </View>
         </TouchableNativeFeedback>
       </SafeAreaView>,
@@ -4068,7 +4104,9 @@ const Player = ({route}: Props): React.JSX.Element => {
     setShowPlaybackDetailsModal(true);
   };
   const recoveryLabels = playbackError ? serverLabels(streamData ?? []) : [];
-  const actionBottom = portraitPlayback
+  const actionBottom = isTV && showControls
+    ? Math.max(95, tvTimelineInset + 12)
+    : portraitPlayback
     ? Math.max(95, Math.ceil(10 + bottomControlHeight + 40 * controlStyle.scale))
     : 95;
   const compactSettingsTab = activeTab === 'speed' || activeTab === 'sleep';
@@ -4201,9 +4239,9 @@ const Player = ({route}: Props): React.JSX.Element => {
         <VideoPlayer {...videoPlayerProps} controlAppearance={controlStyle} subtitleStyle={playbackSubtitleStyle} nativeVideoViewRef={nativeVideoViewRef} headerStatus={torrentHeaderStatus} headerRightInset={portraitPlayback ? 0 : toolbarHeaderInset} onHeaderLayout={portraitPlayback ? measurePortraitHeader : undefined} playbackSuspended={editingControls} controlScale={controlStyle.scale} seekbarScale={controlStyle.seekbarScale} ambientVideoSize={loadedVideoSize} ambientDisabled={isCasting} />
       ) : (
         <View className="flex-1 justify-center items-center">
-          <Animated.View style={[loadingContainerStyle]}>
+          <View>
             <AnimatedHourglass sandColor={hourglassSandColor} />
-          </Animated.View>
+          </View>
           {isTV ? (
             <TVFocusPressable
               hasTVPreferredFocus={!showSettings}
@@ -4253,21 +4291,16 @@ const Player = ({route}: Props): React.JSX.Element => {
         </View>
       )}
 
-      {isTV &&
-        !isCasting &&
-        !streamLoading &&
-        !isPlayerLocked &&
-        !showSettings &&
-        !showEpisodeSidebar &&
-        !autoNextVisible &&
-        !showControls && (
+      {showTVPlaybackSurface && (
+        <>
           <Pressable
             ref={videoSurfaceTVRef}
             accessibilityRole="button"
             accessibilityLabel="Video. Select to show controls. Left and right skip ten seconds."
-            hasTVPreferredFocus
-            focusable
-            isTVSelectable
+            hasTVPreferredFocus={tvSurfaceActive}
+            focusable={tvSurfaceActive}
+            isTVSelectable={tvSurfaceActive}
+            pointerEvents={tvSurfaceActive ? 'auto' : 'none'}
             onPress={showTVControls}
             style={{
               position: 'absolute',
@@ -4276,35 +4309,28 @@ const Player = ({route}: Props): React.JSX.Element => {
               left: 0,
               right: 0,
               zIndex: 40,
+              display: tvSurfaceActive ? 'flex' : 'none',
             }}
           />
-        )}
-
-      {isTV &&
-        !isCasting &&
-        !streamLoading &&
-        !isPlayerLocked &&
-        !showSettings &&
-        !showEpisodeSidebar &&
-        showControls && (
-          <>
-            <TVFocusPressable
-              ref={playPauseTVRef}
-              focusRadius={40 * controlStyle.scale}
-              focusWidth={3}
-              onLayout={() =>
-                setPlayPauseTVHandle(findNodeHandle(playPauseTVRef.current))
-              }
-              nextFocusLeft={playPauseTVHandle ?? undefined}
-              nextFocusRight={playPauseTVHandle ?? undefined}
-              nextFocusUp={topControlTVHandle ?? undefined}
-              nextFocusDown={timelineFocusHandle ?? undefined}
-              accessibilityRole="button"
-              accessibilityLabel={isPaused ? 'Play video' : 'Pause video'}
-              hasTVPreferredFocus
-              {...getTVFocusProps('play_pause')}
-              onPress={() => setIsPaused(previous => !previous)}
-              style={{
+          <TVFocusPressable
+            ref={playPauseTVRef}
+            focusRadius={40 * controlStyle.scale}
+            focusWidth={3}
+            onLayout={() =>
+              setPlayPauseTVHandle(findNodeHandle(playPauseTVRef.current))
+            }
+            nextFocusLeft={playPauseTVHandle ?? undefined}
+            nextFocusRight={playPauseTVHandle ?? undefined}
+            nextFocusUp={topControlTVHandle ?? undefined}
+            nextFocusDown={timelineFocusHandle ?? undefined}
+            accessibilityRole="button"
+            accessibilityLabel={isPaused ? 'Play video' : 'Pause video'}
+            hasTVPreferredFocus={showControls}
+            pointerEvents={showControls ? 'auto' : 'none'}
+            {...getTVFocusProps('play_pause')}
+            onPress={() => setIsPaused(previous => !previous)}
+            style={[
+              {
                 position: 'absolute',
                 alignSelf: 'center',
                 top: '40%',
@@ -4318,91 +4344,33 @@ const Player = ({route}: Props): React.JSX.Element => {
                 backgroundColor: 'rgba(0,0,0,0.45)',
                 opacity: controlStyle.controlOpacity,
                 zIndex: 65,
-              }}>
-              <MaterialIcons
-                name={isPaused ? 'play-arrow' : 'pause'}
-                size={44 * controlStyle.scale}
-                color="white"
-              />
-            </TVFocusPressable>
-            <TVFocusPressable
-              ref={timelineRef}
-              focusWidth={2}
-              onLayout={() =>
-                setTimelineFocusHandle(findNodeHandle(timelineRef.current))
-              }
-              nextFocusLeft={timelineFocusHandle ?? undefined}
-              nextFocusRight={timelineFocusHandle ?? undefined}
-              nextFocusUp={playPauseTVHandle ?? undefined}
-              nextFocusDown={bottomControlTVHandle ?? undefined}
-              accessibilityRole="adjustable"
-              accessibilityLabel={playbackWindow.isLive ? (playbackWindow.canSeek ? "Live DVR timeline. Left and right preview, select seeks or returns to live." : "LIVE. Seeking unavailable.") : "Video timeline. Left and right preview, select seeks, back cancels."}
-              accessibilityValue={{
-                text: playbackWindow.isLive ? liveTimeLabel(scrubPosition ?? currentPlaybackTime, playbackWindow) : `${formatTVTimelineTime(scrubPosition ?? currentPlaybackTime)} of ${
-                  videoPositionRef.current.duration > 0
-                    ? (showTimeRemaining
-                        ? `-${formatTVTimelineTime(Math.max(0, videoPositionRef.current.duration - (scrubPosition ?? currentPlaybackTime)))} remaining`
-                        : `${formatTVTimelineTime(videoPositionRef.current.duration)} total`)
-                    : 'unknown duration'
-                }`,
-              }}
-              {...getTVFocusProps('timeline')}
-              onPress={handleTimelinePress}
-              style={{
-                position: 'absolute',
-                left: '10%',
-                right: '10%',
-                bottom: 62 * controlStyle.scale,
-                padding: 12,
-                borderRadius: 12,
-                borderWidth: 2,
-                borderColor: 'transparent',
-                backgroundColor: 'rgba(20,20,20,0.65)',
-                opacity: controlStyle.controlOpacity,
-                zIndex: 65,
-              }}>
-              <View
-                style={{
-                  height: 5 * controlStyle.scale * controlStyle.seekbarScale,
-                  borderRadius: 3 * controlStyle.scale * controlStyle.seekbarScale,
-                  backgroundColor: 'rgba(255,255,255,0.35)',
-                }}>
-                <View
-                  style={{
-                    width: `${
-                      videoPositionRef.current.duration > 0
-                        ? Math.min(
-                            100,
-                            Math.max(
-                              0,
-                              (100 * (scrubPosition ?? currentPlaybackTime)) /
-                                videoPositionRef.current.duration,
-                            ),
-                          )
-                        : 0
-                    }%`,
-                    height: 5 * controlStyle.scale * controlStyle.seekbarScale,
-                    borderRadius: 3 * controlStyle.scale * controlStyle.seekbarScale,
-                    backgroundColor: primary,
-                  }}
-                />
-              </View>
-              {!playbackWindow.isLive && (
-              <Text style={{color: 'white', fontSize: 14 * controlStyle.scale, marginTop: 6, textAlign: 'center'}}>
-                {playbackWindow.isLive ? liveTimeLabel(scrubPosition ?? currentPlaybackTime, playbackWindow) : formatTVTimelineTime(scrubPosition ?? currentPlaybackTime)} /{' '}
-                {playbackWindow.isLive ? (playbackWindow.canSeek ? 'Go Live' : 'LIVE') : videoPositionRef.current.duration > 0
-                  ? (showTimeRemaining
-                      ? `-${formatTVTimelineTime(Math.max(0, videoPositionRef.current.duration - (scrubPosition ?? currentPlaybackTime)))}`
-                      : formatTVTimelineTime(videoPositionRef.current.duration))
-                  : '--:--'}
-                {scrubPosition !== null
-                  ? '  •  Select to seek · Back to cancel'
-                  : ''}
-              </Text>
-              )}
-            </TVFocusPressable>
-          </>
-        )}
+              },
+              !showControls && {display: 'none'},
+            ]}>
+            <MaterialIcons
+              name={isPaused ? 'play-arrow' : 'pause'}
+              size={44 * controlStyle.scale}
+              color="white"
+            />
+          </TVFocusPressable>
+          <TVPlayerTimeline
+            visible={showControls}
+            clock={clock}
+            window={playbackWindow}
+            scrubPosition={scrubPosition}
+            showTimeRemaining={showTimeRemaining}
+            appearance={controlStyle}
+            primary={primary}
+            handle={timelineFocusHandle}
+            onHandle={setTimelineFocusHandle}
+            onTopInset={setTVTimelineInset}
+            nextUp={playPauseTVHandle}
+            nextDown={bottomControlTVHandle}
+            focusProps={getTVFocusProps('timeline')}
+            onPress={handleTimelinePress}
+          />
+        </>
+      )}
 
       {/* Full-screen overlay to detect taps when locked */}
       {!isCasting && isPlayerLocked && (
@@ -4454,7 +4422,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                 </TVFocusPressable>
               )}
               <HdrBadge videoView={nativeVideoViewRef} source={String(videoPlayerProps.source?.uri || '')}
-                suspended={streamLoading || editingControls || isPlayerLocked} scale={controlStyle.scale}
+                suspended={streamLoading || editingControls || isPlayerLocked || !showControls} scale={controlStyle.scale}
                 backgroundOpacity={controlStyle.backgroundOpacity} controlOpacity={controlStyle.controlOpacity}
                 onOpenDetails={Platform.OS === 'ios' ? showPlaybackDetails : undefined} onWidthChange={setHdrWidth} onInteract={() => setShowControls(true)} />
             {toolbarControls.some(control => control.visible) ? (
@@ -4537,24 +4505,26 @@ const Player = ({route}: Props): React.JSX.Element => {
       )}
 
       {/* Toast message */}
-      <Animated.View
-        style={[toastStyle]}
-        pointerEvents="none"
-        className="absolute w-full top-12 justify-center items-center px-4">
-        <View
-          style={{
-            backgroundColor: 'rgba(18, 18, 22, 0.88)',
-            borderColor: 'rgba(255, 255, 255, 0.14)',
-            borderWidth: 1,
-            borderRadius: 999,
-            paddingHorizontal: 16,
-            paddingVertical: 8,
-          }}>
-          <Text className="text-white text-sm font-semibold">
-            {toastMessage}
-          </Text>
-        </View>
-      </Animated.View>
+      {(toastMounted || showToast) && Boolean(toastMessage) && (
+        <Animated.View
+          style={isLowMemoryTV ? undefined : toastStyle}
+          pointerEvents="none"
+          className="absolute w-full top-12 justify-center items-center px-4">
+          <View
+            style={{
+              backgroundColor: 'rgba(18, 18, 22, 0.88)',
+              borderColor: 'rgba(255, 255, 255, 0.14)',
+              borderWidth: 1,
+              borderRadius: 999,
+              paddingHorizontal: 16,
+              paddingVertical: 8,
+            }}>
+            <Text className="text-white text-sm font-semibold">
+              {toastMessage}
+            </Text>
+          </View>
+        </Animated.View>
+      )}
 
       {/* Settings Modal */}
       {showPlayerSettings && (
@@ -4970,7 +4940,8 @@ const Player = ({route}: Props): React.JSX.Element => {
       )}
 
       {/* Episode Sidebar Drawer */}
-      {!isCasting &&
+      {episodeSidebarMounted &&
+        !isCasting &&
         !streamLoading &&
         !isPlayerLocked &&
         hasMultipleEpisodes && (
@@ -5108,8 +5079,8 @@ const Player = ({route}: Props): React.JSX.Element => {
                   keyExtractor={(item, index) =>
                     item?.id || item?.link || item?.sourceLink || String(index)
                   }
-                  initialNumToRender={isTV ? 20 : 10}
-                  maxToRenderPerBatch={10}
+                  initialNumToRender={isTV ? 10 : 8}
+                  maxToRenderPerBatch={6}
                   windowSize={5}
                   contentContainerStyle={{
                     paddingVertical: 8,

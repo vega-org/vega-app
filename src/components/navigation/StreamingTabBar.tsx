@@ -41,6 +41,9 @@ interface TabButtonProps {
   isNavigationRail: boolean;
   showLabels: boolean;
   colors: any;
+  railFocusHandle: number | null;
+  onFocus?: () => void;
+  onBlur?: () => void;
   onPress: () => void;
   onLongPress: () => void;
 }
@@ -51,11 +54,7 @@ import useTVNavigationStore, {
   selectRailFocusHandle,
 } from '../../lib/zustand/tvNavigationStore';
 
-const useRailFocusHandle = isTV
-  ? () => useTVNavigationStore(selectRailFocusHandle)
-  : () => null;
-
-const StreamingTabButton = ({
+const StreamingTabButton = React.memo(({
   routeKey,
   isFocused,
   isFirst,
@@ -66,11 +65,13 @@ const StreamingTabButton = ({
   isNavigationRail,
   showLabels,
   colors,
+  railFocusHandle,
+  onFocus,
+  onBlur,
   onPress,
   onLongPress,
 }: TabButtonProps) => {
   const focusBorderColor = useTVFocusBorderColor();
-  const railFocusHandle = useRailFocusHandle();
   const tabRef = React.useRef<View>(null);
   const [tabHandle, setTabHandle] = useState<number | null>(null);
 
@@ -91,6 +92,8 @@ const StreamingTabButton = ({
         key={routeKey}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel || label}
+        onFocus={onFocus}
+        onBlur={onBlur}
         onPress={onPress}
         onLongPress={onLongPress}
         focusScale={1.08}
@@ -217,7 +220,7 @@ const StreamingTabButton = ({
       ) : null}
     </TouchableOpacity>
   );
-};
+});
 
 const getTabLabel = (
   descriptors: BottomTabBarProps['descriptors'],
@@ -255,8 +258,42 @@ const StreamingTabBar = ({
   const bottomBarPadding = Math.max(insets.bottom, 8);
   const activeTabKey = state.routes[state.index]?.key ?? null;
   const activeSubpage = useTabVisibilityStore(s => activeTabKey ? s.subpages[activeTabKey] : undefined);
+  const [railHasFocus, setRailHasFocus] = useState(false);
+  const railBlurTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Subscribe to the active screen's focus handle only while focus sits on the
+  // rail so D-pad moves inside the content pane do not re-render the rail.
+  const railFocusHandle = useTVNavigationStore(s =>
+    isTV && railHasFocus ? selectRailFocusHandle(s) : null,
+  );
   const stateRef = React.useRef(state);
   const navigationRef = React.useRef(navigation);
+
+  React.useEffect(
+    () => () => {
+      if (railBlurTimerRef.current) {
+        clearTimeout(railBlurTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const handleRailFocus = React.useCallback(() => {
+    if (railBlurTimerRef.current) {
+      clearTimeout(railBlurTimerRef.current);
+      railBlurTimerRef.current = null;
+    }
+    setRailHasFocus(true);
+  }, []);
+
+  const handleRailBlur = React.useCallback(() => {
+    if (railBlurTimerRef.current) {
+      clearTimeout(railBlurTimerRef.current);
+    }
+    railBlurTimerRef.current = setTimeout(() => {
+      railBlurTimerRef.current = null;
+      setRailHasFocus(false);
+    }, 50);
+  }, []);
 
   React.useLayoutEffect(() => {
     stateRef.current = state;
@@ -361,6 +398,9 @@ const StreamingTabBar = ({
         isNavigationRail={isNavigationRail}
         showLabels={showLabels}
         colors={colors}
+        railFocusHandle={railFocusHandle}
+        onFocus={isTV ? handleRailFocus : undefined}
+        onBlur={isTV ? handleRailBlur : undefined}
         onPress={() => activateTab(index)}
         onLongPress={() =>
           navigation.emit({type: 'tabLongPress', target: route.key})

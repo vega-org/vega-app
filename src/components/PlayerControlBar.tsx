@@ -12,6 +12,7 @@ import {
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {isTV} from '../lib/tv/constants';
+import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {readableOnColor} from '../theme/seeds';
 import TVFocusPressable from './tv/TVFocusPressable';
 import {PlayerControlId} from '../lib/player/controlLayout';
@@ -204,6 +205,7 @@ export default function PlayerControlBar({
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
         bounces={false}
+        scrollAnimationEnabled={tvScrollAnimationEnabled}
         style={compact ? {flexGrow: 0} : {width: '100%'}}
         contentContainerStyle={{
           alignItems: 'center',

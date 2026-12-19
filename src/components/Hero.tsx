@@ -651,14 +651,45 @@ const Hero = memo(
         ? colors.primary
         : searchButtonColor;
 
-    return (
-      <GestureDetector gesture={swipeGesture}>
-        <View
-          style={{
-            backgroundColor: ambientBackdrop ? 'transparent' : fadeColor,
-            height: HERO_HEIGHT,
-            overflow: 'hidden',
-          }}>
+    const heroContent = (
+      <View
+        style={{
+          backgroundColor: ambientBackdrop ? 'transparent' : fadeColor,
+          height: HERO_HEIGHT,
+          overflow: 'hidden',
+        }}>
+        {isTV ? (
+          <View style={{position: 'absolute', inset: 0}}>
+            {!imageUri || failedImageUri === imageUri ? (
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: colors.surfaceContainer,
+                }}
+              />
+            ) : !artworkReady ? null : (
+              <View
+                key={`hero-image-${imageUri}-${posterLike ? 'blur' : 'sharp'}`}
+                style={{flex: 1}}>
+                <Image
+                  source={imageSource}
+                  onLoad={updateSearchButtonColor}
+                  onError={() => {
+                    setFailedImageUri(imageUri);
+                  }}
+                  resizeMode="cover"
+                  resizeMethod="resize"
+                  blurRadius={posterLike ? 20 : 0}
+                  style={{
+                    flex: 1,
+                    opacity: posterLike ? 0.55 : 1,
+                    width: '100%',
+                  }}
+                />
+              </View>
+            )}
+          </View>
+        ) : (
           <Animated.View style={[{position: 'absolute', inset: 0}, dragStyle]}>
             {!imageUri || failedImageUri === imageUri ? (
               <View
@@ -690,6 +721,7 @@ const Hero = memo(
               </Animated.View>
             )}
           </Animated.View>
+        )}
 
           {ambientBackdrop ? (
             <AmbientHeroScrim
@@ -707,10 +739,10 @@ const Hero = memo(
           {showPoster ? (
             // The sharp poster sits over its blurred copy, between the top
             // buttons and the title block, never behind the text.
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                {
+            isTV ? (
+              <View
+                pointerEvents="none"
+                style={{
                   alignItems: 'center',
                   justifyContent: 'center',
                   bottom: posterBottom,
@@ -718,27 +750,57 @@ const Hero = memo(
                   position: 'absolute',
                   right: 0,
                   top: posterTop,
-                },
-                dragStyle,
-              ]}>
-              <Animated.View
-                key={`poster-${imageUri}`}
-                entering={FadeIn.duration(450)}
-                style={{
-                  width: posterSize.width,
-                  height: posterSize.height,
-                  borderRadius: 12,
-                  elevation: 12,
-                  overflow: 'hidden',
                 }}>
-                <Image
-                  source={imageSource}
-                  resizeMode="contain"
-                  resizeMethod="resize"
-                  style={{height: '100%', width: '100%'}}
-                />
+                <View
+                  key={`poster-${imageUri}`}
+                  style={{
+                    width: posterSize.width,
+                    height: posterSize.height,
+                    borderRadius: 12,
+                    overflow: 'hidden',
+                  }}>
+                  <Image
+                    source={imageSource}
+                    resizeMode="contain"
+                    resizeMethod="resize"
+                    style={{height: '100%', width: '100%'}}
+                  />
+                </View>
+              </View>
+            ) : (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    bottom: posterBottom,
+                    left: 0,
+                    position: 'absolute',
+                    right: 0,
+                    top: posterTop,
+                  },
+                  dragStyle,
+                ]}>
+                <Animated.View
+                  key={`poster-${imageUri}`}
+                  entering={FadeIn.duration(450)}
+                  style={{
+                    width: posterSize.width,
+                    height: posterSize.height,
+                    borderRadius: 12,
+                    elevation: 12,
+                    overflow: 'hidden',
+                  }}>
+                  <Image
+                    source={imageSource}
+                    resizeMode="contain"
+                    resizeMethod="resize"
+                    style={{height: '100%', width: '100%'}}
+                  />
+                </Animated.View>
               </Animated.View>
-            </Animated.View>
+            )
           ) : null}
 
           {!externalControls && <TVFocusGuide
@@ -784,10 +846,14 @@ const Hero = memo(
           </TVFocusGuide>}
 
           <Animated.View
-            entering={FadeInDown.delay(100)
-              .springify()
-              .damping(18)
-              .stiffness(180)}
+            entering={
+              isTV
+                ? undefined
+                : FadeInDown.delay(100)
+                    .springify()
+                    .damping(18)
+                    .stiffness(180)
+            }
             onLayout={event =>
               setContentHeight(event.nativeEvent.layout.height)
             }
@@ -801,7 +867,7 @@ const Hero = memo(
             {textReady ? (
               <Animated.View
                 key={hero?.link || 'empty'}
-                entering={FadeIn.duration(350)}
+                entering={isTV ? undefined : FadeIn.duration(350)}
                 style={{alignItems: 'center', width: '100%'}}>
                 {heroData?.logo && !logoFailed ? (
                   <Image
@@ -1103,9 +1169,14 @@ const Hero = memo(
 
           {/* Full-screen Search Overlay with Auto-completion Suggestions */}
 {!externalControls && <HomeProviderSearch searchActive={searchActive} setSearchActive={setSearchActive} />}
-        </View>
-      </GestureDetector>
+      </View>
     );
+
+    if (isTV) {
+      return heroContent;
+    }
+
+    return <GestureDetector gesture={swipeGesture}>{heroContent}</GestureDetector>;
   },
 );
 

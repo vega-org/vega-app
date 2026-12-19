@@ -26,17 +26,32 @@ export const setExternalPlayerProxyEnabled = async (enabled: boolean) => {
 export const syncDohSettings = async () => {
   if (Platform.OS !== 'android' || !DohModule) return;
 
-  await DohModule.setWebViewProxyEnabled?.(
-    settingsStorage.isWebViewProxyEnabled(),
-  );
-  await DohModule.setExternalPlayerProxyEnabled?.(
-    settingsStorage.isExternalPlayerProxyEnabled(),
-  );
-
+  const webViewProxyEnabled = settingsStorage.isWebViewProxyEnabled();
+  const externalPlayerProxyEnabled =
+    settingsStorage.isExternalPlayerProxyEnabled();
   const enabled = settingsStorage.isDohEnabled();
   const provider = settingsStorage.getDohProvider();
+  const effectiveEnabled = enabled && provider !== 'off';
+  const customUrl =
+    effectiveEnabled && provider === 'custom'
+      ? settingsStorage.getDohCustomUrl() || null
+      : null;
 
-  if (!enabled || provider === 'off') {
+  if (typeof DohModule.configure === 'function') {
+    await DohModule.configure(
+      effectiveEnabled,
+      provider,
+      customUrl,
+      webViewProxyEnabled,
+      externalPlayerProxyEnabled,
+    );
+    return;
+  }
+
+  await DohModule.setWebViewProxyEnabled?.(webViewProxyEnabled);
+  await DohModule.setExternalPlayerProxyEnabled?.(externalPlayerProxyEnabled);
+
+  if (!effectiveEnabled) {
     await DohModule.setEnabled(false);
     return;
   }
@@ -44,7 +59,6 @@ export const syncDohSettings = async () => {
   await DohModule.setEnabled(true);
 
   if (provider === 'custom') {
-    const customUrl = settingsStorage.getDohCustomUrl();
     if (customUrl) {
       await DohModule.setCustomUrl(customUrl);
     }

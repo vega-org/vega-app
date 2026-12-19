@@ -1,3 +1,4 @@
+import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
@@ -39,7 +40,9 @@ interface ContinueWatchingCardProps {
   onLongPress: (item: ContinueWatchingItem) => void;
 }
 
-const ContinueWatchingCard = ({
+const ContinueWatchingSeparator = () => <View style={{width: 14}} />;
+
+const ContinueWatchingCard = React.memo(({
   item,
   width = 124,
   selected = false,
@@ -91,7 +94,7 @@ const ContinueWatchingCard = ({
       </View>
     </View>
   );
-};
+});
 
 const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
   const colors = useM3Colors();
@@ -435,9 +438,10 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
 
       <TVFocusGuide autoFocus={true}>
         <FlatList
-          initialNumToRender={isTV ? 10 : 6}
-          windowSize={isTV ? 21 : 5}
-          maxToRenderPerBatch={8}
+          scrollAnimationEnabled={tvScrollAnimationEnabled}
+          initialNumToRender={isTV ? 7 : 6}
+          windowSize={3}
+          maxToRenderPerBatch={4}
           horizontal
           data={items}
           keyExtractor={item => item.id}
@@ -448,7 +452,7 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
             paddingHorizontal: 20,
             overflow: 'visible',
           }}
-          ItemSeparatorComponent={() => <View style={{width: 14}} />}
+          ItemSeparatorComponent={ContinueWatchingSeparator}
           renderItem={({item}) => (
             <ContinueWatchingCard
               item={item}

@@ -1,3 +1,4 @@
+import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import ScreenSafeArea from '../components/ui/ScreenSafeArea';
 import { Animated, Pressable, View, useWindowDimensions } from 'react-native';
 import React, { useEffect, useState, useRef, useMemo, useCallback, memo } from 'react';
@@ -511,6 +512,7 @@ const ScrollList = ({ route }: Props): React.ReactElement => {
       </View>
       <View className="flex-1 w-full">
         <FlashList
+          scrollAnimationEnabled={tvScrollAnimationEnabled}
           ListFooterComponent={
             <View className={posts.length > 0 && isLoading ? 'mb-16' : ''}>
               {posts.length > 0 && isLoading
