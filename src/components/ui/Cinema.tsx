@@ -37,7 +37,7 @@ export function RoundAction({
   size?: number;
   solid?: boolean;
 }) {
-  const glyph = icon === 'plus' || icon === 'check';
+  const glyph = icon === 'plus' || icon === 'check' || icon === 'chevron-left';
   const names: Partial<
     Record<typeof icon, React.ComponentProps<typeof Ionicons>['name']>
   > = {
@@ -65,7 +65,7 @@ export function RoundAction({
         borderRadius: size / 2,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: solid ? '#1C1C1E' : 'rgba(66,66,70,0.70)',
+        backgroundColor: solid ? (icon === 'chevron-left' ? '#0D0D0F' : '#1C1C1E') : 'rgba(66,66,70,0.70)',
         overflow: 'hidden',
         borderColor: '#FFFFFF26',
         borderWidth: StyleSheet.hairlineWidth,

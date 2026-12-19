@@ -20,6 +20,8 @@ import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.lightweightLiquidGlass
 import com.music.bitchord.ui.components.liquidGlassRim
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.icons.SfIcons
+import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.screens.RowDivider
 import com.music.bitchord.ui.screens.SettingsGroup
 import com.music.bitchord.ui.screens.SettingsRow
@@ -65,18 +67,6 @@ private val BitChordTypography = Typography(
     labelSmall = TextStyle(fontWeight = FontWeight.W600, fontSize = 11.sp),
 )
 
-@Composable
-private fun BitChordSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                checkedBorderColor = MaterialTheme.colorScheme.primary,
-            ),
-        )
-}
-
 class ChromeModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("VegaChrome")
@@ -95,20 +85,21 @@ private fun glyph(name: String) = when (name) {
     "home" -> BitChordIcons.Home
     "watchlist" -> BitChordIcons.TabLibrary
     "search" -> BitChordIcons.TabSearch
-    "download" -> BitChordIcons.Download
-    "downloadSetting" -> Icons.Rounded.ArrowCircleDown
+    "chevron-left" -> SfIcons.ArrowBack
+    "download" -> SfIcons.Download
+    "downloadSetting" -> SfIcons.Download
     "plus" -> BitChordIcons.Plus
     "check" -> BitChordIcons.Check
     "play" -> BitChordIcons.Play
     "performance" -> BitChordIcons.Performance
-    "playback" -> Icons.Rounded.PlayCircleOutline
-    "appearance" -> Icons.Rounded.Brush
-    "providers" -> Icons.Rounded.Extension
-    "follow" -> Icons.Rounded.NotificationsNone
-    "preferences" -> Icons.Rounded.Videocam
-    "data" -> Icons.Rounded.Storage
-    "about" -> Icons.Rounded.Info
-    "subtitles" -> Icons.Rounded.Subtitles
+    "playback" -> SfIcons.PlayCircle
+    "appearance" -> SfIcons.Appearance
+    "providers" -> SfIcons.Extension
+    "follow" -> SfIcons.Star
+    "preferences" -> SfIcons.Video
+    "data" -> SfIcons.Storage
+    "about" -> SfIcons.Info
+    "subtitles" -> SfIcons.Translate
     else -> Icons.Rounded.Settings
 }
 
@@ -147,7 +138,9 @@ class ChromeView(context: Context, appContext: AppContext) : ExpoView(context, a
                 MaterialTheme(colorScheme = scheme, typography = BitChordTypography) {
                     when (kind) {
                         // The full VEGA row owns input, haptics and accessibility.
-                        "switch" -> BitChordSwitch(checked) { onChoose(mapOf("index" to if (it) 1 else 0)) }
+                        "switch" -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            IosSwitch(checked = checked, onCheckedChange = null)
+                        }
                         "" -> Unit
                         "rows" -> SettingsGroup(topSpacing = 0.dp) {
                             labels.forEachIndexed { index, label ->

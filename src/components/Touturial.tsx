@@ -240,6 +240,7 @@ const Tutorial = () => {
           }}
           disabled={installing}
           accessibilityRole="button"
+          accessibilityLabel="Install MovieBox Web"
           style={{
             borderRadius: 26,
             backgroundColor: colors.onBackground,
@@ -258,6 +259,7 @@ const Tutorial = () => {
         </TouchableOpacity>
         <TouchableOpacity
           accessibilityRole="button"
+          accessibilityLabel="Install Cloud Providers"
           onPress={handleGoToExtensions}
           disabled={installing}
           style={{
@@ -282,6 +284,7 @@ const Tutorial = () => {
           <TouchableOpacity
             hitSlop={8}
             accessibilityRole="button"
+            accessibilityLabel="Play local file"
             onPress={handlePlayLocalFile}>
             <Text style={{fontSize: 15, color: colors.onSurfaceVariant}}>
               Play local file
@@ -290,6 +293,7 @@ const Tutorial = () => {
           <TouchableOpacity
             hitSlop={8}
             accessibilityRole="button"
+            accessibilityLabel="Import local media"
             onPress={handleImportLocalMedia}>
             <Text style={{fontSize: 15, color: colors.onSurfaceVariant}}>
               Import local media

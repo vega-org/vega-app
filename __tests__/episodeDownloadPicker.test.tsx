@@ -60,7 +60,9 @@ it('samples once and only enqueues episodes matching the selected stream', async
     });
   };
   await press('Download episodes');
+  await press('Quality');
   await press('720p');
+  await press('Language');
   await press('English');
   await press('Select all');
   expect(fetchStreams).toHaveBeenCalledTimes(1);

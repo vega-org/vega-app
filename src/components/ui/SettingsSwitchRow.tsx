@@ -63,7 +63,7 @@ const SettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(({
         kind="switch"
         light={isLightHex(colors.background)}
         checked={value}
-        style={{width: 52, height: 48}}
+        style={{width: 64, height: 48}}
       />
     </View>
   ) : (

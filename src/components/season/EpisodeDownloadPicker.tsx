@@ -149,6 +149,7 @@ export default function EpisodeDownloadPicker({
                 return (
                   <Pressable
                     key={key}
+                    accessibilityLabel={key}
                     accessibilityRole="button"
                     accessibilityState={{
                       expanded: menu === key,
