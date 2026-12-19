@@ -1,5 +1,5 @@
 export type ExternalListService = 'trakt' | 'myanimelist' | 'anilist';
-export type ExternalItemSource = ExternalListService | 'tmdb';
+export type ExternalItemSource = ExternalListService | 'tmdb' | 'provider';
 
 export interface ExternalListItem {
   key: string;
@@ -18,6 +18,17 @@ export interface ExternalListItem {
   url?: string;
   imdbId?: string;
   tmdbId?: number;
+  anilistId?: number;
+  malId?: number;
+  background?: string;
+  logo?: string;
+  description?: string;
+  genres?: string[];
+  providerValue?: string;
+  providerName?: string;
+  directProvider?: boolean;
+  providerLink?: string;
+  providerItemId?: string;
   updatedAt?: number;
 }
 
@@ -88,6 +99,9 @@ export interface ExternalListRouteContext {
   url?: string;
   imdbId?: string;
   tmdbId?: number;
+  anilistId?: number;
+  malId?: number;
+  providerName?: string;
 }
 
 export function externalServiceLabel(service: ExternalItemSource): string {
@@ -100,6 +114,8 @@ export function externalServiceLabel(service: ExternalItemSource): string {
       return 'MyAnimeList';
     case 'anilist':
       return 'AniList';
+    case 'provider':
+      return 'Catalog';
   }
 }
 
@@ -215,5 +231,8 @@ export function toExternalRouteContext(item: ExternalListItem): ExternalListRout
     url: item.url,
     imdbId: item.imdbId,
     tmdbId: item.tmdbId,
+    anilistId: item.anilistId,
+    malId: item.malId,
+    providerName: item.providerName,
   };
 }

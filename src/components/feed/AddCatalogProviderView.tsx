@@ -2,12 +2,14 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 import type {FeedCatalogDraft} from '../../lib/feed/feedTypes';
-import {useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
+import {useCatalogInstalledProviders} from '../../lib/hooks/useVisibleProviders';
+import {isCatalogOnlyProvider} from '../../lib/providers/capabilities';
 import type {Catalog} from '../../lib/providers/types';
 import {providerManager} from '../../lib/services/ProviderManager';
 import type {ProviderExtension} from '../../lib/storage/extensionStorage';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../theme/M3PaletteContext';
+import ProviderCatalogBadge from '../ProviderCatalogBadge';
 import ProviderIcon from '../ProviderIcon';
 import {TVFocusable} from '../tv';
 import LoadingIndicator from '../ui/LoadingIndicator';
@@ -24,7 +26,7 @@ const AddCatalogProviderView = ({
 }: AddCatalogProviderViewProps) => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
-  const visibleProviders = useVisibleInstalledProviders();
+  const visibleProviders = useCatalogInstalledProviders();
 
   const [selectedProvider, setSelectedProvider] = useState<ProviderExtension>();
   const [loading, setLoading] = useState(false);
@@ -82,6 +84,7 @@ const AddCatalogProviderView = ({
     categoryType: 'catalog' | 'genre',
   ) => {
     if (!selectedProvider) return;
+    const catalogOnly = isCatalogOnlyProvider(selectedProvider);
     onSelectDraft({
       name: `${selectedProvider.display_name} · ${entry.title}`,
       service: 'provider',
@@ -92,6 +95,10 @@ const AddCatalogProviderView = ({
         providerIcon: selectedProvider.icon || undefined,
         filter: entry.filter,
         categoryType,
+        ...(catalogOnly ? {catalogOnly: true} : {}),
+        ...(entry.hero ? {hero: true} : {}),
+        ...(entry.filters ? {filterConfig: entry.filters} : {}),
+        ...(entry.customFilters?.length ? {customFilters: entry.customFilters} : {}),
       },
     });
   };
@@ -174,17 +181,22 @@ const AddCatalogProviderView = ({
               color={colors.onSecondaryContainer}
             />
             <View style={{flex: 1}}>
-              <AppText
-                role="bodyLarge"
-                numberOfLines={1}
-                style={{color: colors.onSurface}}>
-                {provider.display_name}
-              </AppText>
+              <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                <AppText
+                  role="bodyLarge"
+                  numberOfLines={1}
+                  style={{color: colors.onSurface, flexShrink: 1}}>
+                  {provider.display_name}
+                </AppText>
+                {isCatalogOnlyProvider(provider) ? <ProviderCatalogBadge /> : null}
+              </View>
               <AppText
                 role="bodySmall"
                 numberOfLines={1}
                 style={{color: colors.onSurfaceVariant}}>
-                Catalogs & genres
+                {isCatalogOnlyProvider(provider)
+                  ? 'Catalog extension'
+                  : 'Catalogs & genres'}
               </AppText>
             </View>
             <MaterialCommunityIcons

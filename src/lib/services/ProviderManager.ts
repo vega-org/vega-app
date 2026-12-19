@@ -8,6 +8,7 @@ import {
   EpisodeLink,
   Info,
   Post,
+  ProviderDetails,
   Stream,
   SettingsField,
 } from '../providers/types';
@@ -115,6 +116,15 @@ export class ProviderManager {
     return code
       ? {code, author: providerAuthor(module?.sourceAuthor)}
       : undefined;
+  }
+
+  private getPostsOrCatalogModule(
+    providerValue: string,
+  ): ProviderCode | undefined {
+    return (
+      this.getModule(providerValue, 'posts') ??
+      this.getModule(providerValue, 'catalog')
+    );
   }
 
   private executeModule<T>(
@@ -282,16 +292,18 @@ export class ProviderManager {
   getPosts = async ({
     filter,
     page,
+    filters,
     providerValue,
     signal,
   }: {
     filter: string;
     page: number;
+    filters?: Record<string, unknown>;
     providerValue: string;
     signal: AbortSignal;
   }): Promise<Post[]> => {
     throwIfProviderAborted(signal);
-    const getPostsModule = this.getModule(providerValue, 'posts');
+    const getPostsModule = this.getPostsOrCatalogModule(providerValue);
     if (!getPostsModule) {
       throw new Error(`No posts module found for provider: ${providerValue}`);
     }
@@ -300,7 +312,12 @@ export class ProviderManager {
         getPostsModule,
         providerValue,
         'getPosts',
-        {filter, page, providerValue},
+        {
+          filter,
+          page,
+          providerValue,
+          ...(filters && Object.keys(filters).length > 0 ? {filters} : {}),
+        },
         signal,
       );
       return this.requireArray<Post>(posts, providerValue, 'getPosts');
@@ -317,6 +334,46 @@ export class ProviderManager {
       );
     }
   };
+  getDetails = async ({
+    id,
+    link,
+    providerValue,
+    signal,
+  }: {
+    id?: string;
+    link?: string;
+    providerValue: string;
+    signal?: AbortSignal;
+  }): Promise<ProviderDetails | undefined> => {
+    throwIfProviderAborted(signal);
+    const candidates = [
+      this.getModule(providerValue, 'catalog'),
+      this.getModule(providerValue, 'posts'),
+    ].filter((mod): mod is ProviderCode => Boolean(mod));
+    for (const mod of candidates) {
+      try {
+        const result = await this.executeModule<ProviderDetails | undefined>(
+          mod,
+          providerValue,
+          'getDetails',
+          {id, link, providerValue},
+          signal,
+        );
+        if (result && typeof result === 'object') {
+          return result;
+        }
+        return undefined;
+      } catch (error) {
+        throwIfProviderAborted(signal);
+        const msg = getErrorMessage(error, '');
+        if (/does not export getDetails/i.test(msg)) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    return undefined;
+  };
   getSearchPosts = async ({
     searchQuery,
     page,
@@ -329,7 +386,7 @@ export class ProviderManager {
     signal: AbortSignal;
   }): Promise<Post[]> => {
     throwIfProviderAborted(signal);
-    const getPostsModule = this.getModule(providerValue, 'posts');
+    const getPostsModule = this.getPostsOrCatalogModule(providerValue);
     if (!getPostsModule) {
       throw new Error(`No posts module found for provider: ${providerValue}`);
     }

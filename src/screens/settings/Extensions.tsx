@@ -29,6 +29,11 @@ import {settingsStorage} from '../../lib/storage';
 import ProviderSourceManager from './components/ProviderSourceManager';
 import ProviderCard, {ProviderTestStatus} from './components/ProviderCard';
 import {isProviderVisible} from '../../lib/hooks/useVisibleProviders';
+import {
+  canBrowseProviderOnHome,
+  hasProviderCapability,
+  isCatalogOnlyProvider,
+} from '../../lib/providers/capabilities';
 import {deprecatedProviderKeys} from '../../lib/providers/deprecatedProviders';
 import {getProviderSourceDisplayName} from '../../lib/providers/providerSources';
 import {isLocalFileSourceUrl} from '../../lib/services/localProviderBundle';
@@ -390,9 +395,10 @@ const Extensions = ({navigation, route}: Props) => {
         currentProvider.source?.author !== provider.source?.author;
 
       if (
-        !currentProvider?.value ||
-        !currentProviderIsInstalled ||
-        installedSameValueFromAnotherSource
+        canBrowseProviderOnHome(provider) &&
+        (!currentProvider?.value ||
+          !currentProviderIsInstalled ||
+          installedSameValueFromAnotherSource)
       ) {
         setActiveExtensionProvider(provider);
       }
@@ -424,13 +430,19 @@ const Extensions = ({navigation, route}: Props) => {
       activeExtensionProvider?.source?.author ===
         provider?.source?.author
     ) {
+      const fallbackHomeProvider = extensionStorage
+        .getInstalledProviders()
+        .find(canBrowseProviderOnHome);
       setActiveExtensionProvider(
-        extensionStorage.getInstalledProviders()[0] || {
+        fallbackHomeProvider || {
           value: '',
           display_name: '',
           source: {author: '', url: ''},
-          type: '',
+          type: 'global',
           version: '',
+          icon: '',
+          disabled: false,
+          installed: false,
         },
       );
     }
@@ -470,6 +482,9 @@ const Extensions = ({navigation, route}: Props) => {
         enableVibrateFallback: true,
         ignoreAndroidSystemSettings: false,
       });
+    }
+    if (!canBrowseProviderOnHome(provider)) {
+      return;
     }
     setActiveExtensionProvider(provider);
   };
@@ -528,11 +543,13 @@ const Extensions = ({navigation, route}: Props) => {
       );
     };
     try {
-      const result = await testProvider(
-        provider.value,
-        handleProgress,
-        controller.signal,
-      );
+      const catalogOnly = isCatalogOnlyProvider(provider);
+      const searchOnly = !hasProviderCapability(provider, 'catalog');
+      const result = catalogOnly || searchOnly
+        ? await testProvider(provider.value, handleProgress, controller.signal, {
+            catalogOnly, searchOnly,
+          })
+        : await testProvider(provider.value, handleProgress, controller.signal);
       if (controller.signal.aborted) return;
       const playableTitle =
         result.episode?.title || result.directLink?.title || 'Direct stream';
@@ -540,14 +557,20 @@ const Extensions = ({navigation, route}: Props) => {
         current
           ? {
               ...current,
-              resultMessage: [
-                `Provider: ${provider.display_name}`,
-                `Catalog: ${result.catalog.title}`,
-                `List: ${result.post.title}`,
-                `Metadata: ${result.metadata.title}`,
-                `Playback: ${playableTitle}`,
-                `Streams: ${result.streams.length}`,
-              ].join('\n'),
+              resultMessage: catalogOnly
+                ? [
+                    `Provider: ${provider.display_name} (Catalog)`,
+                    `Catalog: ${result.catalog.title}`,
+                    `List: ${result.post.title}`,
+                  ].join('\n')
+                : [
+                    `Provider: ${provider.display_name}`,
+                    `Catalog: ${result.catalog.title}`,
+                    `List: ${result.post.title}`,
+                    `Metadata: ${result.metadata?.title || 'OK'}`,
+                    `Playback: ${playableTitle}`,
+                    `Streams: ${result.streams.length}`,
+                  ].join('\n'),
             }
           : current,
       );
@@ -896,7 +919,10 @@ const Extensions = ({navigation, route}: Props) => {
             const currentIsInstalled = installed.some(item =>
               isSameProvider(item, current),
             );
-            if (!current?.value || !currentIsInstalled) {
+            if (
+              canBrowseProviderOnHome(options.autoInstalledProvider) &&
+              (!current?.value || !currentIsInstalled)
+            ) {
               setActiveExtensionProvider(options.autoInstalledProvider);
             }
           }

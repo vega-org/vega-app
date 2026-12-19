@@ -16,6 +16,13 @@ export interface PostPreview {
   headers?: Record<string, string>;
 }
 
+export interface PostExternalIds {
+  tmdb?: number;
+  imdb?: string;
+  anilist?: number;
+  mal?: number;
+}
+
 export interface Post {
   title: string;
   link: string;
@@ -29,6 +36,16 @@ export interface Post {
   previewVideo?: string;
   previewGif?: string;
   previewHeaders?: Record<string, string>;
+  id?: string;
+  type?: 'movie' | 'series';
+  year?: number;
+  rating?: number;
+  background?: string;
+  logo?: string;
+  description?: string;
+  genres?: string[];
+  isAnime?: boolean;
+  ids?: PostExternalIds;
 }
 
 export declare enum TextTrackType {
@@ -132,9 +149,47 @@ export interface Link {
 }
 
 // catalog
+export interface CatalogFilterOption {
+  label: string;
+  value: string;
+}
+
+export interface CatalogFilterConfig {
+  contentType?: boolean | ('all' | 'movie' | 'series')[];
+  genre?: CatalogFilterOption[];
+  year?: boolean;
+  season?: boolean;
+  language?: CatalogFilterOption[];
+  timePeriod?: ('day' | 'week' | 'month' | 'year' | 'all')[];
+  sortBy?: CatalogFilterOption[];
+}
+
+export interface CatalogCustomFilter {
+  key: string;
+  label: string;
+  type: 'select' | 'toggle';
+  options?: CatalogFilterOption[];
+  default?: string | boolean;
+}
+
 export interface Catalog {
   title: string;
   filter: string;
+  hero?: boolean;
+  filters?: CatalogFilterConfig;
+  customFilters?: CatalogCustomFilter[];
+}
+
+export interface ProviderDetails {
+  title?: string;
+  background?: string;
+  poster?: string;
+  logo?: string;
+  description?: string;
+  genres?: string[];
+  rating?: number;
+  year?: number;
+  ids?: PostExternalIds;
 }
 
 export type CatalogList =
@@ -164,16 +219,31 @@ export interface ProviderType {
   GetHomePosts: ({
     filter,
     page,
+    filters,
     providerValue,
     signal,
     providerContext,
   }: {
     filter: string;
     page: number;
+    filters?: Record<string, unknown>;
     providerValue: string;
     signal: AbortSignal;
     providerContext: ProviderContext;
   }) => Promise<Post[]>;
+  GetDetails?: ({
+    id,
+    link,
+    providerValue,
+    signal,
+    providerContext,
+  }: {
+    id?: string;
+    link?: string;
+    providerValue: string;
+    signal?: AbortSignal;
+    providerContext: ProviderContext;
+  }) => Promise<ProviderDetails | undefined>;
   GetEpisodeLinks?: ({
     url,
     providerContext,

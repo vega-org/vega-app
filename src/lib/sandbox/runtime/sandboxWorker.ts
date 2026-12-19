@@ -353,9 +353,18 @@ const executeProvider = async (
 
   const moduleExports = module.exports as Record<string, unknown>;
   if (!exportName) {
+    const handlerExports = new Set([
+      'getPosts',
+      'getSearchPosts',
+      'getDetails',
+      'getMetaData',
+      'getStream',
+      'getEpisodeLinks',
+      'onSettingsAction',
+    ]);
     const resolvedExports: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(moduleExports)) {
-      if (typeof value === 'function') {
+      if (typeof value === 'function' && !handlerExports.has(key)) {
         try {
           resolvedExports[key] = await value({
             ...args,

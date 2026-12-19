@@ -30,6 +30,7 @@ jest.mock('../src/lib/zustand/titlePreviewStore', () => ({
   default: (select: (state: object) => unknown) => select({activePreview: null}),
 }));
 jest.mock('../src/components/Hero', () => 'Hero');
+jest.mock('../src/components/feed/CatalogEditorModal', () => 'CatalogEditorModal');
 jest.mock('../src/components/Slider', () => 'Slider');
 jest.mock('../src/components/ProviderDrawer', () => 'ProviderDrawer');
 jest.mock('../src/components/ContinueWatching', () => 'ContinueWatching');

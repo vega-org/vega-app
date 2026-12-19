@@ -2,6 +2,7 @@ import {Content} from './zustand/contentStore';
 import {Catalog, Post} from './providers/types';
 import {providerManager} from './services/ProviderManager';
 import {throwIfProviderAborted} from './sandbox/abort';
+import {effectiveProviderFilters, type FeedCatalogFilters} from './feed/feedTypes';
 
 export interface HomePageData {
   title: string;
@@ -14,6 +15,7 @@ export interface HomePageData {
 interface HomeLoadOptions {
   catalogs?: Catalog[];
   previousData?: HomePageData[];
+  rowFilters?: Record<string, FeedCatalogFilters>;
   onCategory?: (data: HomePageData[]) => void;
 }
 
@@ -56,10 +58,12 @@ export const getHomePageDataOptimized = async (
       const index = cursor++;
       const catalog = catalogs[index];
       try {
+        const filters = effectiveProviderFilters(catalog.customFilters, options.rowFilters?.[catalog.filter]);
         const posts = await providerManager.getPosts({
           filter: catalog.filter,
           page: 1,
           providerValue: activeProvider.value,
+          ...(filters ? {filters: filters as Record<string, unknown>} : {}),
           signal,
         });
         throwIfProviderAborted(signal);

@@ -248,6 +248,7 @@ export type HomeStackParamList = {
     externalItem?: ExternalListRouteContext;
   };
   ScrollList: {
+    filters?: import('./lib/feed/feedTypes').FeedCatalogFilters;
     filter: string;
     title?: string;
     providerValue?: string;
@@ -298,6 +299,7 @@ export type RootStackParamList = {
 export type SearchStackParamList = {
   Search: undefined;
   ScrollList: {
+    filters?: import('./lib/feed/feedTypes').FeedCatalogFilters;
     filter: string;
     title?: string;
     providerValue?: string;

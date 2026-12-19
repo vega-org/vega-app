@@ -5,6 +5,7 @@ import {externalItemKey, type ExternalListItem} from '../library/externalListTyp
 import {scheduleWhenIdle} from '../performance/idleWork';
 import {throwIfProviderAborted} from '../sandbox/abort';
 import {cacheStorage} from '../storage';
+import {providerManager} from '../services/ProviderManager';
 import {mappedTmdbId} from '../tracking/mappings';
 import {readFeedCache} from './feedCache';
 import {getFeedCatalogAccountScope} from './feedCatalogApi';
@@ -114,15 +115,22 @@ export function pickFeedHeroItems(
   const pool = new Map<string, ExternalListItem>();
 
   for (const catalog of catalogs) {
+    if (
+      catalog.source.kind === 'provider-catalog' &&
+      catalog.source.hero === false
+    ) {
+      continue;
+    }
     const accountScope = getFeedCatalogAccountScope(catalog);
     const previewKey = feedCatalogQueryKey(catalog, accountScope, 'preview');
-    const queryData = queryClient.getQueryData<{items?: Array<{kind: string; item?: ExternalListItem}>}>(
+    const queryData = queryClient.getQueryData<{items?: Array<{kind: string; item?: ExternalListItem; heroItem?: ExternalListItem}>}>(
       previewKey,
     );
     const items = queryData?.items ?? readFeedCache(catalog, accountScope)?.items ?? [];
     for (const entry of items) {
-      if (entry.kind === 'external' && entry.item && !pool.has(entry.item.key)) {
-        pool.set(entry.item.key, entry.item);
+      const item = entry.kind === 'external' ? entry.item : entry.kind === 'provider' ? entry.heroItem : undefined;
+      if (item && !pool.has(item.key)) {
+        pool.set(item.key, item);
       }
     }
   }
@@ -210,6 +218,14 @@ async function resolveTmdbId(
     const id = await mappedTmdbId(item.service, item.remoteId, item.kind).catch(() => undefined);
     if (id) return id;
   }
+  if (item.anilistId) {
+    const id = await mappedTmdbId('anilist', String(item.anilistId), item.kind).catch(() => undefined);
+    if (id) return id;
+  }
+  if (item.malId) {
+    const id = await mappedTmdbId('myanimelist', String(item.malId), item.kind).catch(() => undefined);
+    if (id) return id;
+  }
   if (item.imdbId && /^tt\d+$/.test(item.imdbId)) {
     const response = await fetch(`${TMDB_BASE}/find/${item.imdbId}?external_source=imdb_id&api_key=${encodeURIComponent(apiKey)}`, {signal});
     if (!response.ok) return;
@@ -273,21 +289,64 @@ export async function fetchFeedHeroMetadata(
   preserveCached = false,
 ): Promise<FeedHeroMetadata> {
   const cached = preserveCached ? readStoredFeedHeroMetadata(item.key) : undefined;
-  let description: string | undefined;
-  let year: number | undefined;
-  let rating: number | undefined;
+  const fromProvider = Boolean(item.providerValue);
+  let description = fromProvider ? item.description || undefined : undefined;
+  let year = fromProvider ? item.year : undefined;
+  let rating = fromProvider ? item.rating : undefined;
   let title = cached?.title || item.title;
-  let background: string | undefined;
+  let background = fromProvider ? item.background || undefined : undefined;
   let poster = cached?.poster || item.poster;
-  let logo: string | undefined;
-  let genres: string[] = [];
+  let logo = fromProvider ? item.logo || undefined : undefined;
+  let genres: string[] = fromProvider && item.genres?.length ? [...item.genres] : [];
   let imdbId = item.imdbId;
   let tmdbId = item.tmdbId;
+  let anilistId = item.anilistId;
+  let malId = item.malId;
 
-  const apiKey = getOptionalTmdbApiKey();
-  if (apiKey) {
+  // Priority 2: optional provider getDetails() when post did not include full metadata.
+  if (item.providerValue && (!background || !logo || !description || genres.length === 0)) {
     try {
-      const resolvedTmdbId = await resolveTmdbId(item, apiKey, signal);
+      const details = await providerManager.getDetails({
+        id: item.providerItemId,
+        link: item.providerLink,
+        providerValue: item.providerValue,
+        signal,
+      });
+      if (details) {
+        description ||= details.description;
+        year ||= details.year;
+        rating ||= details.rating;
+        title = details.title || title;
+        background ||= details.background;
+        poster ||= details.poster;
+        logo ||= details.logo;
+        if (genres.length === 0 && details.genres?.length) {
+          genres = [...details.genres];
+        }
+        imdbId ||= details.ids?.imdb;
+        tmdbId ||= details.ids?.tmdb;
+        anilistId ||= details.ids?.anilist;
+        malId ||= details.ids?.mal;
+      }
+    } catch {
+      // Fall through to ID-based enrichment
+    }
+  }
+
+  // Priority 3: automatic ID-based enrichment (TMDB / AniBridge / Cinemeta).
+  const lookupItem: ExternalListItem = {
+    ...item,
+    imdbId,
+    tmdbId,
+    anilistId,
+    malId,
+  };
+  const needsEnrichment =
+    !background || !logo || !description || genres.length === 0;
+  const apiKey = getOptionalTmdbApiKey();
+  if (apiKey && needsEnrichment) {
+    try {
+      const resolvedTmdbId = await resolveTmdbId(lookupItem, apiKey, signal);
       if (resolvedTmdbId) {
         tmdbId = resolvedTmdbId;
         const mediaType = item.kind === 'series' ? 'tv' : 'movie';
@@ -297,26 +356,37 @@ export async function fetchFeedHeroMetadata(
         const response = await fetch(url, {signal});
         if (response.ok) {
           const details = (await response.json()) as TmdbDetailResponse;
-          description = details.overview || undefined;
-          year = Number((details.first_air_date || details.release_date)?.slice(0, 4)) || undefined;
-          rating = details.vote_average || undefined;
-          title = details.title || details.name || title;
+          if (item.providerValue) {
+            description ||= details.overview || undefined;
+            year ||= Number((details.first_air_date || details.release_date)?.slice(0, 4)) || undefined;
+            rating ||= details.vote_average || undefined;
+            if (!poster && details.poster_path) {
+              poster = `${TMDB_POSTER_BASE}${details.poster_path}`;
+            }
+          } else {
+            description = details.overview || undefined;
+            year = Number((details.first_air_date || details.release_date)?.slice(0, 4)) || undefined;
+            rating = details.vote_average || undefined;
+            title = details.title || details.name || title;
+            if (details.poster_path) {
+              poster = `${TMDB_POSTER_BASE}${details.poster_path}`;
+            }
+          }
           const backdropPath =
             details.backdrop_path || details.images?.backdrops?.[0]?.file_path;
-          if (backdropPath) {
+          if (!background && backdropPath) {
             background = `${TMDB_BACKDROP_BASE}${backdropPath}`;
           }
-          if (details.poster_path) {
-            poster = `${TMDB_POSTER_BASE}${details.poster_path}`;
+          logo ||= pickTmdbLogoUrl(details.images?.logos);
+          if (genres.length === 0) {
+            const tmdbGenres = (details.genres ?? [])
+              .map(g => g.name?.trim())
+              .filter((name): name is string => Boolean(name));
+            if (tmdbGenres.length > 0) {
+              genres = tmdbGenres;
+            }
           }
-          logo = pickTmdbLogoUrl(details.images?.logos) || logo;
-          const tmdbGenres = (details.genres ?? [])
-            .map(g => g.name?.trim())
-            .filter((name): name is string => Boolean(name));
-          if (tmdbGenres.length > 0) {
-            genres = tmdbGenres;
-          }
-          if (details.external_ids?.imdb_id) {
+          if (!imdbId && details.external_ids?.imdb_id) {
             imdbId = details.external_ids.imdb_id;
           }
         }
@@ -332,7 +402,9 @@ export async function fetchFeedHeroMetadata(
       description ||= meta.description;
       year ||= Number(meta.year) || undefined;
       rating ||= Number(meta.imdbRating) || undefined;
-      title = meta.name?.trim() || title;
+      if (!item.providerValue) {
+        title = meta.name?.trim() || title;
+      }
       background = background || meta.background;
       poster = poster || meta.poster;
       logo = logo || meta.logo;
@@ -499,7 +571,10 @@ export function useFeedHeroItems(
   const hasExternalCatalog = useMemo(
     () =>
       visibleCatalogs.some(
-        c => c.service !== 'library' && c.service !== 'provider',
+        c =>
+          (c.service !== 'library' && c.service !== 'provider') ||
+          (c.source.kind === 'provider-catalog' &&
+            (c.source.catalogOnly === true || c.source.hero === true)),
       ),
     [visibleCatalogs],
   );

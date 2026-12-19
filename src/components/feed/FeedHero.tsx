@@ -315,6 +315,17 @@ const FeedHero = memo(
 
     const openHeroItem = useCallback(() => {
       if (!heroItem) return;
+      if (heroItem.directProvider && heroItem.providerLink && heroItem.providerValue) {
+        onPressItem({
+          kind: 'provider',
+          key: heroItem.key,
+          provider: heroItem.providerValue,
+          link: heroItem.providerLink,
+          title: heroItem.title,
+          poster: heroData?.poster || heroItem.poster,
+        });
+        return;
+      }
       onPressItem({
         kind: 'external',
         key: heroItem.key,

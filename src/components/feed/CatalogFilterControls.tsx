@@ -4,9 +4,9 @@ import {
   CONTENT_TYPE_OPTIONS,
   SEASON_OPTIONS,
   TIME_PERIOD_LABELS,
-  TMDB_LANGUAGES,
   getCurrentAnimeSeason,
   getGenreOptionsForService,
+  getLanguageOptionsForSource,
   getSortOptionsForService,
   getSupportedFiltersForSource,
 } from '../../lib/feed/feedFilterOptions';
@@ -53,8 +53,11 @@ const CatalogFilterControls = ({
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const support = getSupportedFiltersForSource(source);
-  const genreOptions = getGenreOptionsForService(service);
-  const sortOptions = getSortOptionsForService(service);
+  const genreOptions = getGenreOptionsForService(service, source);
+  const languageOptions = getLanguageOptionsForSource(source);
+  const sortOptions = getSortOptionsForService(service, source);
+  const customFilters =
+    source.kind === 'provider-catalog' ? source.customFilters ?? [] : [];
   const currentSeason = getCurrentAnimeSeason();
 
   const renderChip = (
@@ -99,8 +102,9 @@ const CatalogFilterControls = ({
     support.season ||
     (support.genre && genreOptions.length > 0) ||
     support.year ||
-    support.language ||
-    (support.sortBy && sortOptions.length > 0);
+    (support.language && languageOptions.length > 0) ||
+    (support.sortBy && sortOptions.length > 0) ||
+    customFilters.length > 0;
 
   if (!hasAnyFilter) return null;
 
@@ -255,7 +259,7 @@ const CatalogFilterControls = ({
             {renderChip('lang-any', 'Any', !filters.language, () =>
               onChange({...filters, language: undefined}),
             )}
-            {TMDB_LANGUAGES.map(opt => {
+            {languageOptions.map(opt => {
               const selected = filters.language === opt.value;
               return renderChip(`lang-${opt.value}`, opt.label, selected, () =>
                 onChange({
@@ -287,6 +291,62 @@ const CatalogFilterControls = ({
           </ScrollView>
         </View>
       ) : null}
+
+      {customFilters.map(customFilter => {
+        const currentValue =
+          filters.custom?.[customFilter.key] ?? customFilter.default;
+        if (customFilter.type === 'toggle') {
+          const enabled = currentValue === true;
+          return (
+            <View key={`cf-${customFilter.key}`} style={{gap: 8}}>
+              <AppText role="labelLarge" style={{color: colors.onSurfaceVariant}}>
+                {customFilter.label}
+              </AppText>
+              <View style={{flexDirection: 'row', gap: 8}}>
+                {renderChip(`cf-${customFilter.key}-off`, 'Off', !enabled, () =>
+                  onChange({
+                    ...filters,
+                    custom: {...filters.custom, [customFilter.key]: false},
+                  }),
+                )}
+                {renderChip(`cf-${customFilter.key}-on`, 'On', enabled, () =>
+                  onChange({
+                    ...filters,
+                    custom: {...filters.custom, [customFilter.key]: true},
+                  }),
+                )}
+              </View>
+            </View>
+          );
+        }
+        const options = customFilter.options ?? [];
+        if (options.length === 0) return null;
+        return (
+          <View key={`cf-${customFilter.key}`} style={{gap: 8}}>
+            <AppText role="labelLarge" style={{color: colors.onSurfaceVariant}}>
+              {customFilter.label}
+            </AppText>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{gap: 8}}>
+              {options.map(opt => {
+                const selected = currentValue === opt.value;
+                return renderChip(
+                  `cf-${customFilter.key}-${opt.value}`,
+                  opt.label,
+                  selected,
+                  () =>
+                    onChange({
+                      ...filters,
+                      custom: {...filters.custom, [customFilter.key]: opt.value},
+                    }),
+                );
+              })}
+            </ScrollView>
+          </View>
+        );
+      })}
     </View>
   );
 };

@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
+import {useStreamingInstalledProviders} from '../../lib/hooks/useVisibleProviders';
 import {
   externalServiceLabel,
   type ExternalItemAttachment,
@@ -64,7 +64,7 @@ const ExternalTitleAttachModal = ({
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const {width: screenWidth, height: screenHeight} = useWindowDimensions();
-  const visibleProviders = useVisibleInstalledProviders();
+  const visibleProviders = useStreamingInstalledProviders();
   const activeProviderValue = useContentStore(state => state.provider?.value);
   const localTitles = useLocalContentStore(state => state.titles);
 

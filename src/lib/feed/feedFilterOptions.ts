@@ -393,6 +393,26 @@ export function getSupportedFiltersForSource(
         ...empty,
         season: source.preset === 'seasonal',
       };
+    case 'provider-catalog': {
+      const cfg = source.filterConfig;
+      if (!cfg) return empty;
+      const allowedContentTypes: FeedContentType[] | undefined = Array.isArray(cfg.contentType)
+        ? (cfg.contentType.includes('all') ? [...cfg.contentType] : ['all', ...cfg.contentType])
+        : cfg.contentType
+          ? ['all', 'movie', 'series']
+          : undefined;
+      return {
+        contentType: Boolean(cfg.contentType),
+        allowedContentTypes,
+        genre: Boolean(cfg.genre?.length),
+        year: Boolean(cfg.year),
+        language: Boolean(cfg.language?.length),
+        sortBy: Boolean(cfg.sortBy?.length),
+        timePeriod: Boolean(cfg.timePeriod?.length),
+        allowedTimePeriods: cfg.timePeriod?.length ? [...cfg.timePeriod] : undefined,
+        season: Boolean(cfg.season),
+      };
+    }
     default:
       return empty;
   }
@@ -400,16 +420,33 @@ export function getSupportedFiltersForSource(
 
 export function getGenreOptionsForService(
   service: FeedService,
+  source?: FeedCatalogSource,
 ): readonly FilterOption[] {
+  if (source?.kind === 'provider-catalog' && source.filterConfig?.genre?.length) {
+    return source.filterConfig.genre;
+  }
   if (service === 'tmdb') return TMDB_GENRES;
   if (service === 'trakt') return TRAKT_GENRES;
   if (service === 'anilist') return ANILIST_GENRES;
   return [];
 }
 
+export function getLanguageOptionsForSource(
+  source?: FeedCatalogSource,
+): readonly FilterOption[] {
+  if (source?.kind === 'provider-catalog' && source.filterConfig?.language?.length) {
+    return source.filterConfig.language;
+  }
+  return TMDB_LANGUAGES;
+}
+
 export function getSortOptionsForService(
   service: FeedService,
+  source?: FeedCatalogSource,
 ): readonly FilterOption[] {
+  if (source?.kind === 'provider-catalog' && source.filterConfig?.sortBy?.length) {
+    return source.filterConfig.sortBy;
+  }
   if (service === 'tmdb') return TMDB_SORT_OPTIONS;
   if (service === 'anilist') return ANILIST_SORT_OPTIONS;
   return [];

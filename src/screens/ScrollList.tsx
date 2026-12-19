@@ -326,7 +326,7 @@ const ScrollList = ({ route }: Props): React.ReactElement => {
   const navigation =
     useNavigation<NativeStackNavigationProp<SearchStackParamList>>();
   const [posts, setPosts] = useState<Post[]>([]);
-  const { filter, providerValue } = route.params;
+  const { filter, filters, providerValue } = route.params;
   const [page, setPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isEnd, setIsEnd] = useState<boolean>(false);
@@ -396,6 +396,7 @@ const ScrollList = ({ route }: Props): React.ReactElement => {
           })
         : providerManager.getPosts({
             filter,
+            filters: filters as Record<string, unknown> | undefined,
             page,
             providerValue: activeProviderValue,
             signal,
@@ -429,7 +430,7 @@ const ScrollList = ({ route }: Props): React.ReactElement => {
       cancelled = true;
       controller.abort();
     };
-  }, [page, filter, activeProviderValue, isSearch]);
+  }, [page, filter, filters, activeProviderValue, isSearch]);
 
   const onEndReached = async () => {
     // Don't trigger more loading if we're already loading, at the end, or initial posts haven't arrived

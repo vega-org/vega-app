@@ -467,6 +467,6 @@ export async function fetchFeedCatalogPage(
     }
 
     case 'provider-catalog':
-      return fetchProviderCatalogPage(source, page, signal);
+      return fetchProviderCatalogPage(source, page, signal, filters);
   }
 }

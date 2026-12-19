@@ -1,4 +1,8 @@
 import type {ExternalListItem, ImportedListTarget} from '../library/externalListTypes';
+import type {
+  CatalogCustomFilter,
+  CatalogFilterConfig,
+} from '../providers/types';
 
 export const FEED_CATALOGS_KEY = 'feed-catalogs-v1';
 export const FEED_DEFAULTS_SEEDED_KEY = 'feed-defaults-seeded-v1';
@@ -37,6 +41,7 @@ export interface FeedCatalogFilters {
   timePeriod?: FeedTimePeriod;
   season?: FeedSeason;
   seasonYear?: number;
+  custom?: Record<string, string | boolean>;
 }
 
 export type TmdbPresetKind =
@@ -93,6 +98,10 @@ export type FeedCatalogSource =
       providerIcon?: string;
       filter: string;
       categoryType: 'catalog' | 'genre';
+      catalogOnly?: boolean;
+      hero?: boolean;
+      filterConfig?: CatalogFilterConfig;
+      customFilters?: CatalogCustomFilter[];
     };
 
 export interface FeedCatalog {
@@ -123,6 +132,7 @@ export type FeedItem =
     }
   | {
       kind: 'provider';
+      heroItem?: ExternalListItem;
       key: string;
       title: string;
       poster?: string;
@@ -174,6 +184,17 @@ export function isPersonalFeedCatalog(catalog: FeedCatalog): boolean {
   );
 }
 
+export function effectiveProviderFilters(
+  definitions?: CatalogCustomFilter[],
+  filters?: FeedCatalogFilters,
+): FeedCatalogFilters | undefined {
+  const custom = {...filters?.custom};
+  for (const field of definitions ?? []) {
+    if (field.default !== undefined) custom[field.key] ??= field.default;
+  }
+  return normalizeFeedFilters({...filters, custom});
+}
+
 export function normalizeFeedFilters(
   filters?: FeedCatalogFilters,
 ): FeedCatalogFilters | undefined {
@@ -200,6 +221,19 @@ export function normalizeFeedFilters(
     filters.seasonYear <= 2100
   ) {
     cleaned.seasonYear = filters.seasonYear;
+  }
+  if (filters.custom && typeof filters.custom === 'object') {
+    const custom: Record<string, string | boolean> = {};
+    for (const [key, value] of Object.entries(filters.custom)) {
+      if (typeof value === 'boolean') {
+        custom[key] = value;
+      } else if (typeof value === 'string' && value.trim()) {
+        custom[key] = value.trim();
+      }
+    }
+    if (Object.keys(custom).length > 0) {
+      cleaned.custom = custom;
+    }
   }
   return Object.keys(cleaned).length > 0 ? cleaned : undefined;
 }

@@ -8,6 +8,11 @@ import {
 } from 'react-native';
 import {TVFocusable} from '../../../components/tv';
 import ProviderAdultBadge from '../../../components/ProviderAdultBadge';
+import ProviderCatalogBadge from '../../../components/ProviderCatalogBadge';
+import {
+  canBrowseProviderOnHome,
+  isCatalogOnlyProvider,
+} from '../../../lib/providers/capabilities';
 import type {ProviderExtension} from '../../../lib/storage/extensionStorage';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
@@ -100,7 +105,7 @@ const ProviderCard = ({
       ) : null}
       {/* Header section - Focusable on TV if installed to activate */}
       <TVFocusable
-        disabled={!installed}
+        disabled={!installed || !canBrowseProviderOnHome(provider)}
         onFocus={() => setIsCardFocused(true)}
         onBlur={() => setIsCardFocused(false)}
         onPress={onActivate}
@@ -170,6 +175,7 @@ const ProviderCard = ({
                 }}>
                 v{provider.version || 'Unknown'}
               </Text>
+              {isCatalogOnlyProvider(provider) && <ProviderCatalogBadge />}
               {provider.adult === true && <ProviderAdultBadge />}
             </View>
             {installed && hasUpdate && (

@@ -35,7 +35,7 @@ export type ProviderDiagnosticProgressCallback = (
 export type ProviderDiagnosticResult = {
   catalog: Catalog;
   post: Post;
-  metadata: Info;
+  metadata?: Info;
   episode?: EpisodeLink;
   directLink?: {title: string; link: string; type?: string};
   streams: Stream[];
@@ -158,6 +158,7 @@ export const testProvider = async (
   providerValue: string,
   onProgress?: ProviderDiagnosticProgressCallback,
   signal?: AbortSignal,
+  options?: {catalogOnly?: boolean; searchOnly?: boolean},
 ): Promise<ProviderDiagnosticResult> => {
   const controller = new AbortController();
   const effectiveSignal = signal ?? controller.signal;
@@ -173,7 +174,7 @@ export const testProvider = async (
     throw new ProviderDiagnosticError('catalog', 'Provider test cancelled');
   }
 
-  const catalog = await runStage('catalog', 'catalog', onProgress, async () => {
+  const catalog = options?.searchOnly ? {title: 'Search', filter: 'a'} : await runStage('catalog', 'catalog', onProgress, async () => {
     const catalogs = await providerManager.getCatalog({
       providerValue,
       signal: effectiveSignal,
@@ -182,7 +183,11 @@ export const testProvider = async (
   }, effectiveSignal);
 
   const post = await runStage('posts', 'posts', onProgress, async () => {
-    const posts = await providerManager.getPosts({
+    const posts = options?.searchOnly
+      ? await providerManager.getSearchPosts({
+          searchQuery: catalog.filter, page: 1, providerValue, signal: effectiveSignal,
+        })
+      : await providerManager.getPosts({
       filter: catalog.filter,
       page: 1,
       providerValue,
@@ -190,6 +195,14 @@ export const testProvider = async (
     });
     return pickRandom(requireItems(posts, 'posts', 'posts'));
   }, effectiveSignal);
+
+  if (options?.catalogOnly) {
+    return {
+      catalog,
+      post,
+      streams: [],
+    };
+  }
 
   const metadata = await runStage(
     'metadata',

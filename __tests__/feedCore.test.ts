@@ -842,6 +842,11 @@ describe('feed store, fetchers, cache, attachments & backup', () => {
       {
         kind: 'provider',
         key: 'provider:vmovies:https://vmovies.test/dark-matter',
+        heroItem: expect.objectContaining({
+          directProvider: true,
+          providerLink: 'https://vmovies.test/dark-matter',
+          providerValue: 'vmovies',
+        }),
         title: 'Dark Matter',
         poster: 'https://vmovies.test/dm.jpg',
         link: 'https://vmovies.test/dark-matter',
