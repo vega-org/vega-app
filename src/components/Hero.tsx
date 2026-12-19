@@ -273,12 +273,12 @@ const Hero = memo(
     const [searchButtonColor, setSearchButtonColor] = useState('#FFFFFF');
     const [loadedImageUri, setLoadedImageUri] = useState('');
     const [failedImageUri, setFailedImageUri] = useState('');
-    const hamburgerRef = useRef<View>(null);
-    const searchRef = useRef<View>(null);
-    const watchNowRef = useRef<View>(null);
-    const libraryRef = useRef<View>(null);
-    const prevHeroRef = useRef<View>(null);
-    const nextHeroRef = useRef<View>(null);
+    const hamburgerRef = useRef<View | null>(null);
+    const searchRef = useRef<View | null>(null);
+    const watchNowRef = useRef<View | null>(null);
+    const libraryRef = useRef<View | null>(null);
+    const prevHeroRef = useRef<View | null>(null);
+    const nextHeroRef = useRef<View | null>(null);
 
     const [hamburgerNode, setHamburgerNode] = useState<number | null>(null);
     const [searchNode, setSearchNode] = useState<number | null>(null);
@@ -290,74 +290,92 @@ const Hero = memo(
     const wasDrawerOpenRef = useRef(false);
     const wasSearchActiveRef = useRef(false);
 
+    const bindNodeRef = useCallback(
+      (
+        targetRef: React.MutableRefObject<View | null>,
+        setter: React.Dispatch<React.SetStateAction<number | null>>,
+      ) =>
+        (node: View | null) => {
+          targetRef.current = node;
+          if (!isTV) return;
+          const handle = node ? findNodeHandle(node) : null;
+          setter(prev => (prev === handle ? prev : handle));
+        },
+      [],
+    );
+
+    const setHamburgerRef = useMemo(
+      () => bindNodeRef(hamburgerRef, setHamburgerNode),
+      [bindNodeRef],
+    );
+    const setSearchRef = useMemo(
+      () => bindNodeRef(searchRef, setSearchNode),
+      [bindNodeRef],
+    );
+    const setWatchNowRef = useMemo(
+      () => bindNodeRef(watchNowRef, setWatchNowNode),
+      [bindNodeRef],
+    );
+    const setLibraryRef = useMemo(
+      () => bindNodeRef(libraryRef, setLibraryNode),
+      [bindNodeRef],
+    );
+    const setPrevHeroRef = useMemo(
+      () => bindNodeRef(prevHeroRef, setPrevHeroNode),
+      [bindNodeRef],
+    );
+    const setNextHeroRef = useMemo(
+      () => bindNodeRef(nextHeroRef, setNextHeroNode),
+      [bindNodeRef],
+    );
+
     const updateHamburgerNode = useCallback(() => {
       if (!isTV) return;
-      if (hamburgerRef.current) {
-        const handle = findNodeHandle(hamburgerRef.current);
-        if (handle) setHamburgerNode(handle);
-      }
+      const handle = hamburgerRef.current
+        ? findNodeHandle(hamburgerRef.current)
+        : null;
+      setHamburgerNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updateSearchNode = useCallback(() => {
       if (!isTV) return;
-      if (searchRef.current) {
-        const handle = findNodeHandle(searchRef.current);
-        if (handle) setSearchNode(handle);
-      }
+      const handle = searchRef.current
+        ? findNodeHandle(searchRef.current)
+        : null;
+      setSearchNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updateWatchNowNode = useCallback(() => {
       if (!isTV) return;
-      if (watchNowRef.current) {
-        const handle = findNodeHandle(watchNowRef.current);
-        if (handle) setWatchNowNode(handle);
-      }
+      const handle = watchNowRef.current
+        ? findNodeHandle(watchNowRef.current)
+        : null;
+      setWatchNowNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updateLibraryNode = useCallback(() => {
       if (!isTV) return;
-      if (libraryRef.current) {
-        const handle = findNodeHandle(libraryRef.current);
-        if (handle) setLibraryNode(handle);
-      }
+      const handle = libraryRef.current
+        ? findNodeHandle(libraryRef.current)
+        : null;
+      setLibraryNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updatePrevHeroNode = useCallback(() => {
       if (!isTV) return;
-      if (prevHeroRef.current) {
-        const handle = findNodeHandle(prevHeroRef.current);
-        if (handle) setPrevHeroNode(handle);
-      }
+      const handle = prevHeroRef.current
+        ? findNodeHandle(prevHeroRef.current)
+        : null;
+      setPrevHeroNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updateNextHeroNode = useCallback(() => {
       if (!isTV) return;
-      if (nextHeroRef.current) {
-        const handle = findNodeHandle(nextHeroRef.current);
-        if (handle) setNextHeroNode(handle);
-      }
+      const handle = nextHeroRef.current
+        ? findNodeHandle(nextHeroRef.current)
+        : null;
+      setNextHeroNode(prev => (prev === handle ? prev : handle));
     }, []);
-
-    useEffect(() => {
-      if (!isTV) return;
-      const t = setTimeout(() => {
-        updateHamburgerNode();
-        updateSearchNode();
-        updateWatchNowNode();
-        updateLibraryNode();
-        updatePrevHeroNode();
-        updateNextHeroNode();
-      }, 150);
-      return () => clearTimeout(t);
-    }, [
-      updateHamburgerNode,
-      updateSearchNode,
-      updateWatchNowNode,
-      updateLibraryNode,
-      updatePrevHeroNode,
-      updateNextHeroNode,
-      isDrawerOpen,
-    ]);
 
     useEffect(() => {
       if (!isTV) return;
@@ -460,6 +478,30 @@ const Hero = memo(
     const showMenuButton = showHamburgerMenu && (isTV || !disableDrawer);
     const effectiveHamburgerNode = showMenuButton ? hamburgerNode : null;
     const topFocusNode = effectiveHamburgerNode ?? searchNode ?? undefined;
+    useEffect(() => {
+      if (!isTV) return;
+      const t = setTimeout(() => {
+        updateHamburgerNode();
+        updateSearchNode();
+        updateWatchNowNode();
+        updateLibraryNode();
+        updatePrevHeroNode();
+        updateNextHeroNode();
+      }, 150);
+      return () => clearTimeout(t);
+    }, [
+      updateHamburgerNode,
+      updateSearchNode,
+      updateWatchNowNode,
+      updateLibraryNode,
+      updatePrevHeroNode,
+      updateNextHeroNode,
+      isDrawerOpen,
+      showMenuButton,
+      showHeroLibraryButton,
+      readyLinks.length,
+      isFocused,
+    ]);
     const inLibrary = useWatchListStore(
       state =>
         showHeroLibraryButton && state.watchList.some(item => item.link === hero?.link),
@@ -817,7 +859,7 @@ const Hero = memo(
             }}>
             {showMenuButton ? (
               <HeroTopButton
-                ref={hamburgerRef}
+                ref={setHamburgerRef}
                 onLayout={updateHamburgerNode}
                 icon="menu"
                 iconColor={searchButtonColor}
@@ -831,7 +873,7 @@ const Hero = memo(
               />
             ) : null}
             <HeroTopButton
-              ref={searchRef}
+              ref={setSearchRef}
               onLayout={updateSearchNode}
               icon="magnify"
               iconColor={searchButtonColor}
@@ -1049,7 +1091,7 @@ const Hero = memo(
                 </Pressable>
               ) : (
                 <Button
-                  ref={watchNowRef}
+                  ref={setWatchNowRef}
                   onLayout={updateWatchNowNode}
                   variant="filled"
                   hasTVPreferredFocus={
@@ -1077,7 +1119,7 @@ const Hero = memo(
               )}
               {showHeroLibraryButton && (
                 <HeroTopButton
-                  ref={libraryRef}
+                  ref={setLibraryRef}
                   onLayout={updateLibraryNode}
                   filled
                   icon={inLibrary ? 'check' : 'plus'}
@@ -1094,7 +1136,7 @@ const Hero = memo(
               {isTV && readyLinks.length > 1 && (
                 <>
                   <HeroTopButton
-                    ref={prevHeroRef}
+                    ref={setPrevHeroRef}
                     onLayout={updatePrevHeroNode}
                     filled
                     icon="chevron-left"
@@ -1108,7 +1150,7 @@ const Hero = memo(
                     nextFocusUp={topFocusNode}
                   />
                   <HeroTopButton
-                    ref={nextHeroRef}
+                    ref={setNextHeroRef}
                     onLayout={updateNextHeroNode}
                     filled
                     icon="chevron-right"

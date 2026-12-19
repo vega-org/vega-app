@@ -379,8 +379,18 @@ const TVMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
     const navigation = React.useContext(NavigationContext);
     const isNavFocused = useSafeIsNavFocused();
     const isCurrentlyFocusable = isNavFocused;
-    const pressableRef = React.useRef<View>(null);
-    React.useImperativeHandle(ref, () => pressableRef.current as View);
+    const pressableRef = React.useRef<View | null>(null);
+    const setPressableRef = React.useCallback(
+      (node: View | null) => {
+        pressableRef.current = node;
+        if (typeof ref === 'function') {
+          ref(node);
+        } else if (ref) {
+          ref.current = node;
+        }
+      },
+      [ref],
+    );
     const {
       preferredFocus,
       onFocus: rememberFocus,
@@ -475,7 +485,7 @@ const TVMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
               : undefined,
         }}>
         <Pressable
-          ref={pressableRef as any}
+          ref={setPressableRef as any}
           onLayout={onLayout}
           focusable={isCurrentlyFocusable}
           isTVSelectable={isCurrentlyFocusable}

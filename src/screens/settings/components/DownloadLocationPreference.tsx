@@ -19,10 +19,12 @@ import {getTVDefaultDownloadLocation} from '../../../lib/downloadLocation';
 
 type DownloadLocationPreferenceProps = {
   primary: string;
+  embedded?: boolean;
 };
 
 const DownloadLocationPreference = ({
   primary: _primary,
+  embedded = false,
 }: DownloadLocationPreferenceProps) => {
   const [downloadLocation, setDownloadLocation] = useState(
     settingsStorage.getDownloadLocation(),
@@ -88,33 +90,41 @@ const DownloadLocationPreference = ({
     }
   };
 
+  const rows = (
+    <>
+      <SettingsRow
+        title="Download location"
+        description={downloadLocation}
+        divider
+        icon="folder-open-outline"
+        onPress={pickDownloadLocation}
+      />
+      <SettingsRow
+        title="Reset download location"
+        description={Platform.OS === 'ios' ? 'Use On My iPhone / Vega / Downloads' : isTV ? 'Use Vega app storage' : 'Choose a folder again on the next download'}
+        divider={embedded}
+        icon="restore"
+        onPress={() => {
+          settingsStorage.resetDownloadLocation();
+          setDownloadLocation(
+            Platform.OS === 'ios' ? iosDownloadFolder().label : isTV ? getTVDefaultDownloadLocation().label! : 'Select a download folder',
+          );
+          Toast.show(
+            'Download location cleared',
+            Toast.SHORT,
+          );
+        }}
+      />
+    </>
+  );
+
+  if (embedded) {
+    return rows;
+  }
+
   return (
     <View className="mb-6">
-      <SettingsSection title="Downloads">
-        <SettingsRow
-          title="Download location"
-          description={downloadLocation}
-          divider
-          icon="folder-open-outline"
-          onPress={pickDownloadLocation}
-        />
-        <SettingsRow
-          title="Reset download location"
-          description={Platform.OS === 'ios' ? 'Use On My iPhone / Vega / Downloads' : isTV ? 'Use Vega app storage' : 'Choose a folder again on the next download'}
-          divider={false}
-          icon="restore"
-          onPress={() => {
-            settingsStorage.resetDownloadLocation();
-            setDownloadLocation(
-              Platform.OS === 'ios' ? iosDownloadFolder().label : isTV ? getTVDefaultDownloadLocation().label! : 'Select a download folder',
-            );
-            Toast.show(
-              'Download location cleared',
-              Toast.SHORT,
-            );
-          }}
-        />
-      </SettingsSection>
+      <SettingsSection title="Downloads">{rows}</SettingsSection>
     </View>
   );
 };

@@ -200,6 +200,7 @@ export default function FollowShowDialog({
             Season to follow
           </AppText>
           <DropdownField
+            placeholder="Select Season"
             options={seasonOptions}
             value={selectedOption}
             getKey={option => `${option.index}:${option.title}`}

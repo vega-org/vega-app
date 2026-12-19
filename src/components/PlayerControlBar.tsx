@@ -104,6 +104,7 @@ type Props = {
   controls: PlayerControl[];
   top?: boolean;
   compact?: boolean;
+  interactive?: boolean;
   appearance?: PlayerControlStyle;
   onEdit: () => void;
   getTVFocusProps: (id: string) => {style?: StyleProp<ViewStyle>};
@@ -117,6 +118,7 @@ const PlayerControlBar = React.memo(function PlayerControlBar({
   controls,
   top,
   compact,
+  interactive = true,
   appearance = defaultPlayerControlStyle(),
   onEdit,
   getTVFocusProps,
@@ -136,28 +138,17 @@ const PlayerControlBar = React.memo(function PlayerControlBar({
     .filter((control): control is PlayerControl => Boolean(control?.visible));
   const children = visible.map((control, index) => {
     const focusProps = getTVFocusProps(control.id);
-    return (
-      <Button
-        key={control.id}
-        ref={isTV && index === 0 ? entryRef : undefined}
-        {...focusProps}
-        nextFocusDown={isTV ? nextFocusDown : undefined}
-        nextFocusUp={isTV ? nextFocusUp : undefined}
-        accessibilityRole="button"
-        accessibilityLabel={`${control.title}, ${control.label}`}
-        accessibilityHint="Hold to edit player controls"
-        onPress={control.onPress}
-        onLongPress={onEdit}
-        delayLongPress={500}
-        style={[
-          top ? styles.topButton : styles.bottomButton,
-          focusProps.style,
-          top && {...topControlPillStyle(appearance.scale), width: 24 * appearance.scale + 8},
-          !top && {
-            minHeight: Math.max(44, 44 * appearance.scale),
-            flexShrink: 0,
-          },
-        ]}>
+    const slotStyle = [
+      top ? styles.topButton : styles.bottomButton,
+      focusProps.style,
+      top && {...topControlPillStyle(appearance.scale), width: 24 * appearance.scale + 8},
+      !top && {
+        minHeight: Math.max(44, 44 * appearance.scale),
+        flexShrink: 0,
+      },
+    ];
+    const slotContent = (
+      <>
         <PlayerControlIcon
           control={control}
           size={24 * appearance.scale}
@@ -177,6 +168,34 @@ const PlayerControlBar = React.memo(function PlayerControlBar({
               : control.label}
           </Text>
         )}
+      </>
+    );
+    if (!interactive) {
+      return (
+        <View
+          key={control.id}
+          focusable={false}
+          accessible={false}
+          style={slotStyle}>
+          {slotContent}
+        </View>
+      );
+    }
+    return (
+      <Button
+        key={control.id}
+        ref={isTV && index === 0 ? entryRef : undefined}
+        {...focusProps}
+        nextFocusDown={isTV ? nextFocusDown : undefined}
+        nextFocusUp={isTV ? nextFocusUp : undefined}
+        accessibilityRole="button"
+        accessibilityLabel={`${control.title}, ${control.label}`}
+        accessibilityHint="Hold to edit player controls"
+        onPress={control.onPress}
+        onLongPress={onEdit}
+        delayLongPress={500}
+        style={slotStyle}>
+        {slotContent}
       </Button>
     );
   });
@@ -185,9 +204,19 @@ const PlayerControlBar = React.memo(function PlayerControlBar({
     overflow: 'hidden' as const,
     borderRadius: 28 * appearance.scale,
   };
+  const nonInteractiveProps = !interactive
+    ? ({
+        pointerEvents: 'none',
+        importantForAccessibility: 'no-hide-descendants',
+        accessibilityElementsHidden: true,
+      } as const)
+    : undefined;
   if (top)
     return (
-      <View testID="player-top-control-row" collapsable={false}
+      <View
+        testID="player-top-control-row"
+        collapsable={false}
+        {...nonInteractiveProps}
         style={[{flexDirection: 'row', alignItems: 'center', gap: 20 * appearance.scale, paddingHorizontal: BOTTOM_EDGE_PADDING}, backgroundStyle,
           {height: 40 * appearance.scale, borderRadius: 20 * appearance.scale}, isTV && {overflow: 'visible'}]}>
         {children}
@@ -196,9 +225,12 @@ const PlayerControlBar = React.memo(function PlayerControlBar({
   return (
     <View
       testID="player-control-row-background"
+      {...nonInteractiveProps}
       style={[backgroundStyle, compact ? styles.compactRow : styles.fullWidth]}>
       <ScrollView
         horizontal
+        focusable={interactive ? undefined : false}
+        scrollEnabled={interactive}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
         bounces={false}
@@ -273,6 +305,11 @@ export const PlayerBottomControlBar = React.memo(function PlayerBottomControlBar
   return (
     <View
       testID="player-split-bottom-controls"
+      pointerEvents={props.interactive === false ? 'none' : undefined}
+      importantForAccessibility={
+        props.interactive === false ? 'no-hide-descendants' : undefined
+      }
+      accessibilityElementsHidden={props.interactive === false ? true : undefined}
       style={[styles.splitRow, {justifyContent: SPLIT_ALIGNMENT[alignment]}]}>
       <View style={styles.splitSide}>
         <PlayerControlBar {...props} ids={left} compact />

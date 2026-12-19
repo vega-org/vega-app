@@ -182,8 +182,18 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
     const isNavFocused = useSafeIsNavFocused();
     const isCurrentlyFocusable = !disabled && isNavFocused;
 
-    const buttonRef = useRef<View>(null);
-    React.useImperativeHandle(forwardedRef, () => buttonRef.current as View);
+    const buttonRef = useRef<View | null>(null);
+    const setButtonRef = useCallback(
+      (node: View | null) => {
+        buttonRef.current = node;
+        if (typeof forwardedRef === 'function') {
+          forwardedRef(node);
+        } else if (forwardedRef) {
+          forwardedRef.current = node;
+        }
+      },
+      [forwardedRef],
+    );
     const {
       preferredFocus,
       onFocus: rememberFocus,
@@ -244,7 +254,7 @@ const TVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
 
     return (
       <AnimatedPressable
-        ref={buttonRef as any}
+        ref={setButtonRef as any}
         onLayout={onLayout}
         onPress={isCurrentlyFocusable ? handlePress : undefined}
         onPressIn={isCurrentlyFocusable && !reducedMotion ? pressIn : undefined}
@@ -360,8 +370,18 @@ const NativeTVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
     const resolvedFocusScale = reducedMotion ? 1 : focusScale;
     const isNavFocused = useSafeIsNavFocused();
     const isCurrentlyFocusable = !disabled && isNavFocused;
-    const buttonRef = useRef<View>(null);
-    React.useImperativeHandle(forwardedRef, () => buttonRef.current as View);
+    const buttonRef = useRef<View | null>(null);
+    const setButtonRef = useCallback(
+      (node: View | null) => {
+        buttonRef.current = node;
+        if (typeof forwardedRef === 'function') {
+          forwardedRef(node);
+        } else if (forwardedRef) {
+          forwardedRef.current = node;
+        }
+      },
+      [forwardedRef],
+    );
     const {
       preferredFocus,
       onFocus: rememberFocus,
@@ -416,7 +436,7 @@ const NativeTVFocusableImpl = React.forwardRef<View, TVFocusableProps>(
 
     return (
       <Pressable
-        ref={buttonRef as any}
+        ref={setButtonRef as any}
         onLayout={onLayout}
         onPress={isCurrentlyFocusable ? handlePress : undefined}
         onLongPress={isCurrentlyFocusable ? onLongPress : undefined}

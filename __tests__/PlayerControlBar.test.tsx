@@ -285,3 +285,30 @@ it('renders the bottom right group with its own label style', () => {
   expect(bars()[0].props.appearance.labels).toBe('hidden');
   act(() => tree.unmount());
 });
+
+it('renders non-focusable views when interactive is false', () => {
+  mockIsTV = true;
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(
+      <PlayerBottomControlBar
+        left={['speed']}
+        right={['sleep']}
+        controls={controls}
+        interactive={false}
+        onEdit={jest.fn()}
+        getTVFocusProps={() => ({})}
+      />,
+    );
+  });
+  expect(tree.root.findAllByType(TouchableOpacity)).toHaveLength(0);
+  const split = tree.root.findByProps({testID: 'player-split-bottom-controls'});
+  expect(split.props.pointerEvents).toBe('none');
+  expect(split.props.importantForAccessibility).toBe('no-hide-descendants');
+  expect(split.props.accessibilityElementsHidden).toBe(true);
+  for (const scroll of tree.root.findAllByType(ScrollView)) {
+    expect(scroll.props.focusable).toBe(false);
+    expect(scroll.props.scrollEnabled).toBe(false);
+  }
+  act(() => tree.unmount());
+});

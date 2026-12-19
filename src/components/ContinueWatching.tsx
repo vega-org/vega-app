@@ -3,8 +3,8 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import React, {useCallback, useMemo, useState} from 'react';
-import {FlatList, TouchableOpacity, View} from 'react-native';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
+import {FlatList, TouchableOpacity, View, findNodeHandle} from 'react-native';
 import ReactNativeHapticFeedback, {
   HapticFeedbackTypes,
 } from 'react-native-haptic-feedback';
@@ -34,6 +34,7 @@ import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesS
 interface ContinueWatchingCardProps {
   item: ContinueWatchingItem;
   width?: number;
+  isLast?: boolean;
   selected?: boolean;
   selectionMode?: boolean;
   onOpen: (item: ContinueWatchingItem) => void;
@@ -45,12 +46,29 @@ const ContinueWatchingSeparator = () => <View style={{width: 14}} />;
 const ContinueWatchingCard = React.memo(({
   item,
   width = 124,
+  isLast = false,
   selected = false,
   selectionMode = false,
   onOpen,
   onLongPress,
 }: ContinueWatchingCardProps) => {
   const colors = useM3Colors();
+  const cardRef = useRef<View | null>(null);
+  const [cardHandle, setCardHandle] = useState<number | null>(null);
+  const setCardNodeRef = useCallback(
+    (node: View | null) => {
+      cardRef.current = node;
+      if (!isTV || !isLast) return;
+      const handle = node ? findNodeHandle(node) : null;
+      setCardHandle(prev => (prev === handle ? prev : handle));
+    },
+    [isLast],
+  );
+  const onCardLayout = useCallback(() => {
+    if (!isTV || !isLast) return;
+    const handle = cardRef.current ? findNodeHandle(cardRef.current) : null;
+    setCardHandle(prev => (prev === handle ? prev : handle));
+  }, [isLast]);
   const poster = item.poster || item.background;
   const episodeTitle =
     item.episodeTitle ||
@@ -66,6 +84,9 @@ const ContinueWatchingCard = React.memo(({
   return (
     <View style={{width, overflow: 'visible'}}>
       <MediaPosterCard
+        ref={isTV && isLast ? setCardNodeRef : undefined}
+        onLayout={isTV && isLast ? onCardLayout : undefined}
+        nextFocusRight={isTV && isLast ? (cardHandle ?? undefined) : undefined}
         title={item.title}
         subtitle={episodeTitle}
         poster={poster}
@@ -112,6 +133,21 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
   );
   const removeItem = useContinueWatchingStore(state => state.removeItem);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const selectBtnRef = useRef<View | null>(null);
+  const [selectBtnHandle, setSelectBtnHandle] = useState<number | null>(null);
+  const setSelectBtnNodeRef = useCallback((node: View | null) => {
+    selectBtnRef.current = node;
+    if (!isTV) return;
+    const handle = node ? findNodeHandle(node) : null;
+    setSelectBtnHandle(prev => (prev === handle ? prev : handle));
+  }, []);
+  const onSelectBtnLayout = useCallback(() => {
+    if (!isTV) return;
+    const handle = selectBtnRef.current
+      ? findNodeHandle(selectBtnRef.current)
+      : null;
+    setSelectBtnHandle(prev => (prev === handle ? prev : handle));
+  }, []);
 
   const isSelectionMode = selectedIds.size > 0;
 
@@ -416,6 +452,9 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
           </View>
         ) : isTV ? (
           <TVFocusable
+            ref={setSelectBtnNodeRef}
+            onLayout={onSelectBtnLayout}
+            nextFocusRight={selectBtnHandle ?? undefined}
             accessibilityRole="button"
             accessibilityLabel="Select Continue Watching items"
             onPress={handleStartSelection}
@@ -453,9 +492,10 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
             overflow: 'visible',
           }}
           ItemSeparatorComponent={ContinueWatchingSeparator}
-          renderItem={({item}) => (
+          renderItem={({item, index}) => (
             <ContinueWatchingCard
               item={item}
+              isLast={index === items.length - 1}
               selected={selectedIds.has(item.id)}
               selectionMode={isSelectionMode}
               onOpen={handleCardPress}

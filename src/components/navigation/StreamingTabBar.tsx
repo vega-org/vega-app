@@ -56,6 +56,7 @@ interface TabButtonProps {
   showLabels: boolean;
   colors: any;
   railFocusHandle: number | null;
+  activeTabRef?: React.MutableRefObject<View | null>;
   onFocus?: () => void;
   onBlur?: () => void;
   onPress: () => void;
@@ -63,6 +64,7 @@ interface TabButtonProps {
 }
 
 import {TVFocusable} from '../tv';
+import {TVFocusGuide} from '../tv/TVFocusGuide';
 
 import useTVNavigationStore, {
   selectRailFocusHandle,
@@ -80,24 +82,36 @@ const StreamingTabButton = React.memo(({
   showLabels,
   colors,
   railFocusHandle,
+  activeTabRef,
   onFocus,
   onBlur,
   onPress,
   onLongPress,
 }: TabButtonProps) => {
   const focusBorderColor = useTVFocusBorderColor();
-  const tabRef = React.useRef<View>(null);
+  const tabRef = React.useRef<View | null>(null);
   const [tabHandle, setTabHandle] = useState<number | null>(null);
+  const setTabNodeRef = React.useCallback(
+    (node: View | null) => {
+      tabRef.current = node;
+      if (activeTabRef) {
+        activeTabRef.current = node;
+      }
+      if (!isTV) return;
+      const handle = node ? findNodeHandle(node) : null;
+      setTabHandle(prev => (prev === handle ? prev : handle));
+    },
+    [activeTabRef],
+  );
 
   if (isTV) {
     return (
       <TVFocusable
-        ref={tabRef}
+        ref={setTabNodeRef}
         registerScreenFocus={false}
         onLayout={() => {
-          if (tabRef.current) {
-            setTabHandle(findNodeHandle(tabRef.current));
-          }
+          const handle = tabRef.current ? findNodeHandle(tabRef.current) : null;
+          setTabHandle(prev => (prev === handle ? prev : handle));
         }}
         nextFocusLeft={tabHandle}
         nextFocusRight={railFocusHandle ?? undefined}
@@ -298,6 +312,8 @@ const StreamingTabBar = ({
   );
   const stateRef = React.useRef(state);
   const navigationRef = React.useRef(navigation);
+  const activeTabRef = React.useRef<View | null>(null);
+  const railDestinations = React.useMemo(() => [activeTabRef], []);
 
   React.useEffect(
     () => () => {
@@ -430,6 +446,7 @@ const StreamingTabBar = ({
         showLabels={showLabels}
         colors={colors}
         railFocusHandle={railFocusHandle}
+        activeTabRef={state.index === index ? activeTabRef : undefined}
         onFocus={isTV ? handleRailFocus : undefined}
         onBlur={isTV ? handleRailBlur : undefined}
         onPress={() => activateTab(index)}
@@ -442,7 +459,8 @@ const StreamingTabBar = ({
 
   if (isTV) {
     return (
-      <View
+      <TVFocusGuide
+        destinations={railDestinations}
         style={{
           backgroundColor: 'transparent',
           height: '100%',
@@ -466,7 +484,7 @@ const StreamingTabBar = ({
           }}>
           {tabs}
         </View>
-      </View>
+      </TVFocusGuide>
     );
   }
 
