@@ -2243,7 +2243,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   return (
     <View>
       <TVFocusGuide autoFocus={false}>
-        {resumeTarget && !rail && (
+        {resumeTarget && (!rail || !phoneActions) && (
           <EpisodeResumeCard
             ref={resumeCardRef}
             target={resumeTarget}

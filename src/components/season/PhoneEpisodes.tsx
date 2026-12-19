@@ -144,6 +144,7 @@ export function EpisodeTile({
   return (
     <View
       style={{
+        opacity: watched ? 0.6 : 1,
         width: w,
         height: Math.max(208, w * 0.944),
         borderRadius: 14,
@@ -158,7 +159,7 @@ export function EpisodeTile({
             ? item.title
             : (selected ? 'Deselect ' : 'Select ') + item.title
         }
-        accessibilityState={{selected}}
+        accessibilityState={selected === undefined ? undefined : {selected}}
         onPress={onPress}
         onLongPress={onLongPress}
         style={StyleSheet.absoluteFill}>

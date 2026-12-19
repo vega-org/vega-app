@@ -416,11 +416,48 @@ const ContentOverview = ({
                 onSave={onToggleLibrary}
               />
             ) : (
-              <RoundAction
-                label={inLibrary ? 'Saved to Library' : 'Add to Library'}
-                icon={inLibrary ? 'check' : 'plus'}
-                onPress={onToggleLibrary}
-              />
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  marginTop: 12,
+                }}>
+                {onFollowShow && (
+                  <InfoAction
+                    icon={isFollowing ? 'bell-ring' : 'bell-plus-outline'}
+                    label={isFollowing ? 'Following' : 'Follow'}
+                    onPress={onFollowShow}
+                  />
+                )}
+                {showSearchInline && onSearchTitle && (
+                  <InfoAction
+                    icon="magnify"
+                    label="Search"
+                    onPress={onSearchTitle}
+                  />
+                )}
+                {onOpenWeb && (
+                  <InfoAction icon="web" label="Web" onPress={onOpenWeb} />
+                )}
+                {onOpenStory ? (
+                  <InfoAction
+                    icon="book-open-page-variant-outline"
+                    label="Explore"
+                    onPress={onOpenStory}
+                  />
+                ) : trimmedTrailerUrl ? (
+                  <InfoAction
+                    icon="movie-play-outline"
+                    label="Trailer"
+                    onPress={() => Linking.openURL(trimmedTrailerUrl)}
+                  />
+                ) : null}
+                <InfoAction
+                  icon={inLibrary ? 'bookmark-check' : 'bookmark-plus-outline'}
+                  label={inLibrary ? 'Saved' : 'Save'}
+                  onPress={onToggleLibrary}
+                />
+              </View>
             )}
           </View>
           <View style={{marginTop: 20}}>
