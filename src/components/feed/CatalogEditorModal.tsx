@@ -340,6 +340,7 @@ const CatalogEditorModal = ({
               onPress={onClose}
               registerScreenFocus={false}
               borderRadius={16}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 backgroundColor: colors.surfaceContainerHighest,
@@ -367,6 +368,7 @@ const CatalogEditorModal = ({
               onPress={handleSave}
               registerScreenFocus={false}
               borderRadius={16}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 alignItems: 'center',

@@ -92,7 +92,7 @@ const TVDropdownField = <T,>({
         onPress={() => !disabled && setExpanded(true)}
         disabled={disabled}
         borderRadius={16}
-        focusScale={1.03}
+        focusScale={1}
         focusBorderColor={tvFocusBorder}
         style={{
           backgroundColor: colors.surfaceContainerHigh,

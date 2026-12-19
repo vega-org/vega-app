@@ -153,6 +153,7 @@ const CatalogPublicImportSection = ({
           onPress={handleFind}
           registerScreenFocus={false}
           borderRadius={14}
+          focusScale={1}
           focusBorderColor={focusBorderColor}
           style={{
             backgroundColor: colors.secondaryContainer,

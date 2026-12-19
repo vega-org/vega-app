@@ -81,7 +81,7 @@ const ActionPanelRow = ({
       onPress={onPress}
       registerScreenFocus={false}
       borderRadius={14}
-      focusScale={1.02}
+      focusScale={1}
       focusBorderColor={focusBorderColor}
       style={{
         alignItems: 'center',
@@ -206,6 +206,7 @@ const ManageFeedActionPanel = ({
             onPress={onCancelRename}
             registerScreenFocus={false}
             borderRadius={14}
+            focusScale={1}
             focusBorderColor={focusBorderColor}
             style={{
               backgroundColor: colors.surfaceContainerHighest,
@@ -232,6 +233,7 @@ const ManageFeedActionPanel = ({
             onPress={onConfirmRename}
             registerScreenFocus={false}
             borderRadius={14}
+            focusScale={1}
             focusBorderColor={focusBorderColor}
             style={{
               backgroundColor: colors.primary,

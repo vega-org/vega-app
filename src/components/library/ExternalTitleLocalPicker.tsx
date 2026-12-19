@@ -55,7 +55,7 @@ const ExternalTitleLocalPicker = ({
             }
             registerScreenFocus={false}
             borderRadius={16}
-            focusScale={1.02}
+            focusScale={1}
             focusBorderColor={focusBorderColor}
             style={{
               alignItems: 'center',

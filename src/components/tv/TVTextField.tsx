@@ -20,6 +20,7 @@ import TVFocusable from './TVFocusable';
 export interface TVTextFieldProps extends TextInputProps {
   focusBorderColor?: string;
   borderRadius?: number;
+  focusScale?: number;
   containerStyle?: StyleProp<ViewStyle>;
   nextFocusUp?: number | null;
   nextFocusDown?: number | null;
@@ -31,6 +32,7 @@ export interface TVTextFieldProps extends TextInputProps {
 const TVTextField = ({
   focusBorderColor,
   borderRadius = 14,
+  focusScale = 1,
   containerStyle,
   nextFocusUp,
   nextFocusDown,
@@ -194,6 +196,7 @@ const TVTextField = ({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || placeholder}
       borderRadius={resolvedRadius}
+      focusScale={focusScale}
       focusBorderColor={resolvedFocusBorderColor}
       nextFocusUp={nextFocusUp ?? undefined}
       nextFocusDown={nextFocusDown ?? undefined}

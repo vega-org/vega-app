@@ -158,7 +158,7 @@ const FeedCatalogRow = memo(
             accessibilityLabel={`Open ${catalog.name}`}
             onPress={handleHeadingPress}
             borderRadius={14}
-            focusScale={1.02}
+            focusScale={1}
             focusBorderColor={focusBorderColor}
             style={{
               alignItems: 'center',

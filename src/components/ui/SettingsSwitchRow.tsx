@@ -124,7 +124,7 @@ const TVSettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(
         onPress={() => onValueChange(!value)}
         nextFocusRight={rowHandle}
         nextFocusUp={nextFocusUp}
-        focusScale={1.02}
+        focusScale={1}
         borderRadius={12}
         accessibilityRole="switch"
         accessibilityState={{checked: value}}

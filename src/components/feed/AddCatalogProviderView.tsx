@@ -61,7 +61,7 @@ const TrappedProviderRow = ({
       onPress={onPress}
       registerScreenFocus={false}
       borderRadius={16}
-      focusScale={1.02}
+      focusScale={1}
       focusBorderColor={focusBorderColor}
       style={{
         alignItems: 'center',
@@ -187,6 +187,7 @@ const AddCatalogProviderView = ({
               onPress={onOpenExtensions}
               registerScreenFocus={false}
               borderRadius={14}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 backgroundColor: colors.primaryContainer,
@@ -314,6 +315,7 @@ const AddCatalogProviderView = ({
             onPress={() => setReloadTick(t => t + 1)}
             registerScreenFocus={false}
             borderRadius={14}
+            focusScale={1}
             focusBorderColor={focusBorderColor}
             style={{
               backgroundColor: colors.primaryContainer,

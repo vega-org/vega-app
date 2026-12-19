@@ -647,4 +647,111 @@ describe('Feed TV remote navigation fixes', () => {
       jest.useRealTimers();
     }
   });
+
+  it('uses focusScale=1 on wide modal rows, TVTextField, and ScrollView items', () => {
+    const findPressable = (label: string) =>
+      tree!.root.find(
+        node =>
+          node.props.accessibilityLabel === label &&
+          typeof node.props.onPress === 'function',
+      );
+    const findPressableContaining = (substr: string) =>
+      tree!.root.find(
+        node =>
+          typeof node.props.accessibilityLabel === 'string' &&
+          node.props.accessibilityLabel.includes(substr) &&
+          typeof node.props.onPress === 'function',
+      );
+
+    act(() => {
+      tree = renderer.create(
+        <TVTextField accessibilityLabel="Name" value="" onChangeText={jest.fn()} />,
+      );
+    });
+    expect(findPressable('Name').props.focusScale).toBe(1);
+    act(() => tree!.unmount());
+    tree = undefined;
+
+    act(() => {
+      tree = renderer.create(
+        <ManageFeedModal
+          visible
+          onOpenAddCatalog={jest.fn()}
+          onEditCatalog={jest.fn()}
+          onClose={jest.fn()}
+        />,
+      );
+    });
+    for (const label of ['Show hero', 'Show search', 'Add catalog', 'Restore defaults']) {
+      expect(findPressable(label).props.focusScale).toBe(1);
+    }
+    act(() => tree!.unmount());
+    tree = undefined;
+
+    act(() => {
+      tree = renderer.create(
+        <ManageFeedActionPanel
+          menuTarget={{
+            id: 'cat-1',
+            name: 'Trending',
+            service: 'tmdb',
+            source: {kind: 'tmdb-preset', preset: 'trending'},
+            createdAt: 0,
+            updatedAt: 0,
+          }}
+          menuIndex={0}
+          totalCount={2}
+          renameValue="Trending"
+          onChangeRenameValue={jest.fn()}
+          onCancelRename={jest.fn()}
+          onConfirmRename={jest.fn()}
+          onStartRename={jest.fn()}
+          onEditFilters={jest.fn()}
+          onDuplicate={jest.fn()}
+          onToggleHidden={jest.fn()}
+          onMoveUp={jest.fn()}
+          onMoveDown={jest.fn()}
+          onRemove={jest.fn()}
+        />,
+      );
+    });
+    expect(findPressable('Rename').props.focusScale).toBe(1);
+    act(() => tree!.unmount());
+    tree = undefined;
+
+    act(() => {
+      tree = renderer.create(
+        <ExternalTitleAttachModal
+          visible
+          item={{
+            key: 'k1',
+            service: 'tmdb',
+            remoteId: '1',
+            kind: 'movie',
+            title: 'Alpha',
+          }}
+          onAttach={jest.fn()}
+          onImportLocalFolder={jest.fn()}
+          onClose={jest.fn()}
+        />,
+      );
+    });
+    expect(findPressable('Import local content').props.focusScale).toBe(1);
+    act(() => tree!.unmount());
+    tree = undefined;
+
+    act(() => {
+      tree = renderer.create(
+        <AddCatalogModal
+          visible
+          onSelectDraft={jest.fn()}
+          onSelectPublicImport={jest.fn()}
+          onOpenSocialTracking={jest.fn()}
+          onClose={jest.fn()}
+        />,
+      );
+    });
+    expect(findPressable('TMDB').props.focusScale).toBe(1);
+    expect(findPressableContaining('Trending').props.focusScale).toBe(1);
+  });
 });

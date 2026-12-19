@@ -75,7 +75,7 @@ const CatalogFilterControls = ({
       onPress={onPress}
       registerScreenFocus={false}
       borderRadius={16}
-      focusScale={1.03}
+      focusScale={1}
       focusBorderColor={focusBorderColor}
       style={{
         backgroundColor: selected

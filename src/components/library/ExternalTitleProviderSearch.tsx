@@ -222,6 +222,7 @@ const ExternalTitleProviderSearch = ({
           }}
           registerScreenFocus={false}
           borderRadius={14}
+          focusScale={1}
           focusBorderColor={focusBorderColor}
           style={{
             alignItems: 'center',
@@ -252,6 +253,7 @@ const ExternalTitleProviderSearch = ({
           }}
           registerScreenFocus={false}
           borderRadius={12}
+          focusScale={1}
           focusBorderColor={focusBorderColor}
           style={{
             alignSelf: 'flex-start',
@@ -297,6 +299,7 @@ const ExternalTitleProviderSearch = ({
               onPress={() => setSearchAttempt(value => value + 1)}
               registerScreenFocus={false}
               borderRadius={14}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 backgroundColor: colors.surfaceContainerHighest,
@@ -339,7 +342,7 @@ const ExternalTitleProviderSearch = ({
               }
               registerScreenFocus={false}
               borderRadius={16}
-              focusScale={1.02}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 alignItems: 'center',
@@ -403,6 +406,7 @@ const ExternalTitleProviderSearch = ({
               onPress={() => runTest(post.link)}
               registerScreenFocus={false}
               borderRadius={14}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 alignItems: 'center',

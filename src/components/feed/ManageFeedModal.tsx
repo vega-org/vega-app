@@ -352,6 +352,7 @@ const ManageFeedModal = ({
                   onPress={() => setShowHero(!showHero)}
                   registerScreenFocus={false}
                   borderRadius={12}
+                  focusScale={1}
                   focusBorderColor={focusBorderColor}
                   style={{
                     alignItems: 'center',
@@ -398,6 +399,7 @@ const ManageFeedModal = ({
                   onPress={() => setShowSearch(!showSearch)}
                   registerScreenFocus={false}
                   borderRadius={12}
+                  focusScale={1}
                   focusBorderColor={focusBorderColor}
                   style={{
                     alignItems: 'center',
@@ -479,6 +481,7 @@ const ManageFeedModal = ({
                   }}
                   registerScreenFocus={false}
                   borderRadius={16}
+                  focusScale={1}
                   focusBorderColor={focusBorderColor}
                   style={{
                     alignItems: 'center',
@@ -516,6 +519,7 @@ const ManageFeedModal = ({
                   onPress={confirmRestoreDefaults}
                   registerScreenFocus={false}
                   borderRadius={16}
+                  focusScale={1}
                   focusBorderColor={focusBorderColor}
                   style={{
                     alignItems: 'center',
