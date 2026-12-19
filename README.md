@@ -17,6 +17,8 @@ VEGA Preview 5.8.0 build 237 introduces a redesigned Android phone interface. In
 
 ### Emulator screenshots
 
+#### Home, settings and search (build 237)
+
 | Home | Search | Plugins |
 | --- | --- | --- |
 | <img src="docs/android-preview/home.png" width="210" alt="VEGA home and floating navigation"> | <img src="docs/android-preview/search.png" width="210" alt="Search with a three-column poster grid"> | <img src="docs/android-preview/plugins.png" width="210" alt="Plugin catalog and installed providers"> |
@@ -25,11 +27,27 @@ VEGA Preview 5.8.0 build 237 introduces a redesigned Android phone interface. In
 | --- | --- | --- |
 | <img src="docs/android-preview/settings.png" width="210" alt="Grouped settings and active provider"> | <img src="docs/android-preview/player-switch.png" width="210" alt="BitChord switch in player settings"> | <img src="docs/android-preview/network-switches.png" width="210" alt="BitChord switches in network settings"> |
 
+| MovieBox Web installed | Expanded search filters | Results sorted A to Z |
+| --- | --- | --- |
+| <img src="docs/android-preview/installed-provider.png" width="210" alt="MovieBox Web installed"> | <img src="docs/android-preview/filters.png" width="210" alt="Expanded search filters"> | <img src="docs/android-preview/sorted-results.png" width="210" alt="Results sorted A to Z"> |
+
+[View the splash screen](docs/android-preview/splash.png).
+
+#### Plugin and episode controls (build 235)
+
+These captures use a test catalog and a short sample clip for offline playback.
+
+| Plugin search | Provider actions | Season menu |
+| --- | --- | --- |
+| <img src="docs/android-preview/plugin-search.png" width="210" alt="Plugin search"> | <img src="docs/android-preview/plugin-actions.png" width="210" alt="Provider actions"> | <img src="docs/android-preview/season-menu.png" width="210" alt="Season menu"> |
+
 | Series details | Episode picker | Saved episodes |
 | --- | --- | --- |
 | <img src="docs/android-preview/series.png" width="210" alt="Series details and season picker"> | <img src="docs/android-preview/episode-picker.png" width="210" alt="Episode download grid"> | <img src="docs/android-preview/downloads.png" width="210" alt="Downloaded episodes grouped by season"> |
 
-The series, episode picker, and saved-episode screenshots show build 235 using a test catalog. All other screenshots show build 237. [View the new splash screen](docs/android-preview/splash.png).
+| Episode actions | Offline player |
+| --- | --- |
+| <img src="docs/android-preview/episode-actions.png" width="190" alt="Episode download, watched status and sharing options"> | <img src="docs/android-preview/offline-player.png" width="510" alt="Landscape playback with seek, speed, audio and subtitle controls"> |
 
 ### Search filters
 
