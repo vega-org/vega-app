@@ -1,4 +1,4 @@
-import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
+import {isLowMemoryTV, tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import SoftTopBlur from '../../components/ui/SoftTopBlur';
 import {useSafeAreaInsets as useInfoInsets} from 'react-native-safe-area-context';
@@ -526,6 +526,188 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     [trackingContent, trackingRevision],
   );
 
+  const canFollowShow = !localTitle && filteredLinkList.length > 0;
+  const hasStory = Boolean(info?.tmdbId || info?.imdbId);
+  const trimmedTrailerUrl = info?.trailerUrl?.trim();
+  const showSearchInline = shouldShowSearchInOverview({
+    hasFollow: canFollowShow,
+    hasWeb: Boolean(webUrl),
+    hasExploreOrTrailer: hasStory || Boolean(trimmedTrailerUrl),
+  });
+
+  const handleOpenFollowDialog = useCallback(() => setFollowDialogVisible(true), []);
+  const handleOpenMetadataMenu = useCallback(() => setMetadataMenuVisible(true), []);
+  const handleOpenStory = useCallback(() => setStoryVisible(true), []);
+  const handleToggleSynopsis = useCallback(() => setReadMore(value => !value), []);
+  const handleOpenTrack = useCallback(
+    () => setTracking(visibleTrackers.length === 1 ? visibleTrackers[0] : 'choose'),
+    [visibleTrackers],
+  );
+  const posterProp = useMemo(
+    () => ({
+      logo: displayLogo,
+      poster: posterImage,
+      background: backgroundImage,
+      metaPoster: meta?.poster,
+    }),
+    [displayLogo, posterImage, backgroundImage, meta?.poster],
+  );
+
+  const listHeader = useMemo(() => {
+    if (!info) return null;
+    return (
+      <View
+        style={{
+          minHeight: infoAmbientBackdrop ? viewportHeight : undefined,
+          paddingBottom: infoAmbientBackdrop ? 110 + floatingTabBarInset : 0,
+          position: 'relative',
+        }}>
+        {infoAmbientBackdrop ? (
+          <View
+            pointerEvents="none"
+            style={{
+              backgroundColor: infoAmbientBackdrop.baseColor,
+              bottom: 0,
+              left: 0,
+              overflow: 'hidden',
+              position: 'absolute',
+              right: 0,
+              top: 336,
+            }}>
+            <AmbientSheetBackdrop
+              backdrop={infoAmbientBackdrop}
+              gradientHeight={Math.max(Math.round(viewportHeight * 0.72), 520)}
+            />
+          </View>
+        ) : null}
+        <ContentOverview
+          ambientBackdrop={infoAmbientBackdrop}
+          headerPoster={backdropPosterLike ? backgroundImage : undefined}
+          headerPosterAspectRatio={backdropAspectRatio}
+          genres={meta?.genres}
+          inLibrary={inLibrary}
+          isFollowing={isFollowing}
+          isLoading={isLoading && !info}
+          logo={displayLogo}
+          onBack={navigation.goBack}
+          onFollowShow={canFollowShow ? handleOpenFollowDialog : undefined}
+          trackingLabel={
+            visibleTrackers.length === 1
+              ? visibleTrackers[0].shortName ?? visibleTrackers[0].name
+              : 'Track'
+          }
+          isTracked={isTracked}
+          onTrack={
+            trackingContent && (localTitle || !isAdultProvider(providerValue))
+              ? handleOpenTrack
+              : undefined
+          }
+          onOpenMenu={handleOpenMetadataMenu}
+          backButtonRef={backButtonRef}
+          onBackButtonLayout={registerBackFocus}
+          onOpenStory={hasStory ? handleOpenStory : undefined}
+          exploreRef={exploreRef}
+          onOpenWeb={webUrl ? handleOpenWeb : undefined}
+          onSearchTitle={searchTitle}
+          onToggleLibrary={toggleLibrary}
+          onToggleSynopsis={handleToggleSynopsis}
+          providerName={contentProviderName}
+          rating={meta?.imdbRating || info?.rating}
+          readMore={readMore}
+          runtime={meta?.runtime}
+          synopsis={synopsis}
+          synopsisLoading={isSynopsisLoading}
+          tags={info?.tags}
+          title={displayTitle}
+          trailerUrl={trimmedTrailerUrl}
+          year={meta?.year}
+        />
+        <View
+          style={{
+            backgroundColor: infoAmbientBackdrop
+              ? 'transparent'
+              : detailColors.background,
+            paddingHorizontal: 18,
+            paddingTop: 24,
+          }}>
+          {isLoading && !info ? (
+            <View style={{gap: 12}}>
+              <SkeletonLoader show height={28} width={120} />
+              <SkeletonLoader show height={72} width="100%" />
+            </View>
+          ) : localTitle ? (
+            <LocalEpisodeList title={localTitle} />
+          ) : (
+            <SeasonList
+              refreshing={refreshing}
+              refreshVersion={refreshVersion}
+              providerValue={providerValue}
+              LinkList={filteredLinkList}
+              poster={posterProp}
+              type={info?.type || 'series'}
+              metaTitle={displayTitle}
+              isAnime={info?.isAnime}
+              imdbId={info?.imdbId}
+              tmdbId={info?.tmdbId}
+              synopsis={synopsis}
+              routeParams={route.params}
+              quickDownload={info?.quickDownload}
+              onActiveSeasonChange={handleActiveSeasonChange}
+            />
+          )}
+        </View>
+      </View>
+    );
+  }, [
+      backdropAspectRatio,
+      backdropPosterLike,
+      backgroundImage,
+      canFollowShow,
+      contentProviderName,
+      detailColors.background,
+      displayLogo,
+      displayTitle,
+      filteredLinkList,
+      floatingTabBarInset,
+      handleActiveSeasonChange,
+      handleOpenFollowDialog,
+      handleOpenMetadataMenu,
+      handleOpenStory,
+      handleOpenTrack,
+      handleOpenWeb,
+      handleToggleSynopsis,
+      hasStory,
+      inLibrary,
+      info,
+      infoAmbientBackdrop,
+      isFollowing,
+      isLoading,
+      isSynopsisLoading,
+      isTracked,
+      localTitle,
+      meta?.genres,
+      meta?.imdbRating,
+      meta?.runtime,
+      meta?.year,
+      navigation.goBack,
+      posterProp,
+      providerValue,
+      readMore,
+      refreshVersion,
+      refreshing,
+      registerBackFocus,
+      route.params,
+      searchTitle,
+      synopsis,
+      toggleLibrary,
+      trackingContent,
+      trimmedTrailerUrl,
+      viewportHeight,
+      visibleTrackers,
+      webUrl,
+    ],
+  );
+
   if (error && !info) {
     const downloads = useDownloadsStore.getState().downloads;
     const offlineDownload = findCompletedDownloadForInfo(
@@ -611,15 +793,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     );
   }
 
-  const canFollowShow = !localTitle && filteredLinkList.length > 0;
-  const hasStory = Boolean(info?.tmdbId || info?.imdbId);
-  const trimmedTrailerUrl = info?.trailerUrl?.trim();
-  const showSearchInline = shouldShowSearchInOverview({
-    hasFollow: canFollowShow,
-    hasWeb: Boolean(webUrl),
-    hasExploreOrTrailer: hasStory || Boolean(trimmedTrailerUrl),
-  });
-
   return (
     <QueryErrorBoundary>
       <M3PaletteContext.Provider value={detailColors}>
@@ -645,9 +818,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             {backdropReady ? (
               <Image
                 source={{uri: backgroundImage}}
+                fadeDuration={isLowMemoryTV ? 0 : undefined}
                 resizeMode="cover"
                 resizeMethod="resize"
-                blurRadius={backdropPosterLike ? 18 : 0}
+                blurRadius={backdropPosterLike ? (isLowMemoryTV ? 6 : 18) : 0}
                 style={{
                   height: 340,
                   opacity: backdropPosterLike ? 0.75 : 1,
@@ -666,115 +840,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             data={[]}
             keyExtractor={(_, index) => String(index)}
             renderItem={() => null}
-            ListHeaderComponent={
-              <View
-                style={{
-                  minHeight: infoAmbientBackdrop ? viewportHeight : undefined,
-                  paddingBottom: infoAmbientBackdrop ? 110 + floatingTabBarInset : 0,
-                  position: 'relative',
-                }}>
-                {infoAmbientBackdrop ? (
-                  <View
-                    pointerEvents="none"
-                    style={{
-                      backgroundColor: infoAmbientBackdrop.baseColor,
-                      bottom: 0,
-                      left: 0,
-                      overflow: 'hidden',
-                      position: 'absolute',
-                      right: 0,
-                      top: 336,
-                    }}>
-                    <AmbientSheetBackdrop
-                      backdrop={infoAmbientBackdrop}
-                      gradientHeight={Math.max(Math.round(viewportHeight * 0.72), 520)}
-                    />
-                  </View>
-                ) : null}
-                <ContentOverview
-                  ambientBackdrop={infoAmbientBackdrop}
-                  headerPoster={backdropPosterLike ? backgroundImage : undefined}
-                  headerPosterAspectRatio={backdropAspectRatio}
-                  genres={meta?.genres}
-                  inLibrary={inLibrary}
-                  isFollowing={isFollowing}
-                  isLoading={isLoading && !info}
-                  logo={displayLogo}
-                  onBack={navigation.goBack}
-                  onFollowShow={
-                    canFollowShow
-                      ? () => setFollowDialogVisible(true)
-                      : undefined
-                  }
-                  trackingLabel={visibleTrackers.length === 1 ? (visibleTrackers[0].shortName ?? visibleTrackers[0].name) : 'Track'}
-                  isTracked={isTracked}
-                  onTrack={trackingContent && (localTitle || !isAdultProvider(providerValue))
-                    ? () => setTracking(visibleTrackers.length === 1 ? visibleTrackers[0] : 'choose') : undefined}
-                  onOpenMenu={() => setMetadataMenuVisible(true)}
-                  backButtonRef={backButtonRef}
-                  onBackButtonLayout={registerBackFocus}
-                  onOpenStory={
-                    hasStory
-                      ? () => setStoryVisible(true)
-                      : undefined
-                  }
-                  exploreRef={exploreRef}
-                  onOpenWeb={webUrl ? handleOpenWeb : undefined}
-                  onSearchTitle={searchTitle}
-                  onToggleLibrary={toggleLibrary}
-                  onToggleSynopsis={() => setReadMore(value => !value)}
-                  providerName={contentProviderName}
-                  rating={meta?.imdbRating || info?.rating}
-                  readMore={readMore}
-                  runtime={meta?.runtime}
-                  synopsis={synopsis}
-                  synopsisLoading={isSynopsisLoading}
-                  tags={info?.tags}
-                  title={displayTitle}
-                  trailerUrl={trimmedTrailerUrl}
-                  year={meta?.year}
-                />
-                <View
-                  style={{
-                    backgroundColor: infoAmbientBackdrop
-                      ? 'transparent'
-                      : detailColors.background,
-                    paddingHorizontal: 18,
-                    paddingTop: 24,
-                  }}>
-                  {isLoading && !info ? (
-                    <View style={{gap: 12}}>
-                      <SkeletonLoader show height={28} width={120} />
-                      <SkeletonLoader show height={72} width="100%" />
-                    </View>
-                  ) : localTitle ? (
-                    <LocalEpisodeList title={localTitle} />
-                  ) : (
-                    <SeasonList
-                      refreshing={refreshing}
-                      refreshVersion={refreshVersion}
-                      providerValue={providerValue}
-                      LinkList={filteredLinkList}
-                      poster={{
-                        logo: displayLogo,
-                        poster: posterImage,
-                        background: backgroundImage,
-                        metaPoster: meta?.poster,
-                      }}
-                      type={info?.type || 'series'}
-                      metaTitle={displayTitle}
-                      isAnime={info?.isAnime}
-                      imdbId={info?.imdbId}
-                      tmdbId={info?.tmdbId}
-                      synopsis={synopsis}
-                      routeParams={route.params}
-                      quickDownload={info?.quickDownload}
-                      onActiveSeasonChange={handleActiveSeasonChange}
-                    />
-                  )}
-                </View>
-              </View>
-            }
+            ListHeaderComponent={listHeader}
             ListFooterComponent={
               infoAmbientBackdrop ? null : (
                 <View
@@ -785,22 +851,24 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                 />
               )
             }
-            onScroll={handleScroll}
-            scrollEventThrottle={16}
+            onScroll={isTV ? undefined : handleScroll}
+            scrollEventThrottle={isTV ? 100 : 16}
             showsVerticalScrollIndicator={false}
             refreshControl={
-              <RefreshControl
-                colors={[detailColors.primary]}
-                progressBackgroundColor={detailColors.surfaceContainer}
-                refreshing={refreshing}
-                onRefresh={handleRefresh}
-                enabled={isAtTop || refreshing}
-              />
+              isTV ? undefined : (
+                <RefreshControl
+                  colors={[detailColors.primary]}
+                  progressBackgroundColor={detailColors.surfaceContainer}
+                  refreshing={refreshing}
+                  onRefresh={handleRefresh}
+                  enabled={isAtTop || refreshing}
+                />
+              )
             }
           />
           </ScreenOverlayHost>
           </TVFocusGuide>
-          {iosPhone ? (
+          {!isTV && (iosPhone ? (
             statusBarScrimVisible && (
               <Animated.View
                 pointerEvents="none"
@@ -808,27 +876,31 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                 <SoftTopBlur solidHeight={Math.max(0, statusInset - 4)} featherHeight={24} />
               </Animated.View>
             )
-          ) : <StatusBarScrim visible={statusBarScrimVisible} />}
-          <InfoStoryModal
-            fallbackBackdrop={backgroundImage}
-            fallbackOverview={synopsis}
-            fallbackTitle={displayTitle}
-            imdbId={info?.imdbId}
-            onClose={closeStory}
-            tmdbId={info?.tmdbId}
-            type={info?.type}
-            visible={storyVisible}
-          />
-          <LibraryCollectionDialog
-            visible={collectionPickerVisible}
-            onClose={() => setCollectionPickerVisible(false)}
-            item={{
-              title: displayTitle,
-              poster: posterImage,
-              link: route.params.link,
-              provider: providerValue,
-            }}
-          />
+          ) : <StatusBarScrim visible={statusBarScrimVisible} />)}
+          {storyVisible && (
+            <InfoStoryModal
+              fallbackBackdrop={backgroundImage}
+              fallbackOverview={synopsis}
+              fallbackTitle={displayTitle}
+              imdbId={info?.imdbId}
+              onClose={closeStory}
+              tmdbId={info?.tmdbId}
+              type={info?.type}
+              visible={storyVisible}
+            />
+          )}
+          {collectionPickerVisible && (
+            <LibraryCollectionDialog
+              visible={collectionPickerVisible}
+              onClose={() => setCollectionPickerVisible(false)}
+              item={{
+                title: displayTitle,
+                poster: posterImage,
+                link: route.params.link,
+                provider: providerValue,
+              }}
+            />
+          )}
           {tracking === 'choose' ? (
             <Panel title="Tracking" onClose={() => setTracking(undefined)}>
               {visibleTrackers.map(service => <TrackingButton leading={<TrackerLogo id={service.id}/>} preferredFocus={service.id === "trakt"} key={service.id} label={service.shortName ?? service.name} onPress={() => setTracking(service)}/>)}
@@ -842,44 +914,48 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               content={trackingContent}
             />
           ) : null}
-          {localTitle && <LocalMetadataDialog
-            visible={metadataMenuVisible}
-            onClose={() => setMetadataMenuVisible(false)}
-            title={localTitle}
-            onRescan={handleRefresh}
-            rescanning={refreshing}
-            externalServiceLabel={externalServiceName}
-            onOpenExternal={safeExternalUrl ? handleOpenExternalUrl : undefined}
-            onShareTitle={shareTitleText ? handleShareTitle : undefined}
-            onChangeLinkedSource={externalItem ? () => setExternalAttachVisible(true) : undefined}
-            onUnlinkSource={externalItem ? () => {
-              useExternalListStore.getState().detachItem(
-                externalItem.key,
-                canonicalAttachmentKeys(externalItem),
-              );
-              navigation.goBack();
-            } : undefined}
-          />}
-          {info && !localTitle && <ProviderMetadataDialog
-            visible={metadataMenuVisible}
-            onClose={() => setMetadataMenuVisible(false)}
-            info={info}
-            provider={providerValue}
-            link={route.params.link}
-            onSearchTitle={showSearchInline ? undefined : searchTitle}
-            externalServiceLabel={externalServiceName}
-            onOpenExternal={safeExternalUrl ? handleOpenExternalUrl : undefined}
-            onShareTitle={shareTitleText ? handleShareTitle : undefined}
-            onChangeLinkedSource={externalItem ? () => setExternalAttachVisible(true) : undefined}
-            onUnlinkSource={externalItem ? () => {
-              useExternalListStore.getState().detachItem(
-                externalItem.key,
-                canonicalAttachmentKeys(externalItem),
-              );
-              navigation.goBack();
-            } : undefined}
-          />}
-          {externalItem ? (
+          {localTitle && metadataMenuVisible && (
+            <LocalMetadataDialog
+              visible={metadataMenuVisible}
+              onClose={() => setMetadataMenuVisible(false)}
+              title={localTitle}
+              onRescan={handleRefresh}
+              rescanning={refreshing}
+              externalServiceLabel={externalServiceName}
+              onOpenExternal={safeExternalUrl ? handleOpenExternalUrl : undefined}
+              onShareTitle={shareTitleText ? handleShareTitle : undefined}
+              onChangeLinkedSource={externalItem ? () => setExternalAttachVisible(true) : undefined}
+              onUnlinkSource={externalItem ? () => {
+                useExternalListStore.getState().detachItem(
+                  externalItem.key,
+                  canonicalAttachmentKeys(externalItem),
+                );
+                navigation.goBack();
+              } : undefined}
+            />
+          )}
+          {info && !localTitle && metadataMenuVisible && (
+            <ProviderMetadataDialog
+              visible={metadataMenuVisible}
+              onClose={() => setMetadataMenuVisible(false)}
+              info={info}
+              provider={providerValue}
+              link={route.params.link}
+              onSearchTitle={showSearchInline ? undefined : searchTitle}
+              externalServiceLabel={externalServiceName}
+              onOpenExternal={safeExternalUrl ? handleOpenExternalUrl : undefined}
+              onShareTitle={shareTitleText ? handleShareTitle : undefined}
+              onChangeLinkedSource={externalItem ? () => setExternalAttachVisible(true) : undefined}
+              onUnlinkSource={externalItem ? () => {
+                useExternalListStore.getState().detachItem(
+                  externalItem.key,
+                  canonicalAttachmentKeys(externalItem),
+                );
+                navigation.goBack();
+              } : undefined}
+            />
+          )}
+          {externalItem && externalAttachVisible ? (
             <ExternalTitleAttachModal
               visible={externalAttachVisible}
               item={externalItem}
@@ -922,7 +998,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               }}
             />
           ) : null}
-          {!localTitle && filteredLinkList.length > 0 && (
+          {!localTitle && filteredLinkList.length > 0 && followDialogVisible && (
             <FollowShowDialog
               visible={followDialogVisible}
               onClose={() => setFollowDialogVisible(false)}

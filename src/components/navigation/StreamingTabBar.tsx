@@ -17,8 +17,22 @@ import AppText from '../ui/Text';
 import {AnimatedTabIcon, type AnimatedTabIconName} from './AnimatedTabIcon';
 import {isTabRouteOnSubpage, TAB_ROOT_SCREENS} from './FloatingTabBarInsetContext';
 import {GlassTabBar, type GlassTabItem} from './GlassTabBar';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {isTV} from '../../lib/tv/constants';
+import {isLowMemoryTV} from '../../lib/tv/performance';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
+
+const TV_STATIC_ICONS: Record<
+  AnimatedTabIconName,
+  {active: string; inactive: string}
+> = {
+  home: {active: 'home', inactive: 'home-outline'},
+  feed: {active: 'compass', inactive: 'compass-outline'},
+  search: {active: 'magnify', inactive: 'magnify'},
+  watchlist: {active: 'bookmark', inactive: 'bookmark-outline'},
+  download: {active: 'download', inactive: 'download-outline'},
+  settings: {active: 'cog', inactive: 'cog-outline'},
+};
 
 const TAB_ICONS: Record<string, AnimatedTabIconName> = {
   HomeStack: 'home',
@@ -125,18 +139,36 @@ const StreamingTabButton = React.memo(({
                 overflow: 'hidden',
                 width: 62,
               }}>
-              <AnimatedTabIcon
-                name={icon}
-                active={isFocused || focused}
-                color={
-                  isFocused
-                    ? colors.onSecondaryContainer
-                    : focused
-                      ? colors.onSurface
-                      : colors.onSurfaceVariant
-                }
-                size={24}
-              />
+              {isLowMemoryTV ? (
+                <MaterialCommunityIcons
+                  name={
+                    (isFocused
+                      ? TV_STATIC_ICONS[icon].active
+                      : TV_STATIC_ICONS[icon].inactive) as any
+                  }
+                  size={24}
+                  color={
+                    isFocused
+                      ? colors.onSecondaryContainer
+                      : focused
+                        ? colors.onSurface
+                        : colors.onSurfaceVariant
+                  }
+                />
+              ) : (
+                <AnimatedTabIcon
+                  name={icon}
+                  active={isFocused}
+                  color={
+                    isFocused
+                      ? colors.onSecondaryContainer
+                      : focused
+                        ? colors.onSurface
+                        : colors.onSurfaceVariant
+                  }
+                  size={24}
+                />
+              )}
             </View>
             {showLabels ? (
               <AppText
