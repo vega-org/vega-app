@@ -1,5 +1,6 @@
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
@@ -40,6 +41,21 @@ uniform sampler2D uTex;
 varying vec2 vTex;
 void main() {
   gl_FragColor = texture2D(uTex, vTex);
+}
+)";
+
+// The 10-bit path samples 16-bit normalized textures, so highp is essential.
+constexpr const char* kYuvFragmentShaderSrc = R"(
+precision highp float;
+uniform highp sampler2D uY;
+uniform highp sampler2D uU;
+uniform highp sampler2D uV;
+uniform mat3 uMatrix;
+uniform vec3 uOffset;
+varying highp vec2 vTex;
+void main() {
+  vec3 yuv = vec3(texture2D(uY, vTex).r, texture2D(uU, vTex).r, texture2D(uV, vTex).r);
+  gl_FragColor = vec4(uMatrix * (yuv - uOffset), 1.0);
 }
 )";
 
@@ -175,6 +191,9 @@ struct FfmpegApi {
   void (*sws_freeContext)(void* swsContext) = nullptr;
 
   int pix_fmt_rgba = -1;
+  int yuv420p = -1;
+  int yuvj420p = -1;
+  int yuv420p10le = -1;
 };
 
 std::mutex g_ffMutex;
@@ -273,6 +292,9 @@ bool ensureFfmpegLoaded(JNIEnv* env, jstring jNativeLibDir) {
     return false;
   }
 
+  g_ff.yuv420p = g_ff.av_get_pix_fmt("yuv420p");
+  g_ff.yuvj420p = g_ff.av_get_pix_fmt("yuvj420p");
+  g_ff.yuv420p10le = g_ff.av_get_pix_fmt("yuv420p10le");
   g_ff.pix_fmt_rgba = g_ff.av_get_pix_fmt("rgba");
   if (g_ff.pix_fmt_rgba < 0) {
     __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Failed to resolve rgba pixel format");
@@ -349,7 +371,21 @@ struct DecoderContext {
   std::deque<AVFrameCompat*> readyFrames;
 };
 
+struct YuvRenderer {
+  GLuint program = 0;
+  GLuint planes[3] = {};
+  GLint matrixLoc = -1;
+  GLint offsetLoc = -1;
+  bool norm16 = false;
+  int width = 0;
+  int height = 0;
+  int format = -1;
+  int matrix = 0;
+  bool fullRange = false;
+};
+
 struct RendererContext {
+  YuvRenderer yuv;
   jobject surfaceRef = nullptr;
   ANativeWindow* window = nullptr;
   EGLDisplay eglDisplay = EGL_NO_DISPLAY;
@@ -385,23 +421,25 @@ GLuint compileShader(GLenum type, const char* source) {
   return shader;
 }
 
-bool createGlProgram(RendererContext* rctx) {
+GLuint linkProgram(const char* fragmentShader) {
   GLuint vs = compileShader(GL_VERTEX_SHADER, kVertexShaderSrc);
-  GLuint fs = compileShader(GL_FRAGMENT_SHADER, kFragmentShaderSrc);
+  GLuint fs = compileShader(GL_FRAGMENT_SHADER, fragmentShader);
   if (vs == 0 || fs == 0) {
     if (vs != 0) glDeleteShader(vs);
     if (fs != 0) glDeleteShader(fs);
-    return false;
+    return 0;
   }
 
   GLuint program = glCreateProgram();
   if (program == 0) {
     glDeleteShader(vs);
     glDeleteShader(fs);
-    return false;
+    return 0;
   }
   glAttachShader(program, vs);
   glAttachShader(program, fs);
+  glBindAttribLocation(program, 0, "aPos");
+  glBindAttribLocation(program, 1, "aTex");
   glLinkProgram(program);
   glDeleteShader(vs);
   glDeleteShader(fs);
@@ -413,9 +451,40 @@ bool createGlProgram(RendererContext* rctx) {
     glGetProgramInfoLog(program, sizeof(infoLog), nullptr, infoLog);
     __android_log_print(ANDROID_LOG_ERROR, kLogTag, "Program link failed: %s", infoLog);
     glDeleteProgram(program);
-    return false;
+    return 0;
   }
 
+  return program;
+}
+
+void configureTexture(GLuint texture) {
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+void initYuvRenderer(YuvRenderer& yuv) {
+  const auto* version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+  if (!version || !std::strstr(version, "OpenGL ES 3.")) return;
+  const auto* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+  yuv.norm16 = extensions && std::strstr(extensions, "GL_EXT_texture_norm16");
+  yuv.program = linkProgram(kYuvFragmentShaderSrc);
+  if (!yuv.program) return;
+  glUseProgram(yuv.program);
+  yuv.matrixLoc = glGetUniformLocation(yuv.program, "uMatrix");
+  yuv.offsetLoc = glGetUniformLocation(yuv.program, "uOffset");
+  glUniform1i(glGetUniformLocation(yuv.program, "uY"), 0);
+  glUniform1i(glGetUniformLocation(yuv.program, "uU"), 1);
+  glUniform1i(glGetUniformLocation(yuv.program, "uV"), 2);
+  glGenTextures(3, yuv.planes);
+  for (auto texture : yuv.planes) configureTexture(texture);
+}
+
+bool createGlProgram(RendererContext* rctx) {
+  GLuint program = linkProgram(kFragmentShaderSrc);
+  if (!program) return false;
   rctx->program = program;
   rctx->posLoc = glGetAttribLocation(program, "aPos");
   rctx->texLoc = glGetAttribLocation(program, "aTex");
@@ -433,12 +502,8 @@ bool createGlProgram(RendererContext* rctx) {
     return false;
   }
 
-  glBindTexture(GL_TEXTURE_2D, rctx->texture);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-
+  configureTexture(rctx->texture);
+  initYuvRenderer(rctx->yuv);
   glUseProgram(rctx->program);
   glUniform1i(uTexLoc, 0);
   return true;
@@ -451,6 +516,8 @@ void detachSurface(JNIEnv* env, RendererContext* rctx) {
   if (rctx->eglDisplay != EGL_NO_DISPLAY) {
     if (rctx->eglContext != EGL_NO_CONTEXT && rctx->eglSurface != EGL_NO_SURFACE) {
       if (eglMakeCurrent(rctx->eglDisplay, rctx->eglSurface, rctx->eglSurface, rctx->eglContext) == EGL_TRUE) {
+        if (rctx->yuv.program) glDeleteProgram(rctx->yuv.program);
+        glDeleteTextures(3, rctx->yuv.planes);
         if (rctx->texture != 0) {
           glDeleteTextures(1, &rctx->texture);
           rctx->texture = 0;
@@ -473,6 +540,7 @@ void detachSurface(JNIEnv* env, RendererContext* rctx) {
     rctx->eglDisplay = EGL_NO_DISPLAY;
     eglReleaseThread();
   }
+  rctx->yuv = {};
   rctx->eglConfig = nullptr;
   rctx->program = 0;
   rctx->texture = 0;
@@ -529,8 +597,12 @@ bool attachSurface(JNIEnv* env, RendererContext* rctx, jobject jSurface) {
     return false;
   }
 
-  const EGLint ctxAttribs[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+  EGLint ctxAttribs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
   rctx->eglContext = eglCreateContext(rctx->eglDisplay, rctx->eglConfig, EGL_NO_CONTEXT, ctxAttribs);
+  if (rctx->eglContext == EGL_NO_CONTEXT) {
+    ctxAttribs[1] = 2;
+    rctx->eglContext = eglCreateContext(rctx->eglDisplay, rctx->eglConfig, EGL_NO_CONTEXT, ctxAttribs);
+  }
   if (rctx->eglContext == EGL_NO_CONTEXT) {
     __android_log_print(ANDROID_LOG_ERROR, kLogTag, "eglCreateContext failed (%x)", eglGetError());
     detachSurface(env, rctx);
@@ -813,35 +885,88 @@ jlong nativeCreateRenderer(JNIEnv* /* env */, jclass /* clazz */) {
   return reinterpret_cast<jlong>(new RendererContext());
 }
 
-jboolean nativeRenderFrame(
-    JNIEnv* env,
-    jclass /* clazz */,
-    jlong renderHandle,
-    jlong frameHandle,
-    jobject jSurface) {
-  if (renderHandle == 0 || frameHandle == 0 || jSurface == nullptr || !g_ffLoaded) {
-    return JNI_FALSE;
-  }
-  auto* rctx = reinterpret_cast<RendererContext*>(renderHandle);
-  auto* frame = reinterpret_cast<AVFrameCompat*>(frameHandle);
-  if (frame->width <= 0 || frame->height <= 0 || frame->format < 0) {
-    return JNI_FALSE;
-  }
+// Convert normalized texture samples to nonlinear RGB. FFmpeg stores 10-bit
+// samples in the low bits of 16-bit words, without shifting them up like P010.
+void setYuvMatrix(const YuvRenderer& yuv, int matrix, bool full, bool tenBit) {
+  const float kr = matrix == 709 ? 0.2126f : matrix == 2020 ? 0.2627f : 0.299f;
+  const float kb = matrix == 709 ? 0.0722f : matrix == 2020 ? 0.0593f : 0.114f;
+  const float kg = 1.f - kr - kb;
+  const float unit = tenBit ? 4.f : 1.f;
+  const float maxSample = tenBit ? 1023.f : 255.f;
+  const float maxTexture = tenBit ? 65535.f : 255.f;
+  const float y = maxTexture / (full ? maxSample : 219.f * unit);
+  const float c = maxTexture / (full ? maxSample : 224.f * unit);
+  const float u = 2.f * (1.f - kb) * c;
+  const float v = 2.f * (1.f - kr) * c;
+  const GLfloat columns[] = {y, y, y, 0.f, -kb * u / kg, u, v, -kr * v / kg, 0.f};
+  glUniformMatrix3fv(yuv.matrixLoc, 1, GL_FALSE, columns);
+  const float midpoint = 128.f * unit / maxTexture;
+  glUniform3f(yuv.offsetLoc, full ? 0.f : 16.f * unit / maxTexture, midpoint, midpoint);
+}
 
-  if (rctx->surfaceRef == nullptr ||
-      !env->IsSameObject(rctx->surfaceRef, jSurface) ||
-      rctx->eglSurface == EGL_NO_SURFACE) {
-    if (!attachSurface(env, rctx, jSurface)) {
-      return JNI_FALSE;
+bool uploadYuv(YuvRenderer& yuv, const AVFrameCompat* frame, int matrix, bool full) {
+  if (!yuv.program) return false;
+  const bool tenBit = frame->format == g_ff.yuv420p10le;
+  if (tenBit ? !yuv.norm16 : (frame->format != g_ff.yuv420p && frame->format != g_ff.yuvj420p)) {
+    return false;
+  }
+  const int bytes = tenBit ? 2 : 1;
+  const int w = frame->width;
+  const int h = frame->height;
+  for (int i = 0; i < 3; ++i) {
+    const int stride = frame->linesize[i];
+    if (!frame->data[i] || stride % bytes || stride / bytes < (i ? (w + 1) / 2 : w)) {
+      return false;
     }
   }
 
-  if (eglMakeCurrent(rctx->eglDisplay, rctx->eglSurface, rctx->eglSurface, rctx->eglContext) != EGL_TRUE) {
-    __android_log_print(ANDROID_LOG_ERROR, kLogTag, "eglMakeCurrent in render failed (%x)", eglGetError());
-    detachSurface(env, rctx);
-    return JNI_FALSE;
+  glUseProgram(yuv.program);
+  const bool resize = yuv.width != w || yuv.height != h || yuv.format != frame->format;
+  if (!matrix) matrix = h > 576 || w >= 1280 ? 709 : 601;
+  full |= frame->format == g_ff.yuvj420p;
+  if (resize || yuv.matrix != matrix || yuv.fullRange != full) {
+    setYuvMatrix(yuv, matrix, full, tenBit);
+    yuv.matrix = matrix;
+    yuv.fullRange = full;
   }
+  const GLenum type = tenBit ? GL_UNSIGNED_SHORT : GL_UNSIGNED_BYTE;
+  for (int i = 0; i < 3; ++i) {
+    const int width = i ? (w + 1) / 2 : w;
+    const int height = i ? (h + 1) / 2 : h;
+    glActiveTexture(GL_TEXTURE0 + i);
+    glBindTexture(GL_TEXTURE_2D, yuv.planes[i]);
+    // Upload from FFmpeg memory directly, excluding alignment padding.
+    glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, frame->linesize[i] / bytes);
+    if (resize) {
+      glTexImage2D(GL_TEXTURE_2D, 0, tenBit ? GL_R16_EXT : GL_R8_EXT,
+                   width, height, 0, GL_RED_EXT, type, frame->data[i]);
+    } else {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RED_EXT, type, frame->data[i]);
+    }
+  }
+  glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, 0);
+  glActiveTexture(GL_TEXTURE0);
+  if (resize) {
+    const GLenum error = glGetError();
+    if (error != GL_NO_ERROR) {
+      __android_log_print(ANDROID_LOG_WARN, kLogTag, "YUV upload failed (%x), using RGBA", error);
+      if (tenBit) {
+        yuv.norm16 = false;
+      } else {
+        glDeleteProgram(yuv.program);
+        yuv.program = 0;
+      }
+      yuv.format = -1;
+      return false;
+    }
+    yuv.width = w;
+    yuv.height = h;
+    yuv.format = frame->format;
+  }
+  return true;
+}
 
+bool uploadRgba(RendererContext* rctx, AVFrameCompat* frame) {
   int w = frame->width;
   int h = frame->height;
   rctx->swsCtx = g_ff.sws_getCachedContext(
@@ -857,7 +982,7 @@ jboolean nativeRenderFrame(
       nullptr,
       nullptr);
   if (rctx->swsCtx == nullptr) {
-    return JNI_FALSE;
+    return false;
   }
 
   size_t neededBytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 4u;
@@ -866,17 +991,8 @@ jboolean nativeRenderFrame(
   }
   uint8_t* dstSlice[4] = {rctx->rgbaScratch.data(), nullptr, nullptr, nullptr};
   int dstStride[4] = {w * 4, 0, 0, 0};
-  g_ff.sws_scale(rctx->swsCtx, frame->data, frame->linesize, 0, h, dstSlice, dstStride);
+  if (g_ff.sws_scale(rctx->swsCtx, frame->data, frame->linesize, 0, h, dstSlice, dstStride) != h) return false;
 
-  EGLint surfW = 0;
-  EGLint surfH = 0;
-  eglQuerySurface(rctx->eglDisplay, rctx->eglSurface, EGL_WIDTH, &surfW);
-  eglQuerySurface(rctx->eglDisplay, rctx->eglSurface, EGL_HEIGHT, &surfH);
-  if (surfW <= 0) surfW = w;
-  if (surfH <= 0) surfH = h;
-
-  glViewport(0, 0, surfW, surfH);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, rctx->texture);
   if (rctx->texWidth != w || rctx->texHeight != h) {
@@ -906,6 +1022,12 @@ jboolean nativeRenderFrame(
   }
 
   glUseProgram(rctx->program);
+  return true;
+}
+
+bool drawFrame(RendererContext* rctx, AVFrameCompat* frame, int matrix, bool full) {
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  if (!uploadYuv(rctx->yuv, frame, matrix, full) && !uploadRgba(rctx, frame)) return false;
   glEnableVertexAttribArray(static_cast<GLuint>(rctx->posLoc));
   glVertexAttribPointer(static_cast<GLuint>(rctx->posLoc), 2, GL_FLOAT, GL_FALSE, 0, kQuadVertices);
   glEnableVertexAttribArray(static_cast<GLuint>(rctx->texLoc));
@@ -913,6 +1035,50 @@ jboolean nativeRenderFrame(
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
   glDisableVertexAttribArray(static_cast<GLuint>(rctx->posLoc));
   glDisableVertexAttribArray(static_cast<GLuint>(rctx->texLoc));
+
+  return true;
+}
+
+jboolean nativeRenderFrame(
+    JNIEnv* env,
+    jclass /* clazz */,
+    jlong renderHandle,
+    jlong frameHandle,
+    jobject jSurface,
+    jint colorMatrix,
+    jboolean fullRange) {
+  if (renderHandle == 0 || frameHandle == 0 || jSurface == nullptr || !g_ffLoaded) {
+    return JNI_FALSE;
+  }
+  auto* rctx = reinterpret_cast<RendererContext*>(renderHandle);
+  auto* frame = reinterpret_cast<AVFrameCompat*>(frameHandle);
+  if (frame->width <= 0 || frame->height <= 0 || frame->format < 0) {
+    return JNI_FALSE;
+  }
+
+  if (rctx->surfaceRef == nullptr ||
+      !env->IsSameObject(rctx->surfaceRef, jSurface) ||
+      rctx->eglSurface == EGL_NO_SURFACE) {
+    if (!attachSurface(env, rctx, jSurface)) {
+      return JNI_FALSE;
+    }
+  }
+
+  if (eglMakeCurrent(rctx->eglDisplay, rctx->eglSurface, rctx->eglSurface, rctx->eglContext) != EGL_TRUE) {
+    __android_log_print(ANDROID_LOG_ERROR, kLogTag, "eglMakeCurrent in render failed (%x)", eglGetError());
+    detachSurface(env, rctx);
+    return JNI_FALSE;
+  }
+
+  EGLint surfW = 0;
+  EGLint surfH = 0;
+  eglQuerySurface(rctx->eglDisplay, rctx->eglSurface, EGL_WIDTH, &surfW);
+  eglQuerySurface(rctx->eglDisplay, rctx->eglSurface, EGL_HEIGHT, &surfH);
+  if (surfW <= 0) surfW = frame->width;
+  if (surfH <= 0) surfH = frame->height;
+
+  glViewport(0, 0, surfW, surfH);
+  if (!drawFrame(rctx, frame, colorMatrix, fullRange)) return JNI_FALSE;
 
   if (eglSwapBuffers(rctx->eglDisplay, rctx->eglSurface) != EGL_TRUE) {
     __android_log_print(ANDROID_LOG_ERROR, kLogTag, "eglSwapBuffers failed (%x)", eglGetError());
@@ -957,7 +1123,7 @@ const JNINativeMethod kNativeMethods[] = {
     {"nativeReleaseFrame", "(J)V", reinterpret_cast<void*>(nativeReleaseFrame)},
     {"nativeDestroyDecoder", "(J)V", reinterpret_cast<void*>(nativeDestroyDecoder)},
     {"nativeCreateRenderer", "()J", reinterpret_cast<void*>(nativeCreateRenderer)},
-    {"nativeRenderFrame", "(JJLandroid/view/Surface;)Z", reinterpret_cast<void*>(nativeRenderFrame)},
+    {"nativeRenderFrame", "(JJLandroid/view/Surface;IZ)Z", reinterpret_cast<void*>(nativeRenderFrame)},
     {"nativeDetachSurface", "(J)V", reinterpret_cast<void*>(nativeDetachSurface)},
     {"nativeDestroyRenderer", "(J)V", reinterpret_cast<void*>(nativeDestroyRenderer)},
 };

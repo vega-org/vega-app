@@ -213,7 +213,13 @@ class FfmpegVideoDecoder(
         external fun nativeCreateRenderer(): Long
 
         @JvmStatic
-        external fun nativeRenderFrame(renderHandle: Long, frameHandle: Long, surface: android.view.Surface): Boolean
+        external fun nativeRenderFrame(
+            renderHandle: Long,
+            frameHandle: Long,
+            surface: android.view.Surface,
+            colorMatrix: Int,
+            fullRange: Boolean,
+        ): Boolean
 
         @JvmStatic
         external fun nativeDetachSurface(renderHandle: Long)
