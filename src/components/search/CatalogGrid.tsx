@@ -276,24 +276,6 @@ export default function CatalogGrid({
               </AppText>
             )}
           </View>
-          {query && (
-            <>
-              <AppText
-                numberOfLines={2}
-                style={{
-                  color: colors.onBackground,
-                  marginTop: 5,
-                  fontSize: 13,
-                }}>
-                {item.title}
-              </AppText>
-              <AppText
-                numberOfLines={1}
-                style={{color: colors.onSurfaceVariant, fontSize: 11}}>
-                {item.sourceName}
-              </AppText>
-            </>
-          )}
         </TouchableOpacity>
       )}
     />

@@ -107,9 +107,21 @@ const ScrollListCard = memo(
         : isTV
           ? 10
           : 5;
-    const extra = item as Post & {rating?: string | number; badge?: string; language?: string};
-    const language = extra.language || item.title.match(/\[(Hindi|English|Tamil|Telugu|Malayalam|Kannada|Punjabi|Multilingual|Dubbed)\]/i)?.[1];
-    const rawTag = item.cornerTag ?? item.tag ?? extra.badge ?? (isTV ? extra.rating : language);
+    const extra = item as Post & {
+      rating?: string | number;
+      badge?: string;
+      language?: string;
+    };
+    const language =
+      extra.language ||
+      item.title.match(
+        /\[(Hindi|English|Tamil|Telugu|Malayalam|Kannada|Punjabi|Multilingual|Dubbed)\]/i,
+      )?.[1];
+    const rawTag =
+      item.cornerTag ??
+      item.tag ??
+      extra.badge ??
+      (isTV ? extra.rating : language);
     const activeTag = rawTag != null ? String(rawTag).trim() : '';
 
     const listWidth = itemRatio > 1.2 ? 110 : LIST_POSTER_WIDTH;
@@ -119,6 +131,7 @@ const ScrollListCard = memo(
     return (
       <Pressable
         ref={pressableRef}
+        accessibilityLabel={item.title}
         focusable={true}
         isTVSelectable={true}
         hasTVPreferredFocus={preferredFocus}
@@ -169,8 +182,17 @@ const ScrollListCard = memo(
             }}
           />
           {!isTV && extra.rating != null && (
-            <AppText style={{position: 'absolute', bottom: 4, right: 5, fontSize: 13,
-              color: '#FFDA82', fontWeight: '600', textShadowRadius: 6, textShadowColor: '#000'}}>
+            <AppText
+              style={{
+                position: 'absolute',
+                bottom: 4,
+                right: 5,
+                fontSize: 13,
+                color: '#FFDA82',
+                fontWeight: '600',
+                textShadowRadius: 6,
+                textShadowColor: '#000',
+              }}>
               {String(extra.rating)}
             </AppText>
           )}
@@ -183,29 +205,31 @@ const ScrollListCard = memo(
             />
           ) : null}
         </View>
-        <AppText
-          role={viewType === 1 ? 'bodySmall' : 'bodyLargeEmphasized'}
-          numberOfLines={2}
-          style={
-            viewType === 1
-              ? {
-                  width: gridPosterWidth,
-                  marginTop: 6,
-                  ...(!isTV && {
-                    fontSize: 13,
-                    lineHeight: 17,
-                    textAlign: 'left' as const,
-                  }),
-                }
-              : undefined
-          }
-          className={
-            viewType === 1
-              ? `text-center text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
-              : `ml-3.5 flex-1 text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
-          }>
-          {item.title}
-        </AppText>
+        {(isTV || viewType !== 1) && (
+          <AppText
+            role={viewType === 1 ? 'bodySmall' : 'bodyLargeEmphasized'}
+            numberOfLines={2}
+            style={
+              viewType === 1
+                ? {
+                    width: gridPosterWidth,
+                    marginTop: 6,
+                    ...(!isTV && {
+                      fontSize: 13,
+                      lineHeight: 17,
+                      textAlign: 'left' as const,
+                    }),
+                  }
+                : undefined
+            }
+            className={
+              viewType === 1
+                ? `text-center text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
+                : `ml-3.5 flex-1 text-m3-on-surface ${isFocused ? 'font-bold' : ''}`
+            }>
+            {item.title}
+          </AppText>
+        )}
       </Pressable>
     );
   },
@@ -488,9 +512,16 @@ const ScrollList = ({route}: Props): React.ReactElement => {
             </Pressable>
           </View>
           <AppText style={{color: colors.onSurfaceVariant, marginTop: 9}}>
-            {provider.value === activeProviderValue ? provider.display_name : activeProviderValue}
+            {provider.value === activeProviderValue
+              ? provider.display_name
+              : activeProviderValue}
           </AppText>
-          <AppText style={{textAlign: 'center', marginTop: 15, color: colors.onSurfaceVariant}}>
+          <AppText
+            style={{
+              textAlign: 'center',
+              marginTop: 15,
+              color: colors.onSurfaceVariant,
+            }}>
             {posts.length} titles
           </AppText>
         </View>

@@ -1,6 +1,6 @@
 import {CinemaActions, RoundAction} from '../../../components/ui/Cinema';
-import {CastButton} from 'react-native-google-cast';
-import {Share, Pressable, StyleSheet} from 'react-native';
+
+import {Pressable, StyleSheet} from 'react-native';
 import {normalizeContentTags} from '../../../lib/contentTags';
 import {fitArtworkSize} from '../../../lib/artworkLayout';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -43,6 +43,8 @@ interface ContentOverviewProps {
   artwork?: string;
   onViewSources?: () => void;
   sourceLabel?: string;
+  onPlayEpisode?: () => void;
+  onDownloadEpisodes?: () => void;
   ambientBackdrop?: ResolvedAmbientBackdrop | null;
   /** Sharp artwork fitted at its original ratio over the blurred backdrop. */
   headerPoster?: string;
@@ -195,6 +197,8 @@ const ContentOverview = ({
   artwork,
   onViewSources,
   sourceLabel,
+  onPlayEpisode,
+  onDownloadEpisodes,
   ambientBackdrop,
   headerPoster,
   headerPosterAspectRatio,
@@ -260,211 +264,179 @@ const ContentOverview = ({
   }, [logo]);
 
   if (!isTV) {
-    const base = ambientBackdrop?.baseColor ?? colors.background;
-    const visibleTags = metadata
-      .filter(value => value !== year && value !== runtime)
-      .slice(0, 3);
+    const base = ambientBackdrop?.baseColor || '#101316';
+    const series = !!onPlayEpisode;
+    const h = Math.min(776, Math.max(480, viewportHeight * 0.765));
+    const actionWidth = Math.min(346, screenWidth * 0.678);
+    const actionHeight = Math.min(54, Math.max(44, screenWidth * 0.125));
     const detail = [year, runtime, normalizedRating && '★ ' + normalizedRating]
       .filter(Boolean)
       .join('  ·  ');
+    const visibleTags = metadata
+      .filter(value => value !== year && value !== runtime)
+      .slice(0, 3);
     return (
-      <View style={{backgroundColor: base}}>
+      <View
+        style={{
+          backgroundColor: base,
+          minHeight: h,
+          justifyContent: 'flex-end',
+        }}>
+        {!!artwork && (
+          <Image
+            source={{uri: artwork}}
+            style={{...StyleSheet.absoluteFill, height: h * 0.82}}
+            resizeMode="cover"
+            resizeMethod="resize"
+          />
+        )}
+        <LinearGradient
+          colors={['#0004', 'transparent', '#0003', base, base]}
+          locations={[0, 0.2, 0.4, 0.81, 1]}
+          style={StyleSheet.absoluteFill}
+        />
         <View
           style={{
-            minHeight: Math.min(630, Math.max(360, viewportHeight * 0.548)),
-            justifyContent: 'flex-end',
+            paddingHorizontal: 20,
+            paddingTop: insets.top + 100,
+            paddingBottom: 16,
           }}>
-          {artwork && (
-            <Image
-              source={{uri: artwork}}
-              style={StyleSheet.absoluteFill}
-              resizeMode="cover"
-              resizeMethod="resize"
-            />
-          )}
-          <LinearGradient
-            colors={['#0007', 'transparent', '#0002', base]}
-            locations={[0, 0.25, 0.56, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-          <View
-            style={{
-              position: 'absolute',
-              left: 20,
-              right: 20,
-              top: insets.top + 7,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 10,
-            }}>
-            <RoundAction icon="arrow-left" label="Back" onPress={onBack} />
-            <View style={{flex: 1}} />
-            <View style={{width: 36, height: 36, alignItems: 'center', justifyContent: 'center',
-              borderRadius: 18, backgroundColor: 'rgba(66,66,70,0.65)'}}>
-              <CastButton
-                accessibilityLabel="Cast options"
-                tintColor="white"
-                style={{width: 24, height: 24}}
-              />
-            </View>
-            {title && (
-              <RoundAction
-                icon="share-variant"
-                label="Share title"
-                onPress={() => {
-                  void Share.share({message: title}).catch(() => {});
-                }}
-              />
+          <View style={{alignItems: 'center'}}>
+            {!!providerName && (
+              <View
+                style={{
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                  borderWidth: 0.8,
+                  borderColor: '#ffffff48',
+                  backgroundColor: '#2C2C2E',
+                  borderRadius: 9,
+                  marginBottom: 10,
+                }}>
+                <AppText
+                  numberOfLines={1}
+                  style={{color: 'white', fontSize: 13, fontWeight: '600'}}>
+                  {providerName}
+                </AppText>
+              </View>
             )}
-            {onOpenMenu && (
-              <RoundAction
-                icon="dots-horizontal"
-                label="More options"
-                onPress={onOpenMenu}
-              />
-            )}
-          </View>
-          <View
-            style={{
-              alignItems: 'center',
-              paddingHorizontal: 20,
-              paddingTop: insets.top + 100,
-            }}>
             {logo && !logoFailed ? (
               <Image
                 source={{uri: logo}}
                 onError={() => setLogoFailed(true)}
                 resizeMode="contain"
-                style={{width: '78%', height: 78}}
+                style={{width: '86%', height: 60}}
               />
             ) : (
               <AppText
-                numberOfLines={3}
+                numberOfLines={2}
                 adjustsFontSizeToFit
                 style={{
-                  color: colors.onBackground,
-                  fontSize: 34,
-                  lineHeight: 38,
+                  color: 'white',
+                  fontSize: 42,
+                  lineHeight: 48,
                   fontWeight: '900',
-                  letterSpacing: -1,
+                  letterSpacing: -1.5,
                   textAlign: 'center',
                 }}>
                 {title}
               </AppText>
             )}
-            {!!visibleTags.length && (
-              <AppText
-                numberOfLines={1}
-                style={{
-                  color: colors.onBackground,
-                  marginTop: 8,
-                  fontSize: 15,
-                }}>
-                {visibleTags.join(' · ')}
-              </AppText>
-            )}
-          </View>
-        </View>
-        <View style={{paddingHorizontal: 20}}>
-          {onViewSources && (
-            <CinemaActions
-              label={sourceLabel || 'View Sources'}
-              onPress={onViewSources}
-              saved={inLibrary}
-              onSave={onToggleLibrary}
-            />
-          )}
-          <AppText
-            style={{
-              textAlign: 'center',
-              marginTop: 11,
-              color: colors.onSurfaceVariant,
-              fontSize: 13,
-            }}>
-            {providerName}
-          </AppText>
-          {synopsisLoading ? (
-            <SkeletonLoader show height={34} width="100%" />
-          ) : (
-            <SynopsisText
-              synopsis={synopsis}
-              expanded={readMore}
-              onToggle={onToggleSynopsis}
-            />
-          )}
-          {!!detail && (
             <AppText
-              style={{
-                color: colors.onSurfaceVariant,
-                fontSize: 15,
-                marginTop: 12,
-              }}>
-              {detail}
+              numberOfLines={1}
+              style={{color: '#E3E3E7', fontSize: 15, marginTop: 8}}>
+              {[
+                sourceLabel === 'View Episodes' ? 'TV Show' : 'Movie',
+                ...visibleTags,
+              ].join(' · ')}
             </AppText>
-          )}
-          {trimmedTrailerUrl && onOpenStory && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => Linking.openURL(trimmedTrailerUrl)}
-              style={{
-                paddingVertical: 12,
-                flexDirection: 'row',
-                alignItems: 'center',
-              }}>
-              <AppText
-                style={{
-                  fontSize: 22,
-                  lineHeight: 28,
-                  fontWeight: '800',
-                  color: colors.onBackground,
-                }}>
-                Trailer
-              </AppText>
-              <MaterialCommunityIcons
-                name="chevron-right"
-                size={24}
-                color={colors.onSurfaceVariant}
+            {series && onViewSources ? (
+              <View style={{width: actionWidth, marginTop: 25, gap: 12}}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onPlayEpisode}
+                  style={{
+                    height: actionHeight,
+                    borderRadius: 36,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: 'white',
+                  }}>
+                  <AppText
+                    style={{color: 'black', fontSize: 17, fontWeight: '700'}}>
+                    Play Episode
+                  </AppText>
+                </Pressable>
+                <View
+                  style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={onDownloadEpisodes}
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      justifyContent: 'center',
+                      backgroundColor: '#39393C',
+                      height: actionHeight,
+                      borderRadius: 36,
+                      paddingHorizontal: 9,
+                    }}>
+                    <MaterialCommunityIcons
+                      name="arrow-down-circle-outline"
+                      size={19}
+                      color="white"
+                    />
+                    <AppText
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={{
+                        color: 'white',
+                        fontSize: 16,
+                        fontWeight: '600',
+                        flexShrink: 1,
+                      }}>
+                      Download Episodes
+                    </AppText>
+                  </Pressable>
+                  <RoundAction
+                    size={actionHeight}
+                    label={inLibrary ? 'Saved to Library' : 'Add to Library'}
+                    icon={inLibrary ? 'check' : 'plus'}
+                    onPress={onToggleLibrary}
+                  />
+                </View>
+              </View>
+            ) : onViewSources ? (
+              <CinemaActions
+                label={sourceLabel || 'View Sources'}
+                onPress={onViewSources}
+                saved={inLibrary}
+                onSave={onToggleLibrary}
               />
-            </Pressable>
-          )}
-          <View style={{flexDirection: 'row', marginTop: 16}}>
-            {onFollowShow && (
-              <InfoAction
-                icon={isFollowing ? 'bell-ring' : 'bell-plus-outline'}
-                label={isFollowing ? 'Following' : 'Follow'}
-                onPress={onFollowShow}
-              />
-            )}
-            {showSearchInline && onSearchTitle && (
-              <InfoAction
-                icon="magnify"
-                label="Search"
-                onPress={onSearchTitle}
-              />
-            )}
-            {onOpenWeb && (
-              <InfoAction icon="web" label="Web" onPress={onOpenWeb} />
-            )}
-            {onOpenStory && (
-              <InfoAction
-                icon="book-open-page-variant-outline"
-                label="Explore"
-                onPress={onOpenStory}
-              />
-            )}
-            {!onOpenStory && trimmedTrailerUrl && (
-              <InfoAction
-                icon="movie-play-outline"
-                label="Trailer"
-                onPress={() => Linking.openURL(trimmedTrailerUrl)}
-              />
-            )}
-            {!onViewSources && (
-              <InfoAction
-                icon={inLibrary ? 'bookmark-check' : 'bookmark-plus-outline'}
-                label={inLibrary ? 'Saved' : 'Save'}
+            ) : (
+              <RoundAction
+                label={inLibrary ? 'Saved to Library' : 'Add to Library'}
+                icon={inLibrary ? 'check' : 'plus'}
                 onPress={onToggleLibrary}
               />
+            )}
+          </View>
+          <View style={{marginTop: 20}}>
+            {synopsisLoading ? (
+              <SkeletonLoader show height={34} width="100%" />
+            ) : (
+              <SynopsisText
+                synopsis={synopsis}
+                expanded={readMore}
+                onToggle={onToggleSynopsis}
+              />
+            )}
+            {!!detail && (
+              <AppText style={{fontSize: 15, color: '#C7C7CC', marginTop: 9}}>
+                {detail}
+              </AppText>
             )}
           </View>
         </View>

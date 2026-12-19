@@ -15,7 +15,7 @@ export default function SynopsisText({
   onToggle: () => void;
 }) {
   const colors = useM3Colors();
-  const limit = isTV ? 240 : 104;
+  const limit = isTV ? 240 : 75;
   const expandable = synopsis.length > limit;
   const text =
     expandable && !expanded
@@ -24,7 +24,10 @@ export default function SynopsisText({
   const content = (
     <AppText
       role="bodyLarge"
-      style={{color: colors.onSurfaceVariant, lineHeight: 24}}>
+      style={{
+        color: isTV ? colors.onSurfaceVariant : '#D1D1D6',
+        lineHeight: isTV ? 24 : 20,
+      }}>
       {text}
       {expandable && (
         <AppText
@@ -35,7 +38,11 @@ export default function SynopsisText({
           }
           accessibilityState={{expanded}}
           onPress={isTV ? undefined : onToggle}
-          style={{color: colors.primary, fontWeight: '700', lineHeight: 24}}>
+          style={{
+            color: isTV ? colors.primary : '#fff',
+            fontWeight: '700',
+            lineHeight: isTV ? 24 : 20,
+          }}>
           {expanded ? ' Show less' : isTV ? ' Read more' : ' MORE'}
         </AppText>
       )}

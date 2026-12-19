@@ -7,7 +7,7 @@ import type {
 } from '../../lib/episodeLinks';
 import type {Stream} from '../../lib/providers/types';
 import type {EpisodeSelection} from './useEpisodeSelection';
-import {useM3Colors} from '../../theme/M3PaletteContext';
+
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AppText from '../ui/Text';
 
@@ -21,22 +21,33 @@ const audio = (stream: Stream) => {
 };
 
 export default function EpisodeDownloadPicker({
+  openRequest,
   items,
   selection,
   fetchStreams,
 }: {
+  openRequest?: {link?: string};
   items: EpisodeLinkTarget[];
   selection: EpisodeSelection;
   fetchStreams: FetchEpisodeStreams;
 }) {
   const bottom = React.useContext(SafeAreaInsetsContext)?.bottom ?? 0;
-  const colors = useM3Colors();
+
   const [menu, setMenu] = useState<'Quality' | 'Language' | null>(null);
   const [open, setOpen] = useState(false);
   const [sample, setSample] = useState<Stream[]>([]);
   const [quality, setQuality] = useState('');
   const [language, setLanguage] = useState('');
-  const first = items[0]?.link;
+  const start = selection.start;
+  useEffect(() => {
+    if (!openRequest) return;
+    start(openRequest.link);
+    setOpen(true);
+  }, [openRequest, start]);
+  const first =
+    openRequest?.link && items.some(x => x.link === openRequest.link)
+      ? openRequest.link
+      : items[0]?.link;
   useEffect(() => {
     if (!open || !first) return;
     const controller = new AbortController();
@@ -85,11 +96,13 @@ export default function EpisodeDownloadPicker({
           selection.start();
           setOpen(true);
         }}
-        style={{paddingVertical: 12}}>
-        <AppText
-          style={{color: colors.onBackground, fontWeight: '600', fontSize: 16}}>
-          Download episodes ↓
-        </AppText>
+        style={{
+          paddingVertical: 10,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+        }}>
+        <Ionicons name="arrow-down-circle-outline" size={21} color="#0A84FF" />
       </Pressable>
       <Modal
         transparent
@@ -111,16 +124,16 @@ export default function EpisodeDownloadPicker({
           <View
             style={{
               maxHeight: '78%',
-              backgroundColor: colors.surfaceContainerHigh,
-              borderTopLeftRadius: 20,
-              borderTopRightRadius: 20,
+              backgroundColor: '#1C1C1E',
+              borderTopLeftRadius: 28,
+              borderTopRightRadius: 28,
               padding: 16,
               paddingBottom: bottom + 16,
             }}>
             <View
               style={{
                 alignSelf: 'center',
-                backgroundColor: colors.outline,
+                backgroundColor: '#67676A',
                 width: 36,
                 height: 4,
                 borderRadius: 2,
@@ -129,7 +142,7 @@ export default function EpisodeDownloadPicker({
             />
             <AppText
               style={{
-                color: colors.onBackground,
+                color: '#fff',
                 fontSize: 18,
                 fontWeight: '600',
                 marginBottom: 12,
@@ -164,19 +177,18 @@ export default function EpisodeDownloadPicker({
                       flexShrink: 1,
                     }}
                     onPress={() => setMenu(menu === key ? null : key)}>
-                    <AppText
-                      style={{color: colors.onSurfaceVariant, fontSize: 13}}>
+                    <AppText style={{color: '#BCBCC2', fontSize: 13}}>
                       {key}
                     </AppText>
                     <AppText
                       numberOfLines={1}
-                      style={{color: '#FFDA82', fontSize: 13, flexShrink: 1}}>
+                      style={{color: '#0A84FF', fontSize: 13, flexShrink: 1}}>
                       {selected || 'Auto'}
                     </AppText>
                     {!!values.length && (
                       <Ionicons
                         name={menu === key ? 'chevron-up' : 'chevron-down'}
-                        color={colors.onSurfaceVariant}
+                        color={'#BCBCC2'}
                         size={13}
                       />
                     )}
@@ -195,7 +207,7 @@ export default function EpisodeDownloadPicker({
                       key={value || 'auto'}
                       accessibilityRole="button"
                       style={{
-                        backgroundColor: colors.surfaceContainerHighest,
+                        backgroundColor: '#353539',
                         paddingHorizontal: 14,
                         justifyContent: 'center',
                         borderRadius: 18,
@@ -208,7 +220,7 @@ export default function EpisodeDownloadPicker({
                         } else setLanguage(value || '');
                         setMenu(null);
                       }}>
-                      <AppText style={{color: colors.onBackground}}>
+                      <AppText style={{color: '#fff'}}>
                         {value || 'Auto'}
                       </AppText>
                     </Pressable>
@@ -224,7 +236,7 @@ export default function EpisodeDownloadPicker({
               renderItem={({item, index}) => {
                 const chosen = selection.selected.has(item.link);
                 return (
-                  <View style={{width: '16.666%', padding: 5}}>
+                  <View style={{width: '16.666%', padding: 5.5}}>
                     <Pressable
                       accessibilityRole="checkbox"
                       accessibilityLabel={
@@ -236,21 +248,25 @@ export default function EpisodeDownloadPicker({
                         aspectRatio: 1,
                         alignItems: 'center',
                         justifyContent: 'center',
-                        borderRadius: 7,
-                        backgroundColor: chosen ? '#FFDA82' : colors.background,
+                        borderRadius: 12,
+                        backgroundColor: chosen ? '#0A84FF' : '#323235',
                       }}>
                       <AppText
                         style={{
-                          color: chosen ? 'black' : colors.onBackground,
-                          fontSize: 16,
+                          color: '#fff',
+                          fontSize: 18,
                           fontWeight: '700',
                         }}>
                         {index + 1}
                       </AppText>
                       <Ionicons
-                        name={chosen ? 'checkmark-circle' : 'download-outline'}
-                        size={11}
-                        color={chosen ? '#000' : colors.onBackground}
+                        name={
+                          chosen
+                            ? 'checkmark-circle'
+                            : 'arrow-down-circle-outline'
+                        }
+                        size={13}
+                        color={chosen ? '#fff' : '#0A84FF'}
                         style={{position: 'absolute', bottom: 4, right: 4}}
                       />
                     </Pressable>
@@ -259,9 +275,9 @@ export default function EpisodeDownloadPicker({
               }}
             />
             {(!!quality || !!language) && (
-              <AppText style={{color: colors.onSurfaceVariant}}>
-                Options from the first episode. Episodes without a match will be
-                skipped.
+              <AppText style={{color: '#BCBCC2'}}>
+                Options from the preview episode. Episodes without a match will
+                be skipped.
               </AppText>
             )}
             <View
@@ -272,7 +288,7 @@ export default function EpisodeDownloadPicker({
                 marginTop: 12,
               }}>
               <Pressable onPress={selection.toggleAll} hitSlop={8}>
-                <AppText style={{color: colors.onBackground}}>
+                <AppText style={{color: '#fff'}}>
                   {selection.allSelected ? 'Clear all' : 'Select all'}
                 </AppText>
               </Pressable>

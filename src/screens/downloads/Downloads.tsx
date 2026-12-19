@@ -4,7 +4,11 @@ import {
   screenHeading,
 } from '../../components/ui/Cinema';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
+import {
+  useFocusEffect,
+  useIsFocused,
+  useNavigation,
+} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import FocusedStatusBar from '../../components/ui/FocusedStatusBar';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -166,7 +170,23 @@ const Downloads = () => {
   const screenFocused = useTVIsFocused();
   useDownloadsMaintenance();
   const completed = useDownloadsStore(useShallow(selectCompletedDownloads));
-  const currentDownloads = useDownloadsStore(useShallow(selectCurrentDownloads));
+  const currentDownloads = useDownloadsStore(
+    useShallow(selectCurrentDownloads),
+  );
+  const [expandedQueue, setExpandedQueue] = useState<string>();
+  const queue = useMemo(() => {
+    const map = new Map<string, typeof currentDownloads>();
+    for (const item of currentDownloads) {
+      const key = JSON.stringify([
+        item.provider,
+        item.infoUrl || item.showName || item.title,
+      ]);
+      const list = map.get(key) || [];
+      list.push(item);
+      map.set(key, list);
+    }
+    return Array.from(map.entries());
+  }, [currentDownloads]);
   const groups = useMemo(() => groupCompletedDownloads(completed), [completed]);
   const localTitles = useLocalContentStore(state => state.titles);
   // Imported local content, as listed in Library. It opens the same Info page.
@@ -177,7 +197,10 @@ const Downloads = () => {
         .map(localLibraryItem),
     [localTitles],
   );
-  const allCardIds = [...groups.map(group => group.id), ...localItems.map(item => item.link)];
+  const allCardIds = [
+    ...groups.map(group => group.id),
+    ...localItems.map(item => item.link),
+  ];
   // Without downloads, the first local card takes the first card's focus role.
   const hasCards = groups.length > 0 || localItems.length > 0;
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<string>>(
@@ -192,8 +215,12 @@ const Downloads = () => {
   const exploreButtonRef = useRef<View>(null);
   const [selectButtonNode, setSelectButtonNode] = useState<number | null>(null);
   const [firstCardNode, setFirstCardNode] = useState<number | null>(null);
-  const [currentDownloadActionNode, setCurrentDownloadActionNode] = useState<number | null>(null);
-  const [exploreButtonNode, setExploreButtonNode] = useState<number | null>(null);
+  const [currentDownloadActionNode, setCurrentDownloadActionNode] = useState<
+    number | null
+  >(null);
+  const [exploreButtonNode, setExploreButtonNode] = useState<number | null>(
+    null,
+  );
 
   const isSelectionMode = isSelectionModeActive || selectedGroupIds.size > 0;
 
@@ -205,7 +232,9 @@ const Downloads = () => {
   const targetItemWidth = isTV ? 160 : 100;
   const columns = Math.max(
     2,
-    Math.floor((availableWidth + itemSpacing) / (targetItemWidth + itemSpacing)),
+    Math.floor(
+      (availableWidth + itemSpacing) / (targetItemWidth + itemSpacing),
+    ),
   );
   const cardWidth = (availableWidth - itemSpacing * (columns - 1)) / columns;
 
@@ -251,7 +280,12 @@ const Downloads = () => {
       const handle = findNodeHandle(exploreButtonRef.current);
       if (handle) {
         setExploreButtonNode(handle);
-        if (isTV && screenFocused && currentDownloads.length === 0 && groups.length === 0) {
+        if (
+          isTV &&
+          screenFocused &&
+          currentDownloads.length === 0 &&
+          groups.length === 0
+        ) {
           useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
         }
       }
@@ -280,16 +314,27 @@ const Downloads = () => {
     useCallback(() => {
       if (!isTV) return;
       if (currentDownloads.length > 0 && currentDownloadActionNode) {
-        useTVNavigationStore.getState().setActiveScreenFocusHandle(currentDownloadActionNode);
+        useTVNavigationStore
+          .getState()
+          .setActiveScreenFocusHandle(currentDownloadActionNode);
       } else if (hasCards && firstCardNode) {
-        useTVNavigationStore.getState().setActiveScreenFocusHandle(firstCardNode);
+        useTVNavigationStore
+          .getState()
+          .setActiveScreenFocusHandle(firstCardNode);
       } else if (exploreButtonNode) {
-        useTVNavigationStore.getState().setActiveScreenFocusHandle(exploreButtonNode);
+        useTVNavigationStore
+          .getState()
+          .setActiveScreenFocusHandle(exploreButtonNode);
       }
       // The card focused before opening details restores itself on return.
-    }, [hasCards, firstCardNode, exploreButtonNode, currentDownloads.length, currentDownloadActionNode]),
+    }, [
+      hasCards,
+      firstCardNode,
+      exploreButtonNode,
+      currentDownloads.length,
+      currentDownloadActionNode,
+    ]),
   );
-
 
   const triggerHaptic = (
     type: HapticFeedbackTypes = HapticFeedbackTypes.effectTick,
@@ -377,7 +422,13 @@ const Downloads = () => {
   const deleteSelectedGroups = (targetGroups: DownloadedMediaGroup[]) => {
     setIsDeleting(true);
     return deleteDownloadedMediaGroups(targetGroups)
-      .then(() => deleteLocalEpisodes(localTitles.filter(title => selectedGroupIds.has(localLibraryItem(title).link)).flatMap(title => title.episodes.map(episode => episode.uri))))
+      .then(() =>
+        deleteLocalEpisodes(
+          localTitles
+            .filter(title => selectedGroupIds.has(localLibraryItem(title).link))
+            .flatMap(title => title.episodes.map(episode => episode.uri)),
+        ),
+      )
       .then(() => {
         setSelectedGroupIds(new Set());
         setIsSelectionModeActive(false);
@@ -386,7 +437,11 @@ const Downloads = () => {
         console.error('Error deleting selected download groups:', err);
         setSelectedGroupIds(new Set());
         setIsSelectionModeActive(false);
-        showAppDialog({title: 'Could not delete all files', message: err instanceof Error ? err.message : String(err), actions: [{label: 'OK'}]});
+        showAppDialog({
+          title: 'Could not delete all files',
+          message: err instanceof Error ? err.message : String(err),
+          actions: [{label: 'OK'}],
+        });
       })
       .finally(() => {
         setIsDeleting(false);
@@ -395,12 +450,16 @@ const Downloads = () => {
 
   const handleDeletePress = () => {
     const selectedGroups = groups.filter(g => selectedGroupIds.has(g.id));
-    const selectedLocal = localTitles.filter(title => selectedGroupIds.has(localLibraryItem(title).link));
+    const selectedLocal = localTitles.filter(title =>
+      selectedGroupIds.has(localLibraryItem(title).link),
+    );
     const selectedCount = selectedGroups.length + selectedLocal.length;
     if (selectedCount === 0) return;
 
     triggerHaptic(HapticFeedbackTypes.effectHeavyClick);
-    const totalFiles = selectedGroups.reduce((acc, g) => acc + g.items.length, 0) + selectedLocal.reduce((sum, title) => sum + title.episodes.length, 0);
+    const totalFiles =
+      selectedGroups.reduce((acc, g) => acc + g.items.length, 0) +
+      selectedLocal.reduce((sum, title) => sum + title.episodes.length, 0);
     const titleText =
       selectedCount === 1
         ? `"${selectedGroups[0]?.title || selectedLocal[0]?.metadata?.title || selectedLocal[0]?.name}"`
@@ -423,8 +482,7 @@ const Downloads = () => {
     });
   };
 
-  const isAllSelected =
-    hasCards && selectedGroupIds.size === allCardIds.length;
+  const isAllSelected = hasCards && selectedGroupIds.size === allCardIds.length;
 
   return (
     <TVFocusGuide
@@ -490,8 +548,8 @@ const Downloads = () => {
                   alignItems: 'center',
                   flexDirection: 'row',
                   justifyContent: 'space-between',
-                  marginBottom: 16,
-                  marginTop: isTV ? 16 : 8,
+                  marginBottom: isTV ? 16 : 6,
+                  marginTop: isTV ? 16 : 6,
                   paddingLeft: isTV ? 12 : 0,
                   paddingRight: isTV ? 48 : 0,
                 }}>
@@ -555,11 +613,54 @@ const Downloads = () => {
                   </TVFocusable>
                 ) : null}
               </View>
-              <CurrentDownloadsSection
-                primary={colors.primary}
-                firstActionRef={currentDownloadActionRef}
-                onFirstActionLayout={updateCurrentDownloadActionNode}
-              />
+              {!isTV &&
+                queue.map(([id, list]) => {
+                  const first = list[0];
+                  const action =
+                    first.status === 'error'
+                      ? 'Failed'
+                      : first.status === 'paused'
+                        ? 'Paused'
+                        : first.status === 'queued'
+                          ? 'Queued'
+                          : 'Downloading';
+                  const open = () =>
+                    setExpandedQueue(prev => (prev === id ? undefined : id));
+                  return (
+                    <OfflineRow
+                      key={id}
+                      title={first.showName || first.title}
+                      poster={first.poster || first.background}
+                      subtitle={
+                        first.type === 'series'
+                          ? action +
+                            ' ' +
+                            list.length +
+                            ' Episode' +
+                            (list.length === 1 ? '' : 's')
+                          : action
+                      }
+                      selected={false}
+                      selecting={false}
+                      onPress={open}
+                      onLongPress={open}
+                    />
+                  );
+                })}
+              {(isTV || queue.some(([key]) => key === expandedQueue)) && (
+                <CurrentDownloadsSection
+                  includeIds={
+                    isTV
+                      ? undefined
+                      : queue
+                          .find(([key]) => key === expandedQueue)?.[1]
+                          .map(it => it.id)
+                  }
+                  primary={colors.primary}
+                  firstActionRef={currentDownloadActionRef}
+                  onFirstActionLayout={updateCurrentDownloadActionNode}
+                />
+              )}
               <MissingDownloadsSection primary={colors.primary} />
               {isTV && groups.length > 0 ? (
                 <AppText

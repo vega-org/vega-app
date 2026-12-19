@@ -173,7 +173,12 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
     // listener. Run once, or selection toggles on and straight back off.
     const lastLongPressTime = React.useRef<number>(0);
     const handleLongPress = React.useCallback(() => {
-      if (!onLongPress || !isCurrentlyFocusable || navigation?.isFocused() === false) return;
+      if (
+        !onLongPress ||
+        !isCurrentlyFocusable ||
+        navigation?.isFocused() === false
+      )
+        return;
       const now = Date.now();
       if (now - lastLongPressTime.current < 800) return;
       lastLongPressTime.current = now;
@@ -205,6 +210,8 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
           zIndex: isFocused ? 999 : 1,
         }}>
         <PosterTouchable
+          accessibilityLabel={title}
+          accessibilityHint={subtitle}
           ref={pressableRef as any}
           onLayout={onLayout}
           focusable={isCurrentlyFocusable}
@@ -378,34 +385,38 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                     />
                   ) : null}
                 </View>
-                <AppText
-                  role="labelMediumEmphasized"
-                  ellipsizeMode="tail"
-                  numberOfLines={1}
-                  style={{
-                    color: selected
-                      ? colors.onPrimaryContainer
-                      : colors.onSurface,
-                    marginTop: selected ? 4 : 7,
-                    marginHorizontal: selected ? 4 : 0,
-                  }}>
-                  {title}
-                </AppText>
-                {subtitle ? (
-                  <AppText
-                    role="labelSmall"
-                    ellipsizeMode="tail"
-                    numberOfLines={1}
-                    style={{
-                      color: selected
-                        ? colors.onPrimaryContainer
-                        : colors.onSurfaceVariant,
-                      marginTop: 1,
-                      marginHorizontal: selected ? 4 : 0,
-                    }}>
-                    {subtitle}
-                  </AppText>
-                ) : null}
+                {isTV && (
+                  <>
+                    <AppText
+                      role="labelMediumEmphasized"
+                      ellipsizeMode="tail"
+                      numberOfLines={1}
+                      style={{
+                        color: selected
+                          ? colors.onPrimaryContainer
+                          : colors.onSurface,
+                        marginTop: selected ? 4 : 7,
+                        marginHorizontal: selected ? 4 : 0,
+                      }}>
+                      {title}
+                    </AppText>
+                    {subtitle ? (
+                      <AppText
+                        role="labelSmall"
+                        ellipsizeMode="tail"
+                        numberOfLines={1}
+                        style={{
+                          color: selected
+                            ? colors.onPrimaryContainer
+                            : colors.onSurfaceVariant,
+                          marginTop: 1,
+                          marginHorizontal: selected ? 4 : 0,
+                        }}>
+                        {subtitle}
+                      </AppText>
+                    ) : null}
+                  </>
+                )}
               </>
             );
           }}

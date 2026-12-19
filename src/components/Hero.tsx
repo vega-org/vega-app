@@ -149,7 +149,7 @@ const extractHeroArtworkPalette = async (
 };
 
 export const phoneHeroHeight = (height: number) =>
-  Math.max(350, Math.min(600, Math.round(height * 0.58)));
+  Math.max(350, Math.min(600, Math.round(height * 0.63)));
 const HERO_HEIGHT = 410;
 const HERO_CONTENT_BOTTOM = 22;
 const MIN_POSTER_HEIGHT = 110;
@@ -605,17 +605,30 @@ const Hero = memo(
 
     if (!isTV) {
       const fullTitle = heroData?.name || heroData?.title || hero?.title || '';
-      const language = fullTitle.match(/\[(Hindi|English|Tamil|Telugu|Malayalam|Kannada|Bengali|Marathi|Punjabi|Urdu|Multi(?:lingual)?|Dubbed)\]/i);
-      const title = language ? fullTitle.replace(language[0], '').replace(/\s+/g, ' ').trim() : fullTitle;
+      const language = fullTitle.match(
+        /\[(Hindi|English|Tamil|Telugu|Malayalam|Kannada|Bengali|Marathi|Punjabi|Urdu|Multi(?:lingual)?|Dubbed)\]/i,
+      );
+      const title = language
+        ? fullTitle.replace(language[0], '').replace(/\s+/g, ' ').trim()
+        : fullTitle;
       const tag = hero?.cornerTag || hero?.tag;
-      const badge = tag && /new|season|premiere|winner|exclusive|episode|trending/i.test(tag) ? tag : null;
+      const badge =
+        tag &&
+        /new|season|premiere|winner|exclusive|episode|trending/i.test(tag)
+          ? tag
+          : null;
       const kind =
         heroData?.type === 'movie'
           ? 'Movie'
           : heroData?.type === 'series'
             ? 'TV Show'
             : undefined;
-      const meta = [kind, ...genres.slice(0, language ? 1 : 2), language?.[1], heroData?.year]
+      const meta = [
+        kind,
+        ...genres.slice(0, language ? 1 : 2),
+        language?.[1],
+        heroData?.year,
+      ]
         .filter(Boolean)
         .join(' · ');
       return (
@@ -814,7 +827,14 @@ const Hero = memo(
                             borderRadius: 4,
                           }}>
                           {index === activeIndex && (
-                            <View style={{width: 8, height: 7, borderRadius: 4, backgroundColor: '#fff'}} />
+                            <View
+                              style={{
+                                width: 8,
+                                height: 7,
+                                borderRadius: 4,
+                                backgroundColor: '#fff',
+                              }}
+                            />
                           )}
                         </View>
                       ),
