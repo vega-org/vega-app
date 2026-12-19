@@ -682,7 +682,9 @@ const Downloads = () => {
                 subtitle={
                   item.items.length > 1
                     ? `${item.items.length} Episodes`
-                    : item.items[0]?.episodeName || '1 Download'
+                    : item.items[0]?.type === 'series'
+                      ? '1 Episode'
+                      : item.items[0]?.episodeName || '1 Download'
                 }
                 selected={selectedGroupIds.has(item.id)}
                 selecting={isSelectionMode}

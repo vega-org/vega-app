@@ -2167,6 +2167,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       />
     </TVTouchable>
   );
+  // The picker unmounts while queueing. Do not replay the same request on remount.
+  React.useEffect(() => {
+    if (selection.progress && grid) setGrid(undefined);
+  }, [selection.progress, grid]);
   React.useImperativeHandle(phoneActions, () => ({
     play() {
       if (resumeTarget) handleResume();

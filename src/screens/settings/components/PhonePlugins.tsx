@@ -1,4 +1,4 @@
-import React, {useState, useRef, useMemo} from 'react';
+import React, {useState, useRef, useMemo, useEffect} from 'react';
 import {
   View,
   Text,
@@ -112,6 +112,17 @@ export default function PhonePlugins({
   const [installedOnly, setOnly] = useState(false);
   const [listAll, setListAll] = useState(false);
   const search = useRef<TextInput>(null);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () =>
+      setTyping(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const {width} = useWindowDimensions();
   const size = Math.min(54, width / 8);
   const installed = useMemo(
@@ -178,7 +189,12 @@ export default function PhonePlugins({
   return (
     <View style={{flex: 1, backgroundColor: 'black'}}>
       <View
-        style={{height: 64, alignItems: 'center', justifyContent: 'center'}}>
+        style={{
+          height: 64,
+          marginBottom: typing ? size + 14 : 0,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
         <Pressable
           onPress={onBack}
           accessibilityLabel="Back to settings"
@@ -249,7 +265,7 @@ export default function PhonePlugins({
                 <Text style={{color: '#0A84FF'}}>Refresh providers</Text>
               </Pressable>
             </View>
-            <View style={{paddingHorizontal: 20, paddingTop: 17}}>
+            <View style={{paddingHorizontal: 20, paddingTop: 12}}>
               {!installedOnly && !query.trim() && !!installed.length && (
                 <>
                   <Section title="Installed" onPress={toggleInstalled} />
@@ -258,7 +274,7 @@ export default function PhonePlugins({
                       flexDirection: 'row',
                       gap: Math.min(12, width * 0.031),
                       marginTop: 10,
-                      marginBottom: 42,
+                      marginBottom: 35,
                     }}>
                     {installed.slice(0, installed.length > 6 ? 5 : 6).map(p => (
                       <Pressable
@@ -319,7 +335,8 @@ export default function PhonePlugins({
       <View
         style={{
           position: 'absolute',
-          bottom: Math.max(12, bottom - 6),
+          // Keep the same TextInput mounted so the IME retains focus.
+          ...(typing ? {top: 64} : {bottom: Math.max(12, bottom - 6)}),
           left: 20,
           right: 20,
           height: size + 4,

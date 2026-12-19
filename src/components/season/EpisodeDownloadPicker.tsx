@@ -232,11 +232,11 @@ export default function EpisodeDownloadPicker({
               data={items}
               keyExtractor={(item, i) => item.link + i}
               numColumns={6}
-              style={{flexGrow: 0, marginHorizontal: -12, marginVertical: 10}}
+              style={{flexGrow: 0, marginHorizontal: -11, marginVertical: 10}}
               renderItem={({item, index}) => {
                 const chosen = selection.selected.has(item.link);
                 return (
-                  <View style={{width: '16.666%', padding: 5.5}}>
+                  <View style={{width: '16.666%', padding: 6.5}}>
                     <Pressable
                       accessibilityRole="checkbox"
                       accessibilityLabel={
@@ -298,13 +298,15 @@ export default function EpisodeDownloadPicker({
                 accessibilityRole="button"
                 onPress={() => {
                   setOpen(false);
-                  void selection.downloadMatching(streams =>
-                    streams.find(
-                      s =>
-                        (!quality || s.quality === quality) &&
-                        (!language || audio(s) === language),
-                    ),
-                  );
+                  void selection
+                    .downloadMatching(streams =>
+                      streams.find(
+                        s =>
+                          (!quality || s.quality === quality) &&
+                          (!language || audio(s) === language),
+                      ),
+                    )
+                    .finally(selection.exit);
                 }}
                 style={{
                   paddingVertical: 12,

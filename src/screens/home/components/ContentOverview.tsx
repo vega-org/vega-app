@@ -325,7 +325,7 @@ const ContentOverview = ({
                 source={{uri: logo}}
                 onError={() => setLogoFailed(true)}
                 resizeMode="contain"
-                style={{width: '86%', height: 60}}
+                style={{width: '86%', height: 60, tintColor: '#fff'}}
               />
             ) : (
               <AppText

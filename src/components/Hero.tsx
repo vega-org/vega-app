@@ -753,7 +753,7 @@ const Hero = memo(
                     source={{uri: heroData.logo}}
                     onError={() => setLogoFailed(true)}
                     resizeMode="contain"
-                    style={{width: '90%', height: 62}}
+                    style={{width: '90%', height: 62, tintColor: '#fff'}}
                   />
                 ) : (
                   <AppText

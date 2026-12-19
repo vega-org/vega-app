@@ -388,7 +388,10 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
 
         <View
           className={`px-5 pb-6 ${metadata.synopsis ? '' : 'pt-3'}`}
-          style={{backgroundColor: colors.background}}>
+          style={{
+            backgroundColor: colors.background,
+            ...(!isTV && {paddingHorizontal: 20}),
+          }}>
           {!isTV && seasonOptions.length === 1 ? (
             <Text style={{color: '#98989F', fontSize: 15, marginBottom: 4}}>
               {selectedSeason}

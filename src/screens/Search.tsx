@@ -370,7 +370,8 @@ const Search = () => {
       {/* Title Section */}
       <HeaderContainer
         {...(!isTV ? {entering: FadeInDown.duration(300)} : {})}
-        className={isTV ? 'px-4 pt-5' : 'px-5 pt-2'}>
+        style={isTV ? undefined : {paddingHorizontal: 20, paddingTop: 5}}
+        className={isTV ? 'px-4 pt-5' : undefined}>
         {!isTV ? (
           <View
             style={{
@@ -391,7 +392,9 @@ const Search = () => {
             Search across all providers
           </AppText>
         )}
-        <View className="flex-row items-center space-x-3 mb-3">
+        <View
+          className="flex-row items-center space-x-3 mb-3"
+          style={isTV ? undefined : {marginBottom: 14}}>
           <View className="flex-1">
             <SearchField
               ref={searchFieldRef}
