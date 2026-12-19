@@ -166,7 +166,7 @@ module.exports = () => {
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : appVersion,
-      runtimeVersion: '5.8.0-preview.235',
+      runtimeVersion: '5.8.0-preview.236',
       updates: {
         enabled: false,
         url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
@@ -190,7 +190,8 @@ module.exports = () => {
           ? {googleServicesFile: androidGoogleServicesFile}
           : {}),
         package: PACKAGE_NAME,
-        versionCode: 235,
+        versionCode: 236,
+        icon: './assets/vega.png',
         permissions: [
           'FOREGROUND_SERVICE',
           'FOREGROUND_SERVICE_DATA_SYNC',
@@ -216,7 +217,7 @@ module.exports = () => {
         ],
         allowBackup: true,
         adaptiveIcon: {
-          foregroundImage: './assets/adaptive_icon.png',
+          foregroundImage: './assets/vega.png',
           backgroundColor: '#000000',
         },
         launchMode: 'singleTask',

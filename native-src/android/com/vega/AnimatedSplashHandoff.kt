@@ -201,7 +201,7 @@ internal object AnimatedSplashHandoff {
             R.style.BootTheme_Gray -> R.drawable.bootsplash_animated_gray
             R.style.BootTheme_Blue -> R.drawable.bootsplash_animated_blue
             R.style.BootTheme_Lavender -> R.drawable.bootsplash_animated_lavender
-            else -> R.drawable.bootsplash_animated_white
+            else -> return null // Full-color artwork uses RNBootSplash directly.
         }
         return ContextCompat.getDrawable(activity, drawableRes)?.mutate() as? AnimatedVectorDrawable
     }
