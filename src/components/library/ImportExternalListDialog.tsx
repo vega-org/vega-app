@@ -229,7 +229,7 @@ const ImportExternalListDialog = ({
                   }}
                   registerScreenFocus={false}
                   borderRadius={16}
-                  focusScale={1.04}
+                  focusScale={1}
                   focusBorderColor={focusBorderColor}
                   style={{
                     alignItems: 'center',
@@ -313,7 +313,7 @@ const ImportExternalListDialog = ({
               onPress={onClose}
               registerScreenFocus={false}
               borderRadius={16}
-              focusScale={1.04}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 alignItems: 'center',
@@ -336,7 +336,7 @@ const ImportExternalListDialog = ({
               onPress={handleSubmit}
               registerScreenFocus={false}
               borderRadius={16}
-              focusScale={1.04}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 alignItems: 'center',

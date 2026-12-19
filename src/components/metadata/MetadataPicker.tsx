@@ -314,6 +314,7 @@ export function MetadataPicker({
             autoCorrect={false}
           />
           <DropdownField
+            placeholder="Media type"
             options={['series', 'movie'] as const}
             value={type}
             getKey={v => v}

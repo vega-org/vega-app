@@ -60,7 +60,7 @@ import {
   resolveAppBackgroundStyle,
   resolveThemeBackground,
 } from '../theme/backgrounds';
-import {type AmbientArtworkColors} from '../theme/ambientPalette';
+import {hexToRgba as ambientHexToRgba, type AmbientArtworkColors} from '../theme/ambientPalette';
 import {AmbientHeroScrim} from '../theme/AmbientBackdrop';
 import {useAmbientBackdrop} from '../theme/ThemeBackdropContext';
 import useThemeStore from '../lib/zustand/themeStore';
@@ -290,12 +290,12 @@ const Hero = memo(
     const [searchButtonColor, setSearchButtonColor] = useState('#FFFFFF');
     const [loadedImageUri, setLoadedImageUri] = useState('');
     const [failedImageUri, setFailedImageUri] = useState('');
-    const hamburgerRef = useRef<View>(null);
-    const searchRef = useRef<View>(null);
-    const watchNowRef = useRef<View>(null);
-    const libraryRef = useRef<View>(null);
-    const prevHeroRef = useRef<View>(null);
-    const nextHeroRef = useRef<View>(null);
+    const hamburgerRef = useRef<View | null>(null);
+    const searchRef = useRef<View | null>(null);
+    const watchNowRef = useRef<View | null>(null);
+    const libraryRef = useRef<View | null>(null);
+    const prevHeroRef = useRef<View | null>(null);
+    const nextHeroRef = useRef<View | null>(null);
 
     const [hamburgerNode, setHamburgerNode] = useState<number | null>(null);
     const [searchNode, setSearchNode] = useState<number | null>(null);
@@ -307,74 +307,92 @@ const Hero = memo(
     const wasDrawerOpenRef = useRef(false);
     const wasSearchActiveRef = useRef(false);
 
+    const bindNodeRef = useCallback(
+      (
+        targetRef: React.MutableRefObject<View | null>,
+        setter: React.Dispatch<React.SetStateAction<number | null>>,
+      ) =>
+        (node: View | null) => {
+          targetRef.current = node;
+          if (!isTV) return;
+          const handle = node ? findNodeHandle(node) : null;
+          setter(prev => (prev === handle ? prev : handle));
+        },
+      [],
+    );
+
+    const setHamburgerRef = useMemo(
+      () => bindNodeRef(hamburgerRef, setHamburgerNode),
+      [bindNodeRef],
+    );
+    const setSearchRef = useMemo(
+      () => bindNodeRef(searchRef, setSearchNode),
+      [bindNodeRef],
+    );
+    const setWatchNowRef = useMemo(
+      () => bindNodeRef(watchNowRef, setWatchNowNode),
+      [bindNodeRef],
+    );
+    const setLibraryRef = useMemo(
+      () => bindNodeRef(libraryRef, setLibraryNode),
+      [bindNodeRef],
+    );
+    const setPrevHeroRef = useMemo(
+      () => bindNodeRef(prevHeroRef, setPrevHeroNode),
+      [bindNodeRef],
+    );
+    const setNextHeroRef = useMemo(
+      () => bindNodeRef(nextHeroRef, setNextHeroNode),
+      [bindNodeRef],
+    );
+
     const updateHamburgerNode = useCallback(() => {
       if (!isTV) return;
-      if (hamburgerRef.current) {
-        const handle = findNodeHandle(hamburgerRef.current);
-        if (handle) setHamburgerNode(handle);
-      }
+      const handle = hamburgerRef.current
+        ? findNodeHandle(hamburgerRef.current)
+        : null;
+      setHamburgerNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updateSearchNode = useCallback(() => {
       if (!isTV) return;
-      if (searchRef.current) {
-        const handle = findNodeHandle(searchRef.current);
-        if (handle) setSearchNode(handle);
-      }
+      const handle = searchRef.current
+        ? findNodeHandle(searchRef.current)
+        : null;
+      setSearchNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updateWatchNowNode = useCallback(() => {
       if (!isTV) return;
-      if (watchNowRef.current) {
-        const handle = findNodeHandle(watchNowRef.current);
-        if (handle) setWatchNowNode(handle);
-      }
+      const handle = watchNowRef.current
+        ? findNodeHandle(watchNowRef.current)
+        : null;
+      setWatchNowNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updateLibraryNode = useCallback(() => {
       if (!isTV) return;
-      if (libraryRef.current) {
-        const handle = findNodeHandle(libraryRef.current);
-        if (handle) setLibraryNode(handle);
-      }
+      const handle = libraryRef.current
+        ? findNodeHandle(libraryRef.current)
+        : null;
+      setLibraryNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updatePrevHeroNode = useCallback(() => {
       if (!isTV) return;
-      if (prevHeroRef.current) {
-        const handle = findNodeHandle(prevHeroRef.current);
-        if (handle) setPrevHeroNode(handle);
-      }
+      const handle = prevHeroRef.current
+        ? findNodeHandle(prevHeroRef.current)
+        : null;
+      setPrevHeroNode(prev => (prev === handle ? prev : handle));
     }, []);
 
     const updateNextHeroNode = useCallback(() => {
       if (!isTV) return;
-      if (nextHeroRef.current) {
-        const handle = findNodeHandle(nextHeroRef.current);
-        if (handle) setNextHeroNode(handle);
-      }
+      const handle = nextHeroRef.current
+        ? findNodeHandle(nextHeroRef.current)
+        : null;
+      setNextHeroNode(prev => (prev === handle ? prev : handle));
     }, []);
-
-    useEffect(() => {
-      if (!isTV) return;
-      const t = setTimeout(() => {
-        updateHamburgerNode();
-        updateSearchNode();
-        updateWatchNowNode();
-        updateLibraryNode();
-        updatePrevHeroNode();
-        updateNextHeroNode();
-      }, 150);
-      return () => clearTimeout(t);
-    }, [
-      updateHamburgerNode,
-      updateSearchNode,
-      updateWatchNowNode,
-      updateLibraryNode,
-      updatePrevHeroNode,
-      updateNextHeroNode,
-      isDrawerOpen,
-    ]);
 
     useEffect(() => {
       if (!isTV) return;
@@ -479,6 +497,30 @@ const Hero = memo(
     const showMenuButton = showHamburgerMenu && (isTV || !disableDrawer);
     const effectiveHamburgerNode = showMenuButton ? hamburgerNode : null;
     const topFocusNode = effectiveHamburgerNode ?? searchNode ?? undefined;
+    useEffect(() => {
+      if (!isTV) return;
+      const t = setTimeout(() => {
+        updateHamburgerNode();
+        updateSearchNode();
+        updateWatchNowNode();
+        updateLibraryNode();
+        updatePrevHeroNode();
+        updateNextHeroNode();
+      }, 150);
+      return () => clearTimeout(t);
+    }, [
+      updateHamburgerNode,
+      updateSearchNode,
+      updateWatchNowNode,
+      updateLibraryNode,
+      updatePrevHeroNode,
+      updateNextHeroNode,
+      isDrawerOpen,
+      showMenuButton,
+      showHeroLibraryButton,
+      readyLinks.length,
+      isFocused,
+    ]);
     const inLibrary = useWatchListStore(
       state =>
         showHeroLibraryButton &&
@@ -932,14 +974,45 @@ const Hero = memo(
       );
     }
 
-    return (
-      <GestureDetector gesture={swipeGesture}>
-        <View
-          style={{
-            backgroundColor: ambientBackdrop ? 'transparent' : fadeColor,
-            height: HERO_HEIGHT,
-            overflow: 'hidden',
-          }}>
+    const heroContent = (
+      <View
+        style={{
+          backgroundColor: ambientBackdrop ? 'transparent' : fadeColor,
+          height: HERO_HEIGHT,
+          overflow: 'hidden',
+        }}>
+        {isTV ? (
+          <View style={{position: 'absolute', inset: 0}}>
+            {!imageUri || failedImageUri === imageUri ? (
+              <View
+                style={{
+                  flex: 1,
+                  backgroundColor: colors.surfaceContainer,
+                }}
+              />
+            ) : !artworkReady ? null : (
+              <View
+                key={`hero-image-${imageUri}-${posterLike ? 'blur' : 'sharp'}`}
+                style={{flex: 1}}>
+                <Image
+                  source={imageSource}
+                  onLoad={updateSearchButtonColor}
+                  onError={() => {
+                    setFailedImageUri(imageUri);
+                  }}
+                  resizeMode="cover"
+                  resizeMethod="resize"
+                  blurRadius={posterLike ? 20 : 0}
+                  style={{
+                    flex: 1,
+                    opacity: posterLike ? 0.55 : 1,
+                    width: '100%',
+                  }}
+                />
+              </View>
+            )}
+          </View>
+        ) : (
           <Animated.View style={[{position: 'absolute', inset: 0}, dragStyle]}>
             {!imageUri || failedImageUri === imageUri ? (
               <View
@@ -971,6 +1044,7 @@ const Hero = memo(
               </Animated.View>
             )}
           </Animated.View>
+        )}
 
           {ambientBackdrop ? (
             <AmbientHeroScrim
@@ -988,10 +1062,10 @@ const Hero = memo(
           {showPoster ? (
             // The sharp poster sits over its blurred copy, between the top
             // buttons and the title block, never behind the text.
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                {
+            isTV ? (
+              <View
+                pointerEvents="none"
+                style={{
                   alignItems: 'center',
                   justifyContent: 'center',
                   bottom: posterBottom,
@@ -999,78 +1073,110 @@ const Hero = memo(
                   position: 'absolute',
                   right: 0,
                   top: posterTop,
-                },
-                dragStyle,
-              ]}>
-              <Animated.View
-                key={`poster-${imageUri}`}
-                entering={FadeIn.duration(450)}
-                style={{
-                  width: posterSize.width,
-                  height: posterSize.height,
-                  borderRadius: 12,
-                  elevation: 12,
-                  overflow: 'hidden',
                 }}>
-                <Image
-                  source={imageSource}
-                  resizeMode="contain"
-                  resizeMethod="resize"
-                  style={{height: '100%', width: '100%'}}
-                />
+                <View
+                  key={`poster-${imageUri}`}
+                  style={{
+                    width: posterSize.width,
+                    height: posterSize.height,
+                    borderRadius: 12,
+                    overflow: 'hidden',
+                  }}>
+                  <Image
+                    source={imageSource}
+                    resizeMode="contain"
+                    resizeMethod="resize"
+                    style={{height: '100%', width: '100%'}}
+                  />
+                </View>
+              </View>
+            ) : (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    bottom: posterBottom,
+                    left: 0,
+                    position: 'absolute',
+                    right: 0,
+                    top: posterTop,
+                  },
+                  dragStyle,
+                ]}>
+                <Animated.View
+                  key={`poster-${imageUri}`}
+                  entering={FadeIn.duration(450)}
+                  style={{
+                    width: posterSize.width,
+                    height: posterSize.height,
+                    borderRadius: 12,
+                    elevation: 12,
+                    overflow: 'hidden',
+                  }}>
+                  <Image
+                    source={imageSource}
+                    resizeMode="contain"
+                    resizeMethod="resize"
+                    style={{height: '100%', width: '100%'}}
+                  />
+                </Animated.View>
               </Animated.View>
-            </Animated.View>
+            )
           ) : null}
 
-          {!externalControls && (
-            <TVFocusGuide
-              trapFocusUp={true}
-              style={{
-                alignItems: 'center',
-                flexDirection: 'row',
-                justifyContent: showMenuButton ? 'space-between' : 'flex-end',
-                left: isTV ? 24 : 16,
-                position: 'absolute',
-                right: isTV ? 48 : 16,
-                top: insets.top + (isTV ? 16 : 6),
-                zIndex: 30,
-              }}>
-              {showMenuButton ? (
-                <HeroTopButton
-                  ref={hamburgerRef}
-                  onLayout={updateHamburgerNode}
-                  icon="menu"
-                  iconColor={searchButtonColor}
-                  label="Open provider drawer"
-                  disabled={isDrawerOpen}
-                  hasTVPreferredFocus={isTV && !isDrawerOpen}
-                  nextFocusRight={searchNode ?? undefined}
-                  nextFocusDown={watchNowNode ?? undefined}
-                  nextFocusUp={effectiveHamburgerNode ?? undefined}
-                  onPress={onOpenDrawer}
-                />
-              ) : null}
+          {!externalControls && <TVFocusGuide
+            trapFocusUp={true}
+            style={{
+              alignItems: 'center',
+              flexDirection: 'row',
+              justifyContent: showMenuButton ? 'space-between' : 'flex-end',
+              left: isTV ? 24 : 16,
+              position: 'absolute',
+              right: isTV ? 48 : 16,
+              top: insets.top + (isTV ? 16 : 6),
+              zIndex: 30,
+            }}>
+            {showMenuButton ? (
               <HeroTopButton
-                ref={searchRef}
-                onLayout={updateSearchNode}
-                icon="magnify"
+                ref={setHamburgerRef}
+                onLayout={updateHamburgerNode}
+                icon="menu"
                 iconColor={searchButtonColor}
-                label={`Search in ${provider.display_name}`}
-                hasTVPreferredFocus={isTV && !isDrawerOpen && !showMenuButton}
-                nextFocusLeft={effectiveHamburgerNode ?? undefined}
+                label="Open provider drawer"
+                disabled={isDrawerOpen}
+                hasTVPreferredFocus={false}
                 nextFocusRight={searchNode ?? undefined}
                 nextFocusDown={watchNowNode ?? undefined}
-                nextFocusUp={searchNode ?? undefined}
-                onPress={() => setSearchActive(true)}
+                nextFocusUp={effectiveHamburgerNode ?? undefined}
+                onPress={onOpenDrawer}
               />
-            </TVFocusGuide>
-          )}
+            ) : null}
+            <HeroTopButton
+              ref={setSearchRef}
+              onLayout={updateSearchNode}
+              icon="magnify"
+              iconColor={searchButtonColor}
+              label={`Search in ${provider.display_name}`}
+              hasTVPreferredFocus={false}
+              nextFocusLeft={effectiveHamburgerNode ?? undefined}
+              nextFocusRight={searchNode ?? undefined}
+              nextFocusDown={watchNowNode ?? undefined}
+              nextFocusUp={searchNode ?? undefined}
+              onPress={() => setSearchActive(true)}
+            />
+          </TVFocusGuide>}
 
           <Animated.View
-            entering={FadeInDown.delay(100)
-              .springify()
-              .damping(18)
-              .stiffness(180)}
+            entering={
+              isTV
+                ? undefined
+                : FadeInDown.delay(100)
+                    .springify()
+                    .damping(18)
+                    .stiffness(180)
+            }
             onLayout={event =>
               setContentHeight(event.nativeEvent.layout.height)
             }
@@ -1084,7 +1190,7 @@ const Hero = memo(
             {textReady ? (
               <Animated.View
                 key={hero?.link || 'empty'}
-                entering={FadeIn.duration(350)}
+                entering={isTV ? undefined : FadeIn.duration(350)}
                 style={{alignItems: 'center', width: '100%'}}>
                 {heroData?.logo && !logoFailed ? (
                   <Image
@@ -1141,9 +1247,7 @@ const Hero = memo(
                                 ? colors.outlineVariant
                                 : 'rgba(255,255,255,0.24)',
                           borderRadius:
-                            ambientBackdrop?.kind === 'ambient-fluid'
-                              ? 999
-                              : 12,
+                            ambientBackdrop?.kind === 'ambient-fluid' ? 999 : 12,
                           borderWidth: 1,
                           paddingHorizontal: posterLike ? 8 : 10,
                           paddingVertical: posterLike ? 3 : 6,
@@ -1154,9 +1258,7 @@ const Hero = memo(
                               ? 'labelSmallEmphasized'
                               : 'labelMediumEmphasized'
                           }
-                          style={{
-                            color: isLight ? colors.onSurface : '#FFFFFF',
-                          }}>
+                          style={{color: isLight ? colors.onSurface : '#FFFFFF'}}>
                           {genre}
                         </AppText>
                       </View>
@@ -1175,8 +1277,102 @@ const Hero = memo(
                 marginTop: posterLike ? 10 : 14,
                 width: '100%',
               }}>
+              {ambientBackdrop?.kind === 'ambient-fluid' && !isTV ? (
+                <Pressable
+                  ref={watchNowRef as any}
+                  onLayout={updateWatchNowNode}
+                  accessibilityRole="button"
+                  accessibilityLabel="Watch now"
+                  onPress={openDetails}>
+                  {({pressed}) => (
+                    <View
+                      style={{
+                        height: 48,
+                        borderRadius: 24,
+                        paddingHorizontal: 22,
+                        backgroundColor: ambientHexToRgba(
+                          ambientBackdrop.ctaFill,
+                          pressed ? 0.96 : 0.86,
+                        ),
+                        borderColor: ambientBackdrop.ctaBorder,
+                        borderWidth: 1,
+                        shadowColor: ambientBackdrop.primaryGlow,
+                        shadowOffset: {width: 0, height: 6},
+                        shadowOpacity: 0.45,
+                        shadowRadius: 14,
+                        elevation: 8,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                      }}>
+                      <MaterialCommunityIcons
+                        name="play"
+                        size={18}
+                        color={ambientBackdrop.ctaText}
+                      />
+                      <AppText
+                        role="labelLarge"
+                        style={{
+                          color: ambientBackdrop.ctaText,
+                          fontWeight: '700',
+                        }}>
+                        Watch now
+                      </AppText>
+                    </View>
+                  )}
+                </Pressable>
+              ) : Platform.OS === 'ios' && !isTV ? (
+                <Pressable
+                  ref={watchNowRef as any}
+                  onLayout={updateWatchNowNode}
+                  accessibilityRole="button"
+                  accessibilityLabel="Watch now"
+                  onPress={openDetails}>
+                  {({pressed}) => (
+                    <View
+                      style={{
+                        height: 48,
+                        borderRadius: 24,
+                        paddingHorizontal: 22,
+                        backgroundColor: ambientBackdrop
+                          ? ambientHexToRgba(
+                              ambientBackdrop.ctaFill,
+                              pressed ? 0.96 : 0.9,
+                            )
+                          : pressed
+                            ? '#3A3A3A'
+                            : '#282828',
+                        borderColor: ambientBackdrop
+                          ? ambientBackdrop.ctaBorder
+                          : '#404040',
+                        borderWidth: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                      }}>
+                      <MaterialCommunityIcons
+                        name="play"
+                        size={18}
+                        color={ambientBackdrop ? ambientBackdrop.ctaText : '#FFFFFF'}
+                      />
+                      <AppText
+                        role="labelLarge"
+                        style={{
+                          color: ambientBackdrop
+                            ? ambientBackdrop.ctaText
+                            : '#FFFFFF',
+                          fontWeight: '700',
+                        }}>
+                        Watch now
+                      </AppText>
+                    </View>
+                  )}
+                </Pressable>
+              ) : (
                 <Button
-                  ref={watchNowRef}
+                  ref={setWatchNowRef}
                   onLayout={updateWatchNowNode}
                   variant="filled"
                   hasTVPreferredFocus={
@@ -1201,9 +1397,10 @@ const Hero = memo(
                   onPress={openDetails}>
                   Watch now
                 </Button>
+              )}
               {showHeroLibraryButton && (
                 <HeroTopButton
-                  ref={libraryRef}
+                  ref={setLibraryRef}
                   onLayout={updateLibraryNode}
                   filled
                   icon={inLibrary ? 'check' : 'plus'}
@@ -1220,7 +1417,7 @@ const Hero = memo(
               {isTV && readyLinks.length > 1 && (
                 <>
                   <HeroTopButton
-                    ref={prevHeroRef}
+                    ref={setPrevHeroRef}
                     onLayout={updatePrevHeroNode}
                     filled
                     icon="chevron-left"
@@ -1234,7 +1431,7 @@ const Hero = memo(
                     nextFocusUp={topFocusNode}
                   />
                   <HeroTopButton
-                    ref={nextHeroRef}
+                    ref={setNextHeroRef}
                     onLayout={updateNextHeroNode}
                     filled
                     icon="chevron-right"
@@ -1294,15 +1491,15 @@ const Hero = memo(
           )}
 
           {/* Full-screen Search Overlay with Auto-completion Suggestions */}
-          {!externalControls && (
-            <HomeProviderSearch
-              searchActive={searchActive}
-              setSearchActive={setSearchActive}
-            />
-          )}
-        </View>
-      </GestureDetector>
+{!externalControls && <HomeProviderSearch searchActive={searchActive} setSearchActive={setSearchActive} />}
+      </View>
     );
+
+    if (isTV) {
+      return heroContent;
+    }
+
+    return <GestureDetector gesture={swipeGesture}>{heroContent}</GestureDetector>;
   },
 );
 

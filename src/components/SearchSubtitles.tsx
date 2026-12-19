@@ -352,6 +352,7 @@ const SearchSubtitles = ({
 
               <View style={{marginTop: 12, gap: 12}}>
                 <DropdownField
+                  placeholder="Subtitle language"
                   options={subLanguageIds}
                   value={subLanguageIds.find(option => option.id === subId)}
                   getKey={option => option.id}

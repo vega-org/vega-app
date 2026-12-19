@@ -24,8 +24,10 @@ const MAX_CONCURRENCY = 5;
 
 const DownloadConcurrencyPreference = ({
   primary: _primary,
+  embedded = false,
 }: {
   primary: string;
+  embedded?: boolean;
 }) => {
   const colors = useM3Colors();
   const hostTheme = useM3HostTheme();
@@ -77,13 +79,9 @@ const DownloadConcurrencyPreference = ({
     [commitConcurrency],
   );
 
-  return (
-    <View className="mb-6">
-      <AppText role="labelLarge" className="mb-3 text-m3-on-surface-variant">
-        Downloads
-      </AppText>
-      <Surface level="low" className="overflow-hidden">
-        <View className="p-4">
+  const body = (
+    <>
+      <View className="p-4">
           <View className="flex-row items-center justify-between">
             <View className="mr-4 flex-1">
               <AppText role="bodyLarge" className="text-m3-on-surface">
@@ -241,6 +239,20 @@ const DownloadConcurrencyPreference = ({
             setAutoServerFallback(next);
           }}
         />
+    </>
+  );
+
+  if (embedded) {
+    return body;
+  }
+
+  return (
+    <View className="mb-6">
+      <AppText role="labelLarge" className="mb-3 text-m3-on-surface-variant">
+        Downloads
+      </AppText>
+      <Surface level="low" className="overflow-hidden">
+        {body}
       </Surface>
     </View>
   );

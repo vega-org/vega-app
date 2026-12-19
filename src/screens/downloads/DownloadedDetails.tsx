@@ -403,6 +403,7 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
             </Text>
           ) : seasonOptions.length > 0 ? (
             <DropdownField
+              placeholder="Select Season"
               options={seasonOptions}
               value={seasonOptions.find(
                 option => option.title === selectedSeason,

@@ -1,12 +1,13 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useEffect, useState} from 'react';
-import {View} from 'react-native';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {View, findNodeHandle} from 'react-native';
 import type {FeedCatalogDraft} from '../../lib/feed/feedTypes';
 import {useCatalogInstalledProviders} from '../../lib/hooks/useVisibleProviders';
 import {isCatalogOnlyProvider} from '../../lib/providers/capabilities';
 import type {Catalog} from '../../lib/providers/types';
 import {providerManager} from '../../lib/services/ProviderManager';
 import type {ProviderExtension} from '../../lib/storage/extensionStorage';
+import {isTV} from '../../lib/tv';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import ProviderCatalogBadge from '../ProviderCatalogBadge';
@@ -19,6 +20,62 @@ interface AddCatalogProviderViewProps {
   onSelectDraft: (draft: FeedCatalogDraft) => void;
   onOpenExtensions?: () => void;
 }
+
+const TrappedProviderRow = ({
+  children,
+  accessibilityLabel,
+  onPress,
+  minHeight,
+  preferredFocus = false,
+}: {
+  children: React.ReactNode;
+  accessibilityLabel: string;
+  onPress: () => void;
+  minHeight: number;
+  preferredFocus?: boolean;
+}) => {
+  const colors = useM3Colors();
+  const focusBorderColor = useTVFocusBorderColor();
+  const rowRef = useRef<View | null>(null);
+  const [rowHandle, setRowHandle] = useState<number | null>(null);
+  const setRowNodeRef = useCallback((node: View | null) => {
+    rowRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setRowHandle(prev => (prev === h ? prev : h));
+  }, []);
+
+  return (
+    <TVFocusable
+      ref={setRowNodeRef}
+      onLayout={() => {
+        if (!isTV) return;
+        const h = rowRef.current ? findNodeHandle(rowRef.current) : null;
+        setRowHandle(prev => (prev === h ? prev : h));
+      }}
+      hasTVPreferredFocus={isTV && preferredFocus}
+      nextFocusLeft={rowHandle ?? undefined}
+      nextFocusRight={rowHandle ?? undefined}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      registerScreenFocus={false}
+      borderRadius={16}
+      focusScale={1}
+      focusBorderColor={focusBorderColor}
+      style={{
+        alignItems: 'center',
+        backgroundColor: colors.surfaceContainerHighest,
+        borderRadius: 16,
+        flexDirection: 'row',
+        gap: 12,
+        minHeight,
+        paddingHorizontal: 14,
+      }}>
+      {children}
+    </TVFocusable>
+  );
+};
 
 const AddCatalogProviderView = ({
   onSelectDraft,
@@ -130,6 +187,7 @@ const AddCatalogProviderView = ({
               onPress={onOpenExtensions}
               registerScreenFocus={false}
               borderRadius={14}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 backgroundColor: colors.primaryContainer,
@@ -155,24 +213,11 @@ const AddCatalogProviderView = ({
           Installed providers
         </AppText>
         {visibleProviders.map(provider => (
-          <TVFocusable
+          <TrappedProviderRow
             key={provider.value}
-            accessibilityRole="button"
             accessibilityLabel={provider.display_name}
-            onPress={() => setSelectedProvider(provider)}
-            registerScreenFocus={false}
-            borderRadius={16}
-            focusScale={1.02}
-            focusBorderColor={focusBorderColor}
-            style={{
-              alignItems: 'center',
-              backgroundColor: colors.surfaceContainerHighest,
-              borderRadius: 16,
-              flexDirection: 'row',
-              gap: 12,
-              minHeight: 54,
-              paddingHorizontal: 14,
-            }}>
+            minHeight={54}
+            onPress={() => setSelectedProvider(provider)}>
             <ProviderIcon
               uri={provider.icon}
               name={provider.display_name}
@@ -204,7 +249,7 @@ const AddCatalogProviderView = ({
               size={20}
               color={colors.onSurfaceVariant}
             />
-          </TVFocusable>
+          </TrappedProviderRow>
         ))}
       </View>
     );
@@ -214,6 +259,7 @@ const AddCatalogProviderView = ({
     <View style={{gap: 12}}>
       <View style={{alignItems: 'center', flexDirection: 'row', gap: 10}}>
         <TVFocusable
+          hasTVPreferredFocus={isTV}
           accessibilityRole="button"
           accessibilityLabel="Back to providers"
           onPress={() => setSelectedProvider(undefined)}
@@ -269,6 +315,7 @@ const AddCatalogProviderView = ({
             onPress={() => setReloadTick(t => t + 1)}
             registerScreenFocus={false}
             borderRadius={14}
+            focusScale={1}
             focusBorderColor={focusBorderColor}
             style={{
               backgroundColor: colors.primaryContainer,
@@ -301,23 +348,11 @@ const AddCatalogProviderView = ({
                 Catalogs
               </AppText>
               {catalogs.map((entry, idx) => (
-                <TVFocusable
+                <TrappedProviderRow
                   key={`cat-${entry.filter}-${idx}`}
-                  accessibilityRole="button"
                   accessibilityLabel={`Catalog: ${entry.title}`}
-                  onPress={() => handleChooseEntry(entry, 'catalog')}
-                  registerScreenFocus={false}
-                  borderRadius={16}
-                  focusScale={1.02}
-                  focusBorderColor={focusBorderColor}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: colors.surfaceContainerHighest,
-                    borderRadius: 16,
-                    flexDirection: 'row',
-                    minHeight: 48,
-                    paddingHorizontal: 14,
-                  }}>
+                  minHeight={48}
+                  onPress={() => handleChooseEntry(entry, 'catalog')}>
                   <AppText
                     role="bodyLarge"
                     numberOfLines={1}
@@ -329,7 +364,7 @@ const AddCatalogProviderView = ({
                     size={20}
                     color={colors.onSurfaceVariant}
                   />
-                </TVFocusable>
+                </TrappedProviderRow>
               ))}
             </View>
           ) : null}
@@ -340,23 +375,11 @@ const AddCatalogProviderView = ({
                 Genres
               </AppText>
               {genres.map((entry, idx) => (
-                <TVFocusable
+                <TrappedProviderRow
                   key={`gen-${entry.filter}-${idx}`}
-                  accessibilityRole="button"
                   accessibilityLabel={`Genre: ${entry.title}`}
-                  onPress={() => handleChooseEntry(entry, 'genre')}
-                  registerScreenFocus={false}
-                  borderRadius={16}
-                  focusScale={1.02}
-                  focusBorderColor={focusBorderColor}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: colors.surfaceContainerHighest,
-                    borderRadius: 16,
-                    flexDirection: 'row',
-                    minHeight: 48,
-                    paddingHorizontal: 14,
-                  }}>
+                  minHeight={48}
+                  onPress={() => handleChooseEntry(entry, 'genre')}>
                   <AppText
                     role="bodyLarge"
                     numberOfLines={1}
@@ -368,7 +391,7 @@ const AddCatalogProviderView = ({
                     size={20}
                     color={colors.onSurfaceVariant}
                   />
-                </TVFocusable>
+                </TrappedProviderRow>
               ))}
             </View>
           ) : null}

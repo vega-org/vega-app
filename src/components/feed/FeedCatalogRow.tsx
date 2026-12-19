@@ -1,9 +1,10 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {memo, useCallback} from 'react';
-import {FlatList, View} from 'react-native';
+import React, {memo, useCallback, useRef, useState} from 'react';
+import {FlatList, View, findNodeHandle} from 'react-native';
 import type {FeedCatalog, FeedItem} from '../../lib/feed/feedTypes';
 import {useFeedCatalogPreview} from '../../lib/feed/useFeedCatalog';
 import {isTV} from '../../lib/tv';
+import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import MediaPosterCard from '../MediaPosterCard';
@@ -16,6 +17,7 @@ interface FeedCatalogRowProps {
   catalog: FeedCatalog;
   enabled: boolean;
   trackingRev: number;
+  nextFocusUp?: number | null;
   getCardDisplay: (item: FeedItem) => {
     title: string;
     poster?: string;
@@ -37,11 +39,61 @@ const SKELETON_COUNT = 4;
 
 const RowSeparator = () => <View style={{width: 12}} />;
 
+const FeedCatalogPosterItem = memo(
+  ({
+    item,
+    isLast,
+    getCardDisplay,
+    onPressItem,
+    onMenuItem,
+  }: {
+    item: FeedItem;
+    isLast: boolean;
+    getCardDisplay: FeedCatalogRowProps['getCardDisplay'];
+    onPressItem: (item: FeedItem) => void;
+    onMenuItem: (item: FeedItem) => void;
+  }) => {
+    const cardRef = useRef<View | null>(null);
+    const [cardHandle, setCardHandle] = useState<number | null>(null);
+    const setCardNodeRef = useCallback(
+      (node: View | null) => {
+        cardRef.current = node;
+        if (!isTV || !isLast) return;
+        const handle = node ? findNodeHandle(node) : null;
+        setCardHandle(prev => (prev === handle ? prev : handle));
+      },
+      [isLast],
+    );
+    const onCardLayout = useCallback(() => {
+      if (!isTV || !isLast) return;
+      const handle = cardRef.current ? findNodeHandle(cardRef.current) : null;
+      setCardHandle(prev => (prev === handle ? prev : handle));
+    }, [isLast]);
+    const display = getCardDisplay(item);
+    return (
+      <MediaPosterCard
+        ref={isTV && isLast ? setCardNodeRef : undefined}
+        onLayout={isTV && isLast ? onCardLayout : undefined}
+        nextFocusRight={isTV && isLast ? (cardHandle ?? undefined) : undefined}
+        title={display.title}
+        poster={display.poster}
+        subtitle={display.subtitle}
+        borderRadius={display.borderRadius}
+        cornerTag={display.cornerTag}
+        width={CARD_WIDTH}
+        onPress={() => onPressItem(item)}
+        onLongPress={() => onMenuItem(item)}
+      />
+    );
+  },
+);
+
 const FeedCatalogRow = memo(
   ({
     catalog,
     enabled,
     trackingRev,
+    nextFocusUp,
     getCardDisplay,
     onOpenCatalog,
     onPressItem,
@@ -53,6 +105,14 @@ const FeedCatalogRow = memo(
     const colors = useM3Colors();
     const focusBorderColor = useTVFocusBorderColor();
     const horizontalInset = isTV ? 48 : 20;
+    const headerRef = useRef<View | null>(null);
+    const [headerHandle, setHeaderHandle] = useState<number | null>(null);
+    const setHeaderNodeRef = useCallback((node: View | null) => {
+      headerRef.current = node;
+      if (!isTV) return;
+      const handle = node ? findNodeHandle(node) : null;
+      setHeaderHandle(prev => (prev === handle ? prev : handle));
+    }, []);
     const {items, isLoading, error, hasCachedData, refetch} =
       useFeedCatalogPreview(catalog, enabled, trackingRev);
 
@@ -61,22 +121,16 @@ const FeedCatalogRow = memo(
     }, [catalog, onOpenCatalog]);
 
     const renderPoster = useCallback(
-      ({item}: {item: FeedItem}) => {
-        const display = getCardDisplay(item);
-        return (
-          <MediaPosterCard
-            title={display.title}
-            poster={display.poster}
-            subtitle={display.subtitle}
-            borderRadius={display.borderRadius}
-            cornerTag={display.cornerTag}
-            width={CARD_WIDTH}
-            onPress={() => onPressItem(item)}
-            onLongPress={() => onMenuItem(item)}
-          />
-        );
-      },
-      [getCardDisplay, onMenuItem, onPressItem],
+      ({item, index}: {item: FeedItem; index: number}) => (
+        <FeedCatalogPosterItem
+          item={item}
+          isLast={index === items.length - 1}
+          getCardDisplay={getCardDisplay}
+          onPressItem={onPressItem}
+          onMenuItem={onMenuItem}
+        />
+      ),
+      [getCardDisplay, items.length, onMenuItem, onPressItem],
     );
 
     const errorMessage = error?.message || '';
@@ -90,11 +144,21 @@ const FeedCatalogRow = memo(
       <TVFocusGuide autoFocus={false} style={{marginTop: 22, gap: 10}}>
         <View style={{paddingHorizontal: horizontalInset}}>
           <TVFocusable
+            ref={setHeaderNodeRef}
+            onLayout={() => {
+              if (!isTV) return;
+              const handle = headerRef.current
+                ? findNodeHandle(headerRef.current)
+                : null;
+              setHeaderHandle(prev => (prev === handle ? prev : handle));
+            }}
+            nextFocusUp={nextFocusUp ?? undefined}
+            nextFocusRight={headerHandle ?? undefined}
             accessibilityRole="button"
             accessibilityLabel={`Open ${catalog.name}`}
             onPress={handleHeadingPress}
             borderRadius={14}
-            focusScale={1.02}
+            focusScale={1}
             focusBorderColor={focusBorderColor}
             style={{
               alignItems: 'center',
@@ -280,6 +344,7 @@ const FeedCatalogRow = memo(
         ) : (
           <FlatList
             horizontal
+            scrollAnimationEnabled={tvScrollAnimationEnabled}
             data={items}
             renderItem={renderPoster}
             keyExtractor={item => item.key}

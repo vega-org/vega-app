@@ -1,12 +1,15 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import React, {useCallback, useState} from 'react';
+import React, {memo, useCallback, useRef, useState} from 'react';
 import {
+  BackHandler,
   FlatList,
   RefreshControl,
   ScrollView,
   useWindowDimensions,
   View,
+  findNodeHandle,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {FeedStackParamList} from '../../App';
@@ -26,6 +29,7 @@ import {
   useFeedPersonalTrackingSync,
 } from '../../lib/feed/useFeedCatalog';
 import {isTV} from '../../lib/tv';
+import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import useFeedStore from '../../lib/zustand/feedStore';
 import {useM3Colors} from '../../theme/M3PaletteContext';
@@ -33,6 +37,63 @@ import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
 import {isLightHex} from '../../theme/seeds';
 
 type Props = NativeStackScreenProps<FeedStackParamList, 'FeedCatalog'>;
+
+const FeedGridCard = memo(
+  ({
+    item,
+    itemWidth,
+    trapRight,
+    getCardDisplay,
+    onPressItem,
+    onMenuItem,
+  }: {
+    item: FeedItem;
+    itemWidth: number;
+    trapRight: boolean;
+    getCardDisplay: (item: FeedItem) => {
+      title: string;
+      poster?: string;
+      subtitle?: string;
+      borderRadius?: number;
+      cornerTag?: string;
+    };
+    onPressItem: (item: FeedItem) => void;
+    onMenuItem: (item: FeedItem) => void;
+  }) => {
+    const cardRef = useRef<View | null>(null);
+    const [cardHandle, setCardHandle] = useState<number | null>(null);
+    const setCardNodeRef = useCallback(
+      (node: View | null) => {
+        cardRef.current = node;
+        if (!isTV || !trapRight) return;
+        const handle = node ? findNodeHandle(node) : null;
+        setCardHandle(prev => (prev === handle ? prev : handle));
+      },
+      [trapRight],
+    );
+    const onCardLayout = useCallback(() => {
+      if (!isTV || !trapRight) return;
+      const handle = cardRef.current ? findNodeHandle(cardRef.current) : null;
+      setCardHandle(prev => (prev === handle ? prev : handle));
+    }, [trapRight]);
+    const display = getCardDisplay(item);
+    return (
+      <MediaPosterCard
+        ref={isTV && trapRight ? setCardNodeRef : undefined}
+        onLayout={isTV && trapRight ? onCardLayout : undefined}
+        nextFocusRight={isTV && trapRight ? (cardHandle ?? undefined) : undefined}
+        title={display.title}
+        poster={display.poster}
+        subtitle={display.subtitle}
+        borderRadius={display.borderRadius}
+        cornerTag={display.cornerTag}
+        width={itemWidth}
+        onPress={() => onPressItem(item)}
+        onLongPress={() => onMenuItem(item)}
+      />
+    );
+  },
+);
 
 const FeedCatalog = ({route, navigation}: Props) => {
   const insets = useSafeAreaInsets();
@@ -44,6 +105,43 @@ const FeedCatalog = ({route, navigation}: Props) => {
   const {width: screenWidth} = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(screenWidth);
   const [editorVisible, setEditorVisible] = useState(false);
+
+  const backRef = useRef<View | null>(null);
+  const editRef = useRef<View | null>(null);
+  const loadMoreRef = useRef<View | null>(null);
+  const [backHandle, setBackHandle] = useState<number | null>(null);
+  const [editHandle, setEditHandle] = useState<number | null>(null);
+  const [loadMoreHandle, setLoadMoreHandle] = useState<number | null>(null);
+
+  const setBackNodeRef = useCallback((node: View | null) => {
+    backRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setBackHandle(prev => (prev === h ? prev : h));
+  }, []);
+  const setEditNodeRef = useCallback((node: View | null) => {
+    editRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setEditHandle(prev => (prev === h ? prev : h));
+  }, []);
+  const setLoadMoreNodeRef = useCallback((node: View | null) => {
+    loadMoreRef.current = node;
+    if (!isTV) return;
+    const h = node ? findNodeHandle(node) : null;
+    setLoadMoreHandle(prev => (prev === h ? prev : h));
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isTV) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        navigation.goBack();
+        return true;
+      });
+      return () => sub.remove();
+    }, [navigation]),
+  );
 
   const catalog = useFeedStore(state =>
     state.catalogs.find(item => item.id === route.params.catalogId),
@@ -121,6 +219,15 @@ const FeedCatalog = ({route, navigation}: Props) => {
           Catalog not found
         </AppText>
         <TVFocusable
+          ref={setBackNodeRef}
+          onLayout={() => {
+            if (!isTV) return;
+            const h = backRef.current ? findNodeHandle(backRef.current) : null;
+            setBackHandle(prev => (prev === h ? prev : h));
+          }}
+          hasTVPreferredFocus={isTV}
+          nextFocusUp={backHandle ?? undefined}
+          nextFocusRight={editHandle ?? undefined}
           accessibilityRole="button"
           accessibilityLabel="Back to Feed"
           onPress={() => navigation.goBack()}
@@ -165,6 +272,15 @@ const FeedCatalog = ({route, navigation}: Props) => {
           paddingTop: isTV ? 20 : 10,
         }}>
         <TVFocusable
+          ref={setBackNodeRef}
+          onLayout={() => {
+            if (!isTV) return;
+            const h = backRef.current ? findNodeHandle(backRef.current) : null;
+            setBackHandle(prev => (prev === h ? prev : h));
+          }}
+          hasTVPreferredFocus={isTV}
+          nextFocusUp={backHandle ?? undefined}
+          nextFocusRight={editHandle ?? undefined}
           accessibilityRole="button"
           accessibilityLabel="Back to Feed"
           onPress={() => navigation.goBack()}
@@ -192,6 +308,15 @@ const FeedCatalog = ({route, navigation}: Props) => {
           {catalog.name}
         </AppText>
         <TVFocusable
+          ref={setEditNodeRef}
+          onLayout={() => {
+            if (!isTV) return;
+            const h = editRef.current ? findNodeHandle(editRef.current) : null;
+            setEditHandle(prev => (prev === h ? prev : h));
+          }}
+          nextFocusUp={editHandle ?? undefined}
+          nextFocusLeft={backHandle ?? undefined}
+          nextFocusRight={editHandle ?? undefined}
           accessibilityRole="button"
           accessibilityLabel="Edit catalog"
           onPress={() => setEditorVisible(true)}
@@ -289,16 +414,36 @@ const FeedCatalog = ({route, navigation}: Props) => {
           </View>
         ) : isTV ? (
           <ScrollView
+            focusable={false}
+            accessible={false}
+            scrollAnimationEnabled={tvScrollAnimationEnabled}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{paddingBottom: 48}}>
             <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: itemSpacing}}>
-              {items.map(item => (
-                <React.Fragment key={item.key}>{renderCard({item})}</React.Fragment>
+              {items.map((item, idx) => (
+                <FeedGridCard
+                  key={item.key}
+                  item={item}
+                  itemWidth={itemWidth}
+                  trapRight={(idx + 1) % numColumns === 0 || idx === items.length - 1}
+                  getCardDisplay={titleActions.getCardDisplay}
+                  onPressItem={titleActions.handleItemPress}
+                  onMenuItem={titleActions.handleItemMenu}
+                />
               ))}
             </View>
             {hasNextPage ? (
               <View style={{alignItems: 'center', marginTop: 20}}>
                 <TVFocusable
+                  ref={setLoadMoreNodeRef}
+                  onLayout={() => {
+                    const h = loadMoreRef.current
+                      ? findNodeHandle(loadMoreRef.current)
+                      : null;
+                    setLoadMoreHandle(prev => (prev === h ? prev : h));
+                  }}
+                  nextFocusRight={loadMoreHandle ?? undefined}
+                  nextFocusDown={loadMoreHandle ?? undefined}
                   accessibilityRole="button"
                   accessibilityLabel="Load more titles"
                   onPress={handleEndReached}

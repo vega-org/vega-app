@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {memo} from 'react';
-import {type LayoutChangeEvent, View} from 'react-native';
+import React, {memo, useCallback, useRef, useState} from 'react';
+import {type LayoutChangeEvent, View, findNodeHandle} from 'react-native';
 import type {NativeGesture} from 'react-native-gesture-handler';
 import Animated, {type SharedValue} from 'react-native-reanimated';
 import {feedCatalogSourceLabel, type FeedCatalog} from '../../lib/feed/feedTypes';
@@ -60,6 +60,32 @@ const ManageFeedRow = memo(
     const subtitleParts = [feedCatalogSourceLabel(catalog)];
     if (catalog.hidden) subtitleParts.push('Hidden');
 
+    const moveUpRef = useRef<View | null>(null);
+    const moveDownRef = useRef<View | null>(null);
+    const actionsRef = useRef<View | null>(null);
+    const [moveUpHandle, setMoveUpHandle] = useState<number | null>(null);
+    const [moveDownHandle, setMoveDownHandle] = useState<number | null>(null);
+    const [actionsHandle, setActionsHandle] = useState<number | null>(null);
+
+    const setMoveUpRef = useCallback((node: View | null) => {
+      moveUpRef.current = node;
+      if (!isTV) return;
+      const h = node ? findNodeHandle(node) : null;
+      setMoveUpHandle(prev => (prev === h ? prev : h));
+    }, []);
+    const setMoveDownRef = useCallback((node: View | null) => {
+      moveDownRef.current = node;
+      if (!isTV) return;
+      const h = node ? findNodeHandle(node) : null;
+      setMoveDownHandle(prev => (prev === h ? prev : h));
+    }, []);
+    const setActionsRef = useCallback((node: View | null) => {
+      actionsRef.current = node;
+      if (!isTV) return;
+      const h = node ? findNodeHandle(node) : null;
+      setActionsHandle(prev => (prev === h ? prev : h));
+    }, []);
+
     return (
       <Animated.View onLayout={onLayout} style={animatedRowStyle}>
         <View
@@ -99,6 +125,14 @@ const ManageFeedRow = memo(
           {isTV ? (
             <View style={{flexDirection: 'row', gap: 4}}>
               <TVFocusable
+                ref={setMoveUpRef}
+                onLayout={() => {
+                  const h = moveUpRef.current
+                    ? findNodeHandle(moveUpRef.current)
+                    : null;
+                  setMoveUpHandle(prev => (prev === h ? prev : h));
+                }}
+                nextFocusLeft={moveUpHandle ?? undefined}
                 accessibilityRole="button"
                 accessibilityLabel={`Move ${catalog.name} up`}
                 disabled={index === 0}
@@ -120,6 +154,16 @@ const ManageFeedRow = memo(
                 />
               </TVFocusable>
               <TVFocusable
+                ref={setMoveDownRef}
+                onLayout={() => {
+                  const h = moveDownRef.current
+                    ? findNodeHandle(moveDownRef.current)
+                    : null;
+                  setMoveDownHandle(prev => (prev === h ? prev : h));
+                }}
+                nextFocusLeft={
+                  index === 0 ? (moveDownHandle ?? undefined) : undefined
+                }
                 accessibilityRole="button"
                 accessibilityLabel={`Move ${catalog.name} down`}
                 disabled={index === count - 1}
@@ -144,6 +188,15 @@ const ManageFeedRow = memo(
           ) : null}
 
           <TVFocusable
+            ref={setActionsRef}
+            onLayout={() => {
+              if (!isTV) return;
+              const h = actionsRef.current
+                ? findNodeHandle(actionsRef.current)
+                : null;
+              setActionsHandle(prev => (prev === h ? prev : h));
+            }}
+            nextFocusRight={actionsHandle ?? undefined}
             accessibilityRole="button"
             accessibilityLabel={`${catalog.name} actions`}
             onPress={() => onOpenMenu(catalog)}

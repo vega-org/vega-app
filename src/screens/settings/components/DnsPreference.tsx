@@ -791,6 +791,7 @@ const DnsPreference = () => {
 
         <View style={{ width: '100%', minHeight: 56 }}>
           <DropdownField
+            placeholder="DNS over HTTPS"
             disabled={warpEnabled}
             options={DOH_PROVIDERS}
             value={DOH_PROVIDERS.find(option => option.value === provider)}

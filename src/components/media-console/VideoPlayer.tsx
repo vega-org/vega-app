@@ -250,6 +250,7 @@ const AnimatedVideoPlayer = (
 
   // The resize control is also the explicit way to return to the normal view.
   useEffect(() => {
+    if (Platform.isTV) return;
     zoomStartScale.value = 1;
     zoomScale.value = withTiming(1, {duration: 180});
   }, [resizeMode, zoomScale, zoomStartScale]);
@@ -330,6 +331,9 @@ const AnimatedVideoPlayer = (
     [videoStyle, containerStyle],
   );
 
+  // A hidden TV timeline needs the latest position for remote seeks, but
+  // painting it on each tick also rerenders the video and every control.
+  const hiddenProgress = useRef<OnProgressData | null>(null);
   const currentTimeRef = useRef(currentTime);
   currentTimeRef.current = currentTime;
   const durationRef = useRef(duration);
@@ -348,6 +352,7 @@ const AnimatedVideoPlayer = (
           0,
           Math.min(obj.currentTime || 0, durationRef.current),
         );
+        hiddenProgress.current = null;
         setCurrentTime(validCurrentTime);
 
         if (typeof onSeek === 'function') {
@@ -361,6 +366,7 @@ const AnimatedVideoPlayer = (
   );
 
   const _onEnd = useCallback(() => {
+    hiddenProgress.current = null;
     endedRef.current = true;
     if (currentTimeRef.current < durationRef.current) {
       setCurrentTime(durationRef.current);
@@ -384,6 +390,7 @@ const AnimatedVideoPlayer = (
 
   const _onLoadStart = useCallback(
     (e: OnLoadStartData) => {
+      hiddenProgress.current = null;
       const next = playbackTimeline({});
       timelineRef.current = next;
       setTimeline(next);
@@ -424,6 +431,45 @@ const AnimatedVideoPlayer = (
     [setControlTimeout, onLoad],
   );
 
+  const constrainToSeekerMinMax = useCallback(
+    (val = 0) => {
+      if (val <= 0) {
+        return 0;
+      } else if (val >= seekerWidth) {
+        return seekerWidth;
+      }
+      return val;
+    },
+    [seekerWidth],
+  );
+
+  const setSeekerPosition = useCallback(
+    (position = 0) => {
+      const positionValue = constrainToSeekerMinMax(position);
+
+      // Batch state updates to prevent excessive re-renders
+      setSeekerPositionState(positionValue);
+      setSeekerFillWidth(positionValue);
+    },
+    [constrainToSeekerMinMax],
+  );
+
+  const updateProgressDisplay = useCallback((data: OnProgressData) => {
+    setCurrentTime(data.currentTime);
+    setCachedDuration(data.playableDuration);
+    if (duration > 0 && seekerWidth > 0) {
+      setSeekerPosition((data.currentTime / duration) * seekerWidth);
+      setCachedPosition((data.playableDuration / duration) * seekerWidth);
+    }
+  }, [duration, seekerWidth, setSeekerPosition]);
+
+  React.useLayoutEffect(() => {
+    if (showControls && !hideAllControlls && hiddenProgress.current) {
+      updateProgressDisplay(hiddenProgress.current);
+      hiddenProgress.current = null;
+    }
+  }, [showControls, hideAllControlls, updateProgressDisplay]);
+
   const _onProgress = useCallback(
     (data: OnProgressData) => {
       const next = playbackTimeline(data as LiveTimelineEvent, duration);
@@ -433,25 +479,12 @@ const AnimatedVideoPlayer = (
       loadingRef.current = false;
       setLoading(false);
       if (!seekingRef.current && !buffering) {
-        const newCurrentTime = data.currentTime;
-        const newCachedDuration = data.playableDuration;
-
-        // Update current time
-        setCurrentTime(newCurrentTime);
-        setCachedDuration(newCachedDuration);
-
-        // Update seekbar position based on current time and duration
-        if (duration > 0 && seekerWidth > 0) {
-          const progress = newCurrentTime / duration;
-          const position = progress * seekerWidth;
-          setSeekerPosition(position);
-        }
-
-        // Update cached position for buffer indicator
-        if (duration > 0 && seekerWidth > 0) {
-          const bufferProgress = newCachedDuration / duration;
-          const cachedPos = bufferProgress * seekerWidth;
-          setCachedPosition(cachedPos);
+        // The main TV player owns its own timeline even when it is visible.
+        if (Platform.isTV && (hideAllControlls || !showControlsRef.current) && !next.isLive) {
+          hiddenProgress.current = data;
+        } else {
+          hiddenProgress.current = null;
+          updateProgressDisplay(data);
         }
 
         if (typeof onProgress === 'function') {
@@ -459,7 +492,7 @@ const AnimatedVideoPlayer = (
         }
       }
     },
-    [buffering, onProgress, duration, seekerWidth],
+    [buffering, onProgress, duration, hideAllControlls, updateProgressDisplay],
   );
 
   const _onScreenTouch = useCallback(() => {
@@ -577,18 +610,6 @@ const AnimatedVideoPlayer = (
     ],
   );
 
-  const constrainToSeekerMinMax = useCallback(
-    (val = 0) => {
-      if (val <= 0) {
-        return 0;
-      } else if (val >= seekerWidth) {
-        return seekerWidth;
-      }
-      return val;
-    },
-    [seekerWidth],
-  );
-
   const constrainToVolumeMinMax = useCallback((val = 0) => {
     if (val <= 0) {
       return 0;
@@ -597,17 +618,6 @@ const AnimatedVideoPlayer = (
     }
     return val;
   }, []);
-
-  const setSeekerPosition = useCallback(
-    (position = 0) => {
-      const positionValue = constrainToSeekerMinMax(position);
-
-      // Batch state updates to prevent excessive re-renders
-      setSeekerPositionState(positionValue);
-      setSeekerFillWidth(positionValue);
-    },
-    [constrainToSeekerMinMax],
-  );
 
   const setVolumePosition = useCallback(
     (position = 0) => {
@@ -900,12 +910,11 @@ const AnimatedVideoPlayer = (
 
   const rewind = useCallback(
     (time?: number) => {
-      const newTime =
-        typeof time === 'number'
-          ? currentTime - time
-          : currentTime - rewindTime;
+      const position = hiddenProgress.current?.currentTime ?? currentTime;
+      const newTime = position - (time ?? rewindTime);
       const target = clampTimelineSeek(newTime, timelineRef.current);
       if (target === undefined) return;
+      hiddenProgress.current = null;
       setCurrentTime(target);
       seekVideo(target);
     },
@@ -914,12 +923,11 @@ const AnimatedVideoPlayer = (
 
   const forward = useCallback(
     (time?: number) => {
-      const newTime =
-        typeof time === 'number'
-          ? currentTime + time
-          : currentTime + rewindTime;
+      const position = hiddenProgress.current?.currentTime ?? currentTime;
+      const newTime = position + (time ?? rewindTime);
       const target = clampTimelineSeek(newTime, timelineRef.current);
       if (target === undefined) return;
+      hiddenProgress.current = null;
       setCurrentTime(target);
       seekVideo(target);
     },
@@ -1037,6 +1045,7 @@ const AnimatedVideoPlayer = (
       setSeekerFillWidth(0);
       setSeekerPosition(0);
       setCachedPosition(0);
+      hiddenProgress.current = null;
       setCurrentTime(0);
     } else if (!hasInitialized.current) {
       prevSourceUri.current = sourceUri;
@@ -1050,6 +1059,7 @@ const AnimatedVideoPlayer = (
       showControls={showControls}
       containerStyles={styles.containerStyle}
       onScreenTouch={events.onScreenTouch}
+      disableTVEventHandler={hideAllControlls}
       testID={testID}>
       <View style={[_styles.player.container, styles.containerStyle]} onLayout={handleAmbientLayout}>
         <Animated.View
@@ -1072,7 +1082,7 @@ const AnimatedVideoPlayer = (
                     )
                 : props.onRestoreUserInterfaceForPictureInPictureStop
             }
-            {...(Platform.OS === 'android' ? {animatedProps: videoZoomProps} : {})}
+            {...(Platform.OS === 'android' && !Platform.isTV ? {animatedProps: videoZoomProps} : {})}
             ref={videoRef || _videoRef}
             resizeMode={resizeMode}
             volume={_volume * (volumeBoostAvailable ? volumeBoost : 1)}

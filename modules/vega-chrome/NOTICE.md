@@ -9,4 +9,4 @@ This local Expo module uses [BitChord at 1189e6a](https://github.com/rsmp15/BitC
 - The highlight renderer and its dependencies under `backdrop` are copied from the same components directory. Original source headers credit Kyant0/backdrop v2.0.0, copyright 2025 Kyant0. See Apache-2.0.txt.
 - ChromeModule.kt and the Expo module configuration bind these declarations to VEGA. The application uses Android system typography. No music services, sample movie artwork or font files are bundled by this module.
 
-The parent repository has a separate PolyForm Noncommercial license. Review the distribution terms or obtain appropriate permissions before distributing a combined build. No relicensing of the parent repository is implied.
+The parent repository has a separate Vega Noncommercial Share-Alike License 1.0. Review the distribution terms or obtain appropriate permissions before distributing a combined build. No relicensing of the parent repository is implied.

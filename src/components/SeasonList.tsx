@@ -1,5 +1,6 @@
 import {SeasonMenu, EpisodeTile, EpisodeSheet} from './season/PhoneEpisodes';
 export type SeasonActions = {play: () => void; download: () => void};
+import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {openExternalApp, usesExternalApp} from '../lib/externalApps';
 import {applyProviderEpisodeMetadata} from '../lib/providerEpisodeMetadata';
 import useMetadataOverrideStore, {
@@ -1956,7 +1957,17 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   );
 
   // Last played episode of this title, re-read whenever the screen regains focus.
-  const continueItems = useContinueWatchingStore(state => state.items);
+  const syncedContinueEpisodeKey = useContinueWatchingStore(state => {
+    const entry = state.items.find(
+      item =>
+        item.infoUrl === routeParams.link &&
+        item.providerValue === providerValue &&
+        item.episode?.link,
+    );
+    return entry
+      ? `${entry.seasonTitle || ''}\0${entry.episode.sourceLink || entry.episode.link}\0${entry.episode.link}\0${entry.episode.title || ''}`
+      : '';
+  });
   const readLastPlayed = useCallback((): LastPlayed | null => {
     let stored: LastPlayed | null = null;
     try {
@@ -1966,7 +1977,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     // Continue watching follows every episode played, here, in the player's
     // next-episode flow, and on synced devices. When it points elsewhere than
     // the local record, it is the newer one.
-    const item = continueItems.find(
+    const item = useContinueWatchingStore.getState().items.find(
       entry =>
         entry.infoUrl === routeParams.link &&
         entry.providerValue === providerValue &&
@@ -1983,10 +1994,8 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       link,
       title: item.episode.title,
     };
-  }, [lastPlayedKey, continueItems, routeParams.link, providerValue]);
-  const [lastPlayed, setLastPlayed] = useState<LastPlayed | null>(
-    readLastPlayed,
-  );
+  }, [lastPlayedKey, syncedContinueEpisodeKey, routeParams.link, providerValue]);
+  const [lastPlayed, setLastPlayed] = useState<LastPlayed | null>(readLastPlayed);
   useEffect(() => {
     setLastPlayed(readLastPlayed());
   }, [readLastPlayed]);
@@ -2417,13 +2426,14 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
             horizontal={rail}
             showsHorizontalScrollIndicator={false}
             decelerationRate={rail ? 'fast' : 'normal'}
+            scrollAnimationEnabled={tvScrollAnimationEnabled}
             data={filteredAndSortedEpisodes}
             keyExtractor={(item, index) => `episode-${item.link}-${index}`}
             renderItem={renderEpisodeItem}
             extraData={progressVersion}
-            maxToRenderPerBatch={10}
-            windowSize={10}
-            removeClippedSubviews={!isTV && !rail}
+            maxToRenderPerBatch={isTV ? 6 : 10}
+            windowSize={isTV ? 5 : 10}
+            removeClippedSubviews={!isTV}
           />
         )}
 
@@ -2434,13 +2444,14 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
               horizontal={rail}
               showsHorizontalScrollIndicator={false}
               decelerationRate={rail ? 'fast' : 'normal'}
+              scrollAnimationEnabled={tvScrollAnimationEnabled}
               data={filteredAndSortedDirectLinks}
               keyExtractor={(item, index) => `direct-${item.link}-${index}`}
               renderItem={renderDirectLinkItem}
               extraData={progressVersion}
-              maxToRenderPerBatch={10}
-              windowSize={10}
-              removeClippedSubviews={!isTV && !rail}
+              maxToRenderPerBatch={isTV ? 6 : 10}
+              windowSize={isTV ? 5 : 10}
+              removeClippedSubviews={!isTV}
             />
           </View>
         )}

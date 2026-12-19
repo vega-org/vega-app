@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useFocusEffect} from '@react-navigation/native';
-import React, {memo, useCallback, useEffect, useMemo, useState} from 'react';
+import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AppState,
   Image,
@@ -8,6 +8,7 @@ import {
   Pressable,
   useWindowDimensions,
   View,
+  findNodeHandle,
 } from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import LinearGradient from 'react-native-linear-gradient';
@@ -34,6 +35,7 @@ import {
 } from '../../lib/imageAccent';
 import type {ExternalListItem} from '../../lib/library/externalListTypes';
 import {isTV} from '../../lib/tv';
+import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import useAmbientArtworkStore from '../../lib/zustand/ambientArtworkStore';
 import useThemeStore from '../../lib/zustand/themeStore';
 import {AmbientHeroScrim} from '../../theme/AmbientBackdrop';
@@ -49,11 +51,12 @@ import {
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isLightHex, mixHex} from '../../theme/seeds';
 import {useAmbientBackdrop} from '../../theme/ThemeBackdropContext';
+import {TVFocusable} from '../tv';
 import Button from '../ui/Button';
 import LoadingIndicator from '../ui/LoadingIndicator';
 import AppText from '../ui/Text';
 
-export const FEED_HERO_HEIGHT = 410;
+export const FEED_HERO_HEIGHT = isTV ? 360 : 410;
 const HERO_CONTENT_BOTTOM = 22;
 const MIN_POSTER_HEIGHT = 110;
 const IMAGE_COLOR_FALLBACK = '#FFFFFF';
@@ -135,6 +138,8 @@ interface FeedHeroProps {
   loadingPool?: boolean;
   isVisible?: boolean;
   paused?: boolean;
+  topFocusNode?: number | null;
+  onWatchNowNode?: (handle: number | null) => void;
   onPressItem: (item: FeedItem) => void;
 }
 
@@ -144,12 +149,80 @@ const FeedHero = memo(
     loadingPool = false,
     isVisible = true,
     paused = false,
+    topFocusNode,
+    onWatchNowNode,
     onPressItem,
   }: FeedHeroProps) => {
     const colors = useM3Colors();
+    const focusBorderColor = useTVFocusBorderColor();
     const insets = useSafeAreaInsets();
     const {width: viewportWidth, height: viewportHeight} = useWindowDimensions();
     const [isFocused, setIsFocused] = useState(true);
+    const watchNowRef = useRef<View | null>(null);
+    const prevHeroRef = useRef<View | null>(null);
+    const nextHeroRef = useRef<View | null>(null);
+    const [watchNowNode, setWatchNowNode] = useState<number | null>(null);
+    const [prevHeroNode, setPrevHeroNode] = useState<number | null>(null);
+    const [nextHeroNode, setNextHeroNode] = useState<number | null>(null);
+
+    const bindNodeRef = useCallback(
+      (
+        targetRef: React.MutableRefObject<View | null>,
+        setter: React.Dispatch<React.SetStateAction<number | null>>,
+      ) =>
+        (node: View | null) => {
+          targetRef.current = node;
+          if (!isTV) return;
+          const handle = node ? findNodeHandle(node) : null;
+          setter(prev => (prev === handle ? prev : handle));
+        },
+      [],
+    );
+    const setWatchNowRef = useMemo(
+      () => bindNodeRef(watchNowRef, setWatchNowNode),
+      [bindNodeRef],
+    );
+    const setPrevHeroRef = useMemo(
+      () => bindNodeRef(prevHeroRef, setPrevHeroNode),
+      [bindNodeRef],
+    );
+    const setNextHeroRef = useMemo(
+      () => bindNodeRef(nextHeroRef, setNextHeroNode),
+      [bindNodeRef],
+    );
+    const updateWatchNowNode = useCallback(() => {
+      if (!isTV) return;
+      const handle = watchNowRef.current
+        ? findNodeHandle(watchNowRef.current)
+        : null;
+      setWatchNowNode(prev => (prev === handle ? prev : handle));
+    }, []);
+    const updatePrevHeroNode = useCallback(() => {
+      if (!isTV) return;
+      const handle = prevHeroRef.current
+        ? findNodeHandle(prevHeroRef.current)
+        : null;
+      setPrevHeroNode(prev => (prev === handle ? prev : handle));
+    }, []);
+    const updateNextHeroNode = useCallback(() => {
+      if (!isTV) return;
+      const handle = nextHeroRef.current
+        ? findNodeHandle(nextHeroRef.current)
+        : null;
+      setNextHeroNode(prev => (prev === handle ? prev : handle));
+    }, []);
+
+    useEffect(() => {
+      if (!isTV) return;
+      onWatchNowNode?.(watchNowNode);
+    }, [onWatchNowNode, watchNowNode]);
+
+    useEffect(
+      () => () => {
+        if (isTV) onWatchNowNode?.(null);
+      },
+      [onWatchNowNode],
+    );
     useFocusEffect(
       useCallback(() => {
         setIsFocused(true);
@@ -391,15 +464,329 @@ const FeedHero = memo(
       );
     }
 
-    return (
-      <GestureDetector gesture={swipeGesture}>
+    const heroTextInner = (
+      <>
+        {heroData?.logo && !logoFailed ? (
+          <Image
+            source={{uri: heroData.logo}}
+            onError={() => setLogoFailed(true)}
+            resizeMode="contain"
+            resizeMethod="resize"
+            style={
+              posterLike
+                ? {height: 60, width: 210}
+                : {height: 94, width: 280}
+            }
+          />
+        ) : displayTitle ? (
+          <AppText
+            numberOfLines={posterLike ? 1 : 2}
+            role={posterLike ? 'titleLargeEmphasized' : 'headlineLarge'}
+            style={{
+              color: isLight ? colors.onBackground : '#FFFFFF',
+              maxWidth: 300,
+              textAlign: 'center',
+            }}>
+            {displayTitle}
+          </AppText>
+        ) : null}
+
+        {genres.length > 0 ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              gap: 8,
+              justifyContent: 'center',
+              marginTop: posterLike ? 6 : 10,
+            }}>
+            {genres.map((genre: string) => (
+              <View
+                key={genre}
+                style={{
+                  backgroundColor:
+                    ambientBackdrop?.kind === 'ambient-fluid'
+                      ? isLight
+                        ? 'rgba(255,255,255,0.48)'
+                        : 'rgba(255,255,255,0.12)'
+                      : isLight
+                        ? hexToRgba(colors.surfaceContainerHigh, 0.88)
+                        : 'rgba(32, 28, 28, 0.82)',
+                  borderColor:
+                    ambientBackdrop?.kind === 'ambient-fluid'
+                      ? isLight
+                        ? 'rgba(0,0,0,0.12)'
+                        : 'rgba(255,255,255,0.24)'
+                      : isLight
+                        ? colors.outlineVariant
+                        : 'rgba(255,255,255,0.24)',
+                  borderRadius:
+                    ambientBackdrop?.kind === 'ambient-fluid' ? 999 : 12,
+                  borderWidth: 1,
+                  flexShrink: 0,
+                  paddingHorizontal: posterLike ? 10 : 12,
+                  paddingVertical: posterLike ? 3 : 6,
+                }}>
+                <AppText
+                  numberOfLines={1}
+                  textBreakStrategy="simple"
+                  role={
+                    posterLike
+                      ? 'labelSmallEmphasized'
+                      : 'labelMediumEmphasized'
+                  }
+                  style={{
+                    color: isLight ? colors.onSurface : '#FFFFFF',
+                    flexShrink: 0,
+                    letterSpacing: 0.1,
+                  }}>
+                  {genre}
+                </AppText>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </>
+    );
+
+    const heroBlockChildren = (
+      <>
+        {textReady ? (
+          isTV ? (
+            <View
+              key={heroItem.key}
+              style={{alignItems: 'center', width: '100%'}}>
+              {heroTextInner}
+            </View>
+          ) : (
+            <Animated.View
+              key={heroItem.key}
+              entering={FadeIn.duration(350)}
+              style={{alignItems: 'center', width: '100%'}}>
+              {heroTextInner}
+            </Animated.View>
+          )
+        ) : null}
+
         <View
-          testID="feed-hero"
           style={{
-            backgroundColor: ambientBackdrop ? 'transparent' : fadeColor,
-            height: FEED_HERO_HEIGHT,
-            overflow: 'hidden',
+            alignItems: 'center',
+            flexDirection: 'row',
+            gap: 12,
+            justifyContent: 'center',
+            marginTop: posterLike ? 10 : 14,
+            width: '100%',
           }}>
+          {ambientBackdrop?.kind === 'ambient-fluid' && !isTV ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Watch now"
+              onPress={openHeroItem}>
+              {({pressed}) => (
+                <View
+                  style={{
+                    height: 48,
+                    borderRadius: 24,
+                    paddingHorizontal: 22,
+                    backgroundColor: ambientHexToRgba(
+                      ambientBackdrop.ctaFill,
+                      pressed ? 0.96 : 0.86,
+                    ),
+                    borderColor: ambientBackdrop.ctaBorder,
+                    borderWidth: 1,
+                    shadowColor: ambientBackdrop.primaryGlow,
+                    shadowOffset: {width: 0, height: 6},
+                    shadowOpacity: 0.45,
+                    shadowRadius: 14,
+                    elevation: 8,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}>
+                  <MaterialCommunityIcons
+                    name="play"
+                    size={18}
+                    color={ambientBackdrop.ctaText}
+                  />
+                  <AppText
+                    role="labelLarge"
+                    style={{
+                      color: ambientBackdrop.ctaText,
+                      fontWeight: '700',
+                    }}>
+                    Watch now
+                  </AppText>
+                </View>
+              )}
+            </Pressable>
+          ) : Platform.OS === 'ios' && !isTV ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Watch now"
+              onPress={openHeroItem}>
+              {({pressed}) => (
+                <View
+                  style={{
+                    height: 48,
+                    borderRadius: 24,
+                    paddingHorizontal: 22,
+                    backgroundColor: ambientBackdrop
+                      ? ambientHexToRgba(
+                          ambientBackdrop.ctaFill,
+                          pressed ? 0.96 : 0.9,
+                        )
+                      : pressed
+                        ? '#3A3A3A'
+                        : '#282828',
+                    borderColor: ambientBackdrop
+                      ? ambientBackdrop.ctaBorder
+                      : '#404040',
+                    borderWidth: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}>
+                  <MaterialCommunityIcons
+                    name="play"
+                    size={18}
+                    color={ambientBackdrop ? ambientBackdrop.ctaText : '#FFFFFF'}
+                  />
+                  <AppText
+                    role="labelLarge"
+                    style={{
+                      color: ambientBackdrop
+                        ? ambientBackdrop.ctaText
+                        : '#FFFFFF',
+                      fontWeight: '700',
+                    }}>
+                    Watch now
+                  </AppText>
+                </View>
+              )}
+            </Pressable>
+          ) : (
+            <Button
+              ref={setWatchNowRef}
+              onLayout={updateWatchNowNode}
+              variant="filled"
+              hasTVPreferredFocus={isTV && !paused}
+              containerColor={
+                ambientBackdrop ? ambientBackdrop.ctaFill : watchNowColor
+              }
+              contentColor={
+                ambientBackdrop
+                  ? ambientBackdrop.ctaText
+                  : getReadableContentColor(watchNowColor)
+              }
+              nextFocusUp={topFocusNode ?? undefined}
+              nextFocusRight={
+                isTV && readyKeys.length > 1
+                  ? (prevHeroNode ?? undefined)
+                  : undefined
+              }
+              onPress={openHeroItem}>
+              Watch now
+            </Button>
+          )}
+          {isTV && readyKeys.length > 1 && (
+            <>
+              <TVFocusable
+                ref={setPrevHeroRef}
+                onLayout={updatePrevHeroNode}
+                accessibilityRole="button"
+                accessibilityLabel="Previous featured title"
+                onPress={() => step(-1)}
+                borderRadius={24}
+                focusScale={1.18}
+                focusBorderColor={focusBorderColor}
+                nextFocusLeft={watchNowNode ?? undefined}
+                nextFocusRight={nextHeroNode ?? undefined}
+                nextFocusUp={topFocusNode ?? undefined}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: '#282828',
+                  borderColor: '#404040',
+                  borderRadius: 24,
+                  borderWidth: 1,
+                  height: 48,
+                  justifyContent: 'center',
+                  width: 48,
+                }}>
+                <MaterialCommunityIcons
+                  name="chevron-left"
+                  size={28}
+                  color="#FFFFFF"
+                />
+              </TVFocusable>
+              <TVFocusable
+                ref={setNextHeroRef}
+                onLayout={updateNextHeroNode}
+                accessibilityRole="button"
+                accessibilityLabel="Next featured title"
+                onPress={() => step(1)}
+                borderRadius={24}
+                focusScale={1.18}
+                focusBorderColor={focusBorderColor}
+                nextFocusLeft={prevHeroNode ?? undefined}
+                nextFocusRight={nextHeroNode ?? undefined}
+                nextFocusUp={topFocusNode ?? undefined}
+                style={{
+                  alignItems: 'center',
+                  backgroundColor: '#282828',
+                  borderColor: '#404040',
+                  borderRadius: 24,
+                  borderWidth: 1,
+                  height: 48,
+                  justifyContent: 'center',
+                  width: 48,
+                }}>
+                <MaterialCommunityIcons
+                  name="chevron-right"
+                  size={28}
+                  color="#FFFFFF"
+                />
+              </TVFocusable>
+            </>
+          )}
+        </View>
+      </>
+    );
+
+    const heroContent = (
+      <View
+        testID="feed-hero"
+        style={{
+          backgroundColor: ambientBackdrop ? 'transparent' : fadeColor,
+          height: FEED_HERO_HEIGHT,
+          overflow: 'hidden',
+        }}>
+        {isTV ? (
+          <View style={{position: 'absolute', inset: 0}}>
+            {!imageUri || failedImageUri === imageUri ? (
+              <View style={{flex: 1, backgroundColor: colors.surfaceContainer}} />
+            ) : !artworkReady ? null : (
+              <View
+                key={`feed-hero-image-${imageUri}-${posterLike ? 'blur' : 'sharp'}`}
+                style={{flex: 1}}>
+                <Image
+                  source={imageSource}
+                  onLoad={updateLoadedUri}
+                  onError={() => setFailedImageUri(imageUri)}
+                  resizeMode="cover"
+                  resizeMethod="resize"
+                  blurRadius={posterLike ? 20 : 0}
+                  style={{
+                    flex: 1,
+                    opacity: posterLike ? 0.55 : 1,
+                    width: '100%',
+                  }}
+                />
+              </View>
+            )}
+          </View>
+        ) : (
           <Animated.View style={[{position: 'absolute', inset: 0}, dragStyle]}>
             {!imageUri || failedImageUri === imageUri ? (
               <View style={{flex: 1, backgroundColor: colors.surfaceContainer}} />
@@ -424,6 +811,7 @@ const FeedHero = memo(
               </Animated.View>
             )}
           </Animated.View>
+        )}
 
           {ambientBackdrop ? (
             <AmbientHeroScrim
@@ -440,10 +828,10 @@ const FeedHero = memo(
           )}
 
           {showPoster ? (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                {
+            isTV ? (
+              <View
+                pointerEvents="none"
+                style={{
                   alignItems: 'center',
                   justifyContent: 'center',
                   bottom: posterBottom,
@@ -451,238 +839,88 @@ const FeedHero = memo(
                   position: 'absolute',
                   right: 0,
                   top: posterTop,
-                },
-                dragStyle,
-              ]}>
-              <Animated.View
-                key={`feed-hero-poster-${imageUri}`}
-                entering={FadeIn.duration(450)}
-                style={{
-                  width: posterSize.width,
-                  height: posterSize.height,
-                  borderRadius: 12,
-                  elevation: 12,
-                  overflow: 'hidden',
                 }}>
-                <Image
-                  source={imageSource}
-                  resizeMode="contain"
-                  resizeMethod="resize"
-                  style={{height: '100%', width: '100%'}}
-                />
-              </Animated.View>
-            </Animated.View>
-          ) : null}
-
-          <Animated.View
-            entering={FadeInDown.delay(100)
-              .springify()
-              .damping(18)
-              .stiffness(180)}
-            onLayout={event => setContentHeight(event.nativeEvent.layout.height)}
-            style={{
-              alignItems: 'center',
-              bottom: HERO_CONTENT_BOTTOM,
-              left: 20,
-              position: 'absolute',
-              right: 20,
-            }}>
-            {textReady ? (
-              <Animated.View
-                key={heroItem.key}
-                entering={FadeIn.duration(350)}
-                style={{alignItems: 'center', width: '100%'}}>
-                {heroData?.logo && !logoFailed ? (
+                <View
+                  key={`feed-hero-poster-${imageUri}`}
+                  style={{
+                    width: posterSize.width,
+                    height: posterSize.height,
+                    borderRadius: 12,
+                    overflow: 'hidden',
+                  }}>
                   <Image
-                    source={{uri: heroData.logo}}
-                    onError={() => setLogoFailed(true)}
+                    source={imageSource}
                     resizeMode="contain"
                     resizeMethod="resize"
-                    style={
-                      posterLike
-                        ? {height: 60, width: 210}
-                        : {height: 94, width: 280}
-                    }
+                    style={{height: '100%', width: '100%'}}
                   />
-                ) : displayTitle ? (
-                  <AppText
-                    numberOfLines={posterLike ? 1 : 2}
-                    role={posterLike ? 'titleLargeEmphasized' : 'headlineLarge'}
-                    style={{
-                      color: isLight ? colors.onBackground : '#FFFFFF',
-                      maxWidth: 300,
-                      textAlign: 'center',
-                    }}>
-                    {displayTitle}
-                  </AppText>
-                ) : null}
-
-                {genres.length > 0 ? (
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      flexWrap: 'wrap',
-                      gap: 8,
-                      justifyContent: 'center',
-                      marginTop: posterLike ? 6 : 10,
-                    }}>
-                    {genres.map((genre: string) => (
-                      <View
-                        key={genre}
-                        style={{
-                          backgroundColor:
-                            ambientBackdrop?.kind === 'ambient-fluid'
-                              ? isLight
-                                ? 'rgba(255,255,255,0.48)'
-                                : 'rgba(255,255,255,0.12)'
-                              : isLight
-                                ? hexToRgba(colors.surfaceContainerHigh, 0.88)
-                                : 'rgba(32, 28, 28, 0.82)',
-                          borderColor:
-                            ambientBackdrop?.kind === 'ambient-fluid'
-                              ? isLight
-                                ? 'rgba(0,0,0,0.12)'
-                                : 'rgba(255,255,255,0.24)'
-                              : isLight
-                                ? colors.outlineVariant
-                                : 'rgba(255,255,255,0.24)',
-                          borderRadius:
-                            ambientBackdrop?.kind === 'ambient-fluid' ? 999 : 12,
-                          borderWidth: 1,
-                          paddingHorizontal: posterLike ? 8 : 10,
-                          paddingVertical: posterLike ? 3 : 6,
-                        }}>
-                        <AppText
-                          role={
-                            posterLike
-                              ? 'labelSmallEmphasized'
-                              : 'labelMediumEmphasized'
-                          }
-                          style={{color: isLight ? colors.onSurface : '#FFFFFF'}}>
-                          {genre}
-                        </AppText>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
+                </View>
+              </View>
+            ) : (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  {
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    bottom: posterBottom,
+                    left: 0,
+                    position: 'absolute',
+                    right: 0,
+                    top: posterTop,
+                  },
+                  dragStyle,
+                ]}>
+                <Animated.View
+                  key={`feed-hero-poster-${imageUri}`}
+                  entering={FadeIn.duration(450)}
+                  style={{
+                    width: posterSize.width,
+                    height: posterSize.height,
+                    borderRadius: 12,
+                    elevation: 12,
+                    overflow: 'hidden',
+                  }}>
+                  <Image
+                    source={imageSource}
+                    resizeMode="contain"
+                    resizeMethod="resize"
+                    style={{height: '100%', width: '100%'}}
+                  />
+                </Animated.View>
               </Animated.View>
-            ) : null}
+            )
+          ) : null}
 
+          {isTV ? (
             <View
+              onLayout={event => setContentHeight(event.nativeEvent.layout.height)}
               style={{
                 alignItems: 'center',
-                flexDirection: 'row',
-                gap: 12,
-                justifyContent: 'center',
-                marginTop: posterLike ? 10 : 14,
-                width: '100%',
+                bottom: HERO_CONTENT_BOTTOM,
+                left: 20,
+                position: 'absolute',
+                right: 20,
               }}>
-              {ambientBackdrop?.kind === 'ambient-fluid' && !isTV ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Watch now"
-                  onPress={openHeroItem}>
-                  {({pressed}) => (
-                    <View
-                      style={{
-                        height: 48,
-                        borderRadius: 24,
-                        paddingHorizontal: 22,
-                        backgroundColor: ambientHexToRgba(
-                          ambientBackdrop.ctaFill,
-                          pressed ? 0.96 : 0.86,
-                        ),
-                        borderColor: ambientBackdrop.ctaBorder,
-                        borderWidth: 1,
-                        shadowColor: ambientBackdrop.primaryGlow,
-                        shadowOffset: {width: 0, height: 6},
-                        shadowOpacity: 0.45,
-                        shadowRadius: 14,
-                        elevation: 8,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                      }}>
-                      <MaterialCommunityIcons
-                        name="play"
-                        size={18}
-                        color={ambientBackdrop.ctaText}
-                      />
-                      <AppText
-                        role="labelLarge"
-                        style={{
-                          color: ambientBackdrop.ctaText,
-                          fontWeight: '700',
-                        }}>
-                        Watch now
-                      </AppText>
-                    </View>
-                  )}
-                </Pressable>
-              ) : Platform.OS === 'ios' && !isTV ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Watch now"
-                  onPress={openHeroItem}>
-                  {({pressed}) => (
-                    <View
-                      style={{
-                        height: 48,
-                        borderRadius: 24,
-                        paddingHorizontal: 22,
-                        backgroundColor: ambientBackdrop
-                          ? ambientHexToRgba(
-                              ambientBackdrop.ctaFill,
-                              pressed ? 0.96 : 0.9,
-                            )
-                          : pressed
-                            ? '#3A3A3A'
-                            : '#282828',
-                        borderColor: ambientBackdrop
-                          ? ambientBackdrop.ctaBorder
-                          : '#404040',
-                        borderWidth: 1,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                      }}>
-                      <MaterialCommunityIcons
-                        name="play"
-                        size={18}
-                        color={ambientBackdrop ? ambientBackdrop.ctaText : '#FFFFFF'}
-                      />
-                      <AppText
-                        role="labelLarge"
-                        style={{
-                          color: ambientBackdrop
-                            ? ambientBackdrop.ctaText
-                            : '#FFFFFF',
-                          fontWeight: '700',
-                        }}>
-                        Watch now
-                      </AppText>
-                    </View>
-                  )}
-                </Pressable>
-              ) : (
-                <Button
-                  variant="filled"
-                  containerColor={
-                    ambientBackdrop ? ambientBackdrop.ctaFill : watchNowColor
-                  }
-                  contentColor={
-                    ambientBackdrop
-                      ? ambientBackdrop.ctaText
-                      : getReadableContentColor(watchNowColor)
-                  }
-                  onPress={openHeroItem}>
-                  Watch now
-                </Button>
-              )}
+              {heroBlockChildren}
             </View>
-          </Animated.View>
+          ) : (
+            <Animated.View
+              entering={FadeInDown.delay(100)
+                .springify()
+                .damping(18)
+                .stiffness(180)}
+              onLayout={event => setContentHeight(event.nativeEvent.layout.height)}
+              style={{
+                alignItems: 'center',
+                bottom: HERO_CONTENT_BOTTOM,
+                left: 20,
+                position: 'absolute',
+                right: 20,
+              }}>
+              {heroBlockChildren}
+            </Animated.View>
+          )}
 
           {readyKeys.length > 1 ? (
             <View
@@ -717,9 +955,14 @@ const FeedHero = memo(
               )}
             </View>
           ) : null}
-        </View>
-      </GestureDetector>
+      </View>
     );
+
+    if (isTV) {
+      return heroContent;
+    }
+
+    return <GestureDetector gesture={swipeGesture}>{heroContent}</GestureDetector>;
   },
 );
 

@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {useCallback, useLayoutEffect, useMemo, useState} from 'react';
+import React, {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   type LayoutChangeEvent,
   Modal,
@@ -7,6 +7,7 @@ import {
   ScrollView,
   useWindowDimensions,
   View,
+  findNodeHandle,
 } from 'react-native';
 import {
   Gesture,
@@ -55,6 +56,22 @@ const NavigationTabsModal = ({visible, onClose}: NavigationTabsModalProps) => {
 
   const [order, setOrder] = useState<NavigationTabId[]>(navigationTabOrder);
   const [dragging, setDragging] = useState(false);
+  const closeRef = useRef<View | null>(null);
+  const resetRef = useRef<View | null>(null);
+  const [closeHandle, setCloseHandle] = useState<number | null>(null);
+  const [resetHandle, setResetHandle] = useState<number | null>(null);
+  const setCloseNodeRef = useCallback((node: View | null) => {
+    closeRef.current = node;
+    if (!isTV) return;
+    const handle = node ? findNodeHandle(node) : null;
+    setCloseHandle(prev => (prev === handle ? prev : handle));
+  }, []);
+  const setResetNodeRef = useCallback((node: View | null) => {
+    resetRef.current = node;
+    if (!isTV) return;
+    const handle = node ? findNodeHandle(node) : null;
+    setResetHandle(prev => (prev === handle ? prev : handle));
+  }, []);
 
   const rowHeight = useSharedValue(66);
   const dragFrom = useSharedValue(-1);
@@ -186,6 +203,17 @@ const NavigationTabsModal = ({visible, onClose}: NavigationTabsModalProps) => {
                 Navigation tabs
               </AppText>
               <TVFocusable
+                ref={setCloseNodeRef}
+                onLayout={() => {
+                  if (!isTV) return;
+                  const handle = closeRef.current
+                    ? findNodeHandle(closeRef.current)
+                    : null;
+                  setCloseHandle(prev => (prev === handle ? prev : handle));
+                }}
+                nextFocusUp={closeHandle ?? undefined}
+                nextFocusLeft={closeHandle ?? undefined}
+                nextFocusRight={closeHandle ?? undefined}
                 accessibilityRole="button"
                 accessibilityLabel="Close navigation tabs"
                 onPress={onClose}
@@ -245,6 +273,17 @@ const NavigationTabsModal = ({visible, onClose}: NavigationTabsModalProps) => {
 
             <View style={{marginTop: 14}}>
               <TVFocusable
+                ref={setResetNodeRef}
+                onLayout={() => {
+                  if (!isTV) return;
+                  const handle = resetRef.current
+                    ? findNodeHandle(resetRef.current)
+                    : null;
+                  setResetHandle(prev => (prev === handle ? prev : handle));
+                }}
+                nextFocusDown={resetHandle ?? undefined}
+                nextFocusLeft={resetHandle ?? undefined}
+                nextFocusRight={resetHandle ?? undefined}
                 accessibilityRole="button"
                 accessibilityLabel="Reset to default"
                 disabled={isDefault}

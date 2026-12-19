@@ -1,4 +1,5 @@
 import {ProfileAction, screenHeading} from '../../components/ui/Cinema';
+import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import {useStagedHomeRows} from '../../lib/hooks/useStagedHomeRows';
 import {scheduleWhenIdle} from '../../lib/performance/idleWork';
 import {type ProviderExtension} from '../../lib/storage/extensionStorage';
@@ -62,6 +63,7 @@ import {isLightHex} from '../../theme/seeds';
 import ContinueWatching from '../../components/ContinueWatching';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {isTV} from '../../lib/tv/constants';
+import {TVFocusGuide} from '../../components/tv/TVFocusGuide';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
 
@@ -82,13 +84,18 @@ const EMPTY_HOME_DATA: HomePageData[] = [];
 
 const homeRowKey = (row: HomeRow) => row.key;
 
-// Phones share structural recycling types; TV retains its focus/scroll policy.
+// TV already uses its own provider modal. Avoid mounting the gesture drawer
+// and its animated scrim behind every frame of the catalog.
+const HomeDrawer = isTV
+  ? ({children}: React.ComponentProps<typeof Drawer>) => <>{children}</>
+  : Drawer;
+
 const homeRowType = (row: HomeRow) =>
-  isTV ? row.key : row.isLoading ? 'loading' : 'catalog';
+  row.isLoading ? 'loading' : 'catalog';
 
 // TV focus can only move to rows that are mounted. Keep about two rows ahead
 // ready so fast D-pad presses do not run past the rendered content.
-const HOME_DRAW_DISTANCE = isTV ? 800 : 250;
+const HOME_DRAW_DISTANCE = isTV ? 420 : 250;
 
 const Home = ({}: Props) => {
   const holdPreviewActive = useTitlePreviewStore(state => state.activePreview?.dismissOnRelease === true);
@@ -222,20 +229,21 @@ const Home = ({}: Props) => {
   );
 
   // Memoized scroll handler
-  const handleScroll = useCallback(
-    (event: any) => {
-      const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
-      if (pinned) {
-        underlap.value = Math.max(0, Math.min(offsetY / 48, 1));
-        overscrollPull.value = offsetY < 0 ? Math.min(-offsetY, 260) : 0;
-        setPullSpinnerVisible(offsetY < -28);
-      }
-      setStatusBarScrimVisible(offsetY > 12);
-      setIsAtTop(offsetY <= 0);
-      setHeroVisible(offsetY < (isTV ? 410 : heroHeight));
-    },
-    [pinned, underlap, overscrollPull, heroHeight],
-  );
+  const handleScroll = useCallback((event: any) => {
+    const offsetY = event.nativeEvent?.contentOffset?.y ?? 0;
+    if (isTV) {
+      setHeroVisible(offsetY < 410);
+      return;
+    }
+    if (pinned) {
+      underlap.value = Math.max(0, Math.min(offsetY / 48, 1));
+      overscrollPull.value = offsetY < 0 ? Math.min(-offsetY, 260) : 0;
+      setPullSpinnerVisible(offsetY < -28);
+    }
+    setStatusBarScrimVisible(offsetY > 12);
+    setIsAtTop(offsetY <= 0);
+    setHeroVisible(offsetY < heroHeight);
+  }, [pinned, underlap, overscrollPull, heroHeight]);
 
   // Heroes are kept per provider, so a refetch does not pick new ones.
   const heroPosts = useMemo(() => {
@@ -327,7 +335,7 @@ const Home = ({}: Props) => {
 
   const staged = useStagedHomeRows(rows, JSON.stringify([
     provider.source?.author, provider.source?.url, provider.value, provider.version,
-  ]), !isTV, isFocused);
+  ]), true, isFocused);
   const providerValue = provider?.value;
   const catalogByFilter = useMemo(() => {
     const map = new Map<string, Catalog>();
@@ -537,7 +545,7 @@ const Home = ({}: Props) => {
       <View style={{flex: 1}}>
         <View className="flex-1 bg-m3-background">
           <ThemeBackdrop />
-          <Drawer
+          <HomeDrawer
             open={!isTV && isDrawerOpen}
             onOpen={openDrawer}
             onClose={acknowledgeNativeClose}
@@ -583,7 +591,13 @@ const Home = ({}: Props) => {
               </Animated.View>
             )}
 
+            <TVFocusGuide
+              trapFocusUp={true}
+              trapFocusDown={true}
+              trapFocusRight={true}
+              style={{flex: 1}}>
             <FlashList
+              scrollAnimationEnabled={tvScrollAnimationEnabled}
               contentInsetAdjustmentBehavior="never"
               scrollEnabled={!holdPreviewActive}
               data={staged.rows}
@@ -592,20 +606,21 @@ const Home = ({}: Props) => {
               keyExtractor={homeRowKey}
               getItemType={homeRowType}
               drawDistance={HOME_DRAW_DISTANCE}
-              maxItemsInRecyclePool={isTV ? undefined : 4}
+              maxItemsInRecyclePool={isTV ? 2 : 4}
               onScrollBeginDrag={() => beginUIInteraction('home-scroll')}
               onScrollEndDrag={() => endUIInteraction('home-scroll')}
               onMomentumScrollBegin={() => beginUIInteraction('home-momentum')}
               onMomentumScrollEnd={() => endUIInteraction('home-momentum')}
               onScroll={handleScroll}
-              scrollEventThrottle={16}
+              scrollEventThrottle={isTV ? 100 : 16}
               showsVerticalScrollIndicator={false}
               style={{backgroundColor: 'transparent'}}
               contentContainerStyle={{paddingBottom: isTV ? 120 : 32 + floatingTabBarInset}}
-              refreshControl={refreshControl}
+              refreshControl={isTV ? undefined : refreshControl}
               ListHeaderComponent={listHeader}
               ListFooterComponent={listFooter}
             />
+            </TVFocusGuide>
             {pinned && statusBarScrimVisible && (
               <View pointerEvents="box-none" style={{position: 'absolute', top: 0, left: 0, right: 0, paddingTop: top + 6, paddingBottom: 10}}>
                 {statusBarScrimVisible && (
@@ -640,7 +655,7 @@ const Home = ({}: Props) => {
                 <HomeProviderSearch searchActive={searchOpen} setSearchActive={setSearchOpen} />
               </View>
             )}
-          </Drawer>
+          </HomeDrawer>
 
           {isTV && isDrawerOpen ? (
             <Modal
@@ -672,7 +687,7 @@ const Home = ({}: Props) => {
             </Modal>
           ) : null}
         </View>
-        {Platform.OS !== 'ios' && <StatusBarScrim visible={statusBarScrimVisible} />}
+        {Platform.OS !== 'ios' && !isTV && <StatusBarScrim visible={statusBarScrimVisible} />}
         <CatalogEditorModal
           visible={Boolean(editingRowCatalog)}
           editingCatalog={editingRowCatalog}

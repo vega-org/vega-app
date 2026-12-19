@@ -359,4 +359,43 @@ describe('AppearancePreference', () => {
 
     act(() => tree.unmount());
   });
+
+  it('shows Blur effects on phone when glassTabBar is enabled and hides it on TV without a trailing divider', () => {
+    const darkMono = buildPalette('dark', DEFAULT_SEED, '#000000');
+
+    let phoneTree!: renderer.ReactTestRenderer;
+    act(() => {
+      phoneTree = renderer.create(
+        <M3PaletteContext.Provider value={darkMono}>
+          <AppearancePreference />
+        </M3PaletteContext.Provider>,
+      );
+    });
+    expect(JSON.stringify(phoneTree.toJSON())).toContain('Blur effects');
+    const phoneDynamicRow = phoneTree.root.find(
+      node =>
+        typeof node.type === 'object' &&
+        node.props.title === 'Dynamic info accent',
+    );
+    expect(phoneDynamicRow.props.divider).toBe(true);
+    act(() => phoneTree.unmount());
+
+    mockIsTV = true;
+    let tvTree!: renderer.ReactTestRenderer;
+    act(() => {
+      tvTree = renderer.create(
+        <M3PaletteContext.Provider value={darkMono}>
+          <AppearancePreference />
+        </M3PaletteContext.Provider>,
+      );
+    });
+    expect(JSON.stringify(tvTree.toJSON())).not.toContain('Blur effects');
+    const tvDynamicRow = tvTree.root.find(
+      node =>
+        typeof node.type === 'object' &&
+        node.props.title === 'Dynamic info accent',
+    );
+    expect(tvDynamicRow.props.divider).toBe(false);
+    act(() => tvTree.unmount());
+  });
 });

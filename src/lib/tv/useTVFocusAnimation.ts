@@ -1,5 +1,6 @@
 import {useCallback, useRef, useState} from 'react';
 import {Animated, Easing} from 'react-native';
+import {isLowMemoryTV} from './performance';
 import {
   TV_BORDER_IN_DURATION,
   TV_BORDER_OUT_DURATION,
@@ -19,7 +20,7 @@ interface UseTVFocusAnimationOptions {
 }
 
 /** Shared native-driver focus scale, press feedback, and border fade animations for TV controls. */
-export const useTVFocusAnimation = ({
+const useAnimatedFeedback = ({
   focusScale,
   pressMinScale = 0.94,
   pressScaleFactor = 0.96,
@@ -91,3 +92,26 @@ export const useTVFocusAnimation = ({
     handlePressOut,
   };
 };
+
+const noPressAnimation = () => {};
+
+// Player controls and grid cards use the native Animated API instead of
+// Reanimated. Keep both kinds of controls on the same TV focus policy.
+const useImmediateFeedback = ({focusScale}: UseTVFocusAnimationOptions) => {
+  const [focused, setFocused] = useState(false);
+  const handleFocus = useCallback(() => setFocused(true), []);
+  const handleBlur = useCallback(() => setFocused(false), []);
+  return {
+    focused,
+    scale: focused ? focusScale : 1,
+    borderOpacity: focused ? 1 : 0,
+    handleFocus,
+    handleBlur,
+    handlePressIn: noPressAnimation,
+    handlePressOut: noPressAnimation,
+  };
+};
+
+export const useTVFocusAnimation = isLowMemoryTV
+  ? useImmediateFeedback
+  : useAnimatedFeedback;

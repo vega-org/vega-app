@@ -12,17 +12,9 @@ import {
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import './global.css';
 import Home from './screens/home/Home';
-import Feed from './screens/feed/Feed';
-import FeedCatalog from './screens/feed/FeedCatalog';
-import Info from './screens/home/Info';
-import Player from './screens/home/Player';
 import {getInitialVideoIntent, subscribeVideoIntent, setVideoIntentsEnabled, supportsVideoIntents, videoIntentPlayerParams, type VideoIntentPayload} from './lib/services/videoIntent';
-import Settings from './screens/settings/Settings';
-import Library from './screens/Library';
-import LocalContent from './screens/LocalContent';
-import Search from './screens/Search';
 import {isTV} from './lib/tv';
-import ScrollList from './screens/ScrollList';
+import {TVFocusGuide} from './components/tv/TVFocusGuide';
 import {
   NavigationContainer,
   type NavigatorScreenParams,
@@ -37,25 +29,16 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import 'react-native-reanimated';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
-import WebView from './screens/WebView';
-import SearchResults from './screens/SearchResults';
 // import DisableProviders from './screens/settings/DisableProviders';
 import About, {checkForUpdate, startMandatoryGithubUpdate} from './screens/settings/About';
 import {hideBootSplash, SPLASH_FALLBACK_HIDE_MS} from './lib/utils/bootSplash';
 import {SystemBars} from 'react-native-edge-to-edge';
 import {StatusBar} from 'expo-status-bar';
 import {enableFreeze, enableScreens} from 'react-native-screens';
-import Preferences from './screens/settings/Preference';
-import PlayerSettings from './screens/settings/PlayerSettings';
-import PlayerControlSettings from './screens/settings/PlayerControlSettings';
-import Appearance from './screens/settings/Appearance';
-import DataManagement from './screens/settings/DataManagement';
-import FollowedShows from './screens/settings/FollowedShows';
 import {Toast} from './platform/feedback';
 import {combinedSetting} from './lib/tracking/combined';
 import {onWatchedUpdateFailure} from './lib/tracking/queue';
 import {retryTracking} from './lib/tracking/registry';
-import DiscordPresence from './screens/settings/DiscordPresence';
 import {M3ThemeProvider, useM3Colors, useM3HostTheme} from './theme/M3ThemeProvider';
 import {AppState, Linking, LogBox, Platform, useWindowDimensions, View} from 'react-native';
 import {vegaCastService} from './lib/remote/vegaCastService';
@@ -64,10 +47,6 @@ import {
   SafeAreaProvider,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
-import Downloads from './screens/downloads/Downloads';
-import DownloadedDetails from './screens/downloads/DownloadedDetails';
-import SubtitlePreference from './screens/settings/SubtitleSettings';
-import Extensions from './screens/settings/Extensions';
 import {
   getAppConfigVersion,
   getEmbeddedAppExtra,
@@ -622,10 +601,67 @@ function TabScreenInsetProvider({
 
   return (
     <FloatingTabBarInsetContext.Provider value={tabInset}>
-      {children}
+      {isTV ? (
+        <TVFocusGuide
+          trapFocusUp={true}
+          trapFocusDown={true}
+          trapFocusRight={true}
+          style={{flex: 1}}>
+          {children}
+        </TVFocusGuide>
+      ) : (
+        children
+      )}
     </FloatingTabBarInsetContext.Provider>
   );
 }
+
+// Let React Navigation evaluate each screen on first use. Keep Home and
+// the startup update checks eager, including their module initialization.
+const getFeed = (): typeof import('./screens/feed/Feed').default =>
+  require('./screens/feed/Feed').default;
+const getFeedCatalog = (): typeof import('./screens/feed/FeedCatalog').default =>
+  require('./screens/feed/FeedCatalog').default;
+const getInfo = (): typeof import('./screens/home/Info').default =>
+  require('./screens/home/Info').default;
+const getPlayer = (): typeof import('./screens/home/Player').default =>
+  require('./screens/home/Player').default;
+const getSettings = (): typeof import('./screens/settings/Settings').default =>
+  require('./screens/settings/Settings').default;
+const getLibrary = (): typeof import('./screens/Library').default =>
+  require('./screens/Library').default;
+const getLocalContent = (): typeof import('./screens/LocalContent').default =>
+  require('./screens/LocalContent').default;
+const getSearch = (): typeof import('./screens/Search').default =>
+  require('./screens/Search').default;
+const getScrollList = (): typeof import('./screens/ScrollList').default =>
+  require('./screens/ScrollList').default;
+const getWebView = (): typeof import('./screens/WebView').default =>
+  require('./screens/WebView').default;
+const getSearchResults = (): typeof import('./screens/SearchResults').default =>
+  require('./screens/SearchResults').default;
+const getPreferences = (): typeof import('./screens/settings/Preference').default =>
+  require('./screens/settings/Preference').default;
+const getPlayerSettings = (): typeof import('./screens/settings/PlayerSettings').default =>
+  require('./screens/settings/PlayerSettings').default;
+const getPlayerControlSettings = (): typeof import('./screens/settings/PlayerControlSettings').default =>
+  require('./screens/settings/PlayerControlSettings').default;
+const getAppearance = (): typeof import('./screens/settings/Appearance').default =>
+  require('./screens/settings/Appearance').default;
+const getDataManagement = (): typeof import('./screens/settings/DataManagement').default =>
+  require('./screens/settings/DataManagement').default;
+const getFollowedShows = (): typeof import('./screens/settings/FollowedShows').default =>
+  require('./screens/settings/FollowedShows').default;
+const getDiscordPresence = (): typeof import('./screens/settings/DiscordPresence').default =>
+  require('./screens/settings/DiscordPresence').default;
+const getDownloads = (): typeof import('./screens/downloads/Downloads').default =>
+  require('./screens/downloads/Downloads').default;
+const getDownloadedDetails = (): typeof import('./screens/downloads/DownloadedDetails').default =>
+  require('./screens/downloads/DownloadedDetails').default;
+const getSubtitlePreference = (): typeof import('./screens/settings/SubtitleSettings').default =>
+  require('./screens/settings/SubtitleSettings').default;
+const getExtensions = (): typeof import('./screens/settings/Extensions').default =>
+  require('./screens/settings/Extensions').default;
 
 function HomeStackScreen() {
   return (
@@ -633,9 +669,9 @@ function HomeStackScreen() {
       screenListeners={navigationWorkListeners}
       screenOptions={menuStackScreenOptions}>
       <HomeStack.Screen name="Home" component={Home} />
-      <HomeStack.Screen name="Info" component={Info} />
-      <HomeStack.Screen name="ScrollList" component={ScrollList} />
-      <HomeStack.Screen name="Webview" component={WebView} />
+      <HomeStack.Screen name="Info" getComponent={getInfo} />
+      <HomeStack.Screen name="ScrollList" getComponent={getScrollList} />
+      <HomeStack.Screen name="Webview" getComponent={getWebView} />
     </HomeStack.Navigator>
   );
 }
@@ -645,10 +681,10 @@ function FeedStackScreen() {
     <FeedStack.Navigator
       screenListeners={navigationWorkListeners}
       screenOptions={menuStackScreenOptions}>
-      <FeedStack.Screen name="Feed" component={Feed} />
-      <FeedStack.Screen name="FeedCatalog" component={FeedCatalog} />
-      <FeedStack.Screen name="LocalContent" component={LocalContent} />
-      <FeedStack.Screen name="Info" component={Info} />
+      <FeedStack.Screen name="Feed" getComponent={getFeed} />
+      <FeedStack.Screen name="FeedCatalog" getComponent={getFeedCatalog} />
+      <FeedStack.Screen name="LocalContent" getComponent={getLocalContent} />
+      <FeedStack.Screen name="Info" getComponent={getInfo} />
     </FeedStack.Navigator>
   );
 }
@@ -658,11 +694,11 @@ function SearchStackScreen() {
     <SearchStack.Navigator
       screenListeners={navigationWorkListeners}
       screenOptions={menuStackScreenOptions}>
-      <SearchStack.Screen name="Search" component={Search} />
-      <SearchStack.Screen name="ScrollList" component={ScrollList} />
-      <SearchStack.Screen name="Info" component={Info} />
-      <SearchStack.Screen name="SearchResults" component={SearchResults} />
-      <HomeStack.Screen name="Webview" component={WebView} />
+      <SearchStack.Screen name="Search" getComponent={getSearch} />
+      <SearchStack.Screen name="ScrollList" getComponent={getScrollList} />
+      <SearchStack.Screen name="Info" getComponent={getInfo} />
+      <SearchStack.Screen name="SearchResults" getComponent={getSearchResults} />
+      <HomeStack.Screen name="Webview" getComponent={getWebView} />
     </SearchStack.Navigator>
   );
 }
@@ -672,9 +708,9 @@ function WatchListStackScreen() {
     <WatchListStack.Navigator
       screenListeners={navigationWorkListeners}
       screenOptions={menuStackScreenOptions}>
-      <WatchListStack.Screen name="WatchList" component={Library} />
-      <WatchListStack.Screen name="LocalContent" component={LocalContent} />
-      <WatchListStack.Screen name="Info" component={Info} />
+      <WatchListStack.Screen name="WatchList" getComponent={getLibrary} />
+      <WatchListStack.Screen name="LocalContent" getComponent={getLocalContent} />
+      <WatchListStack.Screen name="Info" getComponent={getInfo} />
     </WatchListStack.Navigator>
   );
 }
@@ -684,12 +720,12 @@ function DownloadsStackScreen() {
     <DownloadsStack.Navigator
       screenListeners={navigationWorkListeners}
       screenOptions={menuStackScreenOptions}>
-      <DownloadsStack.Screen name="Downloads" component={Downloads} />
+      <DownloadsStack.Screen name="Downloads" getComponent={getDownloads} />
       <DownloadsStack.Screen
         name="DownloadedDetails"
-        component={DownloadedDetails}
+        getComponent={getDownloadedDetails}
       />
-      <DownloadsStack.Screen name="Info" component={Info} />
+      <DownloadsStack.Screen name="Info" getComponent={getInfo} />
     </DownloadsStack.Navigator>
   );
 }
@@ -709,10 +745,10 @@ function SettingsStackScreen() {
       initialRouteName="Settings"
       screenListeners={navigationWorkListeners}
       screenOptions={menuStackScreenOptions}>
-      <SettingsStack.Screen name="Settings" component={Settings} />
+      <SettingsStack.Screen name="Settings" getComponent={getSettings} />
       <SettingsStack.Screen
         name="Appearance"
-        component={Appearance}
+        getComponent={getAppearance}
         options={subpageOptions}
       />
       {/* <SettingsStack.Screen
@@ -724,32 +760,32 @@ function SettingsStackScreen() {
         component={About}
         options={subpageOptions}
       />
-      <SettingsStack.Screen name="PlayerSettings" component={PlayerSettings} options={subpageOptions} />
-      <SettingsStack.Screen name="PlayerControlSettings" component={PlayerControlSettings} options={subpageOptions} />
-      <SettingsStack.Screen name="DataManagement" component={DataManagement} options={subpageOptions} />
+      <SettingsStack.Screen name="PlayerSettings" getComponent={getPlayerSettings} options={subpageOptions} />
+      <SettingsStack.Screen name="PlayerControlSettings" getComponent={getPlayerControlSettings} options={subpageOptions} />
+      <SettingsStack.Screen name="DataManagement" getComponent={getDataManagement} options={subpageOptions} />
       <SettingsStack.Screen
         name="FollowedShows"
-        component={FollowedShows}
+        getComponent={getFollowedShows}
         options={subpageOptions}
       />
       <SettingsStack.Screen
         name="DiscordPresence"
-        component={DiscordPresence}
+        getComponent={getDiscordPresence}
         options={subpageOptions}
       />
       <SettingsStack.Screen
         name="Info"
-        component={Info}
+        getComponent={getInfo}
         options={Platform.OS === 'ios' ? undefined : subpageOptions}
       />
       <SettingsStack.Screen
         name="Preferences"
-        component={Preferences}
+        getComponent={getPreferences}
         options={subpageOptions}
       />
       <SettingsStack.Screen
         name="Extensions"
-        component={Extensions}
+        getComponent={getExtensions}
         options={subpageOptions}
       />
       <SettingsStack.Screen
@@ -774,7 +810,7 @@ function SettingsStackScreen() {
       />
       <SettingsStack.Screen
         name="SubTitlesPreferences"
-        component={SubtitlePreference}
+        getComponent={getSubtitlePreference}
         options={subpageOptions}
       />
     </SettingsStack.Navigator>
@@ -963,7 +999,7 @@ function ThemedAppShell({
                 <Stack.Screen name="TabStack" component={TabStack} />
                 <Stack.Screen
                   name="Player"
-                  component={Player}
+                  getComponent={getPlayer}
                   options={playerScreenOptions}
                 />
               </Stack.Navigator>

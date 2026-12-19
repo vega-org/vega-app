@@ -27,6 +27,7 @@ import SearchField, {type SearchFieldRef} from '../components/ui/SearchField';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../components/tv';
 import {isTV} from '../lib/tv';
+import {isLowMemoryTV, tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {useFloatingTabBarInset} from '../components/navigation/FloatingTabBarInsetContext';
 
 const MAX_VISIBLE_RESULTS = 15; // Limit number of animated items to prevent excessive callbacks
@@ -98,8 +99,10 @@ const SearchResultItem = memo(
   },
 );
 
-const HeaderContainer = isTV ? View : Animated.View;
-const AnimatedContainer = Animated.View;
+
+
+const HeaderContainer = isTV || isLowMemoryTV ? View : Animated.View;
+const EmptyContainer = isTV || isLowMemoryTV ? View : Animated.View;
 
 const Search = () => {
   const colors = useM3Colors();
@@ -450,6 +453,7 @@ const Search = () => {
               autoFocus={false}
               style={{flex: 1}}>
               <FlatList
+                scrollAnimationEnabled={tvScrollAnimationEnabled}
                 data={searchResults}
                 keyExtractor={searchResultKeyExtractor}
                 renderItem={renderSearchResult}
@@ -479,8 +483,10 @@ const Search = () => {
             </View>
           ) : (
             // Empty State - Only show when no history and no results
-            <AnimatedContainer
-              entering={FadeInDown.duration(300)}
+            <EmptyContainer
+              {...(!isTV && !isLowMemoryTV
+                ? {entering: FadeInDown.duration(300)}
+                : {})}
               className="items-center justify-center flex-1 px-8">
               <View className="mb-5 rounded-[28px] bg-m3-secondary-container p-7">
                 <MaterialCommunityIcons
@@ -499,7 +505,7 @@ const Search = () => {
                 className="mt-1 text-center text-m3-on-surface-variant">
                 Search by title, then browse every provider in one place
               </AppText>
-            </AnimatedContainer>
+            </EmptyContainer>
           )}
         </View>
       </View>

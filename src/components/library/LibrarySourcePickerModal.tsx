@@ -67,7 +67,7 @@ const SourcePickerRow = ({
       hasTVPreferredFocus={isTV && preferredFocus}
       registerScreenFocus={false}
       borderRadius={18}
-      focusScale={1.03}
+      focusScale={1}
       focusBorderColor={focusBorderColor}
       style={[
         {
@@ -284,7 +284,7 @@ const LibrarySourcePickerModal = ({
                         onPress={() => onRemoveImported(list)}
                         registerScreenFocus={false}
                         borderRadius={16}
-                        focusScale={1.06}
+                        focusScale={1}
                         focusBorderColor={focusBorderColor}
                         style={{
                           alignItems: 'center',
@@ -317,7 +317,7 @@ const LibrarySourcePickerModal = ({
               }}
               registerScreenFocus={false}
               borderRadius={16}
-              focusScale={1.03}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 alignItems: 'center',
@@ -351,7 +351,7 @@ const LibrarySourcePickerModal = ({
                 }}
                 registerScreenFocus={false}
                 borderRadius={16}
-                focusScale={1.03}
+                focusScale={1}
                 focusBorderColor={focusBorderColor}
                 style={{
                   alignItems: 'center',

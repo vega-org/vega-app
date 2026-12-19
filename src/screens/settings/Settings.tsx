@@ -376,6 +376,7 @@ const Settings = ({navigation}: Props) => {
         : {})}>
       <TVFocusGuide
         autoFocus={true}
+        trapFocusUp={true}
         trapFocusRight={true}
         trapFocusDown={true}
         style={{flex: 1}}>

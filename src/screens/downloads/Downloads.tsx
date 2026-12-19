@@ -489,6 +489,8 @@ const Downloads = () => {
   return (
     <TVFocusGuide
       autoFocus={true}
+      trapFocusUp={true}
+      trapFocusDown={true}
       trapFocusRight={true}
       destinations={
         currentDownloads.length > 0

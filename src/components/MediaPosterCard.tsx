@@ -1,3 +1,5 @@
+import {isLowMemoryTV} from '../lib/tv/performance';
+import {NativeTVFocusRing, nativeFocusRingAnimated} from './tv/NativeTVFocusRing';
 import {NavigationContext} from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
@@ -8,15 +10,7 @@ import {
   View,
   type PressableStateCallbackType,
 } from 'react-native';
-import Animated, {
-  Easing,
-  ReduceMotion,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import {useReducedMotion} from 'react-native-reanimated';
 import {PosterCornerTag} from './PosterCornerTag';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import AppText from './ui/Text';
@@ -27,21 +21,6 @@ import {
   useSafeIsNavFocused,
   useTVNavFocusMemory,
 } from '../lib/tv/useTVNavFocusMemory';
-import {
-  TV_BORDER_IN_DURATION,
-  TV_BORDER_OUT_DURATION,
-  TV_FOCUS_SPRING,
-  TV_PRESS_DURATION,
-} from '../theme/motion';
-
-const TV_EASE_OUT =
-  typeof Easing?.bezier === 'function'
-    ? Easing.bezier(0.23, 1, 0.32, 1)
-    : Easing?.out?.(Easing.ease);
-const TV_FOCUS_SPRING_CONFIG = {
-  ...TV_FOCUS_SPRING,
-  ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
-};
 
 const useSafeReducedMotion =
   typeof useReducedMotion === 'function' ? useReducedMotion : () => false;
@@ -140,11 +119,9 @@ interface PosterArtworkProps {
   selectionMode: boolean;
   activeAspectRatio: number;
   activeBorderRadius: number;
-  focusBorderColor: string;
-  borderAnimatedStyle?: ReturnType<typeof useAnimatedStyle>;
 }
 
-const PosterCardInner: React.FC<PosterArtworkProps> = ({
+const PosterCardInner = React.memo<PosterArtworkProps>(({
   title,
   poster,
   subtitle,
@@ -155,8 +132,6 @@ const PosterCardInner: React.FC<PosterArtworkProps> = ({
   selectionMode,
   activeAspectRatio,
   activeBorderRadius,
-  focusBorderColor,
-  borderAnimatedStyle,
 }) => {
   const colors = useM3Colors();
   return (
@@ -232,6 +207,7 @@ const PosterCardInner: React.FC<PosterArtworkProps> = ({
         {poster ? (
           <Image
             source={{uri: poster}}
+            fadeDuration={isLowMemoryTV ? 0 : undefined}
             resizeMode="cover"
             // Decode at card size. Android otherwise decodes remote
             // images at full resolution, which wastes memory and
@@ -258,27 +234,6 @@ const PosterCardInner: React.FC<PosterArtworkProps> = ({
             </AppText>
           </View>
         )}
-
-        {borderAnimatedStyle ? (
-          // Drawn over the poster and kept mounted so TV focus fades cleanly.
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              {
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                borderRadius: activeBorderRadius,
-                borderWidth: 2.5,
-                borderColor: focusBorderColor,
-                zIndex: 10,
-              },
-              borderAnimatedStyle,
-            ]}
-          />
-        ) : null}
       </View>
       {isTV && <>
       <AppText
@@ -310,7 +265,7 @@ const PosterCardInner: React.FC<PosterArtworkProps> = ({
       </>}
     </>
   );
-};
+});
 
 const MobileMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
   (
@@ -388,7 +343,6 @@ const MobileMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
             selectionMode={selectionMode}
             activeAspectRatio={activeAspectRatio}
             activeBorderRadius={activeBorderRadius}
-            focusBorderColor="transparent"
           />
         </MobilePosterTouchable>
       </View>
@@ -429,8 +383,18 @@ const TVMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
     const navigation = React.useContext(NavigationContext);
     const isNavFocused = useSafeIsNavFocused();
     const isCurrentlyFocusable = isNavFocused;
-    const pressableRef = React.useRef<View>(null);
-    React.useImperativeHandle(ref, () => pressableRef.current as View);
+    const pressableRef = React.useRef<View | null>(null);
+    const setPressableRef = React.useCallback(
+      (node: View | null) => {
+        pressableRef.current = node;
+        if (typeof ref === 'function') {
+          ref(node);
+        } else if (ref) {
+          ref.current = node;
+        }
+      },
+      [ref],
+    );
     const {
       preferredFocus,
       onFocus: rememberFocus,
@@ -441,40 +405,22 @@ const TVMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
       hasTVPreferredFocus,
     });
     const [isFocused, setIsFocused] = React.useState(false);
-    const isFocusedRef = React.useRef(false);
-    const scale = useSharedValue(1);
-    const borderOpacity = useSharedValue(0);
+    // Only cards with a remote long-press action need a JS subscription
+    // while focused. Android paints the ring independently of that state.
+    const trackFocus = !NativeTVFocusRing || Boolean(onLongPress);
     const activeAspectRatio = parseAspectRatio(aspectRatio, 2 / 3);
     const activeBorderRadius =
       typeof borderRadius === 'number' && borderRadius >= 0 ? borderRadius : 18;
     const activeTag = cornerTag || tag;
     const focusBorderColor = useTVFocusBorderColor();
-
-    const animateScale = React.useCallback(
-      (target: number) => {
-        if (typeof withSpring === 'function') {
-          scale.set(withSpring(target, TV_FOCUS_SPRING_CONFIG));
-          return;
-        }
-        scale.set(withTiming(target, {duration: 150, easing: TV_EASE_OUT}));
-      },
-      [scale],
-    );
+    const posterBoxWidth = selected ? width - 8 : width;
+    const posterBoxHeight = posterBoxWidth / activeAspectRatio;
 
     React.useEffect(() => {
       if (!isNavFocused && isFocused) {
-        isFocusedRef.current = false;
         setIsFocused(false);
-        animateScale(1);
-        borderOpacity.set(
-          withTiming(0, {
-            duration: TV_BORDER_OUT_DURATION,
-            easing: TV_EASE_OUT,
-            ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
-          }),
-        );
       }
-    }, [isNavFocused, isFocused, animateScale, borderOpacity]);
+    }, [isNavFocused, isFocused]);
 
     const lastPressTime = React.useRef<number>(0);
     const handlePress = React.useCallback(() => {
@@ -513,34 +459,37 @@ const TVMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
           handleLongPress();
         }
       },
-      isFocused && isCurrentlyFocusable,
+      isFocused && isCurrentlyFocusable && Boolean(onLongPress),
     );
 
-    const animatedCardStyle = useAnimatedStyle(() => {
-      'worklet';
-      return {transform: [{scale: scale.get()}]};
-    });
+    const handleFocus = React.useCallback(() => {
+      if (!isCurrentlyFocusable) return;
+      if (trackFocus) setIsFocused(true);
+      rememberFocus();
+      onFocus?.();
+    }, [isCurrentlyFocusable, onFocus, rememberFocus, trackFocus]);
 
-    const borderAnimatedStyle = useAnimatedStyle(() => {
-      'worklet';
-      return {opacity: borderOpacity.get()};
-    });
+    const handleBlur = React.useCallback(() => {
+      if (trackFocus) setIsFocused(false);
+      forgetFocus();
+    }, [forgetFocus, trackFocus]);
 
     return (
-      <Animated.View
+      <View
         onTouchEnd={onTouchRelease}
         onTouchCancel={onTouchRelease}
-        style={[
-          {
-            width,
-            paddingVertical: 6,
-            overflow: 'visible',
-            zIndex: isFocused ? 999 : 1,
-          },
-          animatedCardStyle,
-        ]}>
+        style={{
+          width,
+          paddingVertical: 6,
+          overflow: 'visible',
+          zIndex: !NativeTVFocusRing && isFocused ? 999 : 1,
+          transform:
+            !NativeTVFocusRing && isFocused && resolvedFocusScale !== 1
+              ? [{scale: resolvedFocusScale}]
+              : undefined,
+        }}>
         <Pressable
-          ref={pressableRef as any}
+          ref={setPressableRef as any}
           onLayout={onLayout}
           focusable={isCurrentlyFocusable}
           isTVSelectable={isCurrentlyFocusable}
@@ -549,51 +498,8 @@ const TVMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
           nextFocusDown={nextFocusDown ?? undefined}
           nextFocusLeft={nextFocusLeft ?? undefined}
           nextFocusRight={nextFocusRight ?? undefined}
-          onFocus={() => {
-            if (isCurrentlyFocusable) {
-              isFocusedRef.current = true;
-              setIsFocused(true);
-              rememberFocus();
-              animateScale(resolvedFocusScale);
-              borderOpacity.set(
-                withTiming(1, {
-                  duration: TV_BORDER_IN_DURATION,
-                  easing: TV_EASE_OUT,
-                  ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
-                }),
-              );
-              onFocus?.();
-            }
-          }}
-          onBlur={() => {
-            isFocusedRef.current = false;
-            setIsFocused(false);
-            forgetFocus();
-            animateScale(1);
-            borderOpacity.set(
-              withTiming(0, {
-                duration: TV_BORDER_OUT_DURATION,
-                easing: TV_EASE_OUT,
-                ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
-              }),
-            );
-          }}
-          onPressIn={() => {
-            if (isCurrentlyFocusable && !reducedMotion) {
-              scale.set(
-                withTiming(Math.max(0.95, resolvedFocusScale * 0.95), {
-                  duration: TV_PRESS_DURATION,
-                  easing: TV_EASE_OUT,
-                  ...(ReduceMotion ? {reduceMotion: ReduceMotion.System} : {}),
-                }),
-              );
-            }
-          }}
-          onPressOut={() => {
-            if (isCurrentlyFocusable) {
-              animateScale(isFocusedRef.current ? resolvedFocusScale : 1);
-            }
-          }}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
           onPress={isCurrentlyFocusable ? handlePress : undefined}
           onLongPress={
             isCurrentlyFocusable && onLongPress ? handleLongPress : undefined
@@ -607,6 +513,7 @@ const TVMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
             padding: selected ? 4 : 0,
             paddingBottom: selected ? 8 : 0,
             overflow: 'visible',
+            position: 'relative',
           }}>
           <PosterCardInner
             title={title}
@@ -619,11 +526,42 @@ const TVMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
             selectionMode={selectionMode}
             activeAspectRatio={activeAspectRatio}
             activeBorderRadius={activeBorderRadius}
-            focusBorderColor={focusBorderColor}
-            borderAnimatedStyle={borderAnimatedStyle}
           />
+          {NativeTVFocusRing ? (
+            <NativeTVFocusRing
+              pointerEvents="none"
+              ringRadius={activeBorderRadius}
+              ringColor={focusBorderColor}
+              ringWidth={2.5}
+              focusScale={resolvedFocusScale}
+              animateFocus={nativeFocusRingAnimated && !reducedMotion}
+              style={{
+                position: 'absolute',
+                top: selected ? 4 : 0,
+                left: selected ? 4 : 0,
+                width: posterBoxWidth,
+                height: posterBoxHeight,
+                zIndex: 10,
+              }}
+            />
+          ) : isFocused ? (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                top: selected ? 4 : 0,
+                left: selected ? 4 : 0,
+                width: posterBoxWidth,
+                height: posterBoxHeight,
+                borderRadius: activeBorderRadius,
+                borderWidth: 2.5,
+                borderColor: focusBorderColor,
+                zIndex: 10,
+              }}
+            />
+          ) : null}
         </Pressable>
-      </Animated.View>
+      </View>
     );
   },
 );

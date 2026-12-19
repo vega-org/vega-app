@@ -1,6 +1,7 @@
 import React from 'react';
-import {View} from 'react-native';
+import {Platform, View} from 'react-native';
 import {BlurView} from 'expo-blur';
+import {isTV} from '../lib/tv/constants';
 import AppText from './ui/Text';
 
 const REFERENCE_POSTER_WIDTH = 115;
@@ -56,6 +57,49 @@ export const PosterCornerTag = React.memo(function PosterCornerTag({
   }
 
   const metrics = getCornerTagMetrics(posterWidth, posterBorderRadius);
+  const label = (
+    <AppText
+      role="labelSmallEmphasized"
+      numberOfLines={1}
+      ellipsizeMode="tail"
+      style={{
+        color: /^(multi-?lingual|hindi|english|tamil|telugu|malayalam|kannada|marathi|bengali)$/i.test(trimmed) ? '#34D9FC' : '#FFFFFF',
+        fontWeight: '800',
+        fontSize: metrics.fontSize,
+        lineHeight: metrics.lineHeight,
+        letterSpacing: metrics.letterSpacing,
+        ...(isTV
+          ? null
+          : {
+              textShadowColor: 'rgba(0, 0, 0, 0.85)',
+              textShadowOffset: {width: 0, height: 1},
+              textShadowRadius: 3,
+            }),
+      }}>
+      {trimmed.toUpperCase()}
+    </AppText>
+  );
+
+  if (Platform.OS === 'android') {
+    return (
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: metrics.inset,
+          right: metrics.inset,
+          maxWidth: metrics.maxWidth,
+          borderRadius: metrics.borderRadius,
+          overflow: 'hidden',
+          zIndex,
+          backgroundColor: 'rgba(0, 0, 0, 0.72)',
+          paddingHorizontal: metrics.paddingHorizontal,
+          paddingVertical: metrics.paddingVertical,
+        }}>
+        {label}
+      </View>
+    );
+  }
 
   return (
     <View
@@ -83,27 +127,7 @@ export const PosterCornerTag = React.memo(function PosterCornerTag({
           paddingHorizontal: metrics.paddingHorizontal,
           paddingVertical: metrics.paddingVertical,
         }}>
-        <AppText
-          role="labelSmallEmphasized"
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          style={{
-            color:
-              /^(multi-?lingual|hindi|english|tamil|telugu|malayalam|kannada|marathi|bengali)$/i.test(
-                trimmed,
-              )
-                ? '#34D9FC'
-                : '#FFFFFF',
-            fontWeight: '800',
-            fontSize: metrics.fontSize,
-            lineHeight: metrics.lineHeight,
-            letterSpacing: metrics.letterSpacing,
-            textShadowColor: 'rgba(0, 0, 0, 0.85)',
-            textShadowOffset: {width: 0, height: 1},
-            textShadowRadius: 3,
-          }}>
-          {trimmed.toUpperCase()}
-        </AppText>
+        {label}
       </BlurView>
     </View>
   );

@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useEffect, useRef, useState} from 'react';
-import {Image, ScrollView, TextInput, View} from 'react-native';
+import {Image, ScrollView, View} from 'react-native';
 import type {
   ExternalItemAttachment,
   ExternalListRouteContext,
@@ -12,6 +12,7 @@ import {isTV} from '../../lib/tv';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable} from '../tv';
+import TVTextField from '../tv/TVTextField';
 import LoadingIndicator from '../ui/LoadingIndicator';
 import AppText from '../ui/Text';
 
@@ -187,8 +188,9 @@ const ExternalTitleProviderSearch = ({
   return (
     <View style={{gap: 10}}>
       <View style={{flexDirection: 'row', gap: 8, alignItems: 'center'}}>
-        <TextInput
+        <TVTextField
           accessibilityLabel="Search provider"
+          focusBorderColor={focusBorderColor}
           value={searchQuery}
           onChangeText={setSearchQuery}
           onSubmitEditing={() => setSubmittedQuery(searchQuery.trim())}
@@ -220,6 +222,7 @@ const ExternalTitleProviderSearch = ({
           }}
           registerScreenFocus={false}
           borderRadius={14}
+          focusScale={1}
           focusBorderColor={focusBorderColor}
           style={{
             alignItems: 'center',
@@ -250,6 +253,7 @@ const ExternalTitleProviderSearch = ({
           }}
           registerScreenFocus={false}
           borderRadius={12}
+          focusScale={1}
           focusBorderColor={focusBorderColor}
           style={{
             alignSelf: 'flex-start',
@@ -269,6 +273,8 @@ const ExternalTitleProviderSearch = ({
       ) : null}
 
       <ScrollView
+        focusable={false}
+        accessible={false}
         style={{flexGrow: 0, maxHeight: maxBodyHeight}}
         contentContainerStyle={{gap: 8}}
         keyboardShouldPersistTaps="handled"
@@ -293,6 +299,7 @@ const ExternalTitleProviderSearch = ({
               onPress={() => setSearchAttempt(value => value + 1)}
               registerScreenFocus={false}
               borderRadius={14}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 backgroundColor: colors.surfaceContainerHighest,
@@ -335,7 +342,7 @@ const ExternalTitleProviderSearch = ({
               }
               registerScreenFocus={false}
               borderRadius={16}
-              focusScale={1.02}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 alignItems: 'center',
@@ -399,6 +406,7 @@ const ExternalTitleProviderSearch = ({
               onPress={() => runTest(post.link)}
               registerScreenFocus={false}
               borderRadius={14}
+              focusScale={1}
               focusBorderColor={focusBorderColor}
               style={{
                 alignItems: 'center',

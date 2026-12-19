@@ -200,7 +200,8 @@ it('shows both bottom groups only when both contain visible controls', () => {
   let tree!: renderer.ReactTestRenderer;
 
   act(() => {tree = renderer.create(bottom(['speed'], ['sleep']));});
-  const bars = () => tree.root.findAllByType(PlayerControlBar);
+  const BarType = (PlayerControlBar as any).type ?? PlayerControlBar;
+  const bars = () => tree.root.findAllByType(BarType);
   expect(bars().map(node => node.props.ids)).toEqual([['speed'], ['sleep']]);
   expect(bars().every(node => node.props.compact)).toBe(true);
 
@@ -275,11 +276,39 @@ it('renders the bottom right group with its own label style', () => {
   );
   let tree!: renderer.ReactTestRenderer;
   act(() => {tree = renderer.create(bottom(['speed'], ['sleep']));});
-  const bars = () => tree.root.findAllByType(PlayerControlBar);
+  const BarType = (PlayerControlBar as any).type ?? PlayerControlBar;
+  const bars = () => tree.root.findAllByType(BarType);
   expect(bars().map(node => node.props.appearance.labels)).toEqual(['full', 'hidden']);
   // A lone right group still uses the right label style.
   act(() => tree.update(bottom([], ['sleep'])));
   expect(bars()).toHaveLength(1);
   expect(bars()[0].props.appearance.labels).toBe('hidden');
+  act(() => tree.unmount());
+});
+
+it('renders non-focusable views when interactive is false', () => {
+  mockIsTV = true;
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(
+      <PlayerBottomControlBar
+        left={['speed']}
+        right={['sleep']}
+        controls={controls}
+        interactive={false}
+        onEdit={jest.fn()}
+        getTVFocusProps={() => ({})}
+      />,
+    );
+  });
+  expect(tree.root.findAllByType(TouchableOpacity)).toHaveLength(0);
+  const split = tree.root.findByProps({testID: 'player-split-bottom-controls'});
+  expect(split.props.pointerEvents).toBe('none');
+  expect(split.props.importantForAccessibility).toBe('no-hide-descendants');
+  expect(split.props.accessibilityElementsHidden).toBe(true);
+  for (const scroll of tree.root.findAllByType(ScrollView)) {
+    expect(scroll.props.focusable).toBe(false);
+    expect(scroll.props.scrollEnabled).toBe(false);
+  }
   act(() => tree.unmount());
 });

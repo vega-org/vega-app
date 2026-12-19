@@ -9,38 +9,79 @@ const {
 } = require('expo/config-plugins');
 
 function injectTrimMemoryFrescoClear(contents) {
-  if (contents.includes('override fun onTrimMemory(level: Int)')) {
-    return contents;
-  }
-
   const newline = contents.includes('\r\n') ? '\r\n' : '\n';
   let updated = contents;
-  for (const importLine of [
-    'import android.content.ComponentCallbacks2',
-    'import com.facebook.drawee.backends.pipeline.Fresco',
-  ]) {
-    if (!updated.includes(importLine)) {
-      updated = updated.replace(
-        /^(package .+\r?\n)/m,
-        match => `${match}${newline}${importLine}${newline}`,
-      );
-    }
+
+  const providerImport = 'import com.facebook.react.modules.network.OkHttpClientProvider';
+  const factoryLine =
+    'OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))';
+  if (!updated.includes(providerImport)) {
+    updated = updated.replace(
+      /^package .+$/m,
+      match => [match, '', providerImport].join(newline),
+    );
   }
 
-  const methodBlock = [
-    '',
-    '  override fun onTrimMemory(level: Int) {',
-    '    super.onTrimMemory(level)',
-    '    if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN && Fresco.hasBeenInitialized()) {',
-    '      try {',
-    '        Fresco.getImagePipeline().clearMemoryCaches()',
-    '      } catch (_: Exception) {',
-    '      }',
-    '    }',
-    '  }',
-  ].join(newline);
+  // The proxy returns early, so its registration cannot cover the main process.
+  const loadIndex = updated.indexOf('loadReactNative(this)');
+  if (loadIndex >= 0 && !updated.includes(factoryLine, loadIndex)) {
+    updated = updated.replace(
+      'loadReactNative(this)',
+      match => match + newline + '    ' + factoryLine,
+    );
+  }
 
-  return updated.replace(/\r?\n\}\s*$/, `${methodBlock}${newline}}`);
+  if (!updated.includes('private fun isProxyProcess(): Boolean')) {
+    const proxyHelper = [
+      '  private fun isProxyProcess(): Boolean = getProcessName().endsWith(":proxy")',
+      '',
+    ].join(newline);
+    updated = updated.replace(
+      /^([ \t]*override fun onCreate\(\))/m,
+      match => `${proxyHelper}${match}`,
+    );
+  }
+
+  if (!updated.includes('if (isProxyProcess()) {')) {
+    updated = updated.replace(
+      /(override fun onCreate\(\) \{\r?\n[ \t]*super\.onCreate\(\)\r?\n)/,
+      match =>
+        `${match}${[
+          '    if (isProxyProcess()) {',
+          '      ' + factoryLine,
+          '      return',
+          '    }',
+        ].join(newline)}${newline}`,
+    );
+  }
+
+  if (!updated.includes('if (!isProxyProcess()) {\n      ApplicationLifecycleDispatcher.onConfigurationChanged') &&
+      !updated.includes('if (!isProxyProcess()) {\r\n      ApplicationLifecycleDispatcher.onConfigurationChanged')) {
+    updated = updated.replace(
+      /^([ \t]*)ApplicationLifecycleDispatcher\.onConfigurationChanged\(this, newConfig\)/m,
+      (_, indent) =>
+        [
+          `${indent}if (!isProxyProcess()) {`,
+          `${indent}  ApplicationLifecycleDispatcher.onConfigurationChanged(this, newConfig)`,
+          `${indent}}`,
+        ].join(newline),
+    );
+  }
+
+  if (!updated.includes('override fun onTrimMemory(level: Int)')) {
+    const methodBlock = [
+      '',
+      '  override fun onTrimMemory(level: Int) {',
+      '    super.onTrimMemory(level)',
+      '    if (!isProxyProcess()) {',
+      '      VegaFrescoConfig.onTrimMemory(level)',
+      '    }',
+      '  }',
+    ].join(newline);
+    updated = updated.replace(/\r?\n\}\s*$/, `${methodBlock}${newline}}`);
+  }
+
+  return updated;
 }
 
 const LEGACY_PACKAGE = 'com.vega';
@@ -362,6 +403,7 @@ allprojects {
       'AnimatedSplashPackage()',
       'EpisodeCheckPackage()',
       'TvCursorPackage()',
+      'VegaFrescoPackage()',
     ];
 
     for (const pkg of packagesToAdd) {
@@ -371,31 +413,6 @@ allprojects {
           match => `${match}              add(${pkg})\n`,
         );
       }
-    }
-
-    // Register DohOkHttpFactory with OkHttpClientProvider in onCreate
-    const factoryLine =
-      'OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))';
-    if (!currentContents.includes('setOkHttpClientFactory')) {
-      // Add the import if missing
-      if (
-        !currentContents.includes(
-          'import com.facebook.react.modules.network.OkHttpClientProvider',
-        )
-      ) {
-        currentContents = currentContents.replace(
-          /^(package .+\n)/m,
-          match =>
-            `${match}\nimport com.facebook.react.modules.network.OkHttpClientProvider\n`,
-        );
-      }
-
-      // Inject factory registration after loadReactNative(this)
-      currentContents = currentContents.replace(
-        /loadReactNative\(this\)\n/,
-        match =>
-          `${match}    OkHttpClientProvider.setOkHttpClientFactory(DohOkHttpFactory(cacheDir))\n`,
-      );
     }
 
     cfg.modResults.contents = currentContents;

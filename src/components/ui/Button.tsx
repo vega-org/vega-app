@@ -12,6 +12,7 @@ import React, {ReactNode} from 'react';
 import {ColorValue, Pressable, StyleSheet, Text as RNText, View, ViewStyle} from 'react-native';
 import {useM3Colors, useM3HostTheme} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
+import {isLightHex} from '../../theme/seeds';
 import {TVFocusable} from '../tv/TVFocusable';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 
@@ -92,6 +93,73 @@ const Button = React.forwardRef<View, ButtonProps>(({
   };
 
   if (isTV) {
+    const containerColorStr =
+      typeof buttonColors.containerColor === 'string'
+        ? buttonColors.containerColor
+        : '';
+    const isLightFilled =
+      containerColorStr.startsWith('#') && isLightHex(containerColorStr);
+    const pillRadius = compact ? 20 : 24;
+    const pillStyle: ViewStyle = {
+      borderRadius: pillRadius,
+      backgroundColor: buttonColors.containerColor ?? 'transparent',
+      paddingHorizontal: compact ? 16 : 24,
+      paddingVertical: compact ? 8 : 12,
+      minWidth: compact ? 64 : 80,
+      minHeight: compact ? 40 : 48,
+      justifyContent: 'center',
+      alignItems: 'center',
+      borderWidth: variant === 'outlined' ? 1.5 : 0,
+      borderColor:
+        variant === 'outlined'
+          ? String(buttonColors.contentColor)
+          : 'transparent',
+    };
+    const labelContent =
+      typeof children === 'string' ? (
+        <RNText
+          style={{
+            color: String(buttonColors.contentColor),
+            fontSize: compact ? 13 : 15,
+            fontWeight: '700',
+          }}>
+          {children}
+        </RNText>
+      ) : (
+        children
+      );
+
+    if (isLightFilled) {
+      return (
+        <TVFocusable
+          ref={ref}
+          onLayout={onLayout}
+          hasTVPreferredFocus={hasTVPreferredFocus}
+          nextFocusUp={nextFocusUp}
+          nextFocusDown={nextFocusDown}
+          nextFocusLeft={nextFocusLeft}
+          nextFocusRight={nextFocusRight}
+          onPress={onPress}
+          disabled={Boolean(disabled)}
+          borderRadius={pillRadius + 4}
+          focusScale={1.05}
+          testID={testID}
+          accessibilityRole="button"
+          style={[
+            {
+              alignSelf: 'flex-start',
+              backgroundColor: 'transparent',
+              borderRadius: pillRadius + 4,
+              padding: 4,
+              opacity: disabled ? 0.4 : 1,
+            },
+            style,
+          ]}>
+          <View style={pillStyle}>{labelContent}</View>
+        </TVFocusable>
+      );
+    }
+
     return (
       <TVFocusable
         ref={ref}
@@ -103,39 +171,19 @@ const Button = React.forwardRef<View, ButtonProps>(({
         nextFocusRight={nextFocusRight}
         onPress={onPress}
         disabled={Boolean(disabled)}
-        borderRadius={compact ? 20 : 24}
+        borderRadius={pillRadius}
         focusScale={1.05}
         testID={testID}
         accessibilityRole="button"
         style={[
           {
+            ...pillStyle,
             alignSelf: 'flex-start',
-            borderRadius: compact ? 20 : 24,
-            backgroundColor: buttonColors.containerColor ?? 'transparent',
-            paddingHorizontal: compact ? 16 : 24,
-            paddingVertical: compact ? 8 : 12,
-            minWidth: compact ? 64 : 80,
-            minHeight: compact ? 40 : 48,
-            justifyContent: 'center',
-            alignItems: 'center',
-            borderWidth: variant === 'outlined' ? 1.5 : 0,
-            borderColor: variant === 'outlined' ? String(buttonColors.contentColor) : 'transparent',
             opacity: disabled ? 0.4 : 1,
           },
           style,
         ]}>
-        {typeof children === 'string' ? (
-          <RNText
-            style={{
-              color: String(buttonColors.contentColor),
-              fontSize: compact ? 13 : 15,
-              fontWeight: '700',
-            }}>
-            {children}
-          </RNText>
-        ) : (
-          children
-        )}
+        {labelContent}
       </TVFocusable>
     );
   }
