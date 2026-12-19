@@ -1,5 +1,5 @@
 import React from 'react';
-import {Pressable, ScrollView, StyleSheet, useWindowDimensions, View} from 'react-native';
+import {TouchableOpacity, ScrollView, StyleSheet, useWindowDimensions, View} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import MaterialDialogSurface from './MaterialDialogSurface';
@@ -38,21 +38,19 @@ export default function SettingsChoiceDialog<T extends string>({
         const checked = choice.value === selected;
         return (
           <View key={choice.value}>
-            <Pressable
+            <TouchableOpacity
               accessibilityRole="radio"
               accessibilityLabel={`${choice.label}. ${choice.description}`}
               accessibilityState={{checked}}
               onPress={() => onSelect(choice.value)}
-              style={({pressed}) => ({
+              style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 12,
                 paddingHorizontal: 14,
                 paddingVertical: 12,
-                backgroundColor: pressed
-                  ? colors.surfaceContainerHighest
-                  : 'transparent',
-              })}>
+                backgroundColor: 'transparent',
+              }}>
               <View style={{flex: 1}}>
                 <AppText
                   role="bodyLarge"
@@ -73,7 +71,7 @@ export default function SettingsChoiceDialog<T extends string>({
               {checked ? (
                 <MaterialIcons name="check" size={20} color={colors.primary} />
               ) : null}
-            </Pressable>
+            </TouchableOpacity>
             {index < choices.length - 1 ? (
               <View
                 style={{
@@ -101,13 +99,13 @@ export default function SettingsChoiceDialog<T extends string>({
         <AppText role="titleLarge" style={{color: colors.onSurface}}>
           {title}
         </AppText>
-        <Pressable accessibilityRole="button" onPress={onDismiss} hitSlop={8}>
+        <TouchableOpacity accessibilityRole="button" onPress={onDismiss} hitSlop={8}>
           <AppText
             role="labelLarge"
             style={{color: colors.primary, fontWeight: '600'}}>
             Done
           </AppText>
-        </Pressable>
+        </TouchableOpacity>
       </View>
       {scrollable ? (
         <ScrollView style={{maxHeight: height * 0.58}} showsVerticalScrollIndicator={false}>

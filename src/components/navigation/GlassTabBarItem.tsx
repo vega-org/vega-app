@@ -4,6 +4,7 @@ import Animated, {
   type SharedValue,
   useAnimatedStyle,
 } from 'react-native-reanimated';
+import {ChromeNative} from '../ui/ChromeNative';
 import AppText from '../ui/Text';
 import {AnimatedTabIcon, type AnimatedTabIconName} from './AnimatedTabIcon';
 import {GLASS_BAR_PADDING} from './FloatingTabBarInsetContext';
@@ -21,6 +22,7 @@ interface GlassTabBarItemProps {
   item: GlassTabItem;
   index: number;
   isFocused: boolean;
+  standaloneActive?: boolean;
   showLabels: boolean;
   compactText: boolean;
   position: SharedValue<number>;
@@ -31,6 +33,7 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
   item,
   index,
   isFocused,
+  standaloneActive,
   showLabels,
   compactText,
   position,
@@ -41,7 +44,9 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
   const itemColor = isLight ? '#141418' : '#FFFFFF';
 
   const contentOpacityStyle = useAnimatedStyle(() => {
-    const focus = Math.max(0, 1 - Math.abs(position.get() - index));
+    const focus = standaloneActive
+      ? 0
+      : Math.max(0, 1 - Math.abs(position.get() - index));
     return {
       opacity: 0.56 + 0.44 * focus,
     };
@@ -65,12 +70,21 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
         showLabels && compactText && styles.tabItemCompact,
       ]}>
       <Animated.View style={[styles.itemContent, contentOpacityStyle]}>
-        <AnimatedTabIcon
-          name={item.icon}
-          active={isFocused}
-          color={itemColor}
-          size={22}
-        />
+        {ChromeNative ? (
+          <ChromeNative
+            pointerEvents="none"
+            kind={item.icon}
+            light={isLight}
+            style={{width: 25, height: 25}}
+          />
+        ) : (
+          <AnimatedTabIcon
+            name={item.icon}
+            active={isFocused}
+            color={itemColor}
+            size={25}
+          />
+        )}
         {showLabels ? (
           <AppText
             role={isFocused ? 'labelMediumEmphasized' : 'labelMedium'}
@@ -107,7 +121,7 @@ const styles = StyleSheet.create({
   },
   tabItemWithLabel: {
     paddingHorizontal: 6,
-    paddingBottom: 6,
+    paddingBottom: 1,
   },
   tabItemCompact: {
     paddingHorizontal: 3,

@@ -1,3 +1,5 @@
+import CatalogGrid from '../components/search/CatalogGrid';
+import type {Post} from '../lib/providers/types';
 import {Pressable, ScrollView, View, StyleSheet} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Slider from '../components/Slider';
@@ -25,7 +27,7 @@ type Props = NativeStackScreenProps<SearchStackParamList, 'SearchResults'>;
 
 interface SearchPageData {
   title: string;
-  Posts: any[];
+  Posts: Post[];
   filter: string;
   providerValue: string;
   value: string;
@@ -42,13 +44,18 @@ const activeFirst = (providers: ProviderExtension[]) => {
 };
 
 const SearchResults = ({route, navigation}: Props): React.ReactElement => {
-  const holdPreviewActive = useTitlePreviewStore(state => state.activePreview?.dismissOnRelease === true);
+  const holdPreviewActive = useTitlePreviewStore(
+    state => state.activePreview?.dismissOnRelease === true,
+  );
   const colors = useM3Colors();
   const floatingTabBarInset = useFloatingTabBarInset();
   const storeProviders = useSearchableStreamingProviders();
   // Reordering providers in the drawer makes a new array with the same
   // providers. Only a real install or removal should restart the searches.
-  const providersKey = storeProviders.map(p => p.value).sort().join('|');
+  const providersKey = storeProviders
+    .map(p => p.value)
+    .sort()
+    .join('|');
   const installedProviders = useMemo(() => storeProviders, [providersKey]);
   const [searchData, setSearchData] = useState<SearchPageData[]>([]);
   const [emptyResults, setEmptyResults] = useState<SearchPageData[]>([]);
@@ -234,12 +241,109 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
     [failed, renderSlider],
   );
 
-  const EmptyResultsButton = isTV ? TVFocusable : Pressable;
   const emptyCount = emptyResults.length + failed.length;
+  const matches = useMemo(
+    () =>
+      searchData.flatMap(group =>
+        group.Posts.map(post => ({
+          ...post,
+          source: group.providerValue,
+          sourceName: group.name,
+        })),
+      ),
+    [searchData],
+  );
+  if (!isTV && matches.some(post => post.image)) {
+    return (
+      <ScreenSafeArea className="flex-1 bg-m3-background">
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            padding: 14,
+          }}>
+          <IconButton
+            icon="arrow-left"
+            label="Back"
+            onPress={() => navigation.goBack()}
+          />
+          <View style={{flex: 1}}>
+            <SearchField
+              value={editQuery}
+              onChangeText={setEditQuery}
+              onSubmit={submitEditedSearch}
+              onClear={() => setEditQuery('')}
+              placeholder="Search"
+            />
+          </View>
+          {!isAllLoaded && <LoadingIndicator size={20} />}
+        </View>
+        {isAllLoaded && failed.length > 0 && (
+          <Button
+            variant="tonal"
+            compact
+            onPress={retryFailed}>{`Retry failed (${failed.length})`}</Button>
+        )}
+        <CatalogGrid
+          navigation={navigation}
+          key={route.params.filter}
+          query={route.params.filter}
+          posts={matches}
+          footer={
+            <View>
+              {searchData.map(group => (
+                <Pressable
+                  key={group.value}
+                  accessibilityRole="button"
+                  style={{paddingVertical: 14}}
+                  onPress={() =>
+                    navigation.navigate('ScrollList', {
+                      filter: route.params.filter,
+                      title: group.name,
+                      providerValue: group.providerValue,
+                      isSearch: true,
+                    })
+                  }>
+                  <AppText
+                    style={{fontWeight: '600', color: colors.onBackground}}>
+                    See all from {group.name} ›
+                  </AppText>
+                </Pressable>
+              ))}
+              {emptyCount > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{expanded: showEmptyResults}}
+                  onPress={() => setShowEmptyResults(prev => !prev)}
+                  style={{paddingVertical: 12}}>
+                  <AppText style={{color: colors.onSurfaceVariant}}>
+                    {showEmptyResults
+                      ? 'Hide empty results'
+                      : 'Show empty results'}{' '}
+                    ({emptyCount})
+                  </AppText>
+                </Pressable>
+              )}
+              {showEmptyResults && (
+                <>
+                  {emptySliders}
+                  {failedSliders}
+                </>
+              )}
+            </View>
+          }
+        />
+      </ScreenSafeArea>
+    );
+  }
+  const EmptyResultsButton = isTV ? TVFocusable : Pressable;
 
   return (
     <ScreenSafeArea className="h-full w-full bg-m3-background">
-      <ScrollView scrollEnabled={!holdPreviewActive} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        scrollEnabled={!holdPreviewActive}
+        showsVerticalScrollIndicator={false}>
         <View className="mt-6 px-4 flex flex-row items-center gap-x-3">
           {isTV ? (
             <TVFocusable
@@ -250,7 +354,11 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
               borderRadius={12}
               style={styles.tvBackButton}
               onPress={() => navigation.goBack()}>
-              <MaterialCommunityIcons name="arrow-left" size={30} color={colors.primary} />
+              <MaterialCommunityIcons
+                name="arrow-left"
+                size={30}
+                color={colors.primary}
+              />
             </TVFocusable>
           ) : (
             <IconButton
@@ -292,10 +400,21 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
               accessibilityRole="button"
               focusScale={1}
               borderRadius={12}
-              style={[styles.tvSearchButton, {backgroundColor: colors.primaryContainer}]}
+              style={[
+                styles.tvSearchButton,
+                {backgroundColor: colors.primaryContainer},
+              ]}
               onPress={submitEditedSearch}>
-              <MaterialCommunityIcons name="magnify" size={26} color={colors.onPrimaryContainer} />
-              <AppText role="titleMedium" style={{color: colors.onPrimaryContainer}}>Search</AppText>
+              <MaterialCommunityIcons
+                name="magnify"
+                size={26}
+                color={colors.onPrimaryContainer}
+              />
+              <AppText
+                role="titleMedium"
+                style={{color: colors.onPrimaryContainer}}>
+                Search
+              </AppText>
             </TVFocusable>
           </View>
         )}
@@ -311,47 +430,67 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
         <TVFocusGuide autoFocus={false} style={{paddingHorizontal: 16}}>
           {searchSliders}
           {emptyCount > 0 && (
-            <EmptyResultsButton accessibilityRole="button"
-              accessibilityLabel={showEmptyResults ? 'Hide empty results' : 'Show empty results'}
+            <EmptyResultsButton
+              accessibilityRole="button"
+              accessibilityLabel={
+                showEmptyResults ? 'Hide empty results' : 'Show empty results'
+              }
               accessibilityHint="Providers with no results or search errors"
               accessibilityState={{expanded: showEmptyResults}}
               onPress={() => setShowEmptyResults(previous => !previous)}
-              style={{minHeight: 48, padding: 14, marginVertical: 12, borderRadius: 16,
-                backgroundColor: colors.surfaceContainer, flexDirection: 'row', alignItems: 'center', gap: 12}}>
-              <AppText role="labelLarge" style={{flex: 1, color: colors.primary}}>
-                {showEmptyResults ? 'Hide empty results' : 'Show empty results'} ({emptyCount})
+              style={{
+                minHeight: 48,
+                padding: 14,
+                marginVertical: 12,
+                borderRadius: 16,
+                backgroundColor: colors.surfaceContainer,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+              }}>
+              <AppText
+                role="labelLarge"
+                style={{flex: 1, color: colors.primary}}>
+                {showEmptyResults ? 'Hide empty results' : 'Show empty results'}{' '}
+                ({emptyCount})
               </AppText>
-              <MaterialCommunityIcons name={showEmptyResults ? 'chevron-up' : 'chevron-down'}
-                size={24} color={colors.primary} />
+              <MaterialCommunityIcons
+                name={showEmptyResults ? 'chevron-up' : 'chevron-down'}
+                size={24}
+                color={colors.primary}
+              />
             </EmptyResultsButton>
           )}
-          {showEmptyResults && <>
-            {emptySliders}
-            {failedSliders}
-          </>}
+          {showEmptyResults && (
+            <>
+              {emptySliders}
+              {failedSliders}
+            </>
+          )}
         </TVFocusGuide>
 
-        {isAllLoaded && searchData.every(d => !d.Posts || d.Posts.length === 0) && (
-          <View className="items-center justify-center py-20 px-8">
-            <AppText
-              role="titleLargeEmphasized"
-              className="text-center text-m3-on-surface-variant">
-              {failed.length > 0 && failed.length === loading.length
-                ? 'Could not search for'
-                : 'No results found for'}{' '}
-              "{route?.params?.filter}"
-            </AppText>
-            {failed.length > 0 && (
+        {isAllLoaded &&
+          searchData.every(d => !d.Posts || d.Posts.length === 0) && (
+            <View className="items-center justify-center py-20 px-8">
               <AppText
-                role="bodyMedium"
-                className="mt-2 text-center text-m3-on-surface-variant">
-                {failed.length === 1
-                  ? '1 source failed to search.'
-                  : `${failed.length} sources failed to search.`}
+                role="titleLargeEmphasized"
+                className="text-center text-m3-on-surface-variant">
+                {failed.length > 0 && failed.length === loading.length
+                  ? 'Could not search for'
+                  : 'No results found for'}{' '}
+                "{route?.params?.filter}"
               </AppText>
-            )}
-          </View>
-        )}
+              {failed.length > 0 && (
+                <AppText
+                  role="bodyMedium"
+                  className="mt-2 text-center text-m3-on-surface-variant">
+                  {failed.length === 1
+                    ? '1 source failed to search.'
+                    : `${failed.length} sources failed to search.`}
+                </AppText>
+              )}
+            </View>
+          )}
         <View style={{height: 64 + floatingTabBarInset}} />
       </ScrollView>
     </ScreenSafeArea>

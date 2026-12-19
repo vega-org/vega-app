@@ -1,3 +1,4 @@
+import CupertinoSettingsRow from './SettingsRow.ios';
 import {SettingsSearchAnchor} from './SettingsSearchTarget';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {ReactNode} from 'react';
@@ -184,59 +185,64 @@ const TVSettingsRow = React.forwardRef<View, SettingsRowProps>(({
   );
 });
 
-const MobileSettingsRow = React.forwardRef<View, SettingsRowProps>(({
-  title,
-  description,
-  icon,
-  onPress,
-  trailing,
-  divider = true,
-}: SettingsRowProps, ref) => {
-  const colors = useM3Colors();
+const MobileSettingsRow = React.forwardRef<View, SettingsRowProps>(
+  (
+    {
+      title,
+      description,
+      icon,
+      onPress,
+      trailing,
+      divider = true,
+    }: SettingsRowProps,
+    ref,
+  ) => {
+    const colors = useM3Colors();
 
-  if (!onPress) {
+    if (!onPress) {
+      return (
+        <SettingsRowContent
+          title={title}
+          description={description}
+          icon={icon}
+          trailing={trailing}
+          divider={divider}
+          isFocused={false}
+          showChevron={false}
+          colors={colors}
+        />
+      );
+    }
+
     return (
-      <SettingsRowContent
-        title={title}
-        description={description}
-        icon={icon}
-        trailing={trailing}
-        divider={divider}
-        isFocused={false}
-        showChevron={false}
-        colors={colors}
-      />
+      <Pressable
+        ref={ref as any}
+        accessibilityRole="button"
+        onPress={onPress}
+        // Ripple keeps playing after a quick tap, unlike a pressed-state
+        // opacity change that flips back before it can be seen.
+        android_ripple={{color: rippleColor(colors.onSurface)}}
+        style={({pressed}) => ({
+          backgroundColor:
+            pressed && Platform.OS !== 'android'
+              ? colors.surfaceContainerHighest
+              : 'transparent',
+        })}>
+        <SettingsRowContent
+          title={title}
+          description={description}
+          icon={icon}
+          trailing={trailing}
+          divider={divider}
+          isFocused={false}
+          showChevron={true}
+          colors={colors}
+        />
+      </Pressable>
     );
-  }
-
-  return (
-    <Pressable
-      ref={ref as any}
-      accessibilityRole="button"
-      onPress={onPress}
-      // Ripple keeps playing after a quick tap, unlike a pressed-state
-      // opacity change that flips back before it can be seen.
-      android_ripple={{color: rippleColor(colors.onSurface)}}
-      style={({pressed}) => ({
-        backgroundColor:
-          pressed && Platform.OS !== 'android'
-            ? colors.surfaceContainerHighest
-            : 'transparent',
-      })}>
-      <SettingsRowContent
-        title={title}
-        description={description}
-        icon={icon}
-        trailing={trailing}
-        divider={divider}
-        isFocused={false}
-        showChevron={true}
-        colors={colors}
-      />
-    </Pressable>
-  );
-});
+  },
+);
 
 const SettingsRow = React.memo(isTV ? TVSettingsRow : MobileSettingsRow);
 
-export default SettingsRow;
+export default isTV ? SettingsRow : CupertinoSettingsRow;

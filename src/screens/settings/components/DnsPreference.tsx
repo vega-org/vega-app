@@ -2,7 +2,6 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, { useEffect, useState } from 'react';
 import {
   Pressable,
-  Switch,
   ToastAndroid,
   TouchableOpacity,
   View,
@@ -32,7 +31,7 @@ import {
 import { useM3Colors } from '../../../theme/M3PaletteContext';
 import AppText from '../../../components/ui/Text';
 import DropdownField from '../../../components/ui/DropdownField';
-import {getSwitchColors} from '../../../components/ui/switchColors';
+import BitChordSwitch from '../../../components/ui/BitChordSwitch';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {TVFocusable} from '../../../components/tv';
 import {findNodeHandle} from 'react-native';
@@ -422,16 +421,7 @@ const DnsPreference = () => {
             </AppText>
           </View>
         </View>
-        <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-          <Switch
-            accessibilityLabel="Cloudflare WARP Mode"
-            value={warpEnabled}
-            disabled={isTV}
-            focusable={false}
-            importantForAccessibility="no"
-            {...getSwitchColors(colors, warpEnabled)}
-          />
-        </View>
+        <BitChordSwitch value={warpEnabled} />
       </TVFocusable>
 
       <NetworkSectionDivider color={colors.outlineVariant} />
@@ -493,16 +483,7 @@ const DnsPreference = () => {
               </AppText>
             </View>
           </View>
-          <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-            <Switch
-              accessibilityLabel="Route torrents via WARP"
-              value={torrentRouteViaWarp}
-              disabled={isTV}
-              focusable={false}
-              importantForAccessibility="no"
-              {...getSwitchColors(colors, torrentRouteViaWarp)}
-            />
-          </View>
+          <BitChordSwitch value={torrentRouteViaWarp} />
         </TVFocusable>
       </SettingsSearchAnchor>
 
@@ -565,16 +546,7 @@ const DnsPreference = () => {
               </AppText>
             </View>
           </View>
-          <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-            <Switch
-              accessibilityLabel="Torrent WARP kill switch"
-              value={torrentWarpKillSwitch}
-              disabled={isTV}
-              focusable={false}
-              importantForAccessibility="no"
-              {...getSwitchColors(colors, torrentWarpKillSwitch)}
-            />
-          </View>
+          <BitChordSwitch value={torrentWarpKillSwitch} />
         </TVFocusable>
       </SettingsSearchAnchor>
 
@@ -651,16 +623,7 @@ const DnsPreference = () => {
               </AppText>
             </View>
           </View>
-          <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-            <Switch
-              accessibilityLabel="ByeDPI Anti-DPI Mode"
-              value={byeDpiEnabled}
-              disabled={isTV}
-              focusable={false}
-              importantForAccessibility="no"
-              {...getSwitchColors(colors, byeDpiEnabled)}
-            />
-          </View>
+          <BitChordSwitch value={byeDpiEnabled} />
         </TVFocusable>
 
         {/* Optional Args Editor Toggle & Config */}
@@ -996,16 +959,7 @@ const DnsPreference = () => {
                 </AppText>
               </View>
             </View>
-            <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
-              <Switch
-                accessibilityLabel={item.label}
-                value={item.value}
-                disabled={isTV}
-                focusable={false}
-                importantForAccessibility="no"
-                {...getSwitchColors(colors, item.value)}
-              />
-            </View>
+            <BitChordSwitch value={item.value} />
           </TVFocusable>
         </React.Fragment>
       ))}

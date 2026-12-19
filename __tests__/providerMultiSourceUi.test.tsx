@@ -528,9 +528,9 @@ describe('SourcePickerModal checkboxes, ProviderCard sourceLabel, and Extensions
     const {FlatList, ScrollView} = require('react-native');
     const flatList = tree.root.findByType(FlatList);
     expect(flatList.props.data.map((p: ProviderExtension) => `${p.source.author}:${p.value}`)).toEqual([
+      'source-b:gone', // Installed plugins precede the rest of the catalog.
       'source-a:shared',
       'source-b:shared',
-      'source-b:gone',
     ]);
     const innerScroll = flatList.findByType(ScrollView);
     await act(async () => {
@@ -544,19 +544,22 @@ describe('SourcePickerModal checkboxes, ProviderCard sourceLabel, and Extensions
         typeof node.props?.onActivate === 'function',
     );
     expect(cards.map(c => c.props.itemKey)).toEqual([
+      'source-b:gone', // Installed plugins precede the rest of the catalog.
       'source-a:shared',
       'source-b:shared',
-      'source-b:gone',
     ]);
-    expect(cards[0].props.sourceLabel).toBe('Alpha Repo');
-    expect(cards[1].props.sourceLabel).toBe('Beta Repo');
-    expect(cards[2].props.deprecated).toBe(true);
+    expect(cards[1].props.sourceLabel).toBe('Alpha Repo');
+    expect(cards[2].props.sourceLabel).toBe('Beta Repo');
+    expect(cards[0].props.deprecated).toBe(true);
     expect(
       tree.root.findByProps({testID: 'provider-deprecated-source-b:gone'}),
     ).toBeDefined();
     expect(collectNodeText(tree.root)).toContain('Alpha Repo');
     expect(collectNodeText(tree.root)).toContain('Beta Repo');
 
+    await act(async () => {
+      tree.root.findByProps({accessibilityLabel: 'Manage plugin sources'}).props.onPress();
+    });
     // Refreshing all selected sources uses Promise.allSettled so healthy sources update even when one fails.
     mockFetchManifest.mockImplementation(async (source: ProviderSource) => {
       if (source.author === 'source-b') {

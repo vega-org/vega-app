@@ -1,6 +1,7 @@
 {
   "cli": {
-    "version": ">= 5.2.0"
+    "version": ">= 5.2.0",
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -16,12 +17,16 @@
     },
     "preview": {
       "env": {
-        "APP_VARIANT": "standalone"
+        "APP_VARIANT": "standalone",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "url.https://github.com/.insteadOf",
+        "GIT_CONFIG_VALUE_0": "ssh://git@github.com/",
+        "EAS_PROJECT_ID": "d0e1c44e-1ab4-45d5-b6fb-4968d7eb5172"
       },
       "distribution": "internal",
       "android": {
         "buildType": "apk",
-        "gradleCommand": ":app:assembleRelease"
+        "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a"
       }
     },
     "preview_tv": {

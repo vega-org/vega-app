@@ -10,7 +10,7 @@ const GRADLE_PROPERTIES = {
   // Bound the Kotlin daemon heap; it otherwise sizes to the host and adds up.
   'kotlin.daemon.jvmargs': '-Xmx1536m',
   // The source-built ARMv7 FFmpeg libraries are produced by the Linux build job.
-  'reactNativeArchitectures': process.platform === 'win32'
+  'reactNativeArchitectures': process.platform === 'win32' || process.env.EAS_BUILD_PROFILE === 'preview'
     ? 'arm64-v8a'
     : 'armeabi-v7a,arm64-v8a',
   'expo.useLegacyPackaging': 'true',

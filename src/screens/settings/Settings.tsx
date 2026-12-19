@@ -1,3 +1,4 @@
+import {RoundAction, SettingsChoices, screenHeading} from '../../components/ui/Cinema';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ScreenSafeArea from '../../components/ui/ScreenSafeArea';
 import ProviderAdultBadge from '../../components/ProviderAdultBadge';
@@ -10,6 +11,7 @@ import {
   Platform,
   TextInput,
   BackHandler,
+  TouchableOpacity,
 } from 'react-native';
 
 interface ProviderItemProps {
@@ -134,29 +136,24 @@ const MobileProviderItem = ({
   colors,
   onSelect,
 }: ProviderItemProps) => (
-  <View
+  <TouchableOpacity
+    activeOpacity={0.64}
+    accessibilityRole="button"
+    accessibilityState={{selected: isSelected}}
+    onPress={() => onSelect(item)}
     style={{
-      height: 84,
-      marginRight: 12,
-      width: 132,
+      flexDirection: 'row', alignItems: 'center', gap: 7,
+      paddingHorizontal: 16, height: 40, borderRadius: 20, marginRight: 6,
+      backgroundColor: isSelected ? colors.onBackground : colors.surfaceContainerHigh,
     }}>
-    <TVFocusable
-      onPress={() => onSelect(item)}
-      borderRadius={20}
-      style={{
-        flex: 1,
-        backgroundColor: isSelected ? colors.secondaryContainer : colors.surfaceContainerHigh,
-        borderColor: isSelected ? colors.primary : colors.outlineVariant,
-        borderRadius: 20,
-        borderWidth: isSelected ? 2 : 1,
-      }}>
-      <ProviderItemContent
-        item={item}
-        isSelected={isSelected}
-        colors={colors}
-      />
-    </TVFocusable>
-  </View>
+    <AppText numberOfLines={1} style={{
+      fontSize: 15, fontWeight: '600',
+      color: isSelected ? colors.background : colors.onBackground,
+    }}>
+      {item.display_name}
+    </AppText>
+    {item.adult === true && <ProviderAdultBadge />}
+  </TouchableOpacity>
 );
 
 const ProviderItem = React.memo(isTV ? TVProviderItem : MobileProviderItem);
@@ -372,7 +369,11 @@ const Settings = ({navigation}: Props) => {
   );
 
   return (
-    <ScreenSafeArea className="bg-m3-background" {...(Platform.OS === 'ios' && !isTV ? {edges: ['left', 'right'] as const} : {})}>
+    <ScreenSafeArea
+      className="bg-m3-background"
+      {...(Platform.OS === 'ios' && !isTV
+        ? {edges: ['left', 'right'] as const}
+        : {})}>
       <TVFocusGuide
         autoFocus={true}
         trapFocusRight={true}
@@ -390,19 +391,26 @@ const Settings = ({navigation}: Props) => {
           onScroll={handleTopBlurScroll}
           scrollEventThrottle={16}
           contentContainerStyle={{
-            paddingTop: 15 + (Platform.OS === 'ios' && !isTV ? top : 0),
-            paddingBottom: 24 + floatingTabBarInset,
+            paddingTop: (isTV ? 15 : 0) + (Platform.OS === 'ios' && !isTV ? top : 0),
+            paddingBottom: 36 + floatingTabBarInset,
             flexGrow: 1,
           }}>
-          <View className="p-5">
+          <View style={{padding: isTV ? 20 : 16}}>
             <AppText
               role="headlineLargeEmphasized"
-              className="mb-6 text-m3-on-background">
+              className="mb-6 text-m3-on-background"
+              style={isTV ? undefined : [screenHeading, {paddingTop: 46}]}>
               Settings
             </AppText>
 
             {isTV ? (
-              <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20}}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  marginBottom: 20,
+                }}>
                 <View style={{flex: 1}}>
                   <SearchField
                     ref={searchFieldRef}
@@ -431,7 +439,11 @@ const Settings = ({navigation}: Props) => {
                       justifyContent: 'center',
                       width: 48,
                     }}>
-                    <MaterialIcons name="close" size={22} color={colors.onSurfaceVariant} />
+                    <MaterialIcons
+                      name="close"
+                      size={22}
+                      color={colors.onSurfaceVariant}
+                    />
                   </TVFocusable>
                 )}
               </View>
@@ -486,7 +498,9 @@ const Settings = ({navigation}: Props) => {
                   ))}
                 </SettingsSection>
               ) : (
-                <AppText role="bodyMedium" style={{color: colors.onSurfaceVariant}}>
+                <AppText
+                  role="bodyMedium"
+                  style={{color: colors.onSurfaceVariant}}>
                   No matching settings
                 </AppText>
               )
@@ -529,9 +543,9 @@ const Settings = ({navigation}: Props) => {
                   </AppText>
                   <View
                     style={{
-                      backgroundColor: colors.surfaceContainerLow,
-                      borderRadius: 24,
-                      height: 116,
+                      backgroundColor: isTV ? colors.surfaceContainerLow : 'transparent',
+                      borderRadius: isTV ? 24 : 0,
+                      height: isTV ? 116 : 44,
                       justifyContent: 'center',
                     }}>
                     <ScrollView
@@ -543,9 +557,10 @@ const Settings = ({navigation}: Props) => {
                       style={{flexGrow: 0}}
                       contentContainerStyle={{
                         alignItems: 'center',
-                        paddingHorizontal: 10,
+                        paddingHorizontal: isTV ? 10 : 0,
                       }}>
-                      <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                      <View
+                        style={{flexDirection: 'row', alignItems: 'center'}}>
                         {providersList}
                       </View>
                       {installedProviders.length === 0 && (
@@ -558,18 +573,6 @@ const Settings = ({navigation}: Props) => {
                     </ScrollView>
                   </View>
                 </View>
-                <SettingsSection title="Provider tools">
-                  <SettingsRow
-                    ref={providerManagerRowRef}
-                    hasTVPreferredFocus={isTV && installedProviders.length === 0}
-                    title="Provider Manager"
-                    description="Install, update, and test provider extensions"
-                    icon="puzzle-outline"
-                    divider={false}
-                    onPress={() => navigation.navigate('Extensions')}
-                  />
-                </SettingsSection>
-
                 {hiddenTabs.length > 0 && (
                   <SettingsSection title="Navigation">
                     {hiddenTabs.map((tabId, index) => {
@@ -597,71 +600,176 @@ const Settings = ({navigation}: Props) => {
                     onPress={() => navigation.navigate('DiscordPresence')}
                   />
                 </SettingsSection>
+                {!isTV ? (
+                  <>
+                    <SettingsChoices
+                      rows={[
+                        {
+                          label: 'Downloads',
+                          glyph: 'downloadSetting',
+                          icon: 'download-circle-outline',
+                          open: () => navigation.navigate('DownloadsStack'),
+                        },
+                        {
+                          label: 'Playback',
+                          glyph: 'playback',
+                          icon: 'play-circle-outline',
+                          open: () => navigation.navigate('PlayerSettings'),
+                        },
+                        {
+                          label: 'Content Preferences',
+                          glyph: 'preferences',
+                          icon: 'tune-variant',
+                          open: () => navigation.navigate('Preferences'),
+                        },
+                        {
+                          label: 'Appearance',
+                          glyph: 'appearance',
+                          icon: 'brush',
+                          open: () => navigation.navigate('Appearance'),
+                        },
+                        {
+                          label: 'Provider Manager',
+                          glyph: 'providers',
+                          icon: 'puzzle-outline',
+                          open: () => navigation.navigate('Extensions'),
+                        },
+                        {
+                          label: 'Subtitles',
+                          glyph: 'subtitles',
+                          icon: 'subtitles-outline',
+                          open: () =>
+                            navigation.navigate('SubTitlesPreferences'),
+                        },
+                        {
+                          label: 'Followed shows',
+                          glyph: 'follow',
+                          icon: 'bell-outline',
+                          open: () => navigation.navigate('FollowedShows'),
+                        },
+                        {
+                          label: 'Storage and Backup',
+                          glyph: 'data',
+                          icon: 'database-outline',
+                          open: () => navigation.navigate('DataManagement'),
+                        },
+                        {
+                          label: isPlayStore ? 'About Vega' : 'About & updates',
+                          glyph: 'about',
+                          icon: 'information-outline',
+                          open: () => navigation.navigate('About'),
+                        },
+                      ]}
+                    />
+                    <SettingsSection title="Network">
+                      {networkReady ? (
+                        <DnsPreference />
+                      ) : (
+                        <View style={{height: 52}} />
+                      )}
+                    </SettingsSection>
+                    <GitHubStarButton primary={colors.primary} />
+                  </>
+                ) : (
+                  <>
+                    <SettingsSection title="Provider tools">
+                      <SettingsRow
+                        ref={providerManagerRowRef}
+                        hasTVPreferredFocus={
+                          isTV && installedProviders.length === 0
+                        }
+                        title="Provider Manager"
+                        description="Install, update, and test provider extensions"
+                        icon="puzzle-outline"
+                        divider={false}
+                        onPress={() => navigation.navigate('Extensions')}
+                      />
+                    </SettingsSection>
 
-                <SettingsSection title="Updates">
-                  <SettingsRow
-                    title="Followed shows"
-                    description={followedShowsDescription}
-                    icon="bell-outline"
-                    divider={false}
-                    onPress={() => navigation.navigate('FollowedShows')}
-                  />
-                </SettingsSection>
+                    <SettingsSection title="Network">
+                      {networkReady ? (
+                        <DnsPreference />
+                      ) : (
+                        <View style={{height: 520}} />
+                      )}
+                    </SettingsSection>
 
-                <SettingsSection title="Network">
-                  {networkReady ? (
-                    <DnsPreference />
-                  ) : (
-                    <View style={{height: 520}} />
-                  )}
-                </SettingsSection>
+                    <SettingsSection title="Updates">
+                      <SettingsRow
+                        title="Followed shows"
+                        description={followedShowsDescription}
+                        icon="bell-outline"
+                        divider={false}
+                        onPress={() => navigation.navigate('FollowedShows')}
+                      />
+                    </SettingsSection>
 
-                <SettingsSection title="Options">
-                  <SettingsRow
-                    title="Appearance"
-                    description="Theme mode, background, colors, and layout"
-                    icon="palette-outline"
-                    onPress={() => navigation.navigate('Appearance')}
-                  />
-                  <SettingsRow
-                    title="Player settings"
-                    description="Playback controls, subtitles, and gestures"
-                    icon="play-circle-outline"
-                    onPress={() => navigation.navigate('PlayerSettings')}
-                  />
-                  <SettingsRow
-                    title="Preferences"
-                    description="Downloads, search, and app behavior"
-                    icon="tune-variant"
-                    divider={false}
-                    onPress={() => navigation.navigate('Preferences')}
-                  />
-                </SettingsSection>
+                    <SettingsSection title="Options">
+                      <SettingsRow
+                        title="Appearance"
+                        description="Theme mode, background, colors, and layout"
+                        icon="palette-outline"
+                        onPress={() => navigation.navigate('Appearance')}
+                      />
+                      <SettingsRow
+                        title="Player settings"
+                        description="Playback controls, subtitles, and gestures"
+                        icon="play-circle-outline"
+                        onPress={() => navigation.navigate('PlayerSettings')}
+                      />
+                      <SettingsRow
+                        title="Preferences"
+                        description="Downloads, search, and app behavior"
+                        icon="tune-variant"
+                        divider={false}
+                        onPress={() => navigation.navigate('Preferences')}
+                      />
+                    </SettingsSection>
 
-                <SettingsSection title="Data Management">
-                  <SettingsRow
-                    title="Data management"
-                    description="Backups, cache, watch progress, and sync"
-                    icon="database-outline"
-                    divider={false}
-                    onPress={() => navigation.navigate('DataManagement')}
-                  />
-                </SettingsSection>
+                    <SettingsSection title="Data Management">
+                      <SettingsRow
+                        title="Data management"
+                        description="Backups, cache, watch progress, and sync"
+                        icon="database-outline"
+                        divider={false}
+                        onPress={() => navigation.navigate('DataManagement')}
+                      />
+                    </SettingsSection>
 
-                <SettingsSection title="Vega">
-                  <SettingsRow
-                    title={isPlayStore ? 'About Vega' : 'About & updates'}
-                    description={isPlayStore ? 'Version and app details' : 'Version, updates, and diagnostics'}
-                    icon="information-outline"
-                    onPress={() => navigation.navigate('About')}
-                  />
-                  <GitHubStarButton primary={colors.primary} />
-                </SettingsSection>
+                    <SettingsSection title="Vega">
+                      <SettingsRow
+                        title={isPlayStore ? 'About Vega' : 'About & updates'}
+                        description={
+                          isPlayStore
+                            ? 'Version and app details'
+                            : 'Version, updates, and diagnostics'
+                        }
+                        icon="information-outline"
+                        onPress={() => navigation.navigate('About')}
+                      />
+                      <GitHubStarButton primary={colors.primary} />
+                    </SettingsSection>
+                  </>
+                )}
               </>
             )}
           </View>
         </ScrollView>
         {blurElement}
+        {!isTV && (
+          <View style={{position: 'absolute', left: 14, top: Platform.OS === 'ios' ? top + 2 : 2, zIndex: 12}}>
+            <RoundAction
+              solid
+              icon="chevron-left"
+              label="Back"
+              size={48}
+              onPress={() => {
+                if (navigation.canGoBack()) navigation.goBack();
+                else tabNavigation.navigate('HomeStack');
+              }}
+            />
+          </View>
+        )}
       </TVFocusGuide>
     </ScreenSafeArea>
   );

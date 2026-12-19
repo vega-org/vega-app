@@ -356,6 +356,8 @@ it('renders a floating transparent overlay in Glass mode and a docked bar in Mat
     tree = renderer.create(<StreamingTabBar {...glassProps} blurTarget={blurTarget} />);
   });
 
+  expect(findGlassTabBar(tree).props.items.map((item: {key: string}) => item.key))
+    .toEqual(FIVE_ROUTES.filter(r => r.name !== 'SettingsStack').map(r => r.key));
   const rootView = tree.root.findAllByType(View)[0];
   const glassStyle = StyleSheet.flatten(rootView.props.style);
   expect(rootView.props.pointerEvents).toBe('box-none');
@@ -496,9 +498,9 @@ it('handles direct taps and cancelled drags safely', () => {
     barView.props.onLayout({nativeEvent: {layout: {width: 408}}});
   });
 
-  // Tap on tab 3 ("Downloads", center x = 4 + 3.5 * 80 = 284)
+  // Tap on tab 3 ("Downloads", center x = 4 + 3.5 * 100 = 354)
   act(() => {
-    latestTapBuilder.end({x: 284}, true);
+    latestTapBuilder.end({x: 354}, true);
   });
   expect(props.navigation.navigate).toHaveBeenCalledWith(
     'DownloadsStack',
@@ -506,7 +508,7 @@ it('handles direct taps and cancelled drags safely', () => {
   );
   expect(mockHapticTrigger).toHaveBeenCalledTimes(1);
 
-  // Cancelled drag moves to tab 4 then aborts without navigating
+  // Cancelled drag moves to the last tab then aborts without navigating
   act(() => {
     latestPanBuilder.begin();
     latestPanBuilder.start({x: 44});
@@ -987,14 +989,14 @@ it('syncs sibling TabBarOverlayOutlet from TabBarOverlayPublisher without remoun
       <View>
         <TabBarOverlayPublisher
           store={store}
-          tabBarProps={makeBottomTabProps(FIVE_ROUTES, 4)}
+          tabBarProps={makeBottomTabProps(FIVE_ROUTES, 3)}
         />
         <TabBarOverlayOutlet store={store} blurTarget={blurTarget} />
       </View>,
     );
   });
 
-  expect(findGlassTabBar(tree).props.selectedIndex).toBe(4);
+  expect(findGlassTabBar(tree).props.selectedIndex).toBe(3);
   expect(tree.root.findByType(BlurView)).toBe(initialBlurView);
   act(() => tree.unmount());
 });

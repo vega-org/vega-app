@@ -1241,6 +1241,13 @@ class RemotePlaybackManager {
     mainStorage.setBool(CAST_HLS_KEY, enabled);
   }
 
+  /** Display metadata only. Keep media URLs and headers inside the playback manager. */
+  getNowPlaying() {
+    if (!this.activePayload) return null;
+    const {title, subtitle, artwork} = this.activePayload;
+    return {title, subtitle, artwork};
+  }
+
   /** URL the receiver is playing, for copying. */
   getActiveStreamUrl(): string {
     return this.activePlayUrl;

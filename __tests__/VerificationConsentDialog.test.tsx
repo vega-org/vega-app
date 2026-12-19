@@ -1,7 +1,7 @@
 import {useWafStore} from '../src/lib/zustand/wafStore';
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
-import {Text} from 'react-native';
+import {Text, TouchableOpacity} from 'react-native';
 import VerificationConsentDialog from '../src/components/VerificationConsentDialog';
 import VerificationWindowPreference from '../src/screens/settings/components/VerificationWindowPreference';
 import {useVerificationConsentStore} from '../src/lib/zustand/verificationConsentStore';
@@ -23,7 +23,7 @@ jest.mock('../src/components/tv', () => ({TVFocusable: 'Button'}));
 
 let tree: renderer.ReactTestRenderer;
 const press = (label: string) => act(() => {
-  tree.root.findAllByType(TVFocusable).find(node => node.props.accessibilityLabel === label ||
+  [...tree.root.findAllByType(TVFocusable), ...tree.root.findAllByType(TouchableOpacity)].find(node => node.props.accessibilityLabel === label ||
     (node.props.accessibilityRole === 'radio' && node.props.accessibilityLabel.startsWith(label + '. ')))!.props.onPress();
 });
 beforeEach(() => {

@@ -1,3 +1,4 @@
+jest.mock('../src/components/ui/ChromeNative', () => ({ChromeNative: 'BitChordChrome'}));
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import {Modal} from 'react-native';
@@ -19,7 +20,6 @@ jest.mock(
 
 jest.mock('@expo/ui/jetpack-compose', () => ({
   Host: 'Host',
-  Switch: 'ExpoSwitch',
 }));
 
 jest.mock('../src/lib/storage/StorageService', () => {
@@ -168,10 +168,9 @@ it('keeps the review open after metadata failure and permits filename-only impor
     new Error('Metadata offline'),
   );
   await press('Import folder');
-  const nameSwitch = tree.root.findByType('ExpoSwitch' as any);
-  expect(nameSwitch.props.colors.checkedTrackColor).toBe('#abc');
-  expect(nameSwitch.props.colors.checkedThumbColor).toBe('#123');
-  await act(async () => nameSwitch.props.onCheckedChange(false));
+  expect(tree.root.findByType('BitChordChrome' as any).props.checked).toBe(true);
+  await press('Metadata names');
+  expect(tree.root.findByType('BitChordChrome' as any).props.checked).toBe(false);
   expect(
     tree.root.findAllByProps({accessibilityLabel: 'Skip folder'}),
   ).toHaveLength(0);
@@ -277,7 +276,7 @@ it('toggles metadata names with the TV remote while the nested native switch can
   })[0];
   const initial = row.props.accessibilityState.checked;
   expect(row.props.accessibilityRole).toBe('switch');
-  expect(tree.root.findByType('ExpoSwitch' as any).props.enabled).toBe(false);
+  expect(tree.root.findByType('BitChordChrome' as any).props.kind).toBe('switch');
   await press('Metadata names');
   expect(
     tree.root.findAllByProps({accessibilityLabel: 'Metadata names'})[0].props

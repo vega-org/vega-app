@@ -1,9 +1,18 @@
+import {CinemaActions, RoundAction} from '../../../components/ui/Cinema';
+
+import {Pressable, StyleSheet} from 'react-native';
 import {normalizeContentTags} from '../../../lib/contentTags';
 import {fitArtworkSize} from '../../../lib/artworkLayout';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useEffect, useMemo, useState} from 'react';
-import {Image, Linking, View, findNodeHandle, useWindowDimensions} from 'react-native';
+import {
+  Image,
+  Linking,
+  View,
+  findNodeHandle,
+  useWindowDimensions,
+} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
 import type {ResolvedAmbientBackdrop} from '../../../theme/ambientPalette';
@@ -26,14 +35,16 @@ export const shouldShowSearchInOverview = ({
 }): boolean => {
   // Save is always shown; move Search to the menu only when 3+ other actions fit on the page.
   const nonSearchActionCount =
-    1 +
-    (hasFollow ? 1 : 0) +
-    (hasWeb ? 1 : 0) +
-    (hasExploreOrTrailer ? 1 : 0);
+    1 + (hasFollow ? 1 : 0) + (hasWeb ? 1 : 0) + (hasExploreOrTrailer ? 1 : 0);
   return nonSearchActionCount < 3;
 };
 
 interface ContentOverviewProps {
+  artwork?: string;
+  onViewSources?: () => void;
+  sourceLabel?: string;
+  onPlayEpisode?: () => void;
+  onDownloadEpisodes?: () => void;
   ambientBackdrop?: ResolvedAmbientBackdrop | null;
   /** Sharp artwork fitted at its original ratio over the blurred backdrop. */
   headerPoster?: string;
@@ -92,7 +103,8 @@ const HeaderIconButton = ({
       onFocus={() => {
         if (isTV && focusRef?.current) {
           const handle = findNodeHandle(focusRef.current);
-          if (handle) useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
+          if (handle)
+            useTVNavigationStore.getState().setActiveScreenFocusHandle(handle);
         }
       }}
       hasTVPreferredFocus={isTV && preferredFocus}
@@ -187,6 +199,11 @@ const CompactChip = ({label}: {label: string}) => {
 };
 
 const ContentOverview = ({
+  artwork,
+  onViewSources,
+  sourceLabel,
+  onPlayEpisode,
+  onDownloadEpisodes,
   ambientBackdrop,
   headerPoster,
   headerPosterAspectRatio,
@@ -223,13 +240,21 @@ const ContentOverview = ({
   const insets = useSafeAreaInsets();
   const {width: screenWidth, height: viewportHeight} = useWindowDimensions();
   const artworkTop = (isTV ? 42 : insets.top + 12) + 8;
-  const artworkSize = fitArtworkSize(headerPosterAspectRatio ?? 2 / 3, screenWidth - 48, 340 - artworkTop - 20);
+  const artworkSize = fitArtworkSize(
+    headerPosterAspectRatio ?? 2 / 3,
+    screenWidth - 48,
+    340 - artworkTop - 20,
+  );
   const colors = useM3Colors();
   const [logoFailed, setLogoFailed] = useState(false);
   const metadata = useMemo(
     () =>
-      normalizeContentTags([year, runtime, ...(genres ?? []), ...(tags ?? [])])
-        .slice(0, 6),
+      normalizeContentTags([
+        year,
+        runtime,
+        ...(genres ?? []),
+        ...(tags ?? []),
+      ]).slice(0, 6),
     [genres, runtime, tags, year],
   );
   const normalizedRating = rating?.replace(/\s*\/\s*10$/i, '').trim();
@@ -245,6 +270,224 @@ const ContentOverview = ({
   useEffect(() => {
     setLogoFailed(false);
   }, [logo]);
+
+  if (!isTV) {
+    const base = ambientBackdrop?.baseColor || '#101316';
+    const series = !!onPlayEpisode;
+    const h = Math.min(776, Math.max(480, viewportHeight * 0.765));
+    const actionWidth = Math.min(346, screenWidth * 0.678);
+    const actionHeight = Math.min(54, Math.max(44, screenWidth * 0.125));
+    const detail = [year, runtime, normalizedRating && '★ ' + normalizedRating]
+      .filter(Boolean)
+      .join('  ·  ');
+    const visibleTags = metadata
+      .filter(value => value !== year && value !== runtime)
+      .slice(0, 3);
+    return (
+      <View
+        style={{
+          backgroundColor: base,
+          minHeight: h,
+          justifyContent: 'flex-end',
+        }}>
+        {!!artwork && (
+          <Image
+            source={{uri: artwork}}
+            style={{...StyleSheet.absoluteFill, height: h * 0.82}}
+            resizeMode="cover"
+            resizeMethod="resize"
+          />
+        )}
+        <LinearGradient
+          colors={['#0004', 'transparent', '#0003', base, base]}
+          locations={[0, 0.2, 0.4, 0.81, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          style={{
+            paddingHorizontal: 20,
+            paddingTop: insets.top + 100,
+            paddingBottom: 16,
+          }}>
+          <View style={{alignItems: 'center'}}>
+            {!!providerName && (
+              <View
+                style={{
+                  paddingHorizontal: 9,
+                  paddingVertical: 4,
+                  borderWidth: 0.8,
+                  borderColor: '#ffffff48',
+                  backgroundColor: '#2C2C2E',
+                  borderRadius: 9,
+                  marginBottom: 10,
+                }}>
+                <AppText
+                  numberOfLines={1}
+                  style={{color: 'white', fontSize: 13, fontWeight: '600'}}>
+                  {providerName}
+                </AppText>
+              </View>
+            )}
+            {logo && !logoFailed ? (
+              <Image
+                source={{uri: logo}}
+                onError={() => setLogoFailed(true)}
+                resizeMode="contain"
+                style={{width: '86%', height: 60, tintColor: '#fff'}}
+              />
+            ) : (
+              <AppText
+                numberOfLines={2}
+                adjustsFontSizeToFit
+                style={{
+                  color: 'white',
+                  fontSize: 42,
+                  lineHeight: 48,
+                  fontWeight: '900',
+                  letterSpacing: -1.5,
+                  textAlign: 'center',
+                }}>
+                {title}
+              </AppText>
+            )}
+            <AppText
+              numberOfLines={1}
+              style={{color: '#E3E3E7', fontSize: 15, marginTop: 8}}>
+              {[
+                sourceLabel === 'View Episodes' ? 'TV Show' : 'Movie',
+                ...visibleTags,
+              ].join(' · ')}
+            </AppText>
+            {series && onViewSources ? (
+              <View style={{width: actionWidth, marginTop: 25, gap: 12}}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onPlayEpisode}
+                  style={{
+                    height: actionHeight,
+                    borderRadius: 36,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: 'white',
+                  }}>
+                  <AppText
+                    style={{color: 'black', fontSize: 17, fontWeight: '700'}}>
+                    Play Episode
+                  </AppText>
+                </Pressable>
+                <View
+                  style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={onDownloadEpisodes}
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      justifyContent: 'center',
+                      backgroundColor: '#39393C',
+                      height: actionHeight,
+                      borderRadius: 36,
+                      paddingHorizontal: 9,
+                    }}>
+                    <MaterialCommunityIcons
+                      name="arrow-down-circle-outline"
+                      size={19}
+                      color="white"
+                    />
+                    <AppText
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={{
+                        color: 'white',
+                        fontSize: 16,
+                        fontWeight: '600',
+                        flexShrink: 1,
+                      }}>
+                      Download Episodes
+                    </AppText>
+                  </Pressable>
+                  <RoundAction
+                    size={actionHeight}
+                    label={inLibrary ? 'Saved to Library' : 'Add to Library'}
+                    icon={inLibrary ? 'check' : 'plus'}
+                    onPress={onToggleLibrary}
+                  />
+                </View>
+              </View>
+            ) : onViewSources ? (
+              <CinemaActions
+                label={sourceLabel || 'View Sources'}
+                onPress={onViewSources}
+                saved={inLibrary}
+                onSave={onToggleLibrary}
+              />
+            ) : (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  marginTop: 12,
+                }}>
+                {onFollowShow && (
+                  <InfoAction
+                    icon={isFollowing ? 'bell-ring' : 'bell-plus-outline'}
+                    label={isFollowing ? 'Following' : 'Follow'}
+                    onPress={onFollowShow}
+                  />
+                )}
+                {showSearchInline && onSearchTitle && (
+                  <InfoAction
+                    icon="magnify"
+                    label="Search"
+                    onPress={onSearchTitle}
+                  />
+                )}
+                {onOpenWeb && (
+                  <InfoAction icon="web" label="Web" onPress={onOpenWeb} />
+                )}
+                {onOpenStory ? (
+                  <InfoAction
+                    icon="book-open-page-variant-outline"
+                    label="Explore"
+                    onPress={onOpenStory}
+                  />
+                ) : trimmedTrailerUrl ? (
+                  <InfoAction
+                    icon="movie-play-outline"
+                    label="Trailer"
+                    onPress={() => Linking.openURL(trimmedTrailerUrl)}
+                  />
+                ) : null}
+                <InfoAction
+                  icon={inLibrary ? 'bookmark-check' : 'bookmark-plus-outline'}
+                  label={inLibrary ? 'Saved' : 'Save'}
+                  onPress={onToggleLibrary}
+                />
+              </View>
+            )}
+          </View>
+          <View style={{marginTop: 20}}>
+            {synopsisLoading ? (
+              <SkeletonLoader show height={34} width="100%" />
+            ) : (
+              <SynopsisText
+                synopsis={synopsis}
+                expanded={readMore}
+                onToggle={onToggleSynopsis}
+              />
+            )}
+            {!!detail && (
+              <AppText style={{fontSize: 15, color: '#C7C7CC', marginTop: 9}}>
+                {detail}
+              </AppText>
+            )}
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View>
@@ -305,8 +548,19 @@ const ContentOverview = ({
         ) : null}
 
         {onOpenMenu && (
-          <View style={{position: 'absolute', right: 18, top: isTV ? 42 : insets.top + 12, zIndex: 2}}>
-            <HeaderIconButton icon="dots-vertical" label="More options" onPress={onOpenMenu} preferredFocus={false} />
+          <View
+            style={{
+              position: 'absolute',
+              right: 18,
+              top: isTV ? 42 : insets.top + 12,
+              zIndex: 2,
+            }}>
+            <HeaderIconButton
+              icon="dots-vertical"
+              label="More options"
+              onPress={onOpenMenu}
+              preferredFocus={false}
+            />
           </View>
         )}
         <View

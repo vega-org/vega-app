@@ -1,3 +1,5 @@
+import {RoundAction} from '../../components/ui/Cinema';
+import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 import ImportedFileDetails from './components/ImportedFileDetails';
 import DetailsHero from './components/DetailsHero';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -29,9 +31,7 @@ import {
 } from '../../lib/storage';
 import {isWatched} from '../../lib/player/upNext';
 import {formatDownloadBytes} from '../../lib/downloadFormatting';
-import {
-  groupCompletedDownloads,
-} from '../../lib/downloadLibrary';
+import {groupCompletedDownloads} from '../../lib/downloadLibrary';
 import type {DownloadItem} from '../../lib/zustand/downloadsStore';
 import useDownloadsStore, {
   selectCompletedDownloads,
@@ -53,6 +53,7 @@ const getSeasonTitle = (item: DownloadItem): string =>
   item.seasonTitle || 'Downloaded';
 
 const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
+  const topInset = React.useContext(SafeAreaInsetsContext)?.top ?? 0;
   const playerReturnFocusRef = useRef<View | null>(null);
   const restorePlayerFocusRef = useRef(false);
   useFocusEffect(
@@ -105,8 +106,17 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
     },
     [progressVersion],
   );
-  const toggleSelection = (item: DownloadItem) => setSelectedIds(current => {const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next;});
-  const exitSelection = () => {setSelecting(false); setSelectedIds(new Set());};
+  const toggleSelection = (item: DownloadItem) =>
+    setSelectedIds(current => {
+      const next = new Set(current);
+      if (next.has(item.id)) next.delete(item.id);
+      else next.add(item.id);
+      return next;
+    });
+  const exitSelection = () => {
+    setSelecting(false);
+    setSelectedIds(new Set());
+  };
   const group = useMemo(
     () =>
       groupCompletedDownloads(completed).find(
@@ -155,7 +165,9 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
   useFocusEffect(
     useCallback(() => {
       const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (selecting) {exitSelection();} else navigation.goBack();
+        if (selecting) {
+          exitSelection();
+        } else navigation.goBack();
         return true;
       });
       return () => backSub.remove();
@@ -203,9 +215,7 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
       <View
         className="flex-1 items-center justify-center px-6"
         style={{backgroundColor: colors.background}}>
-        <Text
-          className="text-center"
-          style={{color: colors.onSurfaceVariant}}>
+        <Text className="text-center" style={{color: colors.onSurfaceVariant}}>
           This downloaded title is no longer available.
         </Text>
         <TVFocusable
@@ -237,9 +247,16 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
   );
 
   const playItem = async (item: DownloadItem) => {
-    const exists = await downloadOutputExists(item.filePath).catch(() => undefined);
+    const exists = await downloadOutputExists(item.filePath).catch(
+      () => undefined,
+    );
     if (exists === undefined) {
-      showAppDialog({title: 'Unable to check download', message: 'The download folder could not be accessed. Check its permission and try again.', actions: [{label: 'OK'}]});
+      showAppDialog({
+        title: 'Unable to check download',
+        message:
+          'The download folder could not be accessed. Check its permission and try again.',
+        actions: [{label: 'OK'}],
+      });
       return;
     }
     if (!exists) {
@@ -286,7 +303,11 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
       for (const item of targets) await deleteDownloadedItemAndSubtitles(item);
       exitSelection();
     } catch (error) {
-      showAppDialog({title: 'Could not delete all files', message: error instanceof Error ? error.message : String(error), actions: [{label: 'OK'}]});
+      showAppDialog({
+        title: 'Could not delete all files',
+        message: error instanceof Error ? error.message : String(error),
+        actions: [{label: 'OK'}],
+      });
     } finally {
       setDeletingId(null);
     }
@@ -299,41 +320,88 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
   const hasArtwork = !!(metadata.background || metadata.poster);
 
   return (
-    <TVFocusGuide autoFocus={true} trapFocusRight={true} style={{flex: 1, backgroundColor: colors.background}}>
-
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{paddingBottom: selecting ? 120 : 0}}>
-        <DetailsHero
-          title={group.title}
-          backgroundImage={backgroundImage}
-          posterLike={posterLike}
-          backdropReady={backdropReady}
-          hasArtwork={hasArtwork}
-          synopsis={metadata.synopsis}
-          subtitleRow={
-            <View className="mt-3 flex-row items-center">
-              <MaterialCommunityIcons
-                name="download-circle-outline"
-                size={18}
-                color={colors.primary}
-              />
-              <Text
-                className="ml-2 text-sm font-medium"
-                style={{color: colors.onSurfaceVariant}}>
-                {`${group.items.length} download${
-                  group.items.length === 1 ? '' : 's'
-                }`}
-                {'  '}·{'  '}
-                {formatDownloadBytes(totalBytes)}
-              </Text>
-            </View>
-          }
-          onBack={() => navigation.goBack()}
-        />
+    <TVFocusGuide
+      autoFocus={true}
+      trapFocusRight={true}
+      style={{flex: 1, backgroundColor: colors.background}}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{paddingBottom: selecting ? 120 : 0}}>
+        {!isTV ? (
+          <View
+            style={{
+              paddingTop: topInset + 8,
+              paddingHorizontal: 20,
+              paddingBottom: 9,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}>
+            <RoundAction
+              solid
+              icon="arrow-left"
+              label="Back"
+              onPress={() => navigation.goBack()}
+            />
+            <Text
+              numberOfLines={1}
+              style={{
+                color: colors.onBackground,
+                fontSize: 17,
+                fontWeight: '600',
+                textAlign: 'center',
+                flex: 1,
+              }}>
+              {group.title}
+            </Text>
+            <RoundAction
+              solid
+              icon={selecting ? 'check' : 'pencil'}
+              label={selecting ? 'Done' : 'Select episodes'}
+              onPress={() => (selecting ? exitSelection() : setSelecting(true))}
+            />
+          </View>
+        ) : (
+          <DetailsHero
+            title={group.title}
+            backgroundImage={backgroundImage}
+            posterLike={posterLike}
+            backdropReady={backdropReady}
+            hasArtwork={hasArtwork}
+            synopsis={metadata.synopsis}
+            subtitleRow={
+              <View className="mt-3 flex-row items-center">
+                <MaterialCommunityIcons
+                  name="download-circle-outline"
+                  size={18}
+                  color={colors.primary}
+                />
+                <Text
+                  className="ml-2 text-sm font-medium"
+                  style={{color: colors.onSurfaceVariant}}>
+                  {`${group.items.length} download${
+                    group.items.length === 1 ? '' : 's'
+                  }`}
+                  {'  '}·{'  '}
+                  {formatDownloadBytes(totalBytes)}
+                </Text>
+              </View>
+            }
+            onBack={() => navigation.goBack()}
+          />
+        )}
 
         <View
           className={`px-5 pb-6 ${metadata.synopsis ? '' : 'pt-3'}`}
-          style={{backgroundColor: colors.background}}>
-          {seasonOptions.length > 0 ? (
+          style={{
+            backgroundColor: colors.background,
+            ...(!isTV && {paddingHorizontal: 20}),
+          }}>
+          {!isTV && seasonOptions.length === 1 ? (
+            <Text style={{color: '#98989F', fontSize: 15, marginBottom: 4}}>
+              {selectedSeason}
+            </Text>
+          ) : seasonOptions.length > 0 ? (
             <DropdownField
               options={seasonOptions}
               value={seasonOptions.find(
@@ -355,11 +423,13 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
             />
           )}
 
-          <Text
-            className="mb-3 mt-7 text-xl font-bold"
-            style={{color: colors.onBackground}}>
-            Ready to watch
-          </Text>
+          {isTV && (
+            <Text
+              className="mb-3 mt-7 text-xl font-bold"
+              style={{color: colors.onBackground}}>
+              Ready to watch
+            </Text>
+          )}
           {items.length === 0 && searchText ? (
             <Text
               className="my-4 text-center text-sm"
@@ -377,7 +447,10 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
               selecting={selecting}
               selected={selectedIds.has(item.id)}
               onToggleSelection={toggleSelection}
-              onStartSelection={episode => {setSelecting(true); toggleSelection(episode);}}
+              onStartSelection={episode => {
+                setSelecting(true);
+                toggleSelection(episode);
+              }}
               onPlay={playItem}
               onBeforePlay={control => {
                 if (!isTV) return;
@@ -390,15 +463,55 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
         </View>
         <View className="h-16" />
       </ScrollView>
-      {selecting && <ManagedEpisodeSelectionBar count={selectedIds.size} busy={!!deletingId} allSelected={items.length > 0 && items.every(item => selectedIds.has(item.id))} onDone={exitSelection}
-        onSelectAll={() => setSelectedIds(current => {const next = new Set(current); const all = items.every(item => next.has(item.id)); for (const item of items) {if (all) next.delete(item.id); else next.add(item.id);} return next;})}
-        onInvertSelection={() => setSelectedIds(current => {const next = new Set(current); for (const item of items) {if (next.has(item.id)) next.delete(item.id); else next.add(item.id);} return next;})}
-        onDelete={() => setPendingDelete(group.items.filter(item => selectedIds.has(item.id)))} />}
+      {selecting && (
+        <ManagedEpisodeSelectionBar
+          count={selectedIds.size}
+          busy={!!deletingId}
+          allSelected={
+            items.length > 0 && items.every(item => selectedIds.has(item.id))
+          }
+          onDone={exitSelection}
+          onSelectAll={() =>
+            setSelectedIds(current => {
+              const next = new Set(current);
+              const all = items.every(item => next.has(item.id));
+              for (const item of items) {
+                if (all) next.delete(item.id);
+                else next.add(item.id);
+              }
+              return next;
+            })
+          }
+          onInvertSelection={() =>
+            setSelectedIds(current => {
+              const next = new Set(current);
+              for (const item of items) {
+                if (next.has(item.id)) next.delete(item.id);
+                else next.add(item.id);
+              }
+              return next;
+            })
+          }
+          onDelete={() =>
+            setPendingDelete(
+              group.items.filter(item => selectedIds.has(item.id)),
+            )
+          }
+        />
+      )}
       <AppDialog
         visible={pendingDelete.length > 0}
-        title={pendingDelete.length > 1 ? `Delete ${pendingDelete.length} downloads?` : "Delete download?"}
+        title={
+          pendingDelete.length > 1
+            ? `Delete ${pendingDelete.length} downloads?`
+            : 'Delete download?'
+        }
         message={`Remove ${
-          pendingDelete.length > 1 ? `${pendingDelete.length} downloaded episodes` : pendingDelete[0]?.episodeName || pendingDelete[0]?.title || 'this download'
+          pendingDelete.length > 1
+            ? `${pendingDelete.length} downloaded episodes`
+            : pendingDelete[0]?.episodeName ||
+              pendingDelete[0]?.title ||
+              'this download'
         } from your device?`}
         primary={primary}
         variant="warning"
@@ -421,7 +534,12 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
 };
 
 export default function DownloadedDetails(props: DownloadedDetailsProps) {
-  return props.route.params.localTitleId
-    ? <ImportedFileDetails id={props.route.params.localTitleId} onBack={() => props.navigation.goBack()} />
-    : <DownloadedFileDetails {...props} />;
+  return props.route.params.localTitleId ? (
+    <ImportedFileDetails
+      id={props.route.params.localTitleId}
+      onBack={() => props.navigation.goBack()}
+    />
+  ) : (
+    <DownloadedFileDetails {...props} />
+  );
 }

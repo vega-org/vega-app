@@ -9,6 +9,7 @@ module.exports = {
     'node_modules/(?!((jest-)?react-native|@react-native(-community|-tvos)?)/)',
   ],
   moduleNameMapper: {
+    '^@expo/vector-icons/Ionicons$': '<rootDir>/__mocks__/ionicons.js',
     '^expo-updates$': '<rootDir>/__mocks__/expo-updates.js',
     '^expo-modules-core$': '<rootDir>/__mocks__/expo-modules-core.js',
     '^expo-constants$': '<rootDir>/__mocks__/expo-constants.js',

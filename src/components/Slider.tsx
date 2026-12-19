@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import {useWindowDimensions, View} from 'react-native';
+import {Pressable, useWindowDimensions, View} from 'react-native';
 import {FlatList} from 'react-native-gesture-handler';
 import React, {
   memo,
@@ -49,19 +49,21 @@ const SliderSeparator = () => <View style={{width: 14}} />;
 const SliderPosterItem = memo(
   ({
     item,
+    rank,
     enableHoldPreview,
     onPressItem,
     onPreviewStart,
     onPreviewRelease,
   }: {
     item: Post;
+    rank?: number;
     enableHoldPreview: boolean;
     onPressItem: (item: Post) => void;
     onPreviewStart: (item: Post, preview: ResolvedPostPreview) => number;
     onPreviewRelease: (sessionId: number) => void;
   }) => {
     const ratio = parseAspectRatio(item.aspectRatio, 2 / 3);
-    const cardWidth = ratio > 1.2 ? 220 : ratio > 0.85 ? 150 : 124;
+    const cardWidth = ratio > 1.2 ? 220 : ratio > 0.85 ? 150 : isTV ? 124 : 100;
     const preview = useMemo(
       () => (enableHoldPreview ? resolvePostPreview(item) : null),
       [enableHoldPreview, item],
@@ -98,17 +100,38 @@ const SliderPosterItem = memo(
     );
 
     return (
-      <MediaPosterCard
-        title={item.title}
-        poster={item.image}
-        width={cardWidth}
-        aspectRatio={item.aspectRatio}
-        borderRadius={item.borderRadius}
-        cornerTag={item.cornerTag || item.tag}
-        onPress={handlePress}
-        onLongPress={preview ? handleLongPress : undefined}
-        onTouchRelease={preview ? handleTouchRelease : undefined}
-      />
+      <View>
+        <MediaPosterCard
+          title={item.title}
+          poster={item.image}
+          width={cardWidth}
+          aspectRatio={item.aspectRatio}
+          borderRadius={item.borderRadius ?? (isTV ? 18 : 14)}
+          cornerTag={rank == null ? item.cornerTag || item.tag : undefined}
+          onPress={handlePress}
+          onLongPress={preview ? handleLongPress : undefined}
+          onTouchRelease={preview ? handleTouchRelease : undefined}
+        />
+        {rank != null && (
+          <AppText
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: 8,
+              zIndex: 6,
+              elevation: 2,
+              top: 5,
+              fontSize: 28,
+              lineHeight: 34,
+              fontWeight: '800',
+              color: 'white',
+              textShadowColor: '#0007',
+              textShadowRadius: 4,
+            }}>
+            {rank}
+          </AppText>
+        )}
+      </View>
     );
   },
 );
@@ -250,8 +273,13 @@ const Slider = ({
   }, []);
 
   const renderItem = useCallback(
-    ({item}: {item: Post}) => (
+    ({item, index}: {item: Post; index: number}) => (
       <SliderPosterItem
+        rank={
+          !isTV && /^top\s*10\b/i.test(title) && index < 10
+            ? index + 1
+            : undefined
+        }
         item={item}
         enableHoldPreview={holdPreviewEnabled}
         onPressItem={handleItemPress}
@@ -260,6 +288,7 @@ const Slider = ({
       />
     ),
     [
+      title,
       handleItemPress,
       handlePreviewRelease,
       handlePreviewStart,
@@ -279,26 +308,90 @@ const Slider = ({
   return (
     <TVFocusGuide
       autoFocus={false}
-      style={{gap: 14, marginTop: 28, overflow: 'visible'}}>
-      <View
-        style={{
-          alignItems: 'center',
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          paddingHorizontal: 20,
-        }}>
-        <AppText
-          role="titleLargeEmphasized"
+      style={{
+        gap: isTV ? 14 : 8,
+        marginTop: isTV ? 28 : 18,
+        overflow: 'visible',
+      }}>
+      {!isTV ? (
+        <View style={{flexDirection: "row", alignItems: "center", paddingRight: 20}}>
+        <Pressable
+          disabled={filter === 'recent'}
+          accessibilityRole={filter === 'recent' ? 'header' : 'button'}
+          onPress={handleMorePress}
+          hitSlop={6}
           style={{
-            color: colors.onBackground,
+            flexDirection: 'row',
+            alignItems: 'center',
             flex: 1,
-            marginRight: 12,
-            minWidth: 0,
-          }}
-          numberOfLines={1}>
-          {title}
-        </AppText>
-        <View style={{alignItems: 'center', flexDirection: 'row', gap: 8, flexShrink: 0}}>
+            paddingHorizontal: 20,
+          }}>
+          <AppText
+            numberOfLines={1}
+            style={{
+              fontSize: 22,
+              lineHeight: 28,
+              fontWeight: '800',
+              letterSpacing: -0.5,
+              color: colors.onBackground,
+              flexShrink: 1,
+            }}>
+            {title}
+          </AppText>
+          {filter !== 'recent' && (
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={25}
+              color="#8E8E93"
+            />
+          )}
+        </Pressable>
+        {onPressFilter ? (
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel={`Filter ${title}`}
+              onPress={onPressFilter}
+              borderRadius={18}
+              focusScale={1.1}
+              focusBorderColor={focusBorderColor}
+              style={{
+                alignItems: 'center',
+                backgroundColor: hasActiveFilters
+                  ? colors.primaryContainer
+                  : colors.surfaceContainerHigh,
+                borderRadius: 18,
+                flexShrink: 0,
+                height: 36,
+                justifyContent: 'center',
+                width: 36,
+              }}>
+              <MaterialCommunityIcons
+                name="tune"
+                color={hasActiveFilters ? colors.onPrimaryContainer : colors.primary}
+                size={18}
+              />
+            </TVFocusable>
+          ) : null}
+        </View>
+      ) : (
+        <View
+          style={{
+            alignItems: 'center',
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            paddingHorizontal: 20,
+          }}>
+          <AppText
+            role="titleLargeEmphasized"
+            style={{
+              color: colors.onBackground,
+              flex: 1,
+              marginRight: 12,
+              minWidth: 0,
+            }}
+            numberOfLines={1}>
+            {title}
+          </AppText>
           {onPressFilter ? (
             <TVFocusable
               accessibilityRole="button"
@@ -326,53 +419,61 @@ const Slider = ({
             </TVFocusable>
           ) : null}
           {filter !== 'recent' && (
-          <TVFocusable
-            accessibilityRole="button"
-            accessibilityLabel={`See all ${title}`}
-            onPress={handleMorePress}
-            borderRadius={18}
-            focusScale={1.1}
-            focusBorderColor={focusBorderColor}
-            style={{
-              alignItems: 'center',
-              backgroundColor: colors.surfaceContainerHigh,
-              borderRadius: 18,
-              flexShrink: 0,
-              justifyContent: 'center',
-              minHeight: 36,
-              // The chevron glyph has ~6dp of empty space on its right, so
-              // less right padding makes both sides look even.
-              paddingLeft: 14,
-              paddingRight: 8,
-            }}>
-            <View
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel={`See all ${title}`}
+              onPress={handleMorePress}
+              borderRadius={18}
+              focusScale={1.1}
+              focusBorderColor={focusBorderColor}
               style={{
                 alignItems: 'center',
-                flexDirection: 'row',
-                flexWrap: 'nowrap',
-                height: 24,
+                backgroundColor: colors.surfaceContainerHigh,
+                borderRadius: 18,
+                flexShrink: 0,
                 justifyContent: 'center',
+                minHeight: 36,
+                // The chevron glyph has ~6dp of empty space on its right, so
+                // less right padding makes both sides look even.
+                paddingLeft: 14,
+                paddingRight: 8,
               }}>
-              <AppText
-                role="labelLargeEmphasized"
-                numberOfLines={1}
-                style={{color: colors.primary, marginRight: 2}}>
-                See all
-              </AppText>
-              <MaterialCommunityIcons
-                name="chevron-right"
-                color={colors.primary}
-                size={18}
-              />
-            </View>
-          </TVFocusable>
-        )}
+              <View
+                style={{
+                  alignItems: 'center',
+                  flexDirection: 'row',
+                  flexWrap: 'nowrap',
+                  height: 24,
+                  justifyContent: 'center',
+                }}>
+                <AppText
+                  role="labelLargeEmphasized"
+                  numberOfLines={1}
+                  style={{color: colors.primary, marginRight: 2}}>
+                  See all
+                </AppText>
+                <MaterialCommunityIcons
+                  name="chevron-right"
+                  color={colors.primary}
+                  size={18}
+                />
+              </View>
+            </TVFocusable>
+          )}
         </View>
-      </View>
+      )}
       {deferPosts ? (
         // One static placeholder instead of mounting animated skeletons and
         // native text/image cells for every incoming row in the same commit.
-        <View accessibilityLabel={title + ' loading'} style={{height: 243, marginHorizontal: 20, borderRadius: 18, backgroundColor: colors.surfaceContainerHigh}} />
+        <View
+          accessibilityLabel={title + ' loading'}
+          style={{
+            height: 243,
+            marginHorizontal: 20,
+            borderRadius: 18,
+            backgroundColor: colors.surfaceContainerHigh,
+          }}
+        />
       ) : isLoading ? (
         <View className="flex flex-row gap-2 overflow-hidden">
           {Array.from({length: skeletonCount}).map((_, index) => (
@@ -390,10 +491,17 @@ const Slider = ({
           scrollEnabled={!holdPreviewActive}
           key={isTV ? undefined : scrollKey}
           ref={listRef}
-          onScrollBeginDrag={() => { restoreOffset(); beginUIInteraction(interactionKey + ":drag"); }}
-          onScrollEndDrag={() => endUIInteraction(interactionKey + ":drag")}
-          onMomentumScrollBegin={() => beginUIInteraction(interactionKey + ":momentum")}
-          onMomentumScrollEnd={() => endUIInteraction(interactionKey + ":momentum")}
+          onScrollBeginDrag={() => {
+            restoreOffset();
+            beginUIInteraction(interactionKey + ':drag');
+          }}
+          onScrollEndDrag={() => endUIInteraction(interactionKey + ':drag')}
+          onMomentumScrollBegin={() =>
+            beginUIInteraction(interactionKey + ':momentum')
+          }
+          onMomentumScrollEnd={() =>
+            endUIInteraction(interactionKey + ':momentum')
+          }
           onContentSizeChange={restoreOffset}
           onScroll={
             isTV || !scrollKey
@@ -410,7 +518,7 @@ const Slider = ({
           horizontal
           style={{overflow: 'visible'}}
           contentContainerStyle={{
-            paddingVertical: 12,
+            paddingVertical: isTV ? 12 : 4,
             paddingHorizontal: 20,
             overflow: 'visible',
           }}

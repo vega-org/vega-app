@@ -106,7 +106,7 @@ export const useHomePageData = ({
   return {...query, catalog: catalogQuery.data ?? []};
 };
 
-export const HERO_COUNT = 4;
+export const HERO_COUNT = 8;
 const HERO_ROTATE_MS = 8000;
 // Extra wait after interactions settle before the other heroes load.
 const HERO_PREFETCH_DELAY_MS = 1000;

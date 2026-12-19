@@ -1,11 +1,8 @@
+import {PluginIcon} from './PhonePlugins';
+import {Pressable} from 'react-native';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 import React, {useState} from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Text,
-  View,
-} from 'react-native';
+import {ActivityIndicator, Image, Text, View} from 'react-native';
 import {TVFocusable} from '../../../components/tv';
 import ProviderAdultBadge from '../../../components/ProviderAdultBadge';
 import ProviderCatalogBadge from '../../../components/ProviderCatalogBadge';
@@ -76,6 +73,182 @@ const ProviderCard = ({
   const resolvedSourceLabel =
     sourceLabel?.trim() || provider.source?.author || provider.source?.url;
 
+  const [expanded, setExpanded] = useState(false);
+  if (!isTV) {
+    const name = provider.display_name || provider.value;
+    const busy = installing || updating;
+    return (
+      <View style={{marginHorizontal: 20}}>
+        <View
+          style={{flexDirection: 'row', alignItems: 'center', minHeight: 80}}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={(installed ? 'Use ' : 'Install ') + name}
+            disabled={busy}
+            onPress={installed ? onActivate : onInstall}
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              flexDirection: 'row',
+              gap: 16,
+            }}>
+            <PluginIcon provider={provider} />
+            <View style={{flex: 1, gap: 4}}>
+              <View
+                style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    fontSize: 16,
+                    lineHeight: 20,
+                    color: 'white',
+                    flexShrink: 1,
+                  }}>
+                  {name}
+                </Text>
+                {provider.adult === true && <ProviderAdultBadge />}
+                {active && (
+                  <MaterialCommunityIcons
+                    name="check-circle"
+                    color="#30D158"
+                    size={14}
+                  />
+                )}
+              </View>
+              <Text
+                numberOfLines={1}
+                style={{fontSize: 14, lineHeight: 18, color: '#C7C7CC'}}>
+                {[
+                  resolvedSourceLabel,
+                  provider.type,
+                  provider.version && 'v' + provider.version,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+            </View>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            testID={
+              (installed ? 'manage-provider-' : 'install-provider-') + itemKey
+            }
+            accessibilityLabel={(installed ? 'Manage ' : 'Install ') + name}
+            accessibilityState={installed ? {expanded} : undefined}
+            disabled={busy}
+            onPress={installed ? () => setExpanded(v => !v) : onInstall}
+            style={{
+              width: 48,
+              height: 48,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+            {busy ? (
+              <ActivityIndicator color="#aaa" />
+            ) : (
+              <MaterialCommunityIcons
+                name={installed ? 'dots-horizontal' : 'plus'}
+                size={25}
+                color="#B0B0B0"
+              />
+            )}
+            {installed && hasUpdate && (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: 7,
+                  right: 4,
+                  height: 7,
+                  width: 7,
+                  borderRadius: 4,
+                  backgroundColor: '#0A84FF',
+                }}
+              />
+            )}
+          </Pressable>
+        </View>
+        {installed && deprecated && onDeprecatedPress && (
+          <DeprecatedProviderChip
+            itemKey={itemKey}
+            onPress={onDeprecatedPress}
+          />
+        )}
+        {installed && expanded && (
+          <View
+            style={{
+              backgroundColor: '#1C1C1E',
+              borderRadius: 16,
+              paddingHorizontal: 15,
+              marginBottom: 10,
+            }}>
+            <View
+              style={{
+                minHeight: 50,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}>
+              <Text style={{color: '#999', fontSize: 14}}>
+                {active ? 'Active' : 'Installed'}
+              </Text>
+              <ProviderStatusBadge itemKey={itemKey} status={testStatus} />
+            </View>
+            {[
+              {
+                id: 'activate',
+                label: 'Use ' + name,
+                fn: onActivate,
+                show: !active,
+              },
+              {id: 'update', label: 'Update', fn: onUpdate, show: hasUpdate},
+              {
+                id: 'test',
+                label: testStatus === 'testing' ? 'Testing…' : 'Test',
+                fn: onTest,
+                show: true,
+              },
+              {
+                id: 'settings',
+                label: 'Settings',
+                fn: onOpenSettings,
+                show: hasSettings,
+              },
+              {
+                id: 'uninstall',
+                label: 'Uninstall',
+                fn: onUninstall,
+                show: true,
+              },
+            ].map(
+              row =>
+                row.show && (
+                  <Pressable
+                    key={row.id}
+                    accessibilityRole="button"
+                    testID={row.id + '-provider-' + itemKey}
+                    disabled={busy || testStatus === 'testing'}
+                    onPress={row.fn}
+                    style={{
+                      minHeight: 46,
+                      borderTopWidth: 0.5,
+                      borderColor: '#ffffff20',
+                      justifyContent: 'center',
+                    }}>
+                    <Text
+                      style={{
+                        fontSize: 16,
+                        color: row.id === 'uninstall' ? '#FF453A' : '#0A84FF',
+                      }}>
+                      {row.label}
+                    </Text>
+                  </Pressable>
+                ),
+            )}
+          </View>
+        )}
+      </View>
+    );
+  }
   return (
     <View
       style={{

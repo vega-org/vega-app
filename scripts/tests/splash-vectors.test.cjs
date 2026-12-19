@@ -81,3 +81,23 @@ test('incremental generation removes stale color bitmaps and leaves other artwor
     fs.rmSync(root, {recursive: true, force: true});
   }
 });
+
+test('the full color launcher and splash use the uploaded art without a tint', () => {
+  const {writeLauncherResources} = require('../../plugins/with-dynamic-launcher-splash');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vega-brand-'));
+  try {
+    writeLauncherResources(root);
+    writeSplashVectorResources(projectRoot, root, [{...variants[0], fullColor: true}, ...variants.slice(1)]);
+    for (const name of ['ic_launcher_foreground_white', 'bootsplash_logo_white']) {
+      const xml = fs.readFileSync(path.join(root, 'drawable', name + '.xml'), 'utf8');
+      assert.match(xml, /@mipmap\/ic_launcher_foreground/);
+      assert.doesNotMatch(xml, /android:tint/);
+    }
+    const styles = fs.readFileSync(path.join(root, 'values-v31/vega_splash.xml'), 'utf8');
+    assert.match(styles, /windowSplashScreenAnimatedIcon">@drawable\/bootsplash_logo_white/);
+    assert.match(styles, /windowSplashScreenAnimatedIcon">@drawable\/bootsplash_motion_blue/);
+    assert.ok(fs.existsSync(path.join(root, 'drawable-nodpi', 'vega_classic_mask.png')));
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
+});

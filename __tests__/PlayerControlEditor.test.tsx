@@ -262,25 +262,22 @@ it('supports TV moves and does not save rejected moves into a full row', () => {
 });
 
 it.each([false, true])('automatically saves ambient lighting for TV=%s', tv => {
-  const {Platform, Switch} = require('react-native');
+  const {Platform} = require('react-native');
   const originalOS = Platform.OS;
   Platform.OS = 'android'; mockIsTV = tv;
   try {
     const {tree, press, onSave} = makeEditor();
     press('Style');
-    if (tv) press('Ambient lighting');
-    else act(() => tree.root.findAllByType(Switch).find(node => node.props.accessibilityLabel === 'Ambient lighting')!.props.onValueChange(true));
+    press('Ambient lighting');
     expect(onSave.mock.calls.at(-1)![3].enabled).toBe(true);
     act(() => tree.unmount());
   } finally {Platform.OS = originalOS;}
 });
 
 it('automatically saves the title background toggle without closing', () => {
-  const {Switch} = require('react-native');
   const {tree, press, onSave, onClose} = makeEditor();
   press('Style');
-  act(() => tree.root.findAllByType(Switch).find(node =>
-    node.props.accessibilityLabel === 'Title background')!.props.onValueChange(true));
+  press('Title background');
   expect(onSave.mock.calls.at(-1)![2].titleBackground).toBe(true);
   expect(onClose).not.toHaveBeenCalled();
   act(() => tree.unmount());

@@ -48,6 +48,15 @@ function createSplashVectorResources(svg, variants) {
 
   for (const variant of variants) {
     const id = variant.id.toLowerCase();
+    if (variant.fullColor) {
+      // Share the unmodified adaptive artwork between the system and RN splash.
+      files[`drawable/bootsplash_logo_${id}.xml`] = `${XML}<layer-list xmlns:android="${ANDROID}">
+  <item android:width="288dp" android:height="288dp" android:gravity="center">
+    <bitmap android:gravity="fill" android:src="@mipmap/ic_launcher_foreground" />
+  </item>
+</layer-list>\n`;
+      continue;
+    }
     files[`drawable/bootsplash_logo_${id}.xml`] = vector(variant.color, false);
     files[`drawable/bootsplash_motion_${id}.xml`] = vector(variant.color, true);
     files[`drawable/bootsplash_animated_${id}.xml`] = `${XML}<animated-vector xmlns:android="${ANDROID}"
@@ -69,7 +78,7 @@ function createSplashVectorResources(svg, variants) {
   files['values-v31/vega_splash.xml'] = `${XML}<resources>
 ${variants.map(variant => `  <style name="BootTheme.${variant.id}" parent="BootTheme.Base">
     <item name="bootSplashLogo">@drawable/bootsplash_logo_${variant.id.toLowerCase()}</item>
-    <item name="android:windowSplashScreenAnimatedIcon">@drawable/bootsplash_motion_${variant.id.toLowerCase()}</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/bootsplash_${variant.fullColor ? 'logo' : 'motion'}_${variant.id.toLowerCase()}</item>
   </style>`).join('\n')}
 </resources>\n`;
   return files;

@@ -4,6 +4,9 @@ import ContentOverview, {
   shouldShowSearchInOverview,
 } from '../src/screens/home/components/ContentOverview';
 
+jest.mock('@react-navigation/native', () => ({useNavigation: jest.fn()}));
+jest.mock('react-native-google-cast', () => ({CastButton: 'CastButton'}));
+jest.mock('../src/components/ui/SettingsRow', () => 'SettingsRow');
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 0}),
 }));
