@@ -459,7 +459,7 @@ describe('External DB lists UI in Library and Info menus', () => {
 
     // Tap unattached card -> opens attach modal
     const card = tree!.root
-      .findAll(n => n.props?.onPress && textOf(n).includes('Steins;Gate'))
+      .findAll(n => n.props?.onPress && n.props.accessibilityLabel === 'Steins;Gate')
       .find(n => n.props.accessibilityRole !== 'button' && n.props.accessibilityRole !== 'tab');
     expect(card).toBeDefined();
     await act(async () => {
@@ -505,7 +505,7 @@ describe('External DB lists UI in Library and Info menus', () => {
 
     // Tapping card again now navigates directly without reopening attach modal
     const attachedCard = tree!.root
-      .findAll(n => n.props?.onPress && textOf(n).includes('Steins;Gate'))
+      .findAll(n => n.props?.onPress && n.props.accessibilityLabel === 'Steins;Gate')
       .find(n => n.props.accessibilityRole !== 'button' && n.props.accessibilityRole !== 'tab');
     await act(async () => {
       attachedCard!.props.onPress();
@@ -518,7 +518,7 @@ describe('External DB lists UI in Library and Info menus', () => {
     // Floating three-dot button is absent; long-pressing card opens ExternalTitleMenuModal -> Remove linked source
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Steins;Gate options'})).toHaveLength(0);
     const longPressTarget = tree!.root
-      .findAll(n => typeof n.props?.onLongPress === 'function' && textOf(n).includes('Steins;Gate'))
+      .findAll(n => typeof n.props?.onLongPress === 'function' && n.props.accessibilityLabel === 'Steins;Gate')
       .find(n => n.props.accessibilityRole !== 'button' && n.props.accessibilityRole !== 'tab');
     expect(longPressTarget).toBeDefined();
     await act(async () => {

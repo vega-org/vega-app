@@ -46,7 +46,7 @@ const SettingsPage = ({children, searchFallback}: {
           onScroll={handleTopBlurScroll}
           scrollEventThrottle={16}
           contentContainerStyle={{paddingBottom: 40 + floatingTabBarInset, paddingTop: 20 + topInset}}>
-          <View style={{paddingHorizontal: 20}}>{items}</View>
+          <View style={{paddingHorizontal: isTV ? 20 : 16}}>{items}</View>
         </SettingsSearchScrollView>
         {blurElement}
       </View>
@@ -56,15 +56,15 @@ const SettingsPage = ({children, searchFallback}: {
     if (!React.isValidElement<{title: string; children: React.ReactNode}>(item) || item.type !== SettingsSection) return [item];
     const sectionRows = flattenSettingsChildren(item.props.children);
     return [
-      <AppText key={String(item.key) + ':title'} role="labelLarge" className="mb-3 text-m3-on-surface-variant">{item.props.title}</AppText>,
+      <AppText key={String(item.key) + ':title'} style={{fontWeight: '600', fontSize: 11, marginBottom: 8, paddingLeft: 4}} className="text-m3-on-surface-variant">{item.props.title.toUpperCase()}</AppText>,
       ...sectionRows.map((child, index) => (
         <Surface key={String(item.key) + ':row:' + index} level="low"
           style={{
             overflow: 'hidden',
-            borderTopLeftRadius: index === 0 ? 28 : 0,
-            borderTopRightRadius: index === 0 ? 28 : 0,
-            borderBottomLeftRadius: index === sectionRows.length - 1 ? 28 : 0,
-            borderBottomRightRadius: index === sectionRows.length - 1 ? 28 : 0,
+            borderTopLeftRadius: index === 0 ? 14 : 0,
+            borderTopRightRadius: index === 0 ? 14 : 0,
+            borderBottomLeftRadius: index === sectionRows.length - 1 ? 14 : 0,
+            borderBottomRightRadius: index === sectionRows.length - 1 ? 14 : 0,
             marginBottom: index === sectionRows.length - 1 ? 24 : 0,
           }}>{child}</Surface>
       )),
@@ -88,7 +88,7 @@ const SettingsPage = ({children, searchFallback}: {
         showsVerticalScrollIndicator={false}
         onScroll={handleTopBlurScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{paddingHorizontal: 20, paddingBottom: 40 + floatingTabBarInset, paddingTop: 20 + topInset}}
+        contentContainerStyle={{paddingHorizontal: isTV ? 20 : 16, paddingBottom: 40 + floatingTabBarInset, paddingTop: 20 + topInset}}
       />
       {blurElement}
     </View>

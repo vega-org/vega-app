@@ -11,7 +11,7 @@ import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {settingsStorage} from '../../lib/storage';
 import {GLASS_BAR_PADDING} from './FloatingTabBarInsetContext';
 
-const lensSpring = {damping: 19, stiffness: 250, mass: 0.72};
+const lensSpring = {damping: 25.76, stiffness: 320, mass: 1};
 
 interface UseGlassTabBarGestureParams {
   itemCount: number;

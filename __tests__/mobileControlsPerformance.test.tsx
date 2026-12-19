@@ -9,6 +9,9 @@ import SettingsRow from '../src/components/ui/SettingsRow';
 import SettingsSliderRow from '../src/components/ui/SettingsSliderRow';
 import {flushInteractionCommits} from '../src/lib/performance/idleWork';
 
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
+}));
 jest.mock('@expo/ui/jetpack-compose', () => {
   const ReactModule = require('react');
   const Text = ({children}: any) => children ?? null;
@@ -110,7 +113,7 @@ const findPressTrigger = (tree: renderer.ReactTestRenderer) =>
       typeof node.props.onPress === 'function',
   );
 
-it('defers Compose Host mount for closed DropdownField on phone and unmounts on selection or dismissal', () => {
+it('opens the phone picker on demand and unmounts it on selection or cancellation', () => {
   jest.useFakeTimers();
   const options = [
     {value: 'cloudflare', label: 'Cloudflare (1.1.1.1)'},
@@ -136,40 +139,19 @@ it('defers Compose Host mount for closed DropdownField on phone and unmounts on 
     findPressTrigger(tree).props.onPress();
   });
 
-  const host = tree.root.findByType('ComposeHost' as any);
-  expect(
-    tree.root.findByType('ComposeExposedDropdownMenu' as any).props.expanded,
-  ).toBe(false);
-
-  act(() => {
-    host.props.onLayoutContent({nativeEvent: {width: 320, height: 56}});
-    jest.runAllTimers();
-  });
-  expect(
-    tree.root.findByType('ComposeExposedDropdownMenu' as any).props.expanded,
-  ).toBe(true);
-
-  const items = tree.root.findAllByType('ComposeDropdownMenuItem' as any);
-  expect(items).toHaveLength(2);
-  act(() => {
-    items[1].props.onClick();
-  });
+  const choices = () => tree.root.findAllByType(TouchableOpacity)
+    .filter(t => t.props.accessibilityRole === 'radio');
+  expect(choices()).toHaveLength(2);
+  expect(choices()[0].props.accessibilityState.checked).toBe(true);
+  act(() => choices()[1].props.onPress());
   expect(onChange).toHaveBeenCalledWith(options[1]);
-  expect(tree.root.findAllByType('ComposeHost' as any)).toHaveLength(0);
-
-  act(() => {
-    findPressTrigger(tree).props.onPress();
-  });
-  const reopenedHost = tree.root.findByType('ComposeHost' as any);
-  act(() => {
-    reopenedHost.props.onLayoutContent({nativeEvent: {width: 320, height: 56}});
-    jest.runAllTimers();
-  });
-  act(() => {
-    tree.root
-      .findByType('ComposeExposedDropdownMenu' as any)
-      .props.onDismissRequest();
-  });
+  expect(choices()).toHaveLength(0);
+  act(() => findPressTrigger(tree).props.onPress());
+  expect(choices()).toHaveLength(2);
+  const cancel = tree.root.findAllByType(TouchableOpacity).at(-1);
+  act(() => cancel!.props.onPress());
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(choices()).toHaveLength(0);
   expect(tree.root.findAllByType('ComposeHost' as any)).toHaveLength(0);
 
   act(() => tree.unmount());

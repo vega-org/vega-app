@@ -63,7 +63,7 @@ export const PosterCornerTag = React.memo(function PosterCornerTag({
       numberOfLines={1}
       ellipsizeMode="tail"
       style={{
-        color: '#FFFFFF',
+        color: /^(multi-?lingual|hindi|english|tamil|telugu|malayalam|kannada|marathi|bengali)$/i.test(trimmed) ? '#34D9FC' : '#FFFFFF',
         fontWeight: '800',
         fontSize: metrics.fontSize,
         lineHeight: metrics.lineHeight,

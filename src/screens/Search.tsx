@@ -1,3 +1,7 @@
+import {ProfileAction, screenHeading} from '../components/ui/Cinema';
+import {useHomePageData} from '../lib/hooks/useHomePageData';
+import {useBrowsingProvider} from '../lib/hooks/useVisibleProviders';
+import CatalogGrid from '../components/search/CatalogGrid';
 import {View, FlatList, Keyboard} from 'react-native';
 import React, {useState, useEffect, useCallback, memo, useRef} from 'react';
 import {useNavigation} from '@react-navigation/native';
@@ -10,7 +14,10 @@ import ScreenSafeArea from '../components/ui/ScreenSafeArea';
 import Animated, {FadeInDown} from 'react-native-reanimated';
 import {searchOMDB} from '../lib/services/omdb';
 import {OMDBResult} from '../types/omdb';
-import {fetchIMDbSuggestions, type IMDbSuggestion} from '../lib/services/imdbSuggestions';
+import {
+  fetchIMDbSuggestions,
+  type IMDbSuggestion,
+} from '../lib/services/imdbSuggestions';
 import {sanitizeSearchQuery} from '../lib/utils/helpers';
 import SearchSuggestions from '../components/search/SearchSuggestions';
 import SearchHistory from '../components/search/SearchHistory';
@@ -22,7 +29,6 @@ import {TVFocusable, TVFocusGuide} from '../components/tv';
 import {isTV} from '../lib/tv';
 import {isLowMemoryTV, tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {useFloatingTabBarInset} from '../components/navigation/FloatingTabBarInsetContext';
-
 
 const MAX_VISIBLE_RESULTS = 15; // Limit number of animated items to prevent excessive callbacks
 const MAX_HISTORY_ITEMS = 30; // Maximum number of history items to store
@@ -160,7 +166,12 @@ const Search = () => {
   // History deletion unmounts the focused control. Restore focus only after
   // that native update, using the live field handle rather than a cached tag.
   useEffect(() => {
-    if (!isTV || !focusAfterHistoryDeleteRef.current || searchHistory.length > 0) return;
+    if (
+      !isTV ||
+      !focusAfterHistoryDeleteRef.current ||
+      searchHistory.length > 0
+    )
+      return;
     const frame = requestAnimationFrame(() => {
       searchFieldRef.current?.focus();
       focusAfterHistoryDeleteRef.current = false;
@@ -333,6 +344,27 @@ const Search = () => {
     [],
   );
 
+  const [fieldFocused, setFieldFocused] = useState(false);
+  const provider = useBrowsingProvider();
+  const {data: catalog} = useHomePageData({
+    provider,
+    enabled: !isTV && !!provider.value,
+  });
+  const suggestionsGrid = React.useMemo(() => {
+    const seen = new Set<string>();
+    return (catalog ?? [])
+      .flatMap(section => section.Posts)
+      .filter(post => {
+        if (!post?.link || !post.image || seen.has(post.link)) return false;
+        seen.add(post.link);
+        return true;
+      })
+      .map(post => ({
+        ...post,
+        source: post.provider || provider.value,
+        sourceName: provider.display_name,
+      }));
+  }, [catalog, provider]);
   const showSuggestions =
     searchText.trim().length >= 2 && suggestions.length > 0;
 
@@ -341,13 +373,31 @@ const Search = () => {
       {/* Title Section */}
       <HeaderContainer
         {...(!isTV ? {entering: FadeInDown.duration(300)} : {})}
-        className="px-4 pt-5">
-        <AppText
-          role="bodyLarge"
-          style={{color: colors.onSurfaceVariant, marginBottom: 18}}>
-          Search across all providers
-        </AppText>
-        <View className="flex-row items-center space-x-3 mb-3">
+        style={isTV ? undefined : {paddingHorizontal: 20, paddingTop: 5}}
+        className={isTV ? 'px-4 pt-5' : undefined}>
+        {!isTV ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 16,
+            }}>
+            <AppText style={[screenHeading, {color: colors.onBackground}]}>
+              Search
+            </AppText>
+            <ProfileAction />
+          </View>
+        ) : (
+          <AppText
+            role="bodyLarge"
+            style={{color: colors.onSurfaceVariant, marginBottom: 18}}>
+            Search across all providers
+          </AppText>
+        )}
+        <View
+          className="flex-row items-center space-x-3 mb-3"
+          style={isTV ? undefined : {marginBottom: 14}}>
           <View className="flex-1">
             <SearchField
               ref={searchFieldRef}
@@ -355,9 +405,12 @@ const Search = () => {
               onChangeText={handleTextChange}
               onSubmit={handleSearch}
               onClear={handleClear}
-              placeholder="Search anime..."
+              onFocusChange={setFieldFocused}
+              placeholder={isTV ? 'Search anime...' : 'Shows, Movies and More'}
               nextFocusDown={firstItemNode}
-              nextFocusRight={isTV && searchText.length > 0 ? clearBtnNode : undefined}
+              nextFocusRight={
+                isTV && searchText.length > 0 ? clearBtnNode : undefined
+              }
               onNodeHandle={setSearchFieldNode}
             />
           </View>
@@ -378,7 +431,12 @@ const Search = () => {
       {/* Search Content */}
       <View className="flex-1">
         <View className="flex-1">
-          {showSuggestions ? (
+          {!isTV &&
+          !fieldFocused &&
+          !searchText.trim() &&
+          suggestionsGrid.length > 0 ? (
+            <CatalogGrid navigation={navigation} posts={suggestionsGrid} />
+          ) : showSuggestions ? (
             <View style={{flex: 1}}>
               <SearchSuggestions
                 suggestions={suggestions}
@@ -389,13 +447,20 @@ const Search = () => {
               />
             </View>
           ) : searchResults.length > 0 ? (
-            <TVFocusGuide trapFocusLeft={true} trapFocusRight={true} autoFocus={false} style={{flex: 1}}>
+            <TVFocusGuide
+              trapFocusLeft={true}
+              trapFocusRight={true}
+              autoFocus={false}
+              style={{flex: 1}}>
               <FlatList
                 scrollAnimationEnabled={tvScrollAnimationEnabled}
                 data={searchResults}
                 keyExtractor={searchResultKeyExtractor}
                 renderItem={renderSearchResult}
-                contentContainerStyle={{paddingTop: 4, paddingBottom: 16 + floatingTabBarInset}}
+                contentContainerStyle={{
+                  paddingTop: 4,
+                  paddingBottom: 16 + floatingTabBarInset,
+                }}
                 showsVerticalScrollIndicator={false}
                 removeClippedSubviews={true}
                 maxToRenderPerBatch={10}

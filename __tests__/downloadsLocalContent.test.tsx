@@ -112,10 +112,11 @@ const render = async () => {
     tree = renderer.create(<Downloads />);
   });
 };
-const cardTitles = () =>
-  tree.root
-    .findAllByType('MediaPosterCard' as any)
-    .map(card => card.props.title);
+const offlineRows = () =>
+  tree.root.findAll(node =>
+    node.props.testID === 'offline-title' && typeof node.props.onPress === 'function',
+  );
+const cardTitles = () => offlineRows().map(row => row.props.accessibilityLabel);
 const emptyStates = () => tree.root.findAllByType('DownloadsEmptyState' as any);
 
 beforeEach(() => {
@@ -150,7 +151,7 @@ it('lists imported local content when nothing has been downloaded', async () => 
   expect(emptyStates()).toHaveLength(0);
 
   act(() => {
-    tree.root.findAllByType('MediaPosterCard' as any)[0].props.onPress();
+    offlineRows()[0].props.onPress();
   });
   expect(mockNavigation.navigate).toHaveBeenCalledWith('DownloadedDetails', {
     localTitleId: 'content://movie',

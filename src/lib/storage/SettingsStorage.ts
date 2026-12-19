@@ -337,7 +337,7 @@ export class SettingsStorage {
   hideGlassTabBarInSubpages(): boolean {
     return mainStorage.getBool(
       SettingsKeys.HIDE_GLASS_TAB_BAR_IN_SUBPAGES,
-      true,
+      false,
     );
   }
 
@@ -401,7 +401,7 @@ export class SettingsStorage {
   }
 
   showHeroLibraryButton(): boolean {
-    return mainStorage.getBool(SettingsKeys.SHOW_HERO_LIBRARY_BUTTON, false);
+    return mainStorage.getBool(SettingsKeys.SHOW_HERO_LIBRARY_BUTTON, true);
   }
 
   hideAdultProviders(): boolean {

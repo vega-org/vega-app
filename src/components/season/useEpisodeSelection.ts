@@ -136,72 +136,84 @@ export const useEpisodeSelection = ({
     );
   }, [fetchStreams, selectedItems]);
 
-  const downloadSelected = useCallback(async () => {
-    if (controllerRef.current || !downloadEpisode || !selectedItems.length)
-      return;
-    const controller = new AbortController();
-    controllerRef.current = controller;
-    setProgress({current: 0, total: selectedItems.length, action: 'download'});
-    let queued = 0;
-    let skipped = 0;
-    try {
-      if (prepareDownloads && !(await prepareDownloads())) return;
-      for (let index = 0; index < selectedItems.length; index++) {
-        if (controller.signal.aborted) return;
-        setProgress({
-          current: index + 1,
-          total: selectedItems.length,
-          action: 'download',
-        });
-        try {
-          const streams = await fetchStreams(
-            selectedItems[index].link,
-            controller.signal,
-          );
+  const downloadMatching = useCallback(
+    async (pick: (streams: Stream[]) => Stream | undefined) => {
+      if (controllerRef.current || !downloadEpisode || !selectedItems.length)
+        return;
+      const controller = new AbortController();
+      controllerRef.current = controller;
+      setProgress({
+        current: 0,
+        total: selectedItems.length,
+        action: 'download',
+      });
+      let queued = 0;
+      let skipped = 0;
+      try {
+        if (prepareDownloads && !(await prepareDownloads())) return;
+        for (let index = 0; index < selectedItems.length; index++) {
           if (controller.signal.aborted) return;
-          const stream = streams?.[0];
-          if (
-            stream?.link &&
-            (await downloadEpisode(
-              selectedItems[index],
-              stream,
+          setProgress({
+            current: index + 1,
+            total: selectedItems.length,
+            action: 'download',
+          });
+          try {
+            const streams = await fetchStreams(
+              selectedItems[index].link,
               controller.signal,
-            ))
-          ) {
-            queued++;
-          } else {
+            );
+            if (controller.signal.aborted) return;
+            const stream = pick(streams ?? []);
+            if (
+              stream?.link &&
+              (await downloadEpisode(
+                selectedItems[index],
+                stream,
+                controller.signal,
+              ))
+            ) {
+              queued++;
+            } else {
+              skipped++;
+            }
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            if (error instanceof TorrentDisabledError) {
+              skipped += selectedItems.length - index;
+              break;
+            }
+            console.warn('Could not queue episode download', error);
             skipped++;
           }
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          if (error instanceof TorrentDisabledError) {
-            skipped += selectedItems.length - index;
-            break;
-          }
-          console.warn('Could not queue episode download', error);
-          skipped++;
+        }
+        if (!controller.signal.aborted) {
+          Toast.show(
+            `Queued ${queued} download${queued === 1 ? '' : 's'}${skipped ? `, ${skipped} skipped` : ''}`,
+            Toast.LONG,
+          );
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.warn('Could not start selected downloads', error);
+          Toast.show('Could not start downloads', Toast.SHORT);
+        }
+      } finally {
+        if (controllerRef.current === controller) {
+          controllerRef.current = null;
+          setProgress(null);
         }
       }
-      if (!controller.signal.aborted) {
-        Toast.show(
-          `Queued ${queued} download${queued === 1 ? '' : 's'}${skipped ? `, ${skipped} skipped` : ''}`,
-          Toast.LONG,
-        );
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        console.warn('Could not start selected downloads', error);
-        Toast.show('Could not start downloads', Toast.SHORT);
-      }
-    } finally {
-      if (controllerRef.current === controller) {
-        controllerRef.current = null;
-        setProgress(null);
-      }
-    }
-  }, [downloadEpisode, fetchStreams, prepareDownloads, selectedItems]);
+    },
+    [downloadEpisode, fetchStreams, prepareDownloads, selectedItems],
+  );
 
+  const downloadSelected = useCallback(
+    () => downloadMatching(streams => streams[0]),
+    [downloadMatching],
+  );
   return {
+    downloadMatching,
     active,
     selected,
     selectedCount: selectedItems.length,

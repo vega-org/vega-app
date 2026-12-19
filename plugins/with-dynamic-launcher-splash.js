@@ -10,7 +10,7 @@ const {
 } = require('expo/config-plugins');
 
 const variants = [
-  {id: 'White', color: '#FFFFFFFF', enabled: false},
+  {id: 'White', color: '#FFFFFFFF', enabled: false, fullColor: true},
   {id: 'Tomato', color: '#FFFF6347', enabled: false},
   {id: 'Gray', color: '#FF9E9E9E', enabled: false},
   {id: 'Blue', color: '#FF2196F3', enabled: false},
@@ -94,7 +94,7 @@ const withLauncherManifest = config =>
       delete mainActivity.$['android:banner'];
       mainActivity.$['android:theme'] = '@style/BootTheme';
     }
-    // The install-time entry is a separate white alias. Every selectable color,
+    // The install-time entry shares the original full-color artwork with the White alias. Every selectable color,
     // white included, starts disabled so switching always enables a component
     // that was off. Google TV keeps the previous banner when the newly enabled
     // alias is one the manifest already enables.
@@ -207,7 +207,14 @@ const withLauncherMainActivity = config =>
     return activityConfig;
   });
 
-const writeLauncherResources = resRoot => {
+const writeLauncherResources = (resRoot, projectRoot = path.resolve(__dirname, '..')) => {
+  // Keep the alpha mask for the four optional single-color icons.
+  const nodpi = path.join(resRoot, 'drawable-nodpi');
+  fs.mkdirSync(nodpi, {recursive: true});
+  fs.copyFileSync(
+    path.join(projectRoot, 'assets', 'adaptive_icon.png'),
+    path.join(nodpi, 'vega_classic_mask.png'),
+  );
   const drawable = path.join(resRoot, 'drawable');
   const drawableV26 = path.join(resRoot, 'drawable-v26');
   fs.mkdirSync(drawable, {recursive: true});
@@ -216,11 +223,14 @@ const writeLauncherResources = resRoot => {
     const id = variant.id.toLowerCase();
     fs.writeFileSync(
       path.join(drawable, `ic_launcher_foreground_${id}.xml`),
-      `<inset xmlns:android="http://schemas.android.com/apk/res/android"
+      variant.fullColor
+        ? `<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:gravity="fill" android:src="@mipmap/ic_launcher_foreground" />\n`
+        : `<inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:inset="3%">
     <bitmap
         android:gravity="fill"
-        android:src="@mipmap/ic_launcher_foreground"
+        android:src="@drawable/vega_classic_mask"
         android:tint="${variant.color}"
         android:tintMode="src_in" />
 </inset>\n`,
@@ -277,7 +287,7 @@ const withLauncherResources = config =>
         'main',
         'res',
       );
-      writeLauncherResources(resRoot);
+      writeLauncherResources(resRoot, projectRoot);
       copyTvBannerResources(projectRoot, resRoot);
       writeSplashVectorResources(projectRoot, resRoot, variants);
       patchGeneratedBootSplashFiles(

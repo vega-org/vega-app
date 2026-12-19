@@ -1,6 +1,9 @@
+jest.mock('../src/components/feed/CatalogEditorModal', () => 'CatalogEditorModal');
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import Home from '../src/screens/home/Home';
+
+jest.mock('../src/components/ui/Cinema', () => ({ProfileAction: 'ProfileAction', screenHeading: {}}));
 
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => true, useFocusEffect: jest.fn()}));
 jest.mock('../src/lib/zustand/contentStore', () => ({__esModule: true, default: (select: any) => select({provider: {value: 'test'}, installedProviders: [{}]})}));
@@ -29,8 +32,11 @@ jest.mock('../src/lib/zustand/titlePreviewStore', () => ({
   __esModule: true,
   default: (select: (state: object) => unknown) => select({activePreview: null}),
 }));
-jest.mock('../src/components/Hero', () => 'Hero');
-jest.mock('../src/components/feed/CatalogEditorModal', () => 'CatalogEditorModal');
+jest.mock('../src/components/Hero', () => ({
+  __esModule: true,
+  default: 'Hero',
+  phoneHeroHeight: (height: number) => Math.round(height * 0.58),
+}));
 jest.mock('../src/components/Slider', () => 'Slider');
 jest.mock('../src/components/ProviderDrawer', () => 'ProviderDrawer');
 jest.mock('../src/components/ContinueWatching', () => 'ContinueWatching');

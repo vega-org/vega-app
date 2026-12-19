@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useCallback, useEffect} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {providerManager} from '../services/ProviderManager';
 import {cacheStorage} from '../storage';
@@ -36,8 +36,8 @@ export const useEpisodes = (
 
       const hasCachedEpisodes = Boolean(
         cacheKey &&
-          (cacheStorage.getString(cacheKey) ||
-            (episodesLink ? cacheStorage.getString(episodesLink) : undefined)),
+        (cacheStorage.getString(cacheKey) ||
+          (episodesLink ? cacheStorage.getString(episodesLink) : undefined)),
       );
       const episodes = await providerManager.getEpisodes({
         silent: hasCachedEpisodes,
@@ -85,7 +85,12 @@ export const useEpisodes = (
 
   useEffect(() => {
     if (query.data && query.data.length > 0) {
-      writeCachedEpisodes(cacheStorage, episodesLink, providerValue, query.data);
+      writeCachedEpisodes(
+        cacheStorage,
+        episodesLink,
+        providerValue,
+        query.data,
+      );
     }
   }, [episodesLink, providerValue, query.data]);
 
@@ -94,31 +99,34 @@ export const useEpisodes = (
 
 // Hook for managing streams for external player
 export const useStreamData = () => {
-  const fetchStreams = async (
-    link: string,
-    type: string,
-    providerValue: string,
-    options?: {signal?: AbortSignal; isDownload?: boolean},
-  ) => {
-    const controller = new AbortController();
+  const fetchStreams = useCallback(
+    async (
+      link: string,
+      type: string,
+      providerValue: string,
+      options?: {signal?: AbortSignal; isDownload?: boolean},
+    ) => {
+      const controller = new AbortController();
 
-    try {
-      const stream = await providerManager.getStream({
-        link,
-        type,
-        signal: options?.signal ?? controller.signal,
-        providerValue,
-        isDownload: options?.isDownload,
-      });
+      try {
+        const stream = await providerManager.getStream({
+          link,
+          type,
+          signal: options?.signal ?? controller.signal,
+          providerValue,
+          isDownload: options?.isDownload,
+        });
 
-      return stream || [];
-    } catch (error: any) {
-      console.error('Error fetching streams:', error);
-      const errorMessage =
-        error?.message || error?.toString() || 'Failed to fetch streams';
-      throw new Error(errorMessage);
-    }
-  };
+        return stream || [];
+      } catch (error: any) {
+        console.error('Error fetching streams:', error);
+        const errorMessage =
+          error?.message || error?.toString() || 'Failed to fetch streams';
+        throw new Error(errorMessage);
+      }
+    },
+    [],
+  );
 
   return {fetchStreams};
 };

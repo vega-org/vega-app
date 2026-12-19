@@ -1,6 +1,6 @@
 import {SettingsSearchAnchor} from './SettingsSearchTarget';
 import React, {useCallback, useRef, useState} from 'react';
-import {findNodeHandle, I18nManager, Platform, Pressable, Switch, View} from 'react-native';
+import {findNodeHandle, I18nManager, Platform, Pressable, View} from 'react-native';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
@@ -8,7 +8,7 @@ import {settingsStorage} from '../../lib/storage/SettingsStorage';
 import {TVFocusable} from '../tv';
 import AppText from './Text';
 import {rippleColor} from './rippleColor';
-import {getSwitchColors} from './switchColors';
+import BitChordSwitch from './BitChordSwitch';
 
 interface SettingsSwitchRowProps {
   title: string;
@@ -25,41 +25,26 @@ const SettingsSwitchRowBody = ({
   value,
   divider,
   isFocused,
-  onValueChange,
 }: {
   title: string;
   description?: string;
   value: boolean;
   divider: boolean;
   isFocused: boolean;
-  onValueChange?: (nextValue: boolean) => void;
 }) => {
   const colors = useM3Colors();
-  const toggle = (
-    <Switch
-      accessibilityLabel={title}
-      value={value}
-      disabled={isTV}
-      accessible={Platform.OS !== 'ios'}
-      focusable={false}
-      pointerEvents={isTV ? 'none' : 'auto'}
-      importantForAccessibility={isTV ? 'no' : 'auto'}
-      onValueChange={isTV || Platform.OS === 'ios' ? undefined : onValueChange}
-      {...getSwitchColors(colors, value)}
-    />
-  );
-
   return (
     <SettingsSearchAnchor label={title}>
       <View
-        className="min-h-16 flex-row items-center px-4 py-3"
+        className="flex-row items-center px-4 py-3"
         style={{
+          minHeight: isTV ? 64 : 52,
           backgroundColor: isFocused
             ? colors.surfaceContainerHighest
             : 'transparent',
           borderRadius: isFocused ? 12 : 0,
           borderBottomColor: divider ? colors.outlineVariant : 'transparent',
-          borderBottomWidth: divider ? 1 : 0,
+          borderBottomWidth: divider ? 0.5 : 0,
           width: '100%',
         }}>
         <View className="mr-4 flex-1">
@@ -68,21 +53,13 @@ const SettingsSwitchRowBody = ({
           </AppText>
           {description ? (
             <AppText
-              role="bodySmall"
+              role="bodyMedium"
               style={{color: colors.onSurfaceVariant, marginTop: 3}}>
               {description}
             </AppText>
           ) : null}
         </View>
-        {Platform.OS === 'ios' ? (
-          // The row handles touch and VoiceOver. A directly touched UISwitch
-          // can produce its own feedback outside Vega's haptics preference.
-          <View pointerEvents="none" accessibilityElementsHidden>
-            {toggle}
-          </View>
-        ) : (
-          toggle
-        )}
+        <BitChordSwitch value={value} />
       </View>
     </SettingsSearchAnchor>
   );
@@ -205,7 +182,6 @@ const MobileSettingsSwitchRow = React.forwardRef<View, SettingsSwitchRowProps>(
               value={value}
               divider={divider}
               isFocused={false}
-              onValueChange={handleToggle}
             />
           </View>
         )}

@@ -243,7 +243,8 @@ describe('TV audit navigation fixes', () => {
       node =>
         node.type === 'View' &&
         node.props.pointerEvents === 'none' &&
-        node.props.importantForAccessibility === 'no-hide-descendants',
+        node.props.importantForAccessibility === 'no-hide-descendants' &&
+        node.findAllByProps({children: 'Title preview'}).length > 0,
     );
     expect(previewContainer).toBeDefined();
     act(() => tree.unmount());

@@ -124,6 +124,7 @@ it('keeps ScrollList TV cards on NativeTVFocusRing with zero React focus commits
       useFloatingTabBarInset: () => 0,
     }));
 
+    jest.doMock('../src/components/ui/Cinema', () => ({RoundAction: 'RoundAction'}));
     const ScrollList = require('../src/screens/ScrollList').default;
     commit = jest.fn();
     rtr.act(() => {
@@ -421,6 +422,9 @@ it('skips RefreshControl, StatusBarScrim, onScroll, and hidden modals on Info (T
       getCachedAmbientPalette: () => null,
     }));
 
+    jest.doMock('../src/components/ui/Cinema', () => ({RoundAction: 'RoundAction'}));
+    jest.doMock('../src/screens/home/components/PhoneCredits', () => mockModal('PhoneCredits'));
+    jest.doMock('react-native-google-cast', () => ({CastButton: 'CastButton'}));
     const Info = require('../src/screens/home/Info').default;
     let tree!: any;
     rtr.act(() => {

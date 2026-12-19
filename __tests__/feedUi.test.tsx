@@ -539,7 +539,7 @@ describe('Feed UI flows', () => {
 
     // Trending row rendered its poster, Popular row isolated its error with Retry
     expect(textOf(tree!.toJSON())).toContain('Trending This Week');
-    expect(textOf(tree!.toJSON())).toContain('Dune');
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Dune'}).length).toBeGreaterThan(0);
     expect(textOf(tree!.toJSON())).toContain('Popular failed');
     expect(
       tree!.root.findAllByProps({accessibilityLabel: 'Retry Popular Movies'}).length,
@@ -557,7 +557,7 @@ describe('Feed UI flows', () => {
 
     // Tap unattached card -> opens attach modal (no unrequested providers)
     const duneCard = tree!.root
-      .findAll(n => n.props?.onPress && textOf(n).includes('Dune'))
+      .findAll(n => n.props?.onPress && n.props.accessibilityLabel === 'Dune')
       .find(
         n =>
           n.props.accessibilityRole !== 'button' &&
@@ -600,7 +600,7 @@ describe('Feed UI flows', () => {
 
     // Subsequent tap opens Info directly
     const attachedCard = tree!.root
-      .findAll(n => n.props?.onPress && textOf(n).includes('Dune'))
+      .findAll(n => n.props?.onPress && n.props.accessibilityLabel === 'Dune')
       .find(
         n =>
           n.props.accessibilityRole !== 'button' &&
@@ -622,7 +622,7 @@ describe('Feed UI flows', () => {
       .findAll(
         n =>
           typeof n.props?.onLongPress === 'function' &&
-          textOf(n).includes('Dune'),
+          n.props.accessibilityLabel === 'Dune',
       )
       .find(
         n =>
@@ -777,7 +777,7 @@ describe('Feed UI flows', () => {
     });
     await flush();
 
-    expect(textOf(tree!.toJSON())).toContain('Movie Page 1');
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Movie Page 1'}).length).toBeGreaterThan(0);
     expect(
       tree!.root.findAllByProps({accessibilityLabel: 'Movie Page 1 options'}),
     ).toHaveLength(0);
@@ -785,7 +785,7 @@ describe('Feed UI flows', () => {
       .findAll(
         n =>
           typeof n.props?.onLongPress === 'function' &&
-          textOf(n).includes('Movie Page 1'),
+          n.props.accessibilityLabel === 'Movie Page 1',
       )
       .find(n => n.props.accessibilityRole !== 'button');
     expect(gridCard).toBeDefined();
@@ -799,7 +799,7 @@ describe('Feed UI flows', () => {
       2,
       expect.anything(),
     );
-    expect(textOf(tree!.toJSON())).toContain('Movie Page 2');
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Movie Page 2'}).length).toBeGreaterThan(0);
   });
 
   it('adds an installed provider catalog/genre from Add Catalog, opens its items directly, and stops pagination on duplicates', async () => {
@@ -904,7 +904,7 @@ describe('Feed UI flows', () => {
     await flush();
 
     const card = tree!.root
-      .findAll(n => n.props?.onPress && textOf(n).includes('Severance'))
+      .findAll(n => n.props?.onPress && n.props.accessibilityLabel === 'Severance')
       .find(n => n.props.accessibilityRole !== 'button');
     expect(card).toBeDefined();
     await act(async () => {
@@ -1146,7 +1146,7 @@ describe('Feed UI flows', () => {
     expect(mockSearchTmdbTitles).toHaveBeenCalledWith('Inception', 1, expect.anything());
     expect(tree!.root.findAllByProps({testID: 'feed-hero'})).toHaveLength(0);
     const resultCard = tree!.root
-      .findAll(n => n.props?.onPress && textOf(n).includes('Inception'))
+      .findAll(n => n.props?.onPress && n.props.accessibilityLabel === 'Inception')
       .find(n => n.props.accessibilityRole !== 'button');
     expect(resultCard).toBeDefined();
 

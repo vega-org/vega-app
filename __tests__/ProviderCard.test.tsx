@@ -1,4 +1,4 @@
-import {describe, expect, it, jest} from '@jest/globals';
+import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import {Text} from 'react-native';
@@ -99,6 +99,45 @@ describe('ProviderCard layout', () => {
     onTest: jest.fn(),
     onUninstall: jest.fn(),
   };
+
+  const platform = require('../src/lib/tv/constants');
+  beforeEach(() => {
+    platform.isTV = true;
+  });
+
+  it('offers installation on phone and disables the action during installation', () => {
+    platform.isTV = false;
+    let tree!: renderer.ReactTestRenderer;
+    const props = {...baseProps, installed: false, onInstall: jest.fn()};
+    act(() => {
+      tree = renderer.create(<ProviderCard {...props} />);
+    });
+    const install = () => tree.root.findByProps({testID: 'install-provider-' + props.itemKey});
+    expect(install().props.accessibilityLabel).toBe('Install MoviesDrive');
+    act(() => install().props.onPress());
+    expect(props.onInstall).toHaveBeenCalledTimes(1);
+    act(() => tree.update(<ProviderCard {...props} installing />));
+    expect(install().props.disabled).toBe(true);
+    act(() => tree.unmount());
+  });
+
+  it('keeps phone management actions behind the ellipsis and dispatches updates', () => {
+    platform.isTV = false;
+    let tree!: renderer.ReactTestRenderer;
+    const props = {...baseProps, hasUpdate: true, onUpdate: jest.fn()};
+    act(() => {
+      tree = renderer.create(<ProviderCard {...props} />);
+    });
+    const manage = () => tree.root.findByProps({testID: 'manage-provider-' + props.itemKey});
+    expect(collectText(tree.root)).toContain('Zenda-Cross · global · v2.14');
+    expect(manage().props.accessibilityState.expanded).toBe(false);
+    act(() => manage().props.onPress());
+    expect(manage().props.accessibilityState.expanded).toBe(true);
+    expect(collectText(tree.root)).toContain('Not tested');
+    act(() => tree.root.findByProps({testID: 'update-provider-' + props.itemKey}).props.onPress());
+    expect(props.onUpdate).toHaveBeenCalledTimes(1);
+    act(() => tree.unmount());
+  });
 
   it('gives the title row full header width and places status badge beside metadata chips', () => {
     let tree!: renderer.ReactTestRenderer;

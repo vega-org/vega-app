@@ -3,7 +3,6 @@ import {
   Host as ComposeHost,
   type HostProps as ComposeHostProps,
   Slider,
-  Switch,
   LoadingIndicator,
 } from '@expo/ui/jetpack-compose';
 
@@ -16,4 +15,4 @@ export function Host({
   return <ComposeHost {...props} />;
 }
 
-export {Slider, Switch, LoadingIndicator};
+export {Slider, LoadingIndicator};

@@ -1,15 +1,23 @@
+import {SeasonMenu, EpisodeTile, EpisodeSheet} from './season/PhoneEpisodes';
+export type SeasonActions = {play: () => void; download: () => void};
 import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {openExternalApp, usesExternalApp} from '../lib/externalApps';
 import {applyProviderEpisodeMetadata} from '../lib/providerEpisodeMetadata';
-import useMetadataOverrideStore, {metadataOverrideKey} from '../lib/zustand/metadataOverrideStore';
-import React, {
-  useState,
-  useMemo,
-  useCallback,
-  useEffect,
-  useRef,
-} from 'react';
-import {View, TouchableOpacity, Pressable, FlatList, ScrollView, BackHandler, findNodeHandle, UIManager, AppState} from 'react-native';
+import useMetadataOverrideStore, {
+  metadataOverrideKey,
+} from '../lib/zustand/metadataOverrideStore';
+import React, {useState, useMemo, useCallback, useEffect, useRef} from 'react';
+import {
+  View,
+  TouchableOpacity,
+  Pressable,
+  FlatList,
+  ScrollView,
+  BackHandler,
+  findNodeHandle,
+  UIManager,
+  AppState,
+} from 'react-native';
 import {Toast} from '../platform/feedback';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
@@ -27,7 +35,12 @@ import RNReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {EpisodeLink, Link} from '../lib/providers/types';
 import {RootStackParamList} from '../App';
 import Downloader from './Downloader';
-import {cacheStorage, mainStorage, settingsStorage, watchProgressStorage} from '../lib/storage';
+import {
+  cacheStorage,
+  mainStorage,
+  settingsStorage,
+  watchProgressStorage,
+} from '../lib/storage';
 import {ifExists} from '../lib/file/ifExists';
 import {isTV} from '../lib/tv';
 import {useEpisodes, useStreamData} from '../lib/hooks/useEpisodes';
@@ -68,6 +81,7 @@ import {
   ResumeTarget,
 } from './EpisodeResumeCard';
 import SeasonSearchSortBar from './season/SeasonSearchSortBar';
+import EpisodeDownloadPicker from './season/EpisodeDownloadPicker';
 import EpisodeSelectionBar, {
   EpisodeSelectCheck,
 } from './season/EpisodeSelectionBar';
@@ -92,6 +106,7 @@ import {ensureTorrentEnabled} from '../lib/zustand/torrentConsentStore';
 // const CONTROL_OUTLINE = '#494240';
 
 interface SeasonListProps {
+  phoneActions?: React.Ref<SeasonActions>;
   LinkList: Link[];
   poster: {
     logo?: string;
@@ -183,6 +198,9 @@ const getOriginalLinkIndex = <T extends {link: string}>(
 };
 
 interface EpisodeCardRowProps {
+  showName?: string;
+  openSheet?: () => void;
+  episodeNumber?: number;
   item: any;
   index: number;
   isFirst: boolean;
@@ -209,6 +227,9 @@ interface EpisodeCardRowProps {
 
 export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
   item,
+  showName,
+  openSheet,
+  episodeNumber,
   index,
   isCompleted,
   isSticky,
@@ -245,6 +266,22 @@ export const EpisodeCardRow: React.FC<EpisodeCardRowProps> = ({
     return () => onPlayControlRef(itemLink, null);
   }, [itemLink, onPlayControlRef]);
 
+  if (!isTV && openSheet)
+    return (
+      <EpisodeTile
+        item={item}
+        idx={episodeNumber ?? index}
+        show={showName || ''}
+        uri={getValidImageUri(item.image) || fallbackImage}
+        watched={isCompleted}
+        onPress={onPress}
+        onMenu={selected === undefined ? openSheet : onPress}
+        onLongPress={onLongPress}
+        onDetails={onShowDetails}
+        control={selectionMark ?? downloadComponent}
+        selected={selected}
+      />
+    );
   if (!isTV) {
     return (
       <View
@@ -433,7 +470,9 @@ const ServerRowItem = ({
         flexDirection: 'row',
         alignItems: 'center',
         padding: 12,
-        backgroundColor: tvFocused ? colors.surfaceContainerHighest : colors.surfaceContainer,
+        backgroundColor: tvFocused
+          ? colors.surfaceContainerHighest
+          : colors.surfaceContainer,
         borderRadius: 14,
         borderWidth: tvFocused ? 2.5 : 1,
         borderColor: tvFocused ? focusBorderColor : colors.outlineVariant,
@@ -460,7 +499,9 @@ const ServerRowItem = ({
           ) : null}
         </View>
         {metaParts.length > 0 ? (
-          <Text className="text-xs mt-0.5" style={{color: colors.onSurfaceVariant}}>
+          <Text
+            className="text-xs mt-0.5"
+            style={{color: colors.onSurfaceVariant}}>
             {metaParts.join(' • ')}
           </Text>
         ) : null}
@@ -500,8 +541,12 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   refreshVersion,
   quickDownload,
   onActiveSeasonChange,
+  phoneActions,
 }) => {
-  const manualMetadata = useMetadataOverrideStore(state => state.overrides[metadataOverrideKey(providerValue, routeParams.link)]);
+  const manualMetadata = useMetadataOverrideStore(
+    state =>
+      state.overrides[metadataOverrideKey(providerValue, routeParams.link)],
+  );
   const colors = useM3Colors();
   const primary = colors.primary;
   const focusBorderColor = useTVFocusBorderColor();
@@ -612,8 +657,13 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   // UI state
   const [vlcLoading, setVlcLoading] = useState<boolean>(false);
   const [showStreamsModal, setShowStreamsModal] = useState<boolean>(false);
+  const [sheet, setSheet] = useState<{item: EpisodeLink; idx: number}>();
+  const [grid, setGrid] = useState<{link?: string}>();
+  const [tools, setTools] = useState(false);
   const [showSeasonModal, setShowSeasonModal] = useState(false);
-  const [selectedMovieStreamLink, setSelectedMovieStreamLink] = useState<string | null>(null);
+  const [selectedMovieStreamLink, setSelectedMovieStreamLink] = useState<
+    string | null
+  >(null);
   const [stickyMenu, setStickyMenu] = useState<StickyMenuState>({
     active: false,
   });
@@ -636,7 +686,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   const [isLoadingStreams, setIsLoadingStreams] = useState<boolean>(false);
   const [episodeDetails, setEpisodeDetails] =
     useState<EpisodeDetailsState | null>(null);
-  const [restoreDetailsLink, setRestoreDetailsLink] = useState<string | null>(null);
+  const [restoreDetailsLink, setRestoreDetailsLink] = useState<string | null>(
+    null,
+  );
   const closeEpisodeDetails = useCallback(() => {
     setRestoreDetailsLink(episodeDetails?.link ?? null);
     setEpisodeDetails(null);
@@ -675,7 +727,15 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   const validEpisodes = useMemo(
     () =>
       Array.isArray(episodeList)
-        ? episodeList.filter(episode => episode && episode.title && episode.link).map(episode => applyProviderEpisodeMetadata(episode, activeSeason.title, manualMetadata))
+        ? episodeList
+            .filter(episode => episode && episode.title && episode.link)
+            .map(episode =>
+              applyProviderEpisodeMetadata(
+                episode,
+                activeSeason.title,
+                manualMetadata,
+              ),
+            )
         : [],
     [episodeList, activeSeason.title, manualMetadata],
   );
@@ -725,7 +785,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
               groupTitle || activeSeason.title,
               manualMetadata,
             );
-            return {...withMeta, parentSeasonTitle: groupTitle, originalTitle: rawTitle};
+            return {
+              ...withMeta,
+              parentSeasonTitle: groupTitle,
+              originalTitle: rawTitle,
+            };
           });
       });
     }
@@ -799,7 +863,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     setRangeStart(Number(cacheStorage.getString(rangeKey)) || 0);
   }, [rangeKey]);
   const selectedRange: EpisodeRange | undefined = episodeRanges.length
-    ? episodeRanges.find(r => r.start === rangeStart) ?? episodeRanges[0]
+    ? (episodeRanges.find(r => r.start === rangeStart) ?? episodeRanges[0])
     : undefined;
   const selectRange = useCallback(
     (range: EpisodeRange) => {
@@ -815,7 +879,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       let result = items;
       if (searchText.trim()) {
         const query = searchText.toLowerCase();
-        result = result.filter(item => item?.title?.toLowerCase().includes(query));
+        result = result.filter(item =>
+          item?.title?.toLowerCase().includes(query),
+        );
       } else if (ranged && selectedRange) {
         result = result.slice(selectedRange.start, selectedRange.end);
       }
@@ -839,7 +905,8 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   const fallbackThumbnail =
     getValidImageUri(poster?.background) ?? getValidImageUri(poster?.poster);
   const seasonHasAnyThumbnail = useMemo(
-    () => validEpisodes.some(episode => Boolean(getValidImageUri(episode?.image))),
+    () =>
+      validEpisodes.some(episode => Boolean(getValidImageUri(episode?.image))),
     [validEpisodes],
   );
   const directLinksHasAnyThumbnail = useMemo(
@@ -1015,6 +1082,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   // Memoized season change handler
   const handleSeasonChange = useCallback(
     (item: Link) => {
+      setGrid(undefined);
       setActiveSeason(item);
       cacheStorage.setString(
         `ActiveSeason${metaTitle + providerValue}`,
@@ -1035,10 +1103,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       return fetchStreams(link, streamType, providerValue)
         .then(streams => {
           if (!streams || streams.length === 0) {
-            Toast.show(
-              'No streams available from provider',
-              Toast.SHORT,
-            );
+            Toast.show('No streams available from provider', Toast.SHORT);
             return;
           }
 
@@ -1048,10 +1113,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           setVlcLoading(false);
           setShowServerModal(true);
 
-          Toast.show(
-            `Found ${streams.length} servers`,
-            Toast.SHORT,
-          );
+          Toast.show(`Found ${streams.length} servers`, Toast.SHORT);
         })
         .catch((error: any) => {
           console.error('Error fetching streams:', error);
@@ -1199,10 +1261,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           if (hash) {
             releaseTorrent(hash).catch(() => {});
           }
-          Toast.show(
-            'Failed to open external player',
-            Toast.SHORT,
-          );
+          Toast.show('Failed to open external player', Toast.SHORT);
         })
         .finally(() => {
           setVlcLoading(false);
@@ -1541,6 +1600,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           isFirst={index === 0}
           isCompleted={isCompleted(item.link)}
           isSticky={stickyMenu.link === item.link}
+          showName={metaTitle}
+          episodeNumber={downloadIndex}
+          openSheet={
+            isMovie ? undefined : () => setSheet({item, idx: downloadIndex})
+          }
           detailsPreferred={isTV && restoreDetailsLink === item.link}
           fallbackImage={fallbackThumbnail}
           compactThumbnail={!seasonHasAnyThumbnail}
@@ -1631,6 +1695,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     },
     [
       isCompleted,
+      isMovie,
       stickyMenu.link,
       playHandler,
       rememberPlayerFocus,
@@ -1677,11 +1742,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
             0,
             validDirectLinks.findIndex(link => link.link === item.link),
           )
-        : getOriginalLinkIndex(
-            activeSeason.directLinks,
-            item.link,
-            index,
-          );
+        : getOriginalLinkIndex(activeSeason.directLinks, item.link, index);
       const isSingleMovie =
         type === 'movie' &&
         (canFlattenMovieStreams
@@ -1702,11 +1763,13 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         : item.title?.trim();
       const displayTitle =
         rawDisplayTitle ||
-        (activeSeason?.directLinks?.length && activeSeason.directLinks.length > 1
+        (activeSeason?.directLinks?.length &&
+        activeSeason.directLinks.length > 1
           ? `${activeSeason?.title || 'Episode'} ${index + 1}`
-          : activeSeason?.title && activeSeason.title.toLowerCase() !== 'default'
-          ? activeSeason.title
-          : 'Play');
+          : activeSeason?.title &&
+              activeSeason.title.toLowerCase() !== 'default'
+            ? activeSeason.title
+            : 'Play');
       const handleEpisodePress = () => {
         playHandler({
           linkIndex: Math.max(
@@ -1737,6 +1800,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           isFirst={index === 0}
           isCompleted={isCompleted(item.link)}
           isSticky={stickyMenu.link === item.link}
+          showName={metaTitle}
+          episodeNumber={downloadIndex}
+          openSheet={
+            isMovie ? undefined : () => setSheet({item, idx: downloadIndex})
+          }
           detailsPreferred={isTV && restoreDetailsLink === item.link}
           fallbackImage={fallbackThumbnail}
           compactThumbnail={!directLinksHasAnyThumbnail}
@@ -1835,6 +1903,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     },
     [
       isCompleted,
+      isMovie,
       stickyMenu.link,
       playHandler,
       rememberPlayerFocus,
@@ -1964,21 +2033,25 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       };
     }
     const index = lastPlayed
-      ? chronologicalSeasonItems.findIndex(item => item.link === lastPlayed.link)
+      ? chronologicalSeasonItems.findIndex(
+          item => item.link === lastPlayed.link,
+        )
       : -1;
     if (index >= 0) {
       const item = chronologicalSeasonItems[index];
       const {position = 0, duration = 0} = readProgress(item.link);
       const fraction = duration > 0 ? position / duration : 0;
       if (fraction > 0.85) {
-        const next = chronologicalSeasonItems.slice(index + 1).find(candidate => {
-          const progress = readProgress(candidate.link);
-          return !(
-            progress.duration &&
-            progress.position !== undefined &&
-            progress.position / progress.duration > 0.85
-          );
-        });
+        const next = chronologicalSeasonItems
+          .slice(index + 1)
+          .find(candidate => {
+            const progress = readProgress(candidate.link);
+            return !(
+              progress.duration &&
+              progress.position !== undefined &&
+              progress.position / progress.duration > 0.85
+            );
+          });
         return next ? {mode: 'next', title: next.title, link: next.link} : null;
       }
       return {
@@ -2063,7 +2136,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     const {position = 0, duration = 0} = readProgress(pendingResume);
     const next = chronologicalSeasonItems[index + 1];
     playLink(
-      duration > 0 && position / duration > 0.85 && next ? next.link : pendingResume,
+      duration > 0 && position / duration > 0.85 && next
+        ? next.link
+        : pendingResume,
     );
   }, [
     pendingResume,
@@ -2134,6 +2209,21 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         <MaterialCommunityIcons name="menu-down" size={24} color={colors.primary} />
       </TVTouchable>
   );
+  // The picker unmounts while queueing. Do not replay the same request on remount.
+  React.useEffect(() => {
+    if (selection.progress && grid) setGrid(undefined);
+  }, [selection.progress, grid]);
+  React.useImperativeHandle(phoneActions, () => ({
+    play() {
+      if (resumeTarget) handleResume();
+      else if (chronologicalSeasonItems[0])
+        playLink(chronologicalSeasonItems[0].link);
+    },
+    download() {
+      if (selectableItems.length && !selection.progress) setGrid({});
+    },
+  }));
+  const rail = !isTV && !isMovie;
   const renderSeasonField = () =>
     LinkList.length > 0
       ? renderPickerField(
@@ -2160,9 +2250,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   if (episodeLoading) {
     return (
       <View>
-        {LinkList.length > 1 && (!isMovie || !canFlattenMovieStreams) && (
-          renderSeasonField()
-        )}
+        {LinkList.length > 1 &&
+          (!isMovie || !canFlattenMovieStreams) &&
+          renderSeasonField()}
 
         <EpisodeListSkeleton />
         {seasonPickerModal}
@@ -2187,7 +2277,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           focusBorderColor={focusBorderColor}
           focusBorderRadius={6}
           onPress={() => refetchEpisodes()}>
-          <Text className="text-center font-semibold" style={{color: colors.onError}}>Retry</Text>
+          <Text
+            className="text-center font-semibold"
+            style={{color: colors.onError}}>
+            Retry
+          </Text>
         </TVTouchable>
       </View>
     );
@@ -2196,7 +2290,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   return (
     <View>
       <TVFocusGuide autoFocus={false}>
-        {resumeTarget && (
+        {resumeTarget && (!rail || !phoneActions) && (
           <EpisodeResumeCard
             ref={resumeCardRef}
             target={resumeTarget}
@@ -2205,7 +2299,39 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         )}
 
         {/* Seasons Tab (Series) or Tappable Streams Button / Source Tabs (Movies) */}
-        {!isMovie ? (
+        {rail ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}>
+            <SeasonMenu
+              items={LinkList}
+              current={activeSeason}
+              onSelect={handleSeasonChange}
+            />
+            <View style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
+              {selectableItems.length > 2 && (
+                <Pressable
+                  accessibilityLabel="Search and sort episodes"
+                  hitSlop={6}
+                  onPress={() => setTools(v => !v)}>
+                  <Ionicons name="search" size={21} color="#0A84FF" />
+                </Pressable>
+              )}
+              {selectableItems.length > 0 && !selection.progress && (
+                <EpisodeDownloadPicker
+                  key={activeSeason?.episodesLink || activeSeason?.title}
+                  openRequest={grid}
+                  items={selectableItems}
+                  selection={selection}
+                  fetchStreams={fetchDownloadStreams}
+                />
+              )}
+            </View>
+          </View>
+        ) : !isMovie ? (
           renderSeasonField()
         ) : !canFlattenMovieStreams && LinkList.length > 1 ? (
           renderSeasonField()
@@ -2236,18 +2362,19 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         )}
 
         {/* Search and Sort Controls */}
-        {!useMovieStreamsButton &&
+        {(!rail || tools || !!searchText) &&
+          !useMovieStreamsButton &&
           (episodeList.length > 2 ||
             validDirectLinks.length > 2 ||
             searchText) && (
-          <SeasonSearchSortBar
-            searchText={searchText}
-            setSearchText={setSearchText}
-            sortOrder={sortOrder}
-            toggleSortOrder={toggleSortOrder}
-            focusBorderColor={focusBorderColor}
-          />
-        )}
+            <SeasonSearchSortBar
+              searchText={searchText}
+              setSearchText={setSearchText}
+              sortOrder={sortOrder}
+              toggleSortOrder={toggleSortOrder}
+              focusBorderColor={focusBorderColor}
+            />
+          )}
 
         {episodeRanges.length > 0 && !searchText.trim() && selectedRange && (
           <EpisodeRangeChips
@@ -2257,6 +2384,26 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           />
         )}
 
+        {sheet && (
+          <EpisodeSheet
+            item={sheet.item}
+            idx={sheet.idx}
+            show={metaTitle}
+            uri={getValidImageUri(sheet.item.image) || fallbackThumbnail}
+            watched={isCompleted(sheet.item.link)}
+            dismiss={() => setSheet(undefined)}
+            play={() => playLink(sheet.item.link)}
+            mark={() =>
+              markEpisodes(
+                [sheet.item],
+                !isCompleted(sheet.item.link),
+                sheet.item,
+              )
+            }
+            download={() => setGrid({link: sheet.item.link})}
+            more={() => onLongPressHandler(true, sheet.item.link, 'series')}
+          />
+        )}
         {selection.active && (
           <EpisodeSelectionBar
             selectedCount={selection.selectedCount}
@@ -2272,10 +2419,13 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       </TVFocusGuide>
 
       {/* Episode/Direct Links List */}
-      <View className="w-full mt-3">
+      <View style={rail ? {marginTop: 6, marginRight: -20} : {marginTop: 12}}>
         {/* Episodes List */}
         {filteredAndSortedEpisodes.length > 0 && (
           <FlatList
+            horizontal={rail}
+            showsHorizontalScrollIndicator={false}
+            decelerationRate={rail ? 'fast' : 'normal'}
             scrollAnimationEnabled={tvScrollAnimationEnabled}
             data={filteredAndSortedEpisodes}
             keyExtractor={(item, index) => `episode-${item.link}-${index}`}
@@ -2291,6 +2441,9 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         {!useMovieStreamsButton && filteredAndSortedDirectLinks.length > 0 && (
           <View className="w-full mt-2">
             <FlatList
+              horizontal={rail}
+              showsHorizontalScrollIndicator={false}
+              decelerationRate={rail ? 'fast' : 'normal'}
               scrollAnimationEnabled={tvScrollAnimationEnabled}
               data={filteredAndSortedDirectLinks}
               keyExtractor={(item, index) => `direct-${item.link}-${index}`}
@@ -2522,9 +2675,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
                 size={24}
                 color={primary}
               />
-              <Text style={{color: colors.onSurface}}>
-                Mark all as watched
-              </Text>
+              <Text style={{color: colors.onSurface}}>Mark all as watched</Text>
             </TVFocusable>
           )}
           {stickyMenuEpisodes.length > 1 && (

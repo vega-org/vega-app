@@ -31,8 +31,8 @@ module.exports = () => {
   const IS_TV = process.env.EXPO_TV === '1' || process.env.APP_VARIANT === 'tv';
   const HAS_FIREBASE =
     !IS_PLAYSTORE && (hasAndroidGoogleServices || hasIosGooglePlist);
-  const PACKAGE_NAME = IS_PLAYSTORE ? 'vega.app' : 'com.vega';
-  const APP_SCHEME = IS_PLAYSTORE ? 'vegaapp' : 'com.vega';
+  const PACKAGE_NAME = IS_PLAYSTORE ? 'vega.app' : 'com.vega.preview';
+  const APP_SCHEME = IS_PLAYSTORE ? 'vegaapp' : 'com.vega.preview';
   const plugins = [
     './plugins/with-custom-native-modules.js',
     './plugins/with-distribution-channel.js',
@@ -54,7 +54,7 @@ module.exports = () => {
     './plugins/with-notifee-service.js',
     './plugins/with-android-release-gradle.js',
     './plugins/with-native-scroll-performance.js',
-    './plugins/with-android-signing.js',
+    // EAS injects the preview keystore and Gradle signing task.
     './plugins/with-android-okhttp.js',
     ...(HAS_FIREBASE ? ['@react-native-firebase/app'] : []),
     ...(HAS_FIREBASE ? ['@react-native-firebase/crashlytics'] : []),
@@ -156,20 +156,21 @@ module.exports = () => {
   ];
   return {
     expo: {
-      name: 'Vega',
+      name: 'VEGA Preview',
       scheme: [APP_SCHEME, 'vega-cast', 'vega'],
-      displayName: 'Vega',
+      displayName: 'VEGA Preview',
       jsEngine: 'hermes',
       newArchEnabled: true,
       autolinking: {exclude: ['expo-splash-screen']},
       plugins,
-      slug: 'vega',
+      slug: 'vega-preview',
+      owner: 'mr.rsmp',
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : appVersion,
-      runtimeVersion: '5.8.0-native.4',
+      runtimeVersion: '5.8.0-preview.237',
       updates: {
-        enabled: true,
+        enabled: false,
         url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
         checkAutomatically: 'NEVER',
         fallbackToCacheTimeout: 0,
@@ -191,7 +192,8 @@ module.exports = () => {
           ? {googleServicesFile: androidGoogleServicesFile}
           : {}),
         package: PACKAGE_NAME,
-        versionCode: 227,
+        versionCode: 237,
+        icon: './assets/vega.png',
         permissions: [
           'FOREGROUND_SERVICE',
           'FOREGROUND_SERVICE_DATA_SYNC',
@@ -217,7 +219,7 @@ module.exports = () => {
         ],
         allowBackup: true,
         adaptiveIcon: {
-          foregroundImage: './assets/adaptive_icon.png',
+          foregroundImage: './assets/vega.png',
           backgroundColor: '#000000',
         },
         launchMode: 'singleTask',
@@ -245,7 +247,7 @@ module.exports = () => {
         eas: {
           projectId:
             process.env.EAS_PROJECT_ID ||
-            '40d98354-d3c8-4616-ab2e-70d9c297091f',
+            'd0e1c44e-1ab4-45d5-b6fb-4968d7eb5172',
         },
         hasFirebase: HAS_FIREBASE,
         isPlayStore: IS_PLAYSTORE,

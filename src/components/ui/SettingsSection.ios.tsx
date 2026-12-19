@@ -40,9 +40,12 @@ const SettingsSection = ({
       </View>
       <View
         style={{
-          borderRadius: 16,
+          borderRadius: 14,
           overflow: 'hidden',
-          backgroundColor: colors.surfaceContainerLow,
+          backgroundColor:
+            colors.background.toUpperCase() === '#000000'
+              ? '#1C1C1E'
+              : colors.surfaceContainerLow,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.outlineVariant,
         }}>

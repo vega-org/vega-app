@@ -1,9 +1,9 @@
+import PhonePlugins from './components/PhonePlugins';
 import {useFocusEffect} from '@react-navigation/native';
 import React, {useState, useEffect, useMemo, useCallback, useRef} from 'react';
 import {
   View,
   ScrollView,
-  FlatList,
   RefreshControl,
   BackHandler,
   findNodeHandle,
@@ -138,7 +138,9 @@ const Extensions = ({navigation, route}: Props) => {
     state => state.setProvider,
   );
   const installedProviders = useContentStore(state => state.installedProviders);
-  const hideAdultProviders = useNavigationPreferencesStore(state => state.hideAdultProviders);
+  const hideAdultProviders = useNavigationPreferencesStore(
+    state => state.hideAdultProviders,
+  );
   const availableProviders = useContentStore(state => state.availableProviders);
   const setInstalledProviders = useContentStore(
     state => state.setInstalledProviders,
@@ -326,7 +328,9 @@ const Extensions = ({navigation, route}: Props) => {
     const providerKey = `${provider.source?.author || ''}:${provider.value}`;
     setUpdatingProvider(providerKey);
     try {
-      const success = await updateProvidersService.updateProvider(provider, {throwOnError: true});
+      const success = await updateProvidersService.updateProvider(provider, {
+        throwOnError: true,
+      });
       if (success) {
         loadProviders();
         await checkForUpdates();
@@ -416,19 +420,13 @@ const Extensions = ({navigation, route}: Props) => {
     }
   };
   const performUninstallProvider = (provider: ProviderExtension) => {
-    extensionStorage.uninstallProvider(
-      provider.value,
-      provider.source?.author,
-    );
+    extensionStorage.uninstallProvider(provider.value, provider.source?.author);
     loadProviders();
-    setInstalledProviders(
-      extensionStorage.getInstalledProviders() || [],
-    );
+    setInstalledProviders(extensionStorage.getInstalledProviders() || []);
 
     if (
       activeExtensionProvider?.value === provider?.value &&
-      activeExtensionProvider?.source?.author ===
-        provider?.source?.author
+      activeExtensionProvider?.source?.author === provider?.source?.author
     ) {
       const fallbackHomeProvider = extensionStorage
         .getInstalledProviders()
@@ -736,7 +734,9 @@ const Extensions = ({navigation, route}: Props) => {
       });
     }
 
-    return Array.from(providersMap.values()).filter(item => isProviderVisible(item, hideAdultProviders));
+    return Array.from(providersMap.values()).filter(item =>
+      isProviderVisible(item, hideAdultProviders),
+    );
   }, [availableProviders, hideAdultProviders, installedProviders]);
 
   const installedKeys = useMemo(
@@ -744,7 +744,8 @@ const Extensions = ({navigation, route}: Props) => {
     [installedProviders],
   );
   const updatesByKey = useMemo(
-    () => new Map(updateInfos.map(info => [providerListKey(info.provider), info])),
+    () =>
+      new Map(updateInfos.map(info => [providerListKey(info.provider), info])),
     [updateInfos],
   );
   const sourceLabelByAuthor = useMemo(() => {
@@ -836,235 +837,228 @@ const Extensions = ({navigation, route}: Props) => {
       ? 'Select at least one provider source to view available providers'
       : 'Add or refresh a source to check for available providers';
 
-  return (
-    <TVFocusGuide autoFocus={true} trapFocusRight={true} trapFocusDown={true} style={{flex: 1}}>
-      <View style={{flex: 1, height: '100%', width: '100%', backgroundColor: colors.background, paddingTop: isTV ? 40 : 20 + topInset}}>
-
-        <View className="flex-row items-center justify-between px-4 pb-4 pt-2">
-          <TVFocusable
-            ref={backButtonRef}
-            onLayout={registerBackFocus}
-            onFocus={registerBackFocus}
-            hasTVPreferredFocus={isTV}
-            accessibilityRole="button"
-            accessibilityLabel="Back to settings"
-            onPress={goBackToSettings}
-            borderRadius={16}
-            focusScale={1.12}
-            style={{
-              height: 48,
-              width: 48,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: colors.surfaceContainerHigh,
-              borderRadius: 16,
-            }}>
-            <FontAwesome6 name="arrow-left" size={20} color={colors.onSurface} />
-          </TVFocusable>
-          <View className="mx-4 flex-1">
-            <AppText
-              role="headlineSmallEmphasized"
-            className="text-m3-on-background">
-            Providers
-          </AppText>
-          <AppText role="bodySmall" className="text-m3-on-surface-variant">
-            Install and test streaming sources
-          </AppText>
-        </View>
-        <TVFocusable
-          accessibilityRole="button"
-          accessibilityLabel="Refresh providers"
-          onPress={handleRefresh}
-          borderRadius={16}
-          focusScale={1.12}
-          style={{
-            height: 48,
-            width: 48,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: colors.surfaceContainerHigh,
-            borderRadius: 16,
-          }}>
-          <MaterialCommunityIcons
-            name="refresh"
-            size={22}
-            color={colors.primary}
-          />
-        </TVFocusable>
-      </View>
-      <ProviderSourceManager
-        visible
-        primary={primary}
-        sourcesRevision={sourcesRevision}
-        pendingSource={route.params?.addSource}
-        pendingSourceRequestId={route.params?.requestId}
-        onSourceChanged={async (
-          sources: ProviderSource[],
-          options?: {
-            skipRefresh?: boolean;
-            refreshAuthors?: string[];
-            forceRefresh?: boolean;
-            clearedProviderValues?: string[];
-            autoInstalledProvider?: ProviderExtension;
-          },
-        ) => {
-          for (const value of options?.clearedProviderValues || []) {
-            providerManager.clearProviderState(value);
-          }
-          const nextAuthors = sources.map(item => item.author);
-          loadProviders(nextAuthors);
-          if (options?.autoInstalledProvider) {
-            const installed = extensionStorage.getInstalledProviders() || [];
-            const current = useContentStore.getState().provider;
-            const currentIsInstalled = installed.some(item =>
-              isSameProvider(item, current),
-            );
-            if (
-              canBrowseProviderOnHome(options.autoInstalledProvider) &&
-              (!current?.value || !currentIsInstalled)
-            ) {
-              setActiveExtensionProvider(options.autoInstalledProvider);
-            }
-          }
-          if (!options?.skipRefresh) {
-            await refreshProviders(options?.refreshAuthors ?? nextAuthors, {
-              selectedAuthors: nextAuthors,
-              force: options?.forceRefresh ?? true,
-            });
-          }
-        }}
-      />
-
-      <View className="mb-1 mt-6 flex-row items-center justify-between px-5">
-        <AppText role="titleLargeEmphasized" className="text-m3-on-background">
-          Available providers
-        </AppText>
-        <View
-          className="min-w-9 items-center px-2.5 py-1.5"
-          style={{
-            backgroundColor: colors.secondaryContainer,
-            borderRadius: 14,
-          }}>
-          <AppText
-            role="labelMediumEmphasized"
-            style={{color: colors.onSecondaryContainer}}>
-            {currentData.length}
-          </AppText>
-        </View>
-      </View>
-
-      {/* Keep all TV focus targets attached; window phone cards. */}
-      {isTV ? (
-<ScrollView
-        focusable={false}
-        accessible={false}
-        style={{flex: 1, marginTop: 12}}
-        contentContainerStyle={{paddingBottom: 48 + floatingTabBarInset}}
-        onScroll={handleScroll}
-        scrollEventThrottle={16}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            colors={[primary]}
-            tintColor={primary}
-            progressBackgroundColor={colors.surfaceContainerHigh}
-            enabled={isAtTop || refreshing}
-          />
-        }>
-        {currentData.length === 0 ? (
-          <View className="flex-1 justify-center items-center py-20">
-            <MaterialCommunityIcons
-              name="package-variant"
-              size={64}
-              color={colors.onSecondaryContainer}
-            />
-            <AppText
-              role="titleLargeEmphasized"
-              className="mt-4 text-m3-on-surface">
-              No providers available
-            </AppText>
-            <AppText
-              role="bodyMedium"
-              className="mt-2 px-8 text-center text-m3-on-surface-variant">
-              {emptySubtitle}
-            </AppText>
-          </View>
-        ) : (
-          currentData.map((item, index) => (
-            <View
-              key={`${item?.source?.author || 'none'}:${item?.value || index}`}>
-              {renderProviderCard({item})}
-            </View>
-          ))
-        )}
-      </ScrollView>
-      ) : (
-      <FlatList
-        style={{flex: 1, marginTop: 12}}
-        contentContainerStyle={{paddingBottom: 48 + floatingTabBarInset}}
-        data={currentData}
-        keyExtractor={providerListKey}
-        renderItem={renderProviderCard}
-        initialNumToRender={3}
-        maxToRenderPerBatch={2}
-        windowSize={5}
-        updateCellsBatchingPeriod={32}
-        onScroll={handleScroll}
-        scrollEventThrottle={32}
-        ListEmptyComponent={<View className="flex-1 justify-center items-center py-20">
-            <MaterialCommunityIcons
-              name="package-variant"
-              size={64}
-              color={colors.onSecondaryContainer}
-            />
-            <AppText
-              role="titleLargeEmphasized"
-              className="mt-4 text-m3-on-surface">
-              No providers available
-            </AppText>
-            <AppText
-              role="bodyMedium"
-              className="mt-2 px-8 text-center text-m3-on-surface-variant">
-              {emptySubtitle}
-            </AppText>
-          </View>}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            colors={[primary]}
-            tintColor={primary}
-            progressBackgroundColor={colors.surfaceContainerHigh}
-            enabled={isAtTop || refreshing}
-          />
+  const sourcesPanel = (
+    <ProviderSourceManager
+      visible
+      primary={primary}
+      sourcesRevision={sourcesRevision}
+      pendingSource={route.params?.addSource}
+      pendingSourceRequestId={route.params?.requestId}
+      onSourceChanged={async (
+        sources: ProviderSource[],
+        options?: {
+          skipRefresh?: boolean;
+          refreshAuthors?: string[];
+          forceRefresh?: boolean;
+          clearedProviderValues?: string[];
+          autoInstalledProvider?: ProviderExtension;
+        },
+      ) => {
+        for (const value of options?.clearedProviderValues || []) {
+          providerManager.clearProviderState(value);
         }
-      />
-      )}
-      <AppDialog
-        visible={dialog !== null}
-        title={dialog?.title || ''}
-        message={dialog?.message || ''}
-        primary={primary}
-        variant={dialog?.variant}
-        actions={dialog?.actions}
-        onDismiss={() => setDialog(null)}
-      />
-      <ProviderTestProgressDialog
-        visible={providerTest !== null}
-        providerName={providerTest?.providerName || ''}
-        steps={providerTest?.steps || createProviderTestSteps()}
-        resultMessage={providerTest?.resultMessage}
-        primary={primary}
-        onClose={handleCloseProviderTest}
-      />
-      <ProviderSettingsModal
-        visible={settingsProvider !== null}
-        provider={settingsProvider}
-        onClose={() => setSettingsProvider(null)}
-      />
-    </View>
-  </TVFocusGuide>
+        const nextAuthors = sources.map(item => item.author);
+        loadProviders(nextAuthors);
+        if (options?.autoInstalledProvider) {
+          const installed = extensionStorage.getInstalledProviders() || [];
+          const current = useContentStore.getState().provider;
+          const currentIsInstalled = installed.some(item =>
+            isSameProvider(item, current),
+          );
+          if (!current?.value || !currentIsInstalled) {
+            setActiveExtensionProvider(options.autoInstalledProvider);
+          }
+        }
+        if (!options?.skipRefresh) {
+          await refreshProviders(options?.refreshAuthors ?? nextAuthors, {
+            selectedAuthors: nextAuthors,
+            force: options?.forceRefresh ?? true,
+          });
+        }
+      }}
+    />
+  );
+  return (
+    <TVFocusGuide
+      autoFocus={true}
+      trapFocusRight={true}
+      trapFocusDown={true}
+      style={{flex: 1}}>
+      <View
+        style={{
+          flex: 1,
+          height: '100%',
+          width: '100%',
+          backgroundColor: isTV ? colors.background : 'black',
+          paddingTop: isTV ? 40 : topInset,
+        }}>
+        {!isTV ? (
+          <PhonePlugins
+            items={currentData}
+            installedKeys={installedKeys}
+            renderCard={renderProviderCard}
+            bottom={floatingTabBarInset}
+            onBack={goBackToSettings}
+            onRefresh={handleRefresh}
+            refreshing={refreshing}
+            sources={sourcesPanel}
+            initialSources={!!route.params?.addSource}
+            empty={emptySubtitle}
+            activate={handleSetActiveProvider}
+            notice={message => showDialog('Plugin search', message)}
+          />
+        ) : (
+          <>
+            <View className="flex-row items-center justify-between px-4 pb-4 pt-2">
+              <TVFocusable
+                ref={backButtonRef}
+                onLayout={registerBackFocus}
+                onFocus={registerBackFocus}
+                hasTVPreferredFocus={isTV}
+                accessibilityRole="button"
+                accessibilityLabel="Back to settings"
+                onPress={goBackToSettings}
+                borderRadius={16}
+                focusScale={1.12}
+                style={{
+                  height: 48,
+                  width: 48,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderRadius: 16,
+                }}>
+                <FontAwesome6
+                  name="arrow-left"
+                  size={20}
+                  color={colors.onSurface}
+                />
+              </TVFocusable>
+              <View className="mx-4 flex-1">
+                <AppText
+                  role="headlineSmallEmphasized"
+                  className="text-m3-on-background">
+                  Providers
+                </AppText>
+                <AppText
+                  role="bodySmall"
+                  className="text-m3-on-surface-variant">
+                  Install and test streaming sources
+                </AppText>
+              </View>
+              <TVFocusable
+                accessibilityRole="button"
+                accessibilityLabel="Refresh providers"
+                onPress={handleRefresh}
+                borderRadius={16}
+                focusScale={1.12}
+                style={{
+                  height: 48,
+                  width: 48,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderRadius: 16,
+                }}>
+                <MaterialCommunityIcons
+                  name="refresh"
+                  size={22}
+                  color={colors.primary}
+                />
+              </TVFocusable>
+            </View>
+            {sourcesPanel}
+            <View className="mb-1 mt-6 flex-row items-center justify-between px-5">
+              <AppText
+                role="titleLargeEmphasized"
+                className="text-m3-on-background">
+                Available providers
+              </AppText>
+              <View
+                className="min-w-9 items-center px-2.5 py-1.5"
+                style={{
+                  backgroundColor: colors.secondaryContainer,
+                  borderRadius: 14,
+                }}>
+                <AppText
+                  role="labelMediumEmphasized"
+                  style={{color: colors.onSecondaryContainer}}>
+                  {currentData.length}
+                </AppText>
+              </View>
+            </View>
+
+            {/* Keep all TV focus targets attached; window phone cards. */}
+            <ScrollView
+              focusable={false}
+              accessible={false}
+              style={{flex: 1, marginTop: 12}}
+              contentContainerStyle={{paddingBottom: 48 + floatingTabBarInset}}
+              onScroll={handleScroll}
+              scrollEventThrottle={16}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={handleRefresh}
+                  colors={[primary]}
+                  tintColor={primary}
+                  progressBackgroundColor={colors.surfaceContainerHigh}
+                  enabled={isAtTop || refreshing}
+                />
+              }>
+              {currentData.length === 0 ? (
+                <View className="flex-1 justify-center items-center py-20">
+                  <MaterialCommunityIcons
+                    name="package-variant"
+                    size={64}
+                    color={colors.onSecondaryContainer}
+                  />
+                  <AppText
+                    role="titleLargeEmphasized"
+                    className="mt-4 text-m3-on-surface">
+                    No providers available
+                  </AppText>
+                  <AppText
+                    role="bodyMedium"
+                    className="mt-2 px-8 text-center text-m3-on-surface-variant">
+                    {emptySubtitle}
+                  </AppText>
+                </View>
+              ) : (
+                currentData.map((item, index) => (
+                  <View
+                    key={`${item?.source?.author || 'none'}:${item?.value || index}`}>
+                    {renderProviderCard({item})}
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </>
+        )}
+        <AppDialog
+          visible={dialog !== null}
+          title={dialog?.title || ''}
+          message={dialog?.message || ''}
+          primary={primary}
+          variant={dialog?.variant}
+          actions={dialog?.actions}
+          onDismiss={() => setDialog(null)}
+        />
+        <ProviderTestProgressDialog
+          visible={providerTest !== null}
+          providerName={providerTest?.providerName || ''}
+          steps={providerTest?.steps || createProviderTestSteps()}
+          resultMessage={providerTest?.resultMessage}
+          primary={primary}
+          onClose={handleCloseProviderTest}
+        />
+        <ProviderSettingsModal
+          visible={settingsProvider !== null}
+          provider={settingsProvider}
+          onClose={() => setSettingsProvider(null)}
+        />
+      </View>
+    </TVFocusGuide>
   );
 };
 

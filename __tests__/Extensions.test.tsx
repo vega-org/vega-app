@@ -467,6 +467,9 @@ describe('Extensions provider installation', () => {
     });
 
     await act(async () => {
+      tree!.root.findByProps({testID: 'manage-provider-fixture:existing'}).props.onPress();
+    });
+    await act(async () => {
       await tree!.root
         .findByProps({testID: 'test-provider-fixture:existing'})
         .props.onPress();
@@ -528,6 +531,9 @@ describe('Extensions provider installation', () => {
     });
 
     await act(async () => {
+      tree!.root.findByProps({testID: 'manage-provider-fixture:existing'}).props.onPress();
+    });
+    await act(async () => {
       await tree!.root
         .findByProps({testID: 'test-provider-fixture:existing'})
         .props.onPress();
@@ -560,6 +566,9 @@ describe('Extensions provider installation', () => {
       );
     });
 
+    await act(async () => {
+      tree!.root.findByProps({testID: 'manage-provider-fixture:existing'}).props.onPress();
+    });
     act(() => {
       tree!.root
         .findByProps({testID: 'uninstall-provider-fixture:existing'})
@@ -599,6 +608,9 @@ describe('Extensions provider installation', () => {
       );
     });
 
+    await act(async () => {
+      tree!.root.findByProps({testID: 'manage-provider-fixture:existing'}).props.onPress();
+    });
     act(() => {
       tree!.root
         .findByProps({testID: 'test-provider-fixture:existing'})

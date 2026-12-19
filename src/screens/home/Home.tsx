@@ -1,3 +1,4 @@
+import {ProfileAction, screenHeading} from '../../components/ui/Cinema';
 import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import {useStagedHomeRows} from '../../lib/hooks/useStagedHomeRows';
 import {scheduleWhenIdle} from '../../lib/performance/idleWork';
@@ -8,6 +9,7 @@ import {
 } from '../../lib/performance/idleWork';
 import {
   ActivityIndicator,
+  useWindowDimensions,
   Image,
   Modal,
   Platform,
@@ -30,7 +32,10 @@ import SoftTopBlur from '../../components/ui/SoftTopBlur';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import HomeProviderSearch from '../../components/HomeProviderSearch';
-import HeroOptimized, {HeroTopButton} from '../../components/Hero';
+import HeroOptimized, {
+  HeroTopButton,
+  phoneHeroHeight,
+} from '../../components/Hero';
 import useContentStore from '../../lib/zustand/contentStore';
 import useHeroStore from '../../lib/zustand/herostore';
 import {syncFromSharedFolder, syncFromSharedFolderIfDue} from '../../lib/sync/syncService';
@@ -97,6 +102,7 @@ const Home = ({}: Props) => {
   const colors = useM3Colors();
   const ThemeBackdrop = useThemeBackdrop();
   const lightSurface = isLightHex(colors?.background);
+  const heroHeight = phoneHeroHeight(useWindowDimensions().height);
   const pinned = Platform.OS === 'ios' && !isTV;
   const {top} = useSafeAreaInsets();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -236,8 +242,8 @@ const Home = ({}: Props) => {
     }
     setStatusBarScrimVisible(offsetY > 12);
     setIsAtTop(offsetY <= 0);
-    setHeroVisible(offsetY < 410);
-  }, [pinned, underlap, overscrollPull]);
+    setHeroVisible(offsetY < heroHeight);
+  }, [pinned, underlap, overscrollPull, heroHeight]);
 
   // Heroes are kept per provider, so a refetch does not pick new ones.
   const heroPosts = useMemo(() => {
@@ -515,6 +521,12 @@ const Home = ({}: Props) => {
         <ThemeBackdrop />
         <FocusedStatusBar style={lightSurface ? 'dark' : 'light'} />
         <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
+          {!isTV && (
+            <View style={{paddingHorizontal: 20, paddingTop: Math.max(0, top - 24), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}}>
+              <AppText style={[screenHeading, {color: colors.onBackground}]}>VEGA</AppText>
+              <ProfileAction />
+            </View>
+          )}
           {showContinueWatching && <ContinueWatching localOnly />}
           <View style={{flex: 1, minHeight: 400}}>
             {hasInstalledProviders && installedProviders.length === 0 ? (
@@ -609,7 +621,7 @@ const Home = ({}: Props) => {
               ListFooterComponent={listFooter}
             />
             </TVFocusGuide>
-            {pinned && (
+            {pinned && statusBarScrimVisible && (
               <View pointerEvents="box-none" style={{position: 'absolute', top: 0, left: 0, right: 0, paddingTop: top + 6, paddingBottom: 10}}>
                 {statusBarScrimVisible && (
                   <Animated.View pointerEvents="none" style={[{position: 'absolute', top: 0, left: 0, right: 0}, blurStyle]}>

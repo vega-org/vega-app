@@ -235,6 +235,7 @@ const PosterCardInner = React.memo<PosterArtworkProps>(({
           </View>
         )}
       </View>
+      {isTV && <>
       <AppText
         role="labelMediumEmphasized"
         ellipsizeMode="tail"
@@ -261,6 +262,7 @@ const PosterCardInner = React.memo<PosterArtworkProps>(({
           {subtitle}
         </AppText>
       ) : null}
+      </>}
     </>
   );
 });
@@ -314,6 +316,8 @@ const MobileMediaPosterCard = React.forwardRef<View, MediaPosterCardProps>(
           zIndex: 1,
         }}>
         <MobilePosterTouchable
+          accessibilityLabel={title}
+          accessibilityHint={subtitle}
           ref={ref as any}
           onLayout={onLayout}
           onPress={handlePress}

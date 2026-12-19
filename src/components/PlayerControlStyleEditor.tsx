@@ -1,11 +1,11 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Platform, Switch, Text, View} from 'react-native';
+import {Platform, Text, View} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {Host, Slider} from '../platform/controls';
 import {fillMaxWidth} from '../platform/controlModifiers';
 import {useM3Colors, useM3HostTheme} from '../theme/M3PaletteContext';
 import {normalizeHex, readableOnColor} from '../theme/seeds';
-import {getSwitchColors} from './ui/switchColors';
+import BitChordSwitch from './ui/BitChordSwitch';
 import {isTV} from '../lib/tv/constants';
 import {TVFocusable} from './tv';
 import {
@@ -247,19 +247,7 @@ export function getPlayerControlStyleRows({
                 Soft video colors in the black bars around the picture
               </Text>
             </View>
-            <Switch
-              value={ambient.enabled}
-              focusable={false}
-              pointerEvents={isTV ? 'none' : 'auto'}
-              importantForAccessibility={isTV ? 'no' : 'auto'}
-              accessibilityElementsHidden={isTV}
-              accessibilityLabel="Ambient lighting"
-              onValueChange={isTV ? undefined : enabled => onAmbientChange({...ambient, enabled})}
-              {...getSwitchColors(
-                {...colors, primary: resolvedPrimary, onPrimary: selectedTextColor},
-                ambient.enabled,
-              )}
-            />
+            <BitChordSwitch value={ambient.enabled} />
           </TVFocusable>
           {ambient.enabled && <>
             <StyleSlider
@@ -341,15 +329,7 @@ export function getPlayerControlStyleRows({
             Use the same rounded background as the control rows
           </Text>
         </View>
-        <Switch value={value.titleBackground} focusable={false}
-          pointerEvents={isTV ? 'none' : 'auto'}
-          importantForAccessibility={isTV ? 'no' : 'auto'} accessibilityElementsHidden={isTV}
-          accessibilityLabel="Title background"
-          onValueChange={isTV ? undefined : titleBackground => onChange({...value, titleBackground})}
-          {...getSwitchColors(
-            {...colors, primary: resolvedPrimary, onPrimary: selectedTextColor},
-            value.titleBackground,
-          )} />
+        <BitChordSwitch value={value.titleBackground} />
       </TVFocusable>
       <StyleSlider
         label="Seekbar height · track, knob and markers"

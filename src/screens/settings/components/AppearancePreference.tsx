@@ -1,7 +1,7 @@
 import {SettingsSearchAnchor} from '../../../components/ui/SettingsSearchTarget';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useState} from 'react';
-import {Platform, Pressable, StyleSheet, View} from 'react-native';
+import {Image, Platform, Pressable, StyleSheet, View} from 'react-native';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {TVFocusable} from '../../../components/tv';
 import SettingsSection from '../../../components/ui/SettingsSection';
@@ -33,7 +33,7 @@ const safeReadableOnColor = (color: string): string =>
 
 const LAUNCHER_ICONS: Array<{id: LauncherIcon; label: string; color: string}> =
   [
-    {id: 'white', label: 'White', color: '#FFFFFF'},
+    {id: 'white', label: 'VEGA', color: '#000000'},
     {id: 'tomato', label: 'Tomato', color: '#FF6347'},
     {id: 'gray', label: 'Gray', color: '#9E9E9E'},
     {id: 'blue', label: 'Blue', color: '#2196F3'},
@@ -377,11 +377,19 @@ const AppearancePreference = () => {
                         borderWidth: isSelected ? 2.5 : 1,
                       },
                     ]}>
-                    <MaterialCommunityIcons
-                      name={isSelected ? 'check' : 'rocket-launch-outline'}
-                      size={20}
-                      color={contrastColor}
-                    />
+                    {icon.id === 'white' ? (
+                      <Image
+                        source={require('../../../../assets/vega.png')}
+                        style={{width: '100%', height: '100%', borderRadius: 14}}
+                        resizeMode="contain"
+                      />
+                    ) : (
+                      <MaterialCommunityIcons
+                        name={isSelected ? 'check' : 'rocket-launch-outline'}
+                        size={20}
+                        color={contrastColor}
+                      />
+                    )}
                   </View>
                 );
 

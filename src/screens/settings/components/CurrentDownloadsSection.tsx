@@ -33,16 +33,23 @@ import {
 
 const CurrentDownloadsSection = ({
   primary,
+  includeIds,
   firstActionRef,
   onFirstActionLayout,
 }: {
   primary: string;
+  includeIds?: string[];
   firstActionRef?: React.RefObject<View | null>;
   onFirstActionLayout?: () => void;
 }) => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
-  const downloads = useDownloadsStore(useShallow(selectCurrentDownloads));
+  const current = useDownloadsStore(useShallow(selectCurrentDownloads));
+  const downloads = useMemo(
+    () =>
+      includeIds ? current.filter(it => includeIds.includes(it.id)) : current,
+    [current, includeIds],
+  );
   const [sortBy, setSortBy] = useState<DownloadSortOrder>(getSavedDownloadSort);
   const [showSortPicker, setShowSortPicker] = useState(false);
 

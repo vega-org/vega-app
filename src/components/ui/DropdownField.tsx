@@ -1,3 +1,4 @@
+import CupertinoDropdownField from './DropdownField.ios';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {
   DropdownMenuItem,
@@ -519,4 +520,4 @@ const MobileDropdownField = <T,>({
 const DropdownField = <T,>(props: DropdownFieldProps<T>) =>
   isTV ? <TVDropdownField {...props} /> : <MobileDropdownField {...props} />;
 
-export default DropdownField;
+export default isTV ? DropdownField : CupertinoDropdownField;

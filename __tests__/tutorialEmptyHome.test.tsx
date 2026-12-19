@@ -108,6 +108,7 @@ describe('Tutorial empty Home screen', () => {
       );
     });
 
+    expect(findButton(tree, 'Install MovieBox Web')).toBeDefined();
     expect(findButton(tree, 'Install Cloud Providers')).toBeDefined();
     expect(findButton(tree, 'Play local file')).toBeDefined();
     expect(findButton(tree, 'Import local media')).toBeDefined();

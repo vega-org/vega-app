@@ -811,7 +811,7 @@ const Library = () => {
                 <AppText
                   role="headlineLargeEmphasized"
                   numberOfLines={1}
-                  style={{flexShrink: 1}}
+                  style={{flexShrink: 1, ...(!isTV && {fontSize: 34, lineHeight: 41, fontWeight: '800' as const, letterSpacing: -0.8})}}
                   className="text-m3-on-background">
                   {sourceTitle}
                 </AppText>

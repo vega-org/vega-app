@@ -1,4 +1,11 @@
+import {
+  ACCESSORY_CLEARANCE,
+  RemoteAccessory,
+  useRemoteAccessory,
+} from './RemoteAccessory';
+import {AnimatedTabIcon} from './AnimatedTabIcon';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {ChromeNative} from '../ui/ChromeNative';
 import {BlurView} from 'expo-blur';
 import LinearGradient from 'react-native-linear-gradient';
 import {GestureDetector} from 'react-native-gesture-handler';
@@ -11,10 +18,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {
+  findNodeHandle,
   I18nManager,
   Keyboard,
   type LayoutChangeEvent,
   Platform,
+  Pressable,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -73,41 +82,58 @@ const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
     () => (blurTarget ? {current: blurTarget} : undefined),
     [blurTarget],
   );
+  const targetTag =
+    ChromeNative && Platform.OS === 'android' && Number(Platform.Version) >= 31 &&
+    blurActive && blurTarget && !gradientColors
+      ? (findNodeHandle(blurTarget) ?? 0)
+      : 0;
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {blurActive && (Platform.OS === 'ios' || blurTarget) && (
+      {!targetTag && blurActive && (Platform.OS === 'ios' || blurTarget) && (
         <BlurView
           style={StyleSheet.absoluteFill}
-          tint={isLight ? 'systemChromeMaterialLight' : 'systemChromeMaterialDark'}
+          tint={
+            isLight ? 'systemChromeMaterialLight' : 'systemChromeMaterialDark'
+          }
           intensity={Math.max(1, blurStrength)}
           blurReductionFactor={3.5}
           blurMethod={blurTarget ? 'dimezisBlurView' : undefined}
           blurTarget={blurTargetRef}
         />
       )}
-      <LinearGradient
-        colors={
-          gradientColors
-            ? [...gradientColors]
-            : isLight
-              ? LIGHT_GLASS_GRADIENT_COLORS
-              : DARK_GLASS_GRADIENT_COLORS
-        }
-        style={StyleSheet.absoluteFill}
-      />
+      {ChromeNative && !gradientColors && blurActive && blurTarget ? (
+        <ChromeNative
+          pointerEvents="none"
+          kind="glass"
+          targetTag={targetTag}
+          light={isLight}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : (
+        <LinearGradient
+          colors={
+            gradientColors
+              ? [...gradientColors]
+              : isLight
+                ? LIGHT_GLASS_GRADIENT_COLORS
+                : DARK_GLASS_GRADIENT_COLORS
+          }
+          style={StyleSheet.absoluteFill}
+        />
+      )}
     </View>
   );
 });
 
 export const GlassTabBar = React.memo(function GlassTabBar({
-  items,
-  selectedIndex,
+  items: routes,
+  selectedIndex: activeRoute,
   showLabels,
   hideOnKeyboard = false,
   hidden = false,
   blurTarget,
-  onSelect,
+  onSelect: selectRoute,
 }: GlassTabBarProps) {
   const colors = useM3Colors();
   const isLight = isLightHex(colors.background);
@@ -121,7 +147,7 @@ export const GlassTabBar = React.memo(function GlassTabBar({
         : undefined,
     [ambientBackdrop],
   );
-  // Blur is opt-in and never used in light mode; otherwise the bar is plain translucent glass.
+  const remoteAccessory = useRemoteAccessory();
   const useBlur = blurSetting && !isLight && blurStrength > 0;
   const insets = useSafeAreaInsets();
   const {width: windowWidth} = useWindowDimensions();
@@ -205,6 +231,30 @@ export const GlassTabBar = React.memo(function GlassTabBar({
     };
   });
 
+  // Search occupies its own circle on the glass dock. Keep the navigator's
+  // original order intact, including installations that hide Downloads.
+  const searchIndex =
+    (ChromeNative || Platform.OS === 'ios') && windowWidth >= 330
+      ? routes.findIndex(route => route.icon === 'search')
+      : -1;
+  const items = useMemo(
+    () =>
+      searchIndex < 0 ? routes : routes.filter((_, i) => i !== searchIndex),
+    [routes, searchIndex],
+  );
+  const searchSelected = searchIndex >= 0 && activeRoute === searchIndex;
+  const selectedIndex = searchSelected
+    ? 0
+    : activeRoute - (searchIndex >= 0 && activeRoute > searchIndex ? 1 : 0);
+  const onSelect = useCallback<GlassTabBarProps['onSelect']>(
+    (index, options) =>
+      selectRoute(
+        searchIndex >= 0 && index >= searchIndex ? index + 1 : index,
+        options,
+      ),
+    [searchIndex, selectRoute],
+  );
+
   const {barWidth, position, gesture, lens, pressHighlight, handleBarLayout} =
     useGlassTabBarGesture({
       itemCount: items.length,
@@ -231,7 +281,7 @@ export const GlassTabBar = React.memo(function GlassTabBar({
     : GLASS_BAR_HEIGHT_COMPACT;
   const pillRadius = pillHeight / 2;
   const selectionRadius = showLabels ? 28 : 22;
-  const compactText = items.length >= 5;
+  const compactText = routes.length >= 5;
   const sidePadding = 16;
   const tabWidth =
     barWidth > 0
@@ -247,6 +297,10 @@ export const GlassTabBar = React.memo(function GlassTabBar({
       style={[
         styles.overlay,
         {
+          flexDirection: 'row',
+          justifyContent: 'center',
+          gap: 8,
+          paddingTop: remoteAccessory ? ACCESSORY_CLEARANCE : 0,
           paddingBottom:
             Math.max(insets.bottom, GLASS_BAR_MIN_BOTTOM_INSET) +
             GLASS_BAR_BOTTOM_MARGIN,
@@ -255,13 +309,39 @@ export const GlassTabBar = React.memo(function GlassTabBar({
         },
         subpageStyle,
       ]}>
+      {remoteAccessory && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: Math.max(insets.left, sidePadding),
+            right: Math.max(insets.right, sidePadding),
+            height: 54,
+          }}>
+          <RemoteAccessory light={isLight}>
+            <GlassTabBarBackdrop
+              blurStrength={blurStrength}
+              blurActive={useBlur && blurActive}
+              blurTarget={blurTarget}
+              isLight={isLight}
+              gradientColors={backdropGradientColors}
+            />
+          </RemoteAccessory>
+        </View>
+      )}
       <View
         style={[
           styles.shadowShell,
           isLight && styles.lightShadowShell,
           {
             borderRadius: pillRadius,
-            width: items.length * 68 + GLASS_BAR_PADDING * 2,
+            width: Math.min(
+              480,
+              windowWidth -
+                Math.max(insets.left, sidePadding) -
+                Math.max(insets.right, sidePadding) -
+                (searchIndex >= 0 ? pillHeight + 8 : 0),
+            ),
           },
         ]}>
         <GestureDetector gesture={gesture}>
@@ -292,35 +372,46 @@ export const GlassTabBar = React.memo(function GlassTabBar({
               isLight={isLight}
               gradientColors={backdropGradientColors}
             />
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.glassSelection,
-                isLight && styles.lightGlassSelection,
-                ambientBackdrop && {
-                  backgroundColor: ambientBackdrop.glassSelection,
-                  borderColor: ambientBackdrop.glassSelectionBorder,
-                },
-                {width: tabWidth, borderRadius: selectionRadius},
-                lens,
-              ]}>
+            {!searchSelected && (
               <Animated.View
                 pointerEvents="none"
                 style={[
-                  StyleSheet.absoluteFill,
-                  styles.glassSelectionHighlight,
-                  isLight && styles.lightGlassSelectionHighlight,
-                  {borderRadius: selectionRadius},
-                  pressHighlight,
-                ]}
-              />
-            </Animated.View>
+                  styles.glassSelection,
+                  isLight && styles.lightGlassSelection,
+                  ambientBackdrop && {
+                    backgroundColor: ambientBackdrop.glassSelection,
+                    borderColor: ambientBackdrop.glassSelectionBorder,
+                  },
+                  {width: tabWidth, borderRadius: selectionRadius},
+                  lens,
+                ]}>
+                {ChromeNative && (
+                  <ChromeNative
+                    pointerEvents="none"
+                    kind="rim"
+                    light={isLight}
+                    style={StyleSheet.absoluteFill}
+                  />
+                )}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    StyleSheet.absoluteFill,
+                    styles.glassSelectionHighlight,
+                    isLight && styles.lightGlassSelectionHighlight,
+                    {borderRadius: selectionRadius},
+                    pressHighlight,
+                  ]}
+                />
+              </Animated.View>
+            )}
             {items.map((item, index) => (
               <GlassTabBarItem
                 key={item.key}
                 item={item}
                 index={index}
-                isFocused={index === selectedIndex}
+                isFocused={!searchSelected && index === selectedIndex}
+                standaloneActive={searchSelected}
                 showLabels={showLabels}
                 compactText={compactText}
                 position={position}
@@ -330,6 +421,59 @@ export const GlassTabBar = React.memo(function GlassTabBar({
           </View>
         </GestureDetector>
       </View>
+      {searchIndex >= 0 && (
+        <Pressable
+          accessibilityRole="tab"
+          accessibilityState={{selected: searchSelected}}
+          accessibilityLabel={routes[searchIndex].label}
+          onPress={() => selectRoute(searchIndex)}
+          style={[
+            styles.glassBar,
+            {
+              height: pillHeight,
+              width: pillHeight,
+              borderRadius: pillRadius,
+              justifyContent: 'center',
+              backgroundColor:
+                blurTarget || Platform.OS === 'ios' ? 'transparent' : '#1C1C1E',
+              alignItems: 'center',
+            },
+          ]}>
+          <GlassTabBarBackdrop
+            blurStrength={blurStrength}
+            blurActive={useBlur && blurActive}
+            blurTarget={blurTarget}
+            isLight={isLight}
+            gradientColors={backdropGradientColors}
+          />
+          {searchSelected && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                inset: 4,
+                backgroundColor: '#ffffff29',
+                borderRadius: pillRadius,
+              }}
+            />
+          )}
+          {ChromeNative ? (
+            <ChromeNative
+              pointerEvents="none"
+              kind="search"
+              light={isLight}
+              style={{width: 25, height: 25}}
+            />
+          ) : (
+            <AnimatedTabIcon
+              name="search"
+              active={searchSelected}
+              color="#FFFFFF"
+              size={25}
+            />
+          )}
+        </Pressable>
+      )}
     </Animated.View>
   );
 });

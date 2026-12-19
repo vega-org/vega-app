@@ -1,7 +1,7 @@
 import {SettingsSearchAnchor} from './SettingsSearchTarget';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {ReactNode} from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
+import {TouchableOpacity, StyleSheet, View} from 'react-native';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import AppText from './Text';
 
@@ -17,17 +17,7 @@ interface SettingsRowProps {
 }
 
 const SettingsRow = React.forwardRef<View, SettingsRowProps>(
-  (
-    {
-      title,
-      description,
-      icon,
-      onPress,
-      trailing,
-      divider = true,
-    },
-    ref,
-  ) => {
+  ({title, description, icon, onPress, trailing, divider = true}, ref) => {
     const colors = useM3Colors();
 
     const content = (
@@ -35,27 +25,25 @@ const SettingsRow = React.forwardRef<View, SettingsRowProps>(
         <View>
           <View
             style={{
-              minHeight: 50,
+              minHeight: 52,
               flexDirection: 'row',
               alignItems: 'center',
-              paddingHorizontal: 14,
-              paddingVertical: 10,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
             }}>
             {icon ? (
               <View
                 style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: 7,
-                  marginRight: 12,
+                  width: 22,
+                  height: 22,
+                  marginRight: 14,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: colors.secondaryContainer,
                 }}>
                 <MaterialCommunityIcons
                   name={icon}
-                  size={18}
-                  color={colors.onSecondaryContainer}
+                  size={22}
+                  color={colors.onBackground}
                   pointerEvents="none"
                 />
               </View>
@@ -73,7 +61,8 @@ const SettingsRow = React.forwardRef<View, SettingsRowProps>(
               ) : null}
             </View>
             {trailing ? (
-              <View style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
+              <View
+                style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
                 {trailing}
                 {onPress ? (
                   <MaterialCommunityIcons
@@ -97,7 +86,7 @@ const SettingsRow = React.forwardRef<View, SettingsRowProps>(
             <View
               style={{
                 height: StyleSheet.hairlineWidth,
-                marginLeft: icon ? 56 : 14,
+                marginLeft: icon ? 52 : 16,
                 backgroundColor: colors.outlineVariant,
               }}
             />
@@ -111,17 +100,15 @@ const SettingsRow = React.forwardRef<View, SettingsRowProps>(
     }
 
     return (
-      <Pressable
+      <TouchableOpacity
         ref={ref as any}
         accessibilityRole="button"
         onPress={onPress}
-        style={({pressed}) => ({
-          backgroundColor: pressed
-            ? colors.surfaceContainerHighest
-            : 'transparent',
-        })}>
+        style={{
+          backgroundColor: 'transparent',
+        }}>
         {content}
-      </Pressable>
+      </TouchableOpacity>
     );
   },
 );

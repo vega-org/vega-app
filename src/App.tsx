@@ -120,6 +120,7 @@ import {
   TabBarOverlayOutlet,
   TabBarOverlayPublisher,
 } from './components/navigation/TabBarOverlayHost';
+import {ACCESSORY_CLEARANCE, useRemoteAccessory} from './components/navigation/RemoteAccessory';
 import {
   FloatingTabBarInsetContext,
   getGlassTabBarClearance,
@@ -864,9 +865,11 @@ function TabStack() {
   const showTabBarLabels = useNavigationPreferencesStore(
     state => state.showTabBarLabels,
   );
+  const remoteAccessory = useRemoteAccessory();
   const floatingTabBarInset =
     !isLargeScreen && glassTabBar
-      ? getGlassTabBarClearance(insets.bottom, showTabBarLabels)
+      ? getGlassTabBarClearance(insets.bottom, showTabBarLabels) +
+        (remoteAccessory ? ACCESSORY_CLEARANCE : 0)
       : 0;
   const screenOptions = useMemo(
     () => ({
@@ -916,6 +919,7 @@ function TabStack() {
 
   const tabs = (
     <Tab.Navigator
+      backBehavior="history"
       screenListeners={navigationWorkListeners}
       detachInactiveScreens={Platform.OS === 'android'}
       screenLayout={renderScreenLayout}

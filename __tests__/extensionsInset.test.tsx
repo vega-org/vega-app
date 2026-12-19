@@ -157,7 +157,7 @@ import {
 } from '../src/components/navigation/FloatingTabBarInsetContext';
 
 it.each([true, false])(
-  'clears the floating glass tab bar on the Providers list when labels are %s',
+  'clears plugin search and the floating glass tab bar on the Providers list when labels are %s',
   async showLabels => {
     const inset = getGlassTabBarClearance(28, showLabels);
     let tree!: renderer.ReactTestRenderer;
@@ -176,12 +176,12 @@ it.each([true, false])(
     await act(async () => {
       tree = renderer.create(renderScreen(inset));
     });
-    expect(paddingBottom()).toBe(48 + inset);
+    expect(paddingBottom()).toBe(100 + inset);
 
     await act(async () => {
       tree.update(renderScreen(0));
     });
-    expect(paddingBottom()).toBe(48);
+    expect(paddingBottom()).toBe(100);
 
     await act(async () => {
       tree.unmount();
