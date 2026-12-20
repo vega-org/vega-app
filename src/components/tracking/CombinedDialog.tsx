@@ -309,8 +309,9 @@ export function CombinedDialog({content, confirmation, ratingOnly, onClose, open
             client.setQueryData(matchQueryKey(animeServices[i], content), match);
             onOpenService?.(animeServices[i]);
           }}>
-          <Label bold>{match.title}</Label>
-          {progress[i].data && <Label>{[labels[i], progress[i].data?.listStatus,
+          {/* The player prompt already shows the title above; keep each row to one line. */}
+          {!confirmation && <Label bold>{match.title}</Label>}
+          {progress[i].data && <Label lines={confirmation ? 1 : undefined}>{[labels[i], progress[i].data?.listStatus,
             movie ? (counts[i] ? 'Watched' : 'Unwatched') : counts[i] + '/' + (progress[i].data?.total ?? '?') + ' episodes',
             rated[i] ? '★ ' + rated[i] : undefined].filter(Boolean).join(' · ')}</Label>}
         </TVFocusable>
