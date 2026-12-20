@@ -50,6 +50,8 @@ export type PlaybackUpdate = {
   action: 'start' | 'pause' | 'watched';
   percent: number;
   at: string;
+  // Set when the user confirmed this update in a dialog.
+  confirmed?: boolean;
 };
 
 export type TrackerCredentials = {

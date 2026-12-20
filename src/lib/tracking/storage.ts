@@ -117,6 +117,9 @@ export function markEarlier(tracker: Tracker) {
   return read<boolean>('mark-earlier:' + accountKey(tracker)) === true;
 }
 
+// Off by default. One switch for every tracker.
+export const autoUpdateToast = () => read<boolean>('auto-update-toast') === true;
+
 export function titleEnabled(tracker: Tracker, content: Content) {
   return read<boolean>('enabled:' + matchKey(tracker, content)) ?? !requireOptIn(tracker);
 }

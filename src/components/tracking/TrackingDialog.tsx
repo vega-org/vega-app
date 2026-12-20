@@ -324,7 +324,7 @@ function Manage(props: MatchedProps) {
         <View style={{flex: 1}}><Button label="Skip" onPress={onClose}/></View>
         <View style={{flex: 1.6}}>
           <Button primary preferredFocus label="Update" disabled={!canConfirm} onPress={() => {
-            submit(tracker, {content, match, episode, action: 'watched', at: new Date().toISOString(), percent: 100});
+            submit(tracker, {content, match, episode, action: 'watched', at: new Date().toISOString(), percent: 100, confirmed: true});
             onClose();
           }}/>
         </View>

@@ -1,4 +1,5 @@
-import {accountKey, markEarlier, read, resolveMatch, write} from './storage';
+import {accountKey, autoUpdateToast, markEarlier, read, resolveMatch, write} from './storage';
+import {Toast} from '../../platform/feedback';
 import type {Content, Episode, Tracker, PlaybackUpdate, Target} from './types';
 
 type UpdateFailure = (tracker: Tracker, willRetry: boolean) => void;
@@ -74,6 +75,13 @@ async function processUpdates(tracker: Tracker, key: string) {
       const target: Target = {kind: next.content.kind, id: match.id, episode: next.episode};
       if (next.action === 'watched') {
         await tracker.setWatched(target, true, await earlierBatch(tracker, target), next.at);
+        if (!next.confirmed && autoUpdateToast()) {
+          const name = tracker.shortName ?? tracker.name;
+          const what = next.content.kind === 'movie' || !next.episode ? next.content.title
+            : next.content.title + ' · ' + (tracker.cumulative ? 'Episode ' + next.episode.episode
+              : 'S' + next.episode.season + 'E' + next.episode.episode);
+          Toast.show(name + ' updated: ' + what);
+        }
       } else if (next.action !== 'start' || Date.now() - Date.parse(next.at) < 60000) {
         await tracker.scrobble?.(target, next.action, next.percent);
       }

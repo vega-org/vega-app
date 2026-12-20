@@ -175,7 +175,7 @@ export function CombinedDialog({content, confirmation, ratingOnly, onClose, open
     if (!canUpdate || !combinedSetting() || combinedAnime.account() !== account) return;
     rememberPair();
     animeServices.forEach((service, i) => submit(service, {
-      content, match: entries[i]!, action: 'watched', percent: 100, at: new Date().toISOString(),
+      content, match: entries[i]!, action: 'watched', percent: 100, at: new Date().toISOString(), confirmed: true,
       episode: !movie && episode ? {season: 1, episode} : undefined,
     }));
     onClose();
