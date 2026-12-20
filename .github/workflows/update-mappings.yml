@@ -21,21 +21,31 @@ jobs:
           python-version: '3.13'
       - name: Build and validate the SQLite index
         run: python mappings/generate.py
-      - name: Publish changed data and pin its download to the database commit
+      - name: Publish changed data to the mappings branch and pin its download
         shell: bash
         run: |
           set -euo pipefail
-          if git diff --quiet -- mappings/anime.sqlite.gz; then
-            echo "Dataset unchanged."
-            exit 0
-          fi
+          # main is protected and needs a reviewed pull request, so data goes to its own branch.
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          cp mappings/anime.sqlite.gz mappings/manifest.json "$RUNNER_TEMP/"
+          git reset -q --hard
+          if git fetch --depth 1 origin mappings; then
+            git switch --detach FETCH_HEAD
+            if [ "$(jq -r .sha256 mappings/manifest.json)" = "$(jq -r .sha256 "$RUNNER_TEMP/manifest.json")" ]; then
+              echo "Dataset unchanged."
+              exit 0
+            fi
+          else
+            git switch --orphan mappings
+            git clean -fdxq
+          fi
+          mkdir -p mappings
+          cp "$RUNNER_TEMP/anime.sqlite.gz" mappings/anime.sqlite.gz
           git add mappings/anime.sqlite.gz
           git commit -m 'Refresh anime episode mappings'
-          jq --arg commit "$(git rev-parse HEAD)" '.commit = $commit' mappings/manifest.json > "$RUNNER_TEMP/manifest.json"
-          cp "$RUNNER_TEMP/manifest.json" mappings/manifest.json
+          jq --arg commit "$(git rev-parse HEAD)" '.commit = $commit' "$RUNNER_TEMP/manifest.json" > mappings/manifest.json
           git add mappings/manifest.json
           git commit -m 'Pin anime mapping manifest to verified database'
-          git push origin HEAD:main
-          curl -fsS --retry 2 https://purge.jsdelivr.net/gh/vega-org/vega-app@main/mappings/manifest.json || echo "::warning::Manifest will refresh at CDN expiry"
+          git push origin HEAD:refs/heads/mappings
+          curl -fsS --retry 2 https://purge.jsdelivr.net/gh/vega-org/vega-app@mappings/mappings/manifest.json || echo "::warning::Manifest will refresh at CDN expiry"
