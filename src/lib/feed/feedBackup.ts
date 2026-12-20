@@ -37,6 +37,7 @@ const VALID_SOURCE_KINDS = new Set<string>([
   'trakt-public-list',
   'anilist-preset',
   'anilist-personal',
+  'anilist-sequels',
   'anilist-public-list',
   'mal-preset',
   'mal-personal',

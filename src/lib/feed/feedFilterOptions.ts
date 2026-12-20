@@ -139,7 +139,9 @@ export const ANILIST_GENRES: readonly FilterOption[] = [
   {value: 'Drama', label: 'Drama'},
   {value: 'Fantasy', label: 'Fantasy'},
   {value: 'Horror', label: 'Horror'},
+  {value: 'Mahou Shoujo', label: 'Mahou Shoujo'},
   {value: 'Mecha', label: 'Mecha'},
+  {value: 'Music', label: 'Music'},
   {value: 'Mystery', label: 'Mystery'},
   {value: 'Psychological', label: 'Psychological'},
   {value: 'Romance', label: 'Romance'},
@@ -187,6 +189,24 @@ export const TMDB_PRESET_CATALOGS: ReadonlyArray<{
     name: 'Upcoming',
     description: 'Upcoming movie releases',
     defaultFilters: {contentType: 'movie'},
+  },
+  {
+    preset: 'new_movies',
+    name: 'New Movies',
+    description: 'Movies released in the past 30 days',
+    defaultFilters: {contentType: 'movie'},
+  },
+  {
+    preset: 'new_series',
+    name: 'New TV Shows',
+    description: 'Series that premiered in the past 30 days',
+    defaultFilters: {contentType: 'series'},
+  },
+  {
+    preset: 'upcoming_series',
+    name: 'Upcoming TV Shows',
+    description: 'Series premiering in the next 30 days',
+    defaultFilters: {contentType: 'series'},
   },
   {
     preset: 'now_playing',
@@ -239,6 +259,30 @@ export const TRAKT_PRESET_CATALOGS: ReadonlyArray<{
     defaultFilters: {contentType: 'all', timePeriod: 'week'},
   },
   {
+    preset: 'played',
+    name: 'Most Played',
+    description: 'Total plays, including rewatches',
+    defaultFilters: {contentType: 'all', timePeriod: 'week'},
+  },
+  {
+    preset: 'collected',
+    name: 'Most Collected',
+    description: 'Most added to Trakt collections',
+    defaultFilters: {contentType: 'all', timePeriod: 'week'},
+  },
+  {
+    preset: 'favorited',
+    name: 'Most Favorited',
+    description: 'Most added to favorites',
+    defaultFilters: {contentType: 'all', timePeriod: 'week'},
+  },
+  {
+    preset: 'boxoffice',
+    name: 'Weekend Box Office',
+    description: 'Top movies at the US box office',
+    defaultFilters: {contentType: 'movie'},
+  },
+  {
     preset: 'anticipated',
     name: 'Most Anticipated',
     description: 'Most added to watchlists before release',
@@ -271,14 +315,61 @@ export const ANILIST_PRESET_CATALOGS: ReadonlyArray<{
     defaultFilters: {sortBy: 'SCORE_DESC'},
   },
   {
+    preset: 'airing',
+    name: 'Currently Airing',
+    description: 'Anime releasing new episodes',
+    defaultFilters: {sortBy: 'POPULARITY_DESC'},
+  },
+  {
+    preset: 'seasonal_sequels',
+    name: 'Seasonal Sequels',
+    description: 'Returning anime and sequel films for a season',
+    defaultFilters: {sortBy: 'POPULARITY_DESC'},
+  },
+  {
+    preset: 'upcoming_sequels',
+    name: 'Upcoming Sequels',
+    description: 'Announced follow-ups that have yet to air',
+    defaultFilters: {sortBy: 'POPULARITY_DESC'},
+  },
+  {
     preset: 'seasonal',
     name: "This Season's Anime",
     description: 'Filter by anime season and year',
   },
   {
+    preset: 'next_season',
+    name: "Next Season's Anime",
+    description: 'Automatically follows the next anime season',
+    defaultFilters: {sortBy: 'POPULARITY_DESC'},
+  },
+  {
     preset: 'upcoming',
     name: 'Upcoming Anime',
     description: 'Not yet aired anime ordered by popularity',
+  },
+  {
+    preset: 'finished',
+    name: 'Recently Finished',
+    description: 'Completed anime by most recent end date',
+  },
+  {
+    preset: 'favorites',
+    name: 'Most Favorited',
+    description: 'Anime with the most AniList favorites',
+    defaultFilters: {sortBy: 'FAVOURITES_DESC'},
+  },
+  {
+    preset: 'movies',
+    name: 'Top Anime Movies',
+    description: 'Highest rated anime films',
+    defaultFilters: {sortBy: 'SCORE_DESC'},
+  },
+  {
+    preset: 'tv',
+    name: 'Top Anime Series',
+    description: 'Highest rated TV anime and shorts',
+    defaultFilters: {sortBy: 'SCORE_DESC'},
   },
   {
     preset: 'discover',
@@ -287,6 +378,13 @@ export const ANILIST_PRESET_CATALOGS: ReadonlyArray<{
     defaultFilters: {sortBy: 'TRENDING_DESC'},
   },
 ];
+
+export function defaultAniListSort(preset: AniListPresetKind): string {
+  if (preset === 'finished') return 'END_DATE_DESC';
+  if (preset === 'seasonal' || preset === 'upcoming') return 'POPULARITY_DESC';
+  const sort = ANILIST_PRESET_CATALOGS.find(item => item.preset === preset)?.defaultFilters?.sortBy;
+  return typeof sort === 'string' ? sort : 'TRENDING_DESC';
+}
 
 export const MAL_PRESET_CATALOGS: ReadonlyArray<{
   preset: MalPresetKind;
@@ -306,6 +404,11 @@ export const MAL_PRESET_CATALOGS: ReadonlyArray<{
   },
   {preset: 'airing', name: 'Top Airing', description: 'Top currently airing anime'},
   {preset: 'upcoming', name: 'Top Upcoming', description: 'Most anticipated upcoming anime'},
+  {preset: 'tv', name: 'Top TV Anime', description: 'Highest ranked TV series'},
+  {preset: 'movie', name: 'Top Anime Movies', description: 'Highest ranked anime films'},
+  {preset: 'ova', name: 'Top OVAs', description: 'Highest ranked original video animations'},
+  {preset: 'special', name: 'Top Specials', description: 'Highest ranked anime specials'},
+  {preset: 'next_season', name: "Next Season's Anime", description: 'Most popular anime next season'},
   {preset: 'seasonal', name: 'Seasonal Anime', description: 'Anime for a chosen season and year'},
 ];
 
@@ -319,6 +422,14 @@ export function getCurrentAnimeSeason(date = new Date()): {
   if (month <= 6) return {season: 'SPRING', seasonYear};
   if (month <= 9) return {season: 'SUMMER', seasonYear};
   return {season: 'FALL', seasonYear};
+}
+
+export function getNextAnimeSeason(date = new Date()) {
+  return getCurrentAnimeSeason(new Date(date.getFullYear(), date.getMonth() + 3, 1));
+}
+
+export function isTraktPeriodChart(preset: TraktPresetKind): boolean {
+  return ['watched', 'played', 'collected', 'favorited'].includes(preset);
 }
 
 export function getSupportedFiltersForSource(
@@ -345,7 +456,7 @@ export function getSupportedFiltersForSource(
           allowedTimePeriods: ['day', 'week'],
         };
       }
-      if (source.preset === 'upcoming' || source.preset === 'now_playing') {
+      if (['upcoming', 'now_playing', 'new_movies', 'new_series', 'upcoming_series'].includes(source.preset)) {
         return {
           ...empty,
           genre: true,
@@ -370,23 +481,24 @@ export function getSupportedFiltersForSource(
       };
     }
     case 'trakt-preset':
+      if (source.preset === 'boxoffice') return empty;
       return {
         ...empty,
         contentType: true,
         allowedContentTypes: ['all', 'movie', 'series'],
         genre: true,
         year: true,
-        timePeriod: source.preset === 'watched',
+        timePeriod: isTraktPeriodChart(source.preset),
         allowedTimePeriods:
-          source.preset === 'watched' ? ['day', 'week', 'month', 'year', 'all'] : undefined,
+          isTraktPeriodChart(source.preset) ? ['day', 'week', 'month', 'year', 'all'] : undefined,
       };
     case 'anilist-preset':
       return {
         ...empty,
         genre: true,
-        year: source.preset !== 'seasonal',
-        sortBy: source.preset !== 'upcoming',
-        season: source.preset === 'seasonal',
+        year: !['seasonal', 'seasonal_sequels', 'next_season'].includes(source.preset),
+        sortBy: !['upcoming', 'finished'].includes(source.preset),
+        season: source.preset === 'seasonal' || source.preset === 'seasonal_sequels',
       };
     case 'mal-preset':
       return {

@@ -145,7 +145,13 @@ function buildDiscoverQuery(
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  if (preset === 'upcoming' && mediaType === 'movie') {
+  if (['new_movies', 'new_series', 'upcoming_series'].includes(preset)) {
+    const day = (offset: number) =>
+      new Date(Date.parse(today) + offset * 86400000).toISOString().slice(0, 10);
+    const field = mediaType === 'tv' ? 'first_air_date' : 'primary_release_date';
+    const upcoming = preset === 'upcoming_series';
+    params.push(`${field}.gte=${day(upcoming ? 1 : -29)}`, `${field}.lte=${day(upcoming ? 30 : 0)}`);
+  } else if (preset === 'upcoming' && mediaType === 'movie') {
     params.push(`primary_release_date.gte=${today}`);
   } else if (preset === 'now_playing' && mediaType === 'movie') {
     params.push('with_release_type=2|3');
@@ -169,7 +175,7 @@ async function fetchSingleMediaPreset(
   page: number,
 ): Promise<{items: FeedItem[]; hasNextPage: boolean}> {
   let path: string;
-  if (preset === 'discover' || hasExtraDiscoveryFilters(filters)) {
+  if (['discover', 'new_movies', 'new_series', 'upcoming_series'].includes(preset) || hasExtraDiscoveryFilters(filters)) {
     path = buildDiscoverQuery(mediaType, preset, filters, page);
   } else if (preset === 'top_rated') {
     path = `/${mediaType}/top_rated?page=${page}`;
@@ -323,11 +329,11 @@ export async function fetchTmdbCatalogPage(
     return {items, page, hasNextPage: page < totalPages};
   }
 
-  if (preset === 'upcoming' || preset === 'now_playing') {
+  if (preset === 'upcoming' || preset === 'now_playing' || preset === 'new_movies') {
     const result = await fetchSingleMediaPreset('movie', preset, filters, page);
     return {items: result.items, page, hasNextPage: result.hasNextPage};
   }
-  if (preset === 'airing_today' || preset === 'on_the_air') {
+  if (['airing_today', 'on_the_air', 'new_series', 'upcoming_series'].includes(preset)) {
     const result = await fetchSingleMediaPreset('tv', preset, filters, page);
     return {items: result.items, page, hasNextPage: result.hasNextPage};
   }

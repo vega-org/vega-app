@@ -1,3 +1,4 @@
+import {queryClient} from '../client';
 import {
   fetchConnectedList,
   fetchImportedList,
@@ -20,9 +21,12 @@ import {publicApi as traktPublicApi} from '../tracking/trakt/auth';
 import useExternalListStore from '../zustand/externalListStore';
 import useLocalContentStore from '../zustand/localContentStore';
 import useWatchListStore from '../zustand/watchListStore';
-import {getCurrentAnimeSeason} from './feedFilterOptions';
+import {getCurrentAnimeSeason, getNextAnimeSeason, isTraktPeriodChart} from './feedFilterOptions';
+import {fetchAniListPresetPage, fetchMySequelsPage} from './aniListCatalogApi';
 import {
   FeedCatalog,
+  MalPresetKind,
+  TraktPresetKind,
   FeedCatalogFilters,
   FeedCatalogPage,
   FeedItem,
@@ -74,15 +78,15 @@ type TraktDiscoveryEntry = TraktMediaRaw & {
 
 async function fetchTraktPresetSide(
   media: 'movies' | 'shows',
-  preset: 'trending' | 'popular' | 'watched' | 'anticipated',
+  preset: TraktPresetKind,
   filters: FeedCatalogFilters | undefined,
   page: number,
   limit: number,
 ): Promise<ExternalListItem[]> {
-  const endpoint =
-    preset === 'watched'
-      ? `${media}/watched/${filters?.timePeriod || 'weekly'}`
-      : `${media}/${preset}`;
+  const periods = {day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly', all: 'all'};
+  const endpoint = isTraktPeriodChart(preset)
+    ? `${media}/${preset}/${periods[filters?.timePeriod ?? 'week']}`
+    : `${media}/${preset}`;
   const params: string[] = [
     'extended=full,images',
     `page=${page}`,
@@ -104,33 +108,21 @@ async function fetchTraktPresetSide(
 }
 
 async function fetchTraktPresetPage(
-  preset: 'trending' | 'popular' | 'watched' | 'anticipated',
+  preset: TraktPresetKind,
   filters: FeedCatalogFilters | undefined,
   page: number,
 ): Promise<FeedCatalogPage> {
-  const normalizedFilters: FeedCatalogFilters | undefined = filters?.timePeriod
-    ? {
-        ...filters,
-        timePeriod:
-          filters.timePeriod === 'day'
-            ? ('daily' as any)
-            : filters.timePeriod === 'week'
-              ? ('weekly' as any)
-              : filters.timePeriod === 'month'
-                ? ('monthly' as any)
-                : filters.timePeriod === 'year'
-                  ? ('yearly' as any)
-                  : 'all',
-      }
-    : filters;
-
+  if (preset === 'boxoffice') {
+    const movies = await fetchTraktPresetSide('movies', preset, undefined, 1, FEED_PAGE_SIZE);
+    return {items: toExternalFeedItems(movies), page, hasNextPage: false};
+  }
   const contentType = filters?.contentType ?? 'all';
   if (contentType === 'movie' || contentType === 'series') {
     const media = contentType === 'movie' ? 'movies' : 'shows';
     const items = await fetchTraktPresetSide(
       media,
       preset,
-      normalizedFilters,
+      filters,
       page,
       FEED_PAGE_SIZE,
     );
@@ -143,8 +135,8 @@ async function fetchTraktPresetPage(
 
   const half = FEED_PAGE_SIZE / 2;
   const [movies, shows] = await Promise.all([
-    fetchTraktPresetSide('movies', preset, normalizedFilters, page, half),
-    fetchTraktPresetSide('shows', preset, normalizedFilters, page, half),
+    fetchTraktPresetSide('movies', preset, filters, page, half),
+    fetchTraktPresetSide('shows', preset, filters, page, half),
   ]);
   const combined: ExternalListItem[] = [];
   const seen = new Set<string>();
@@ -164,106 +156,6 @@ async function fetchTraktPresetPage(
   };
 }
 
-interface AniListPageRaw {
-  data?: {
-    Page?: {
-      pageInfo?: {hasNextPage?: boolean};
-      media?: Array<{
-        id: number;
-        format?: string;
-        episodes?: number;
-        seasonYear?: number;
-        averageScore?: number;
-        title?: {english?: string; romaji?: string};
-        coverImage?: {large?: string; medium?: string};
-      }>;
-    };
-  };
-  errors?: Array<{message: string}>;
-}
-
-async function fetchAniListPresetPage(
-  preset: 'trending' | 'popular' | 'top_rated' | 'seasonal' | 'upcoming' | 'discover',
-  filters: FeedCatalogFilters | undefined,
-  page: number,
-): Promise<FeedCatalogPage> {
-  const defaultSort =
-    preset === 'top_rated'
-      ? 'SCORE_DESC'
-      : preset === 'popular' || preset === 'seasonal' || preset === 'upcoming'
-        ? 'POPULARITY_DESC'
-        : 'TRENDING_DESC';
-  const currentSeason = getCurrentAnimeSeason();
-  const variables: Record<string, unknown> = {
-    page,
-    perPage: FEED_PAGE_SIZE,
-    sort: [preset === 'upcoming' ? 'POPULARITY_DESC' : filters?.sortBy || defaultSort],
-  };
-  if (filters?.genre) variables.genre = filters.genre;
-  if (preset === 'seasonal') {
-    variables.season = filters?.season || currentSeason.season;
-    variables.seasonYear = filters?.seasonYear || filters?.year || currentSeason.seasonYear;
-  } else if (filters?.year) {
-    variables.seasonYear = filters.year;
-  }
-  if (preset === 'upcoming') {
-    variables.status = 'NOT_YET_RELEASED';
-  }
-
-  const query = `query($page:Int,$perPage:Int,$sort:[MediaSort],$genre:String,$season:MediaSeason,$seasonYear:Int,$status:MediaStatus){
-    Page(page:$page,perPage:$perPage){
-      pageInfo{hasNextPage}
-      media(type:ANIME,isAdult:false,sort:$sort,genre:$genre,season:$season,seasonYear:$seasonYear,status:$status){
-        id format episodes seasonYear averageScore
-        title{english romaji}
-        coverImage{large medium}
-      }
-    }
-  }`;
-
-  const response = await fetch('https://graphql.anilist.co', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({query, variables}),
-  });
-  if (!response.ok) {
-    throw new Error(`AniList request failed (${response.status}).`);
-  }
-  const json = (await response.json()) as AniListPageRaw;
-  if (json.errors?.length) {
-    throw new Error(json.errors[0].message);
-  }
-  const media = json.data?.Page?.media ?? [];
-  const items: ExternalListItem[] = media.map(entry => {
-    const kind: 'movie' | 'series' = entry.format === 'MOVIE' ? 'movie' : 'series';
-    const remoteId = String(entry.id);
-    const title = entry.title?.english || entry.title?.romaji || 'Untitled';
-    return {
-      key: externalItemKey('anilist', kind, remoteId),
-      service: 'anilist',
-      remoteId,
-      kind,
-      title,
-      altTitle:
-        entry.title?.english &&
-        entry.title?.romaji &&
-        entry.title.english !== entry.title.romaji
-          ? entry.title.romaji
-          : undefined,
-      poster: entry.coverImage?.large || entry.coverImage?.medium,
-      year: entry.seasonYear,
-      rating: entry.averageScore ? Number((entry.averageScore / 10).toFixed(1)) : undefined,
-      totalEpisodes: entry.episodes || undefined,
-      url: `https://anilist.co/anime/${remoteId}`,
-    };
-  });
-  return {
-    items: toExternalFeedItems(items),
-    page,
-    hasNextPage: Boolean(json.data?.Page?.pageInfo?.hasNextPage),
-  };
-}
-
 interface MalListResponseRaw {
   data?: Array<{
     node: {
@@ -280,7 +172,7 @@ interface MalListResponseRaw {
 }
 
 async function fetchMalPresetPage(
-  preset: 'all' | 'bypopularity' | 'favorite' | 'airing' | 'upcoming' | 'seasonal',
+  preset: MalPresetKind,
   filters: FeedCatalogFilters | undefined,
   page: number,
 ): Promise<FeedCatalogPage> {
@@ -291,8 +183,8 @@ async function fetchMalPresetPage(
   const offset = (page - 1) * FEED_PAGE_SIZE;
   const fields = 'media_type,start_date,mean,num_episodes';
   let url: string;
-  if (preset === 'seasonal') {
-    const current = getCurrentAnimeSeason();
+  if (preset === 'seasonal' || preset === 'next_season') {
+    const current = preset === 'next_season' ? getNextAnimeSeason() : getCurrentAnimeSeason();
     const season = (filters?.season || current.season).toLowerCase();
     const year = filters?.seasonYear || filters?.year || current.seasonYear;
     url = `https://api.myanimelist.net/v2/anime/season/${year}/${season}?sort=anime_num_list_users&limit=${FEED_PAGE_SIZE}&offset=${offset}&fields=${fields}`;
@@ -356,6 +248,7 @@ export function getFeedCatalogAccountScope(catalog: FeedCatalog): string {
   switch (catalog.source.kind) {
     case 'trakt-personal':
       return `trakt:${trakt.account() || 'signed-out'}`;
+    case 'anilist-sequels':
     case 'anilist-personal':
       return `anilist:${aniList.account() || 'signed-out'}`;
     case 'mal-personal':
@@ -407,7 +300,18 @@ export async function fetchFeedCatalogPage(
     }
 
     case 'anilist-preset':
-      return fetchAniListPresetPage(source.preset, filters, page);
+      return fetchAniListPresetPage(source.preset, filters, page, signal);
+
+    case 'anilist-sequels': {
+      // Keep the same parent order while paging. A refresh starts from a fresh list.
+      const list = await queryClient.fetchQuery({
+        queryKey: ['feed-catalog', 'personal', 'sequel-parents', getFeedCatalogAccountScope(catalog)],
+        queryFn: () => fetchConnectedList('anilist'),
+        staleTime: page === 1 ? 0 : Infinity,
+        retry: false,
+      });
+      return fetchMySequelsPage(list, page, signal);
+    }
 
     case 'anilist-personal': {
       const data = await fetchConnectedList('anilist');

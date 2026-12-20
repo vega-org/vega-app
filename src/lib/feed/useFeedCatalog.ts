@@ -199,7 +199,7 @@ export function useFeedCatalogInfinite(catalog: FeedCatalog | undefined, trackin
           return undefined;
         }
       }
-      return lastPage.page + 1;
+      return lastPage.nextPage ?? lastPage.page + 1;
     },
     enabled: Boolean(catalog) && !isLocal,
     initialData: cached
@@ -209,6 +209,7 @@ export function useFeedCatalogInfinite(catalog: FeedCatalog | undefined, trackin
               items: cached.items,
               page: 1,
               hasNextPage: cached.hasNextPage,
+              nextPage: cached.nextPage,
             },
           ],
           pageParams: [1],

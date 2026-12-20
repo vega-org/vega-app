@@ -132,7 +132,9 @@ import {
   getFeedCatalogAccountScope,
 } from '../src/lib/feed/feedCatalogApi';
 import {DEFAULT_FEED_CATALOG_IDS} from '../src/lib/feed/feedDefaults';
-import {getSupportedFiltersForSource} from '../src/lib/feed/feedFilterOptions';
+import {queryClient} from '../src/lib/client';
+import {getPresetsForService} from '../src/components/feed/addCatalogHelpers';
+import {getNextAnimeSeason, getSupportedFiltersForSource} from '../src/lib/feed/feedFilterOptions';
 import type {FeedCatalog} from '../src/lib/feed/feedTypes';
 import {
   clearFeedHeroCache,
@@ -189,6 +191,7 @@ describe('feed store, fetchers, cache, attachments & backup', () => {
   });
 
   afterEach(() => {
+    queryClient.clear();
     globalThis.fetch = originalFetch;
   });
 
@@ -484,6 +487,129 @@ describe('feed store, fetchers, cache, attachments & backup', () => {
     expect(malRes.items[0].kind === 'external' && malRes.items[0].item.title).toBe(
       'Frieren',
     );
+  });
+
+  it('skips empty relation pages, retains the cursor and only includes real anime sequels', async () => {
+    const catalog: FeedCatalog = {
+      id: 'season-sequels', name: 'Sequels', service: 'anilist',
+      source: {kind: 'anilist-preset', preset: 'seasonal_sequels'},
+      filters: {season: 'WINTER', seasonYear: 2027}, createdAt: 1, updatedAt: 1,
+    };
+    const calls: number[] = [];
+    globalThis.fetch = jest.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const {query, variables} = JSON.parse(String(init?.body));
+      expect(query).toContain('relationType(version:2)');
+      expect(variables).toMatchObject({season: 'WINTER', seasonYear: 2027});
+      calls.push(variables.page);
+      const entry = (id: number, relationType: string, type = 'ANIME') => ({
+        id, relations: {edges: [{relationType, node: {type}}]},
+      });
+      const media = variables.page === 1
+        ? [entry(1, 'SEQUEL'), entry(2, 'PREQUEL', 'MANGA'), entry(3, 'SIDE_STORY')]
+        : [entry(4, 'PREQUEL'), entry(4, 'PREQUEL')];
+      return jsonResponse({data: {Page: {media, pageInfo: {hasNextPage: true}}}});
+    }) as typeof fetch;
+    const page = await fetchFeedCatalogPage(catalog, 1);
+    expect(calls).toEqual([1, 2]);
+    expect(page.items.map(item => item.key)).toEqual(['anilist:series:4']);
+    writeFeedCache(catalog, 'public', page);
+    expect(readFeedCache(catalog, 'public')?.nextPage).toBe(3);
+  });
+
+  it('finds only unwatched direct sequels, including planned titles, per account', async () => {
+    const catalog: FeedCatalog = {
+      id: 'my-sequels', name: 'My Sequels', service: 'anilist',
+      source: {kind: 'anilist-sequels'}, createdAt: 1, updatedAt: 1,
+    };
+    expect(() => validateFeedBackup({catalogs: [catalog]})).not.toThrow();
+    await expect(fetchFeedCatalogPage(catalog, 1)).rejects.toThrow('Connect AniList');
+    mockTrackingStore.set('anilist:session', JSON.stringify({name: 'alice', access_token: 't1', expires: 9e15}));
+    expect(getFeedCatalogAccountScope(catalog)).toBe('anilist:alice');
+    globalThis.fetch = jest.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const {query, variables} = JSON.parse(String(init?.body));
+      if (query.includes('MediaListCollection')) {
+        const entries = ['COMPLETED', 'CURRENT', 'PLANNING', 'DROPPED', 'PAUSED', 'REPEATING']
+          .map((status, i) => ({status, media: {id: i + 1, title: {english: 'Anime ' + i}}}));
+        return jsonResponse({data: {MediaListCollection: {lists: [{name: 'Favorites', entries}]}}});
+      }
+      expect(variables.ids).toEqual([1, 2, 6]);
+      const edge = (id: number, extra = {}, relationType = 'SEQUEL') =>
+        ({relationType, node: {id, type: 'ANIME', isAdult: false, ...extra}});
+      const edges = [edge(2), edge(3), edge(4), edge(5), edge(7, {type: 'MANGA'}),
+        edge(8, {isAdult: true}), edge(9, {}, 'SPIN_OFF'), edge(10, {format: 'MOVIE'}),
+        edge(11, {status: 'CANCELLED'})];
+      return jsonResponse({data: {Page: {media: [
+        {id: 1, relations: {edges}}, {id: 2, relations: {edges: [edge(3)]}},
+      ]}}});
+    }) as typeof fetch;
+    const result = await fetchFeedCatalogPage(catalog, 1);
+    expect(result.items.map(i => i.key)).toEqual(['anilist:series:3', 'anilist:movie:10']);
+    expect(result.hasNextPage).toBe(false);
+  });
+
+  it('uses a single connected list across pages of My Sequels', async () => {
+    const catalog: FeedCatalog = {
+      id: 'my-sequels', name: 'My Sequels', service: 'anilist',
+      source: {kind: 'anilist-sequels'}, createdAt: 1, updatedAt: 1,
+    };
+    mockTrackingStore.set('anilist:session', JSON.stringify({name: 'bob', access_token: 't1', expires: 9e15}));
+    let listRequests = 0;
+    globalThis.fetch = jest.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const {query, variables} = JSON.parse(String(init?.body));
+      if (query.includes('MediaListCollection')) {
+        listRequests++;
+        const entries = Array.from({length: 31}, (_, i) => ({
+          status: 'COMPLETED', media: {id: i + 1},
+        }));
+        return jsonResponse({data: {MediaListCollection: {lists: [{name: 'Completed', entries}]}}});
+      }
+      const id = variables.ids[0];
+      const node = {id: id + 100, type: 'ANIME', isAdult: false};
+      const media = [{id, relations: {edges: [{relationType: 'SEQUEL', node}]}}];
+      return jsonResponse({data: {Page: {media}}});
+    }) as typeof fetch;
+    const first = await fetchFeedCatalogPage(catalog, 1);
+    expect(first.hasNextPage).toBe(true);
+    const second = await fetchFeedCatalogPage(catalog, first.nextPage!);
+    expect(second.items[0].key).toBe('anilist:series:131');
+    expect(second.hasNextPage).toBe(false);
+    expect(listRequests).toBe(1);
+  });
+
+  it('exposes new charts and advances next season across the year boundary', async () => {
+    expect(getNextAnimeSeason(new Date(2026, 11, 31))).toEqual({season: 'WINTER', seasonYear: 2027});
+    const seen: string[] = [];
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      seen.push(url);
+      return jsonResponse(url.includes('trakt.tv') ? [] : {});
+    }) as typeof fetch;
+    for (const service of ['trakt', 'myanimelist', 'tmdb'] as const) {
+      for (const {draft} of getPresetsForService(service)) {
+        const preset = 'preset' in draft.source ? draft.source.preset : '';
+        if (!['played','favorited','collected','boxoffice','ova','movie','tv','special',
+              'new_series','upcoming_series','new_movies'].includes(preset)) continue;
+        await fetchFeedCatalogPage({...draft, id: preset, createdAt: 1, updatedAt: 1}, 1);
+      }
+    }
+    for (const chart of ['played', 'favorited', 'collected']) {
+      expect(seen.some(url => url.includes('/shows/' + chart + '/weekly'))).toBe(true);
+    }
+    expect(seen.filter(url => url.includes('boxoffice'))).toHaveLength(1);
+    for (const ranking of ['movie','tv','ova','special']) {
+      expect(seen.some(url => url.includes('ranking_type=' + ranking))).toBe(true);
+    }
+    expect(seen.filter(url => url.includes('first_air_date.gte='))).toHaveLength(2);
+    expect(seen.filter(url => url.includes('primary_release_date.lte='))).toHaveLength(1);
+    const today = new Date().toISOString().slice(0, 10);
+    const day = (offset: number) =>
+      new Date(Date.parse(today) + offset * 86400000).toISOString().slice(0, 10);
+    const discover = seen.filter(url => url.includes('/discover/'));
+    expect(discover).toEqual(expect.arrayContaining([
+      expect.stringContaining('primary_release_date.gte=' + day(-29) + '&primary_release_date.lte=' + today),
+      expect.stringContaining('first_air_date.gte=' + day(-29) + '&first_air_date.lte=' + today),
+      expect.stringContaining('first_air_date.gte=' + day(1) + '&first_air_date.lte=' + day(30)),
+    ]));
   });
 
   it('reads Library local collections and imported lists cleanly', async () => {

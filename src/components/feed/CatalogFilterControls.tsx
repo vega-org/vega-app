@@ -2,6 +2,7 @@ import React from 'react';
 import {ScrollView, View} from 'react-native';
 import {
   CONTENT_TYPE_OPTIONS,
+  defaultAniListSort,
   SEASON_OPTIONS,
   TIME_PERIOD_LABELS,
   getCurrentAnimeSeason,
@@ -37,10 +38,7 @@ function defaultSortForSource(
     return 'vote_average.desc';
   }
   if (source.kind === 'anilist-preset') {
-    if (source.preset === 'top_rated') return 'SCORE_DESC';
-    if (source.preset === 'popular' || source.preset === 'seasonal') {
-      return 'POPULARITY_DESC';
-    }
+    return defaultAniListSort(source.preset);
   }
   return fallbackValue;
 }

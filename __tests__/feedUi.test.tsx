@@ -700,10 +700,18 @@ describe('Feed UI flows', () => {
       expect(textOf(tab)).toBe('');
     }
 
-    // Switch to AniList and pick Custom Discover
+    // Check both discovery and account-only sequel options before adding a custom row.
+    mockTrackingStore.set('anilist:session', JSON.stringify({
+      name: 'alice', access_token: 't1', expires: 9e15,
+    }));
+    mockFetchConnectedList.mockResolvedValue({tabs: []});
     await act(async () => {
       tree!.root.findAllByProps({accessibilityLabel: 'AniList'})[0].props.onPress();
     });
+    for (const name of ['Seasonal Sequels', 'Upcoming Sequels', 'My Sequels']) {
+      const rows = tree!.root.findAll(node => node.props.accessibilityLabel?.startsWith(name + ','));
+      expect(rows.length).toBeGreaterThan(0);
+    }
     await act(async () => {
       tree!.root
         .findAllByProps({

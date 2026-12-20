@@ -13,6 +13,7 @@ export interface CachedFeedSnapshot {
   updatedAt: number;
   items: FeedItem[];
   hasNextPage: boolean;
+  nextPage?: number;
 }
 
 export function buildFeedCacheKey(
@@ -48,8 +49,12 @@ export function writeFeedCache(
   const key = buildFeedCacheKey(catalog, accountScope);
   const snapshot: CachedFeedSnapshot = {
     updatedAt: Date.now(),
-    items: page.items.slice(0, MAX_CACHED_ITEMS),
+    // A single parent batch can return more than one follow-up per anime.
+    items: catalog.source.kind === 'anilist-sequels'
+      ? page.items
+      : page.items.slice(0, MAX_CACHED_ITEMS),
     hasNextPage: page.hasNextPage,
+    nextPage: page.nextPage,
   };
   cacheStorage?.setObject?.(key, snapshot);
 }

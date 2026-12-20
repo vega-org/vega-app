@@ -49,18 +49,37 @@ export type TmdbPresetKind =
   | 'popular'
   | 'top_rated'
   | 'upcoming'
+  | 'new_movies'
+  | 'new_series'
+  | 'upcoming_series'
   | 'now_playing'
   | 'airing_today'
   | 'on_the_air'
   | 'discover';
 
-export type TraktPresetKind = 'trending' | 'popular' | 'watched' | 'anticipated';
+export type TraktPresetKind =
+  | 'trending'
+  | 'popular'
+  | 'watched'
+  | 'played'
+  | 'collected'
+  | 'favorited'
+  | 'boxoffice'
+  | 'anticipated';
 
 export type AniListPresetKind =
   | 'trending'
   | 'popular'
   | 'top_rated'
   | 'seasonal'
+  | 'seasonal_sequels'
+  | 'upcoming_sequels'
+  | 'next_season'
+  | 'airing'
+  | 'favorites'
+  | 'movies'
+  | 'tv'
+  | 'finished'
   | 'upcoming'
   | 'discover';
 
@@ -70,6 +89,11 @@ export type MalPresetKind =
   | 'favorite'
   | 'airing'
   | 'upcoming'
+  | 'tv'
+  | 'movie'
+  | 'ova'
+  | 'special'
+  | 'next_season'
   | 'seasonal';
 
 export type TraktPublicListTarget = Extract<
@@ -84,6 +108,7 @@ export type FeedCatalogSource =
   | {kind: 'trakt-personal'; tabId: string; listId?: string; username?: string}
   | {kind: 'trakt-public-list'; target: TraktPublicListTarget; tabId?: string}
   | {kind: 'anilist-preset'; preset: AniListPresetKind}
+  | {kind: 'anilist-sequels'}
   | {kind: 'anilist-personal'; tabId: string}
   | {kind: 'anilist-public-list'; username: string; listFilter?: string; tabId?: string}
   | {kind: 'mal-preset'; preset: MalPresetKind}
@@ -148,6 +173,8 @@ export interface FeedCatalogPage {
   items: FeedItem[];
   page: number;
   hasNextPage: boolean;
+  /** Next upstream page after skipping empty relation results. */
+  nextPage?: number;
 }
 
 export type FeedCatalogDraft = Omit<FeedCatalog, 'id' | 'createdAt' | 'updatedAt'>;
@@ -180,6 +207,7 @@ export function isPersonalFeedCatalog(catalog: FeedCatalog): boolean {
   return (
     catalog.source.kind === 'trakt-personal' ||
     catalog.source.kind === 'anilist-personal' ||
+    catalog.source.kind === 'anilist-sequels' ||
     catalog.source.kind === 'mal-personal'
   );
 }

@@ -454,6 +454,16 @@ const AddCatalogModal = ({
                     <AppText role="labelLarge" style={{color: colors.onSurfaceVariant}}>
                       My Lists
                     </AppText>
+                    {connectedAccount && service === 'anilist' ? renderRow(
+                      'anilist-sequels',
+                      'My Sequels',
+                      'Follow-ups to anime you’ve started or finished',
+                      () => selectAndCloseDraft({
+                        name: 'My Sequels',
+                        service: 'anilist',
+                        source: {kind: 'anilist-sequels'},
+                      }),
+                    ) : null}
                     {connectedAccount ? (
                       personalRows.map(tab =>
                         renderRow(
