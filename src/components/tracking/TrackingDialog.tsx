@@ -75,12 +75,12 @@ function Removal({tracker, content, onClose, match, back}: MatchedProps & {back:
           : `This removes every play of ${content.kind === 'movie' ? 'this movie' : 'all episodes of this show'} from ${tracker.name} and clears pending updates. This cannot be undone.`}
       </Label>
       <Button primary label={tracker.animeList ? 'Remove from list' : 'Delete history'}
-        disabled={remove.isPending} onPress={() => remove.mutate()}/>
+        disabled={remove.isPending} loading={remove.isPending} onPress={() => remove.mutate()}/>
       <Button label="Cancel" disabled={remove.isPending} onPress={() => setHistory(false)}/>
     </> : <>
       <Label bold>Remove tracking in Vega</Label>
       <Label>Clear this saved match and pending updates from Vega only. Your {label} list stays unchanged.</Label>
-      <Button label="Remove tracking" disabled={remove.isPending} onPress={() => remove.mutate()}/>
+      <Button label="Remove tracking" disabled={remove.isPending} loading={remove.isPending} onPress={() => remove.mutate()}/>
       {tracker.deleteHistory && <>
         <Label bold>{tracker.animeList ? `Delete from ${label}` : `Delete ${label} history`}</Label>
         <Label>
@@ -95,7 +95,6 @@ function Removal({tracker, content, onClose, match, back}: MatchedProps & {back:
       </>}
       <Button label="Cancel" disabled={remove.isPending} onPress={back}/>
     </>}
-    {remove.isPending && <Loading compact/>}
     {remove.error && <Label error>{remove.error.message}</Label>}
   </>;
 }

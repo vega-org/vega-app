@@ -8,16 +8,17 @@ import {TVFocusGuide, TVFocusable} from '../tv';
 import LoadingIndicator from '../ui/LoadingIndicator';
 import AppText from '../ui/Text';
 
-export function Button({leading, label, onPress, primary, disabled, preferredFocus}: {
+export function Button({leading, label, onPress, primary, disabled, preferredFocus, loading}: {
   leading?: React.ReactNode; label: string; onPress: () => void; primary?: boolean; disabled?: boolean; preferredFocus?: boolean;
+  loading?: boolean;
 }) {
   const colors = useM3Colors();
   return <TVFocusable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-    disabled={disabled} hasTVPreferredFocus={isTV && preferredFocus} borderRadius={24}
+    disabled={loading ? true : disabled} hasTVPreferredFocus={isTV && preferredFocus} borderRadius={24}
     style={{backgroundColor: primary ? colors.primary : colors.surfaceContainerHighest,
-      borderRadius: 24, opacity: disabled ? 0.5 : 1, paddingHorizontal: 16,
+      borderRadius: 24, opacity: disabled && !loading ? 0.5 : 1, paddingHorizontal: 16,
       minHeight: 44, flexDirection: "row", gap: 10, alignItems: 'center', justifyContent: 'center'}}>
-    {leading}
+    {loading ? <LoadingIndicator size={20} color={primary ? colors.onPrimary : colors.onSurface}/> : leading}
     <AppText role="labelLarge" style={{color: primary ? colors.onPrimary : colors.onSurface}}>{label}</AppText>
   </TVFocusable>;
 }
