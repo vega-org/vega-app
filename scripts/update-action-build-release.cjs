@@ -94,7 +94,11 @@ module.exports = async ({github, context, core, artifactDirectory, platform = 'a
   }
   const assertLatest = async () => {
     const {data} = await github.rest.git.getRef({...repo, ref: 'heads/main'});
-    if (data.object.sha !== context.sha) throw new Error('A newer main commit exists; refusing to replace its draft build.');
+    if (data.object.sha === context.sha) return;
+    // Mapping refresh commits skip this build (paths-ignore), so they must not block it.
+    const {data: diff} = await github.rest.repos.compareCommits({...repo, base: context.sha, head: data.object.sha});
+    const ignored = file => file.startsWith('mappings/') || file === '.github/workflows/update-mappings.yml';
+    if (diff.status !== 'ahead' || !diff.files?.length || !diff.files.every(f => ignored(f.filename))) throw new Error('A newer main commit exists; refusing to replace its draft build.');
   };
   await assertLatest();
   const metadata = {
