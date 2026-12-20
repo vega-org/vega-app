@@ -97,7 +97,6 @@ export default function DiscordPresence({navigation}: Props) {
             Social & Tracking
           </AppText>
         </View>
-        {animeConnected && <MappingSettings/>}
         {combined !== undefined && <SettingsSection title="Anime tracking">
           <SettingsSwitchRow title="Combine MAL & AniList"
             description="Match once and update both lists. Each account keeps its automatic tracking settings."
@@ -138,6 +137,7 @@ export default function DiscordPresence({navigation}: Props) {
             />
           ) : null}
         </SettingsSection>}
+        {animeConnected && <MappingSettings/>}
       </SettingsPage>
     </TVFocusGuide>
   );
