@@ -1,9 +1,9 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Image, Linking, useWindowDimensions, View} from 'react-native';
-import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import {Linking, useWindowDimensions, View} from 'react-native';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
-import {completeEpisode} from '../../lib/tracking/episode';
+import {completeEpisode, isLastEpisode} from '../../lib/tracking/episode';
 import {cancelPending, submit} from '../../lib/tracking/queue';
+import {episodesKey, matchQueryKey, progressKey, ratingsKey} from '../../lib/tracking/ratingPrefetch';
 import {trackers as registeredTrackers} from '../../lib/tracking/registry';
 import {accountKey, matchKey, resolveMatch, savedMatch, setTitleEnabled, titleEnabled, write} from '../../lib/tracking/storage';
 import type {Content, Episode, ListStatus, Match, Progress, Suggestion, Target, Tracker} from '../../lib/tracking/types';
@@ -13,7 +13,7 @@ import LoadingIndicator from '../ui/LoadingIndicator';
 import {trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
 import {CombinedDialog} from './CombinedDialog';
 import {Login} from './Account';
-import {Button, IconAction, Label, Loading, Panel, StatusPanel, Stepper, TrackToggle} from './Controls';
+import {Button, IconAction, Label, Loading, Panel, StatusPanel, Stepper, Title, TrackToggle} from './Controls';
 import {Ratings} from './Ratings';
 import {TitleSearch} from './TitleSearch';
 import {TrackerLogo} from './TrackerLogo';
@@ -23,6 +23,7 @@ type Props = {
   content: Content;
   onClose: () => void;
   confirmation?: Suggestion;
+  ratingOnly?: Suggestion;
   availableTrackers?: readonly Tracker[];
   onSelectTracker?: (tracker: TrackerChoice) => void;
 };
@@ -34,32 +35,11 @@ type MatchedProps = Props & {
 };
 const pad = (value: number) => String(value).padStart(2, '0');
 const episodeKey = (item: Episode) => item.season + ':' + item.episode;
-const progressKey = (tracker: Tracker, title: Target) => ['tracking', accountKey(tracker), 'progress', title];
 const trackerLabel = (tracker: TrackerChoice) => tracker.shortName ?? tracker.name;
 
-function panelHeight({content, confirmation}: Props) {
-  if (confirmation) return undefined;
+function panelHeight({content, confirmation, ratingOnly}: Props) {
+  if (confirmation || ratingOnly) return undefined;
   return content.kind === 'movie' ? 460 : 650;
-}
-
-function Title({match, content, compact}: {match: Match; content: Content; compact: boolean}) {
-  const colors = useM3Colors();
-  const width = compact ? 36 : 60;
-  return <View style={{flexDirection: 'row', alignItems: 'center', gap: 14, height: width * 1.5}}>
-    <View style={{width, height: width * 1.5, backgroundColor: colors.surfaceContainerHighest,
-      alignItems: 'center', justifyContent: 'center', borderRadius: 10, overflow: 'hidden'}}>
-      {match.poster ? <Image style={{height: '100%', width: '100%'}} source={{uri: match.poster}}/> :
-        <MaterialCommunityIcons name="movie-open-outline" size={26} color={colors.primary}/>}
-    </View>
-    <View style={{flex: 1, gap: 3}}>
-      <AppText role={compact ? 'titleMediumEmphasized' : 'titleLargeEmphasized'} numberOfLines={compact ? 1 : 2}
-        style={{color: colors.onSurface}}>{match.title}</AppText>
-      <AppText role="bodySmall" numberOfLines={1} style={{color: colors.onSurfaceVariant}}>
-        {[content.kind === 'movie' ? 'Movie' : 'TV series', match.year, match.status,
-          match.rating ? '★ ' + match.rating.toFixed(1) + '/10' : undefined].filter(Boolean).join('  ·  ')}
-      </AppText>
-    </View>
-  </View>;
 }
 
 function Removal({tracker, content, onClose, match, back}: MatchedProps & {back: () => void}) {
@@ -121,7 +101,7 @@ function Removal({tracker, content, onClose, match, back}: MatchedProps & {back:
 }
 
 function Manage(props: MatchedProps) {
-  const {tracker, content, match, confirmation, onClose, onEdit, onSwitchTracker} = props;
+  const {tracker, content, match, confirmation, ratingOnly, onClose, onEdit, onSwitchTracker} = props;
   const label = trackerLabel(tracker);
   const logo = <TrackerLogo id={tracker.id} size={22}/>;
   const colors = useM3Colors();
@@ -129,8 +109,10 @@ function Manage(props: MatchedProps) {
   const compact = useWindowDimensions().height < 440;
   const movie = content.kind === 'movie';
   const title = {kind: content.kind, id: match.id};
+  const initialSuggestion = confirmation ?? ratingOnly;
+  const isPlayerPrompt = Boolean(confirmation || ratingOnly);
   const [selection, setSelection] = useState<Partial<Episode> | undefined>(
-    confirmation && tracker.cumulative ? {...confirmation, season: 1} : confirmation);
+    initialSuggestion && tracker.cumulative ? {...initialSuggestion, season: 1} : initialSuggestion);
   const [bulk, setBulk] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [openingUrl, setOpeningUrl] = useState(false);
@@ -139,7 +121,7 @@ function Manage(props: MatchedProps) {
   const progress = useQuery({
     queryKey: progressKey(tracker, title),
     queryFn: () => tracker.progress(title),
-    enabled: !confirmation || !!tracker.cumulative, staleTime: 0, retry: false,
+    staleTime: 0, retry: false,
   });
   const [statusOpen, setStatusOpen] = useState(false);
   const statusChange = useMutation({
@@ -150,7 +132,7 @@ function Manage(props: MatchedProps) {
     },
   });
   const catalog = useQuery({
-    queryKey: ['tracking', accountKey(tracker), 'episodes', match.id],
+    queryKey: episodesKey(tracker, match.id),
     queryFn: () => tracker.episodes!(match.id),
     enabled: !movie && !!tracker.episodes,
     staleTime: 30 * 60 * 1000, retry: false,
@@ -175,10 +157,54 @@ function Manage(props: MatchedProps) {
   const target: Target = {...title, episode, episodeId: listed?.id};
   const details = useQuery({
     queryKey: ['tracking', accountKey(tracker), 'episode', target],
-    enabled: !tracker.cumulative && !!episode && !episodes && !catalog.isLoading && (!!confirmation || !progress.isLoading),
+    enabled: !ratingOnly && !tracker.cumulative && !!episode && !episodes && !catalog.isLoading && (!!confirmation || !progress.isLoading),
     retry: false, staleTime: 30 * 60 * 1000,
     queryFn: () => tracker.episodeTitle(target),
   });
+  const canRate = typeof tracker.rate === 'function';
+  const isLast = movie || isLastEpisode(episode, data, episodes, tracker.cumulative);
+  const ratingsQuery = useQuery({
+    queryKey: ratingsKey(tracker, title),
+    queryFn: () => tracker.ratings(title),
+    enabled: isPlayerPrompt && isLast && canRate,
+    retry: false,
+  });
+  const [allowRatingPrompt, setAllowRatingPrompt] = useState(false);
+  useEffect(() => {
+    setAllowRatingPrompt(false);
+  }, [match.id, episode?.season, episode?.episode]);
+  useEffect(() => {
+    if (isPlayerPrompt && isLast && ratingsQuery.isSuccess && !ratingsQuery.data?.personal) {
+      setAllowRatingPrompt(true);
+    }
+  }, [isPlayerPrompt, isLast, ratingsQuery.isSuccess, ratingsQuery.data?.personal]);
+  useEffect(() => {
+    if (!ratingOnly) return;
+    if (!canRate) {
+      onClose();
+      return;
+    }
+    if (!movie && (progress.isError || (progress.isSuccess && !catalog.isLoading && !isLast))) {
+      onClose();
+      return;
+    }
+    if (isLast && (ratingsQuery.isError || (ratingsQuery.isSuccess && !!ratingsQuery.data?.personal && !allowRatingPrompt))) {
+      onClose();
+    }
+  }, [
+    ratingOnly,
+    canRate,
+    movie,
+    progress.isError,
+    progress.isSuccess,
+    catalog.isLoading,
+    isLast,
+    ratingsQuery.isError,
+    ratingsQuery.isSuccess,
+    ratingsQuery.data?.personal,
+    allowRatingPrompt,
+    onClose,
+  ]);
   const status = details.error && 'status' in details.error ? details.error.status : undefined;
   const offline = details.isError && status !== 404 && status !== 401 && status !== 422;
   const valid = movie || (!!episode && (tracker.cumulative ? !!data && (!data.total || episode.episode <= data.total) : episodes ? !!listed : details.isSuccess));
@@ -276,9 +302,23 @@ function Manage(props: MatchedProps) {
     />
   ) : null;
   const edit = <IconAction icon="pencil-outline" label="Change match" onPress={onEdit}/>;
+  if (ratingOnly) {
+    if (!allowRatingPrompt) {
+      return <Panel title={label} leading={logo} closeLabel="Skip" onClose={onClose}
+        footer={<Button label="Skip" onPress={onClose}/>}>
+        <Loading compact label="Checking rating…"/>
+      </Panel>;
+    }
+    return <Panel title={'Rate on ' + label} leading={logo} actions={web} closeLabel="Skip" onClose={onClose}
+      footer={<Button label={ratingsQuery.data?.personal ? 'Done' : 'Skip'} preferredFocus onPress={onClose}/>}>
+      <Title match={match} content={content} compact backdrop={content.background}/>
+      <Ratings tracker={tracker} target={title}/>
+      {!!urlError && <Label error>{urlError}</Label>}
+    </Panel>;
+  }
   if (confirmation) {
     const canConfirm = valid || (!!episode && !episodes && offline);
-    return <Panel title={'Update ' + label + '?'} leading={logo} actions={<>{web}{edit}</>}
+    return <Panel title={'Update ' + label + '?'} leading={logo} actions={web}
       onClose={onClose} footer={<View style={{flexDirection: 'row', gap: 10}}>
         <View style={{flex: 1}}><Button label="Skip" onPress={onClose}/></View>
         <View style={{flex: 1.6}}>
@@ -288,9 +328,10 @@ function Manage(props: MatchedProps) {
           }}/>
         </View>
       </View>}>
-      <Title match={match} content={content} compact/>
+      <Title match={match} content={content} compact backdrop={content.background}/>
       {tracker.cumulative && !movie && <Label>Check the anime entry. This includes all earlier episodes.</Label>}
       {choices}
+      {allowRatingPrompt && <Ratings tracker={tracker} target={title}/>}
       {!!urlError && <Label error>{urlError}</Label>}
     </Panel>;
   }
@@ -383,17 +424,24 @@ function Manage(props: MatchedProps) {
 function TrackingDialogBody(
   props: Props & {openSwitcher?: () => void},
 ) {
-  const {tracker, content, confirmation, onClose, openSwitcher} = props;
+  const {tracker, content, confirmation, ratingOnly, onClose, openSwitcher} = props;
   const client = useQueryClient();
   const [connected, setConnected] = useState(!!tracker.account());
   const [editing, setEditing] = useState(false);
   const key = matchKey(tracker, content);
-  const queryKey = ['tracking', accountKey(tracker), 'match', key, content.imdbId, content.tmdbId];
+  const queryKey = matchQueryKey(tracker, content);
   const lookup = useQuery({
     queryKey, queryFn: async () => (await resolveMatch(tracker, content)) ?? null,
     enabled: connected, retry: false,
   });
+  useEffect(() => {
+    if (!ratingOnly) return;
+    if (!connected || lookup.isError || (lookup.isSuccess && !lookup.data)) {
+      onClose();
+    }
+  }, [ratingOnly, connected, lookup.isError, lookup.isSuccess, lookup.data, onClose]);
   if (!connected) {
+    if (ratingOnly) return null;
     return (
       <Login
         tracker={tracker}
@@ -414,6 +462,13 @@ function TrackingDialogBody(
         onSwitchTracker={openSwitcher}
       />
     );
+  }
+  if (ratingOnly) {
+    const label = trackerLabel(tracker);
+    return <Panel title={label} leading={<TrackerLogo id={tracker.id} size={22}/>}
+      closeLabel="Skip" onClose={onClose} footer={<Button label="Skip" onPress={onClose}/>}>
+      <Loading compact label={'Finding ' + content.title + '…'}/>
+    </Panel>;
   }
   const failed = !!lookup.error && !editing;
   const back = editing && match;
@@ -440,13 +495,14 @@ function TrackingDialogBody(
 export function TrackingDialog(props: Omit<Props, 'tracker'> & {tracker: TrackerChoice}) {
   const [switching, setSwitching] = useState(false);
   const [selected, setSelected] = useState(props.tracker);
+  const [individual, setIndividual] = useState<Tracker>();
   useEffect(() => {
     setSelected(props.tracker);
   }, [props.tracker]);
   const current = props.onSelectTracker ? props.tracker : selected;
   const switchTracker = props.onSelectTracker ?? setSelected;
   const choices = trackingChoices(props.availableTrackers ?? registeredTrackers);
-  const openSwitcher = !props.confirmation && choices.length > 1 ? () => setSwitching(true) : undefined;
+  const openSwitcher = !props.confirmation && !props.ratingOnly && choices.length > 1 ? () => setSwitching(true) : undefined;
   if (switching) {
     return (
       <Panel title="Switch tracker" closeLabel="Back" onClose={() => setSwitching(false)}>
@@ -469,8 +525,14 @@ export function TrackingDialog(props: Omit<Props, 'tracker'> & {tracker: Tracker
     );
   }
   if (!('lookup' in current)) {
+    if (individual) {
+      // Opened from a combined row: closing returns to the combined page.
+      return <TrackingDialogBody key={individual.id} {...props} tracker={individual}
+        onClose={() => setIndividual(undefined)}/>;
+    }
     return <CombinedDialog content={props.content} confirmation={props.confirmation}
-      onClose={props.onClose} openSwitcher={openSwitcher}/>;
+      ratingOnly={props.ratingOnly} onClose={props.onClose} openSwitcher={openSwitcher}
+      onOpenService={props.confirmation || props.ratingOnly ? undefined : setIndividual}/>;
   }
   return <TrackingDialogBody key={current.id} {...props} tracker={current} openSwitcher={openSwitcher}/>;
 }

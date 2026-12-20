@@ -1,8 +1,8 @@
 import React, {createContext, useContext, useState} from 'react';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import {useWindowDimensions, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View} from 'react-native';
+import {Image, StyleSheet, useWindowDimensions, KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View} from 'react-native';
 import {isTV} from '../../lib/tv';
-import type {ListStatus} from '../../lib/tracking/types';
+import type {Content, ListStatus, Match} from '../../lib/tracking/types';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusGuide, TVFocusable} from '../tv';
 import LoadingIndicator from '../ui/LoadingIndicator';
@@ -33,10 +33,10 @@ export function Loading({label, compact}: {label?: string; compact?: boolean}) {
     <View
       style={
         compact
-          ? {flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2}
+          ? {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, paddingVertical: 8}
           : {alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 16}
       }>
-      <LoadingIndicator size={compact ? 22 : 40} />
+      <LoadingIndicator size={compact ? 32 : 40} />
       {!!label && <Label>{label}</Label>}
     </View>
   );
@@ -204,4 +204,85 @@ export function Stepper({label, value, onChange, minimum, options}: {
         onPress={() => onChange(next ?? (value === undefined ? minimum : value + 1))}/>
     </View>
   </View>;
+}
+
+export function Title({
+  match,
+  content,
+  compact,
+  backdrop,
+}: {
+  match: Match;
+  content: Content;
+  compact: boolean;
+  backdrop?: string;
+}) {
+  const colors = useM3Colors();
+  const width = compact ? 36 : 60;
+  const poster = content.poster || match.poster;
+  const row = (
+    <View style={{flexDirection: 'row', alignItems: 'center', gap: compact ? 10 : 14, height: width * 1.5}}>
+      <View
+        style={{
+          width,
+          height: width * 1.5,
+          backgroundColor: colors.surfaceContainerHighest,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: 10,
+          overflow: 'hidden',
+        }}>
+        {poster ? (
+          <Image style={{height: '100%', width: '100%'}} source={{uri: poster}} />
+        ) : (
+          <MaterialCommunityIcons name="movie-open-outline" size={compact ? 20 : 26} color={colors.primary} />
+        )}
+      </View>
+      <View style={{flex: 1, gap: 3}}>
+        <AppText
+          role={compact ? 'titleMediumEmphasized' : 'titleLargeEmphasized'}
+          numberOfLines={compact ? 1 : 2}
+          style={{color: colors.onSurface}}>
+          {match.title}
+        </AppText>
+        <AppText role="bodySmall" numberOfLines={1} style={{color: colors.onSurfaceVariant}}>
+          {[
+            content.kind === 'movie' ? 'Movie' : 'TV series',
+            match.year,
+            match.status,
+            match.rating ? '★ ' + match.rating.toFixed(1) + '/10' : undefined,
+          ]
+            .filter(Boolean)
+            .join('  ·  ')}
+        </AppText>
+      </View>
+    </View>
+  );
+  if (!backdrop) return row;
+  return (
+    <View
+      testID="tracking-backdrop-header"
+      style={{
+        borderRadius: 16,
+        overflow: 'hidden',
+        padding: compact ? 8 : 10,
+        backgroundColor: colors.surfaceContainerHighest,
+      }}>
+      <Image
+        testID="tracking-backdrop-image"
+        source={{uri: backdrop}}
+        resizeMode="cover"
+        style={StyleSheet.absoluteFill}
+      />
+      <View
+        testID="tracking-backdrop-overlay"
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          {backgroundColor: colors.surfaceContainerHigh, opacity: 0.76},
+        ]}
+      />
+      {row}
+    </View>
+  );
 }

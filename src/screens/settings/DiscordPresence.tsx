@@ -1,5 +1,5 @@
 import {animeServices, combinedSetting, setCombined} from '../../lib/tracking/combined';
-import {animeOnly, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
+import {accountKey, animeOnly, automaticEnabled, confirmGuesses, requireOptIn, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
 import type {Tracker} from '../../lib/tracking/types';
 import React, {useCallback, useState, useSyncExternalStore} from 'react';
 import {BackHandler, View} from 'react-native';
@@ -31,6 +31,14 @@ export default function DiscordPresence({navigation}: Props) {
   const combined = useSyncExternalStore(subscribeTrackingStorage, combinedSetting);
   const combinedAnimeOnly = useSyncExternalStore(subscribeTrackingStorage,
     () => animeServices.every(service => animeOnly(service)));
+  const combinedAuto = useSyncExternalStore(subscribeTrackingStorage,
+    () => animeServices.every(service => automaticEnabled(service)));
+  const combinedOptIn = useSyncExternalStore(subscribeTrackingStorage,
+    () => animeServices.every(service => requireOptIn(service)));
+  const combinedConfirm = useSyncExternalStore(subscribeTrackingStorage,
+    () => animeServices.every(service => confirmGuesses(service)));
+  const writeBoth = (prefix: string, value: boolean) =>
+    animeServices.forEach(service => write(prefix + accountKey(service), value));
   const animeConnected = useSyncExternalStore(subscribeTrackingStorage,
     () => trackers.some(service => service.animeList && service.account()));
   const [enabled, setEnabled] = useState(() =>
@@ -99,12 +107,23 @@ export default function DiscordPresence({navigation}: Props) {
         </View>
         {combined !== undefined && <SettingsSection title="Anime tracking">
           <SettingsSwitchRow title="Combine MAL & AniList"
-            description="Match once and update both lists. Each account keeps its automatic tracking settings."
+            description="Match once and update both lists with shared tracking settings."
             value={combined} onValueChange={setCombined}/>
           {combined && <SettingsSwitchRow title="Only show tracking for anime"
             description="Show MAL & AniList for anime identified by providers or episode mappings."
             value={combinedAnimeOnly} divider onValueChange={value =>
               animeServices.forEach(service => write('anime-only:' + service.id, value))}/>}
+          {combined && <>
+            <SettingsSwitchRow title="Automatic tracking"
+              description="Update MAL & AniList automatically during playback."
+              value={combinedAuto} divider onValueChange={value => writeBoth('auto:', value)}/>
+            <SettingsSwitchRow title="Require per-title opt-in"
+              description="Only track movies and shows you enable on their Info page."
+              value={combinedOptIn} onValueChange={value => writeBoth('opt-in:', value)}/>
+            <SettingsSwitchRow title="Confirm guessed episodes"
+              description="Ask before updating inferred episodes. When off, send complete guesses and skip missing numbers."
+              value={combinedConfirm} onValueChange={value => writeBoth('confirm:', value)}/>
+          </>}
         </SettingsSection>}
         {trackers.map(tracker => <TrackingAccount key={tracker.id} tracker={tracker}
           hideAnimeOnly={combined === true && (animeServices as readonly Tracker[]).includes(tracker)}/>)}

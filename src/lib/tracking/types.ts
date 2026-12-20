@@ -8,6 +8,8 @@ export type Content = {
   isAnime?: boolean;
   imdbId?: string;
   tmdbId?: number | string;
+  poster?: string;
+  background?: string;
 };
 
 export type Match = {

@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import React from 'react';
-import {Clipboard, Linking, ScrollView, StyleSheet} from 'react-native';
+import {Clipboard, Image, Linking, ScrollView, StyleSheet} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
@@ -164,6 +164,7 @@ jest.mock('../src/lib/tracking/registry', () => ({
 
 import {aniList, myAnimeList} from '../src/lib/tracking/anime';
 import {combinedAnime, combinedSetting, setCombined, trackingChoices} from '../src/lib/tracking/combined';
+import {isLastEpisode} from '../src/lib/tracking/episode';
 import {TrackingAccount} from '../src/components/tracking/Account';
 import {TrackerLogo} from '../src/components/tracking/TrackerLogo';
 import {TrackingDialog} from '../src/components/tracking/TrackingDialog';
@@ -1353,5 +1354,419 @@ describe('tracking UI components', () => {
     });
 
     expect(tree!.root.findAllByType('Svg' as any)).toHaveLength(2);
+  });
+
+  it('determines last episode across cumulative and multi-season series', () => {
+    expect(isLastEpisode({season: 1, episode: 12}, {watched: [], total: 12}, undefined, true)).toBe(true);
+    expect(isLastEpisode({season: 1, episode: 11}, {watched: [], total: 12}, undefined, true)).toBe(false);
+    expect(isLastEpisode({season: 1, episode: 12}, {watched: []}, undefined, true)).toBe(false);
+    const available = [
+      {season: 0, episode: 1},
+      {season: 1, episode: 1},
+      {season: 1, episode: 2},
+      {season: 2, episode: 1},
+      {season: 2, episode: 2},
+    ];
+    expect(isLastEpisode({season: 1, episode: 2}, {watched: [], available}, undefined, false)).toBe(false);
+    expect(isLastEpisode({season: 2, episode: 2}, {watched: [], available}, undefined, false)).toBe(true);
+    expect(isLastEpisode({season: 0, episode: 1}, {watched: [], available}, undefined, false)).toBe(false);
+  });
+
+  it('omits Change match in confirmation dialogs, shows poster and dimmed backdrop, and prompts rating on finale or movie when unrated', async () => {
+    const tracker = makeTracker({
+      ratings: jest.fn(async () => ({community: 9.1, personal: undefined})),
+    });
+    const contentWithArt: Content = {
+      ...showContent,
+      poster: 'https://img.test/poster.jpg',
+      background: 'https://img.test/backdrop.jpg',
+    };
+
+    // Episode 2 of 3 (not finale): no Change match, backdrop + poster shown, no rating bar
+    const sliders = (root: renderer.ReactTestInstance) =>
+      root.findAllByProps({testID: 'tracking-star-slider'}).filter(node => typeof node.type === 'string');
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <TrackingDialog
+            key="ep2"
+            tracker={tracker}
+            content={contentWithArt}
+            confirmation={{automatic: false, season: 1, episode: 2}}
+            onClose={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+
+    expect(findButtons(tree!.root, 'Change match')).toHaveLength(0);
+    expect(tree!.root.findByProps({testID: 'tracking-backdrop-image'}).props.source).toEqual({
+      uri: 'https://img.test/backdrop.jpg',
+    });
+    expect(
+      StyleSheet.flatten(tree!.root.findByProps({testID: 'tracking-backdrop-overlay'}).props.style),
+    ).toMatchObject({backgroundColor: '#222222'});
+    expect(tree!.root.findAllByType(Image).some(img => img.props.source?.uri === 'https://img.test/poster.jpg')).toBe(
+      true,
+    );
+    expect(sliders(tree!.root)).toHaveLength(0);
+
+    // Episode 3 of 3 (finale) when unrated: shows RatingBar
+    await act(async () => {
+      tree!.update(
+        <QueryClientProvider client={makeClient()}>
+          <TrackingDialog
+            key="ep3"
+            tracker={tracker}
+            content={contentWithArt}
+            confirmation={{automatic: false, season: 1, episode: 3}}
+            onClose={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    await flush();
+    expect(sliders(tree!.root)).toHaveLength(1);
+
+    // Episode 3 of 3 when already rated: hides RatingBar
+    const ratedTracker = makeTracker({
+      ratings: jest.fn(async () => ({community: 9.1, personal: 8})),
+    });
+    await act(async () => {
+      tree!.update(
+        <QueryClientProvider client={makeClient()}>
+          <TrackingDialog
+            key="ep3-rated"
+            tracker={ratedTracker}
+            content={contentWithArt}
+            confirmation={{automatic: false, season: 1, episode: 3}}
+            onClose={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    await flush();
+    expect(sliders(tree!.root)).toHaveLength(0);
+
+    // Movie confirmation when unrated: falls back to match.poster and shows RatingBar
+    const movieContent: Content = {
+      provider: 'test-provider',
+      link: 'https://provider.test/movie',
+      title: 'El Camino',
+      kind: 'movie',
+    };
+    const movieMatch: Match = {id: '99', title: 'El Camino', poster: 'https://img.test/match-poster.jpg'};
+    const movieTracker = makeTracker({
+      lookup: jest.fn(async () => movieMatch),
+      ratings: jest.fn(async () => ({community: 7.5, personal: undefined})),
+    });
+    await act(async () => {
+      tree!.update(
+        <QueryClientProvider client={makeClient()}>
+          <TrackingDialog
+            key="movie"
+            tracker={movieTracker}
+            content={movieContent}
+            confirmation={{automatic: true}}
+            onClose={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    await flush();
+    expect(
+      tree!.root.findAllByType(Image).some(img => img.props.source?.uri === 'https://img.test/match-poster.jpg'),
+    ).toBe(true);
+    expect(sliders(tree!.root)).toHaveLength(1);
+  });
+
+  it('removes per-row pencil in CombinedDialog confirmation and supports rating on last episode', async () => {
+    for (const service of [myAnimeList, aniList]) {
+      mockStore.set(service.id + ':session', JSON.stringify({name: 'viewer'}));
+    }
+    setCombined(true);
+    const malMatch: Match = {id: '42', title: 'Anime title', poster: 'https://img.test/mal.jpg'};
+    const aniMatch: Match = {id: '23', malId: '42', title: 'Anime title'};
+    write(matchKey(myAnimeList, showContent), malMatch);
+    write(matchKey(aniList, showContent), aniMatch);
+    const count = (n: number) => ({
+      watched: Array.from({length: n}, (_, i) => ({season: 1, episode: i + 1})),
+      total: 12,
+    });
+    const malProgress = jest.spyOn(myAnimeList, 'progress').mockResolvedValue(count(11));
+    const aniProgress = jest.spyOn(aniList, 'progress').mockResolvedValue(count(11));
+    const malRate = jest.spyOn(myAnimeList, 'rate').mockResolvedValue(undefined);
+    const aniRate = jest.spyOn(aniList, 'rate').mockResolvedValue(undefined);
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <QueryClientProvider client={client}>
+            <TrackingDialog
+              tracker={combinedAnime}
+              content={{...showContent, background: 'https://img.test/anime-bg.jpg'}}
+              confirmation={{automatic: false, season: 1, episode: 12}}
+              onClose={jest.fn()}
+            />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+
+      expect(findButtons(tree!.root, 'Change MAL match')).toHaveLength(0);
+      expect(findButtons(tree!.root, 'Change AniList match')).toHaveLength(0);
+      const sliders = tree!.root
+        .findAllByProps({testID: 'tracking-star-slider'})
+        .filter(node => typeof node.type === 'string');
+      expect(sliders).toHaveLength(1);
+
+      await act(async () => {
+        sliders[0].props.onAccessibilityAction({nativeEvent: {actionName: 'increment'}});
+      });
+      await flush();
+      expect(malRate).toHaveBeenCalledWith({kind: 'series', id: '42'}, 1);
+      expect(aniRate).toHaveBeenCalledWith({kind: 'series', id: '23'}, 0.5);
+    } finally {
+      malProgress.mockRestore();
+      aniProgress.mockRestore();
+      malRate.mockRestore();
+      aniRate.mockRestore();
+    }
+  });
+
+  it('prompts for rating on leaving player when finale completes without confirmation, and skips non-finale or already rated', async () => {
+    const ratingsMock = jest.fn(async () => ({community: 9.0, personal: undefined as number | undefined}));
+    const tracker = makeTracker({ratings: ratingsMock});
+    setTitleEnabled(tracker, showContent, true);
+    write(matchKey(tracker, showContent), matchOne);
+    mockTrackers.push(tracker);
+    const pausePlayer = jest.fn();
+    let api!: ReturnType<typeof usePlaybackTracking>;
+
+    const Harness = ({episodeNumber}: {episodeNumber: number}) => {
+      api = usePlaybackTracking(
+        {
+          linkIndex: 0,
+          episodeList: [{title: 'Ep', link: 'ep', seasonNumber: 1, episodeNumber}],
+          imdbId: 'tt0903747',
+          type: 'series',
+          primaryTitle: 'Breaking Bad',
+          poster: {
+            poster: 'https://img.test/p.jpg',
+            background: 'https://img.test/bg.jpg',
+          },
+          providerValue: 'test-provider',
+          infoUrl: 'https://provider.test/bb',
+        },
+        {title: 'Ep', link: 'ep', seasonNumber: 1, episodeNumber},
+        false,
+        pausePlayer,
+      );
+      return api.dialog;
+    };
+
+    // Finale (episode 3 of 3) with no confirmation needed, unrated -> prompts on leave, Skip proceeds
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <Harness episodeNumber={3} />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      api.progress(95, 100);
+    });
+    expect(mockPreventRemoveState).toBe(true);
+    const proceedFinale = jest.fn();
+    await act(async () => {
+      api.leave(proceedFinale);
+    });
+    await flush();
+    await flush();
+    expect(proceedFinale).not.toHaveBeenCalled();
+    expect(textValues(tree!.root)).toContain('Rate on Trakt');
+    expect(
+      tree!.root.findAllByProps({testID: 'tracking-star-slider'}).filter(node => typeof node.type === 'string'),
+    ).toHaveLength(1);
+
+    await act(async () => {
+      findButtons(tree!.root, 'Skip').at(-1)!.props.onPress();
+    });
+    expect(proceedFinale).toHaveBeenCalledTimes(1);
+
+    // Non-finale (episode 2 of 3) -> auto-closes and calls proceed without showing RatingBar
+    await act(async () => {
+      tree!.update(
+        <QueryClientProvider client={makeClient()}>
+          <Harness episodeNumber={2} />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      api.progress(95, 100);
+    });
+    const proceedMid = jest.fn();
+    await act(async () => {
+      api.leave(proceedMid);
+    });
+    await flush();
+    await flush();
+    expect(proceedMid).toHaveBeenCalledTimes(1);
+    expect(api.dialog).toBeNull();
+
+    // Finale when already rated -> auto-closes and calls proceed
+    ratingsMock.mockResolvedValue({community: 9.0, personal: 9});
+    await act(async () => {
+      tree!.update(
+        <QueryClientProvider client={makeClient()}>
+          <Harness episodeNumber={3} />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      api.progress(95, 100);
+    });
+    const proceedRated = jest.fn();
+    await act(async () => {
+      api.leave(proceedRated);
+    });
+    await flush();
+    await flush();
+    expect(proceedRated).toHaveBeenCalledTimes(1);
+    expect(api.dialog).toBeNull();
+  });
+
+  it('prefetches rating data during playback so leaving opens the prompt at once or skips it', async () => {
+    const ratingsMock = jest.fn(async () => ({community: 9.0, personal: undefined as number | undefined}));
+    const tracker = makeTracker({ratings: ratingsMock});
+    setTitleEnabled(tracker, showContent, true);
+    write(matchKey(tracker, showContent), matchOne);
+    mockTrackers.push(tracker);
+    const clients: QueryClient[] = [];
+    const cacheClient = () => {
+      const value = new QueryClient({defaultOptions: {queries: {retry: false, staleTime: 5 * 60 * 1000}}});
+      clients.push(value);
+      return value;
+    };
+    let api!: ReturnType<typeof usePlaybackTracking>;
+    const Harness = ({episodeNumber}: {episodeNumber: number}) => {
+      api = usePlaybackTracking(
+        {
+          linkIndex: 0,
+          episodeList: [{title: 'Ep', link: 'ep', seasonNumber: 1, episodeNumber}],
+          imdbId: 'tt0903747',
+          type: 'series',
+          primaryTitle: 'Breaking Bad',
+          providerValue: 'test-provider',
+          infoUrl: 'https://provider.test/bb',
+        },
+        {title: 'Ep', link: 'ep', seasonNumber: 1, episodeNumber},
+        false,
+        jest.fn(),
+      );
+      return api.dialog;
+    };
+
+    // Finale: ratings load while the episode plays, before the player is left.
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={cacheClient()}>
+          <Harness episodeNumber={3} />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      api.progress(10, 100);
+    });
+    await flush();
+    await flush();
+    expect(ratingsMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      api.progress(95, 100);
+    });
+    const proceedFinale = jest.fn();
+    await act(async () => {
+      api.leave(proceedFinale);
+    });
+    expect(textValues(tree!.root)).toContain('Rate on Trakt');
+    expect(textValues(tree!.root)).not.toContain('Checking rating…');
+    await act(async () => {
+      findButtons(tree!.root, 'Skip').at(-1)!.props.onPress();
+    });
+    expect(proceedFinale).toHaveBeenCalledTimes(1);
+
+    // Middle episode: prefetched progress rules out the prompt, so the player
+    // isn't blocked and leaving never opens a dialog.
+    ratingsMock.mockClear();
+    await act(async () => {
+      tree!.update(
+        <QueryClientProvider client={cacheClient()}>
+          <Harness episodeNumber={2} />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      api.progress(10, 100);
+    });
+    await flush();
+    await flush();
+    await act(async () => {
+      api.progress(95, 100);
+    });
+    expect(mockPreventRemoveState).toBe(false);
+    expect(ratingsMock).not.toHaveBeenCalled();
+    const proceedMid = jest.fn();
+    await act(async () => {
+      api.leave(proceedMid);
+    });
+    expect(proceedMid).toHaveBeenCalledTimes(1);
+    expect(api.dialog).toBeNull();
+    clients.forEach(value => value.clear());
+  });
+
+  it('opens one list as its own tracking page from a combined row and returns on close', async () => {
+    for (const service of [myAnimeList, aniList]) {
+      mockStore.set(service.id + ':session', JSON.stringify({name: 'viewer'}));
+    }
+    setCombined(true);
+    write(matchKey(myAnimeList, showContent), {id: '42', title: 'Show on MAL'});
+    write(matchKey(aniList, showContent), {id: '23', title: 'Show on AniList'});
+    const spies = [
+      jest.spyOn(myAnimeList, 'progress').mockImplementation(async () => ({watched: [], total: 12})),
+      jest.spyOn(aniList, 'progress').mockImplementation(async () => ({watched: [], total: 11})),
+      jest.spyOn(myAnimeList, 'ratings').mockImplementation(async () => ({})),
+      jest.spyOn(aniList, 'ratings').mockImplementation(async () => ({})),
+    ];
+    const onClose = jest.fn();
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <QueryClientProvider client={makeClient()}>
+            <TrackingDialog tracker={combinedAnime} content={showContent} onClose={onClose} />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+      await flush();
+      await act(async () => {
+        findButton(tree!.root, 'Open AniList tracking').props.onPress();
+      });
+      await flush();
+      expect(textValues(tree!.root)).toContain('AniList');
+      expect(textValues(tree!.root)).not.toContain('Track on both');
+      expect(findButtons(tree!.root, 'Change match')).toHaveLength(1);
+
+      await act(async () => {
+        findButtons(tree!.root, 'Close').at(-1)!.props.onPress();
+      });
+      await flush();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(findButton(tree!.root, 'Track on both')).toBeTruthy();
+    } finally {
+      spies.forEach(spy => spy.mockRestore());
+    }
   });
 });

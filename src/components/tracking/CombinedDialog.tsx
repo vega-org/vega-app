@@ -1,15 +1,18 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Linking, View} from 'react-native';
 import {useMutation, useQueries, useQuery, useQueryClient} from '@tanstack/react-query';
 import {findAnimePair} from '../../lib/tracking/anime';
 import {animeServices, combinedAnime, combinedSetting, updatePair, type PairAction} from '../../lib/tracking/combined';
+import {isLastEpisode} from '../../lib/tracking/episode';
 import {cancelPending, submit} from '../../lib/tracking/queue';
 import {accountKey, matchKey, savedMatch, setTitleEnabled, titleEnabled, visibleFor, write} from '../../lib/tracking/storage';
-import type {Content, Match, Suggestion} from '../../lib/tracking/types';
+import type {Content, Match, Suggestion, Tracker} from '../../lib/tracking/types';
+import {matchQueryKey} from '../../lib/tracking/ratingPrefetch';
+import {TVFocusable} from '../tv';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import AppText from '../ui/Text';
 import LoadingIndicator from '../ui/LoadingIndicator';
-import {Button, IconAction, Label, Loading, Panel, StatusPanel, Stepper, TrackToggle} from './Controls';
+import {Button, IconAction, Label, Loading, Panel, StatusPanel, Stepper, Title, TrackToggle} from './Controls';
 import {RatingBar} from './Ratings';
 import {TitleSearch} from './TitleSearch';
 import {TrackerLogo} from './TrackerLogo';
@@ -17,12 +20,14 @@ import {TrackerLogo} from './TrackerLogo';
 type Props = {
   content: Content;
   confirmation?: Suggestion;
+  ratingOnly?: Suggestion;
   onClose: () => void;
   openSwitcher?: () => void;
+  onOpenService?: (service: Tracker) => void;
 };
 const labels = ['MAL', 'AniList'];
 
-export function CombinedDialog({content, confirmation, onClose, openSwitcher}: Props) {
+export function CombinedDialog({content, confirmation, ratingOnly, onClose, openSwitcher, onOpenService}: Props) {
   const colors = useM3Colors();
   const client = useQueryClient();
   const [account] = useState(combinedAnime.account);
@@ -30,7 +35,7 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
   const [choosingStatus, setChoosingStatus] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [selected, setSelected] = useState<number | null | undefined>(confirmation?.episode);
+  const [selected, setSelected] = useState<number | null | undefined>((confirmation ?? ratingOnly)?.episode);
   const [matches, setMatches] = useState(() => animeServices.map(service => savedMatch(service, content)));
   const [enabled, setEnabled] = useState(() => animeServices.map(service => titleEnabled(service, content) && visibleFor(service, content)));
   const [webError, setWebError] = useState(false);
@@ -123,6 +128,34 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
   const ratingNote = rated[0] && rated[1]
     ? (rated[0] !== rated[1] ? 'MAL ' + rated[0] + ' · AL ' + rated[1] : undefined)
     : rated[0] ? 'MAL ' + rated[0] : rated[1] ? 'AL ' + rated[1] : undefined;
+  const hasPersonalRating = rated.some(Boolean);
+  const isPlayerPrompt = Boolean(confirmation || ratingOnly);
+  const isLastOrMovie = loaded && (movie || isLastEpisode(
+    episode ? {season: 1, episode} : undefined,
+    {watched: [], total: limit},
+    undefined,
+    true,
+  ));
+  const [allowRatingPrompt, setAllowRatingPrompt] = useState(false);
+  useEffect(() => {
+    setAllowRatingPrompt(false);
+  }, [episode, movie]);
+  useEffect(() => {
+    if (isPlayerPrompt && isLastOrMovie && !hasPersonalRating) {
+      setAllowRatingPrompt(true);
+    }
+  }, [isPlayerPrompt, isLastOrMovie, hasPersonalRating]);
+  const progressError = progress.some(query => query.isError);
+  useEffect(() => {
+    if (!ratingOnly) return;
+    if (!account || !combinedSetting() || (!existing && !pair.isLoading) || (!ready && !pair.isLoading) || progressError) {
+      onClose();
+      return;
+    }
+    if (loaded && (!isLastOrMovie || (hasPersonalRating && !allowRatingPrompt))) {
+      onClose();
+    }
+  }, [ratingOnly, account, existing, pair.isLoading, ready, progressError, loaded, isLastOrMovie, hasPersonalRating, allowRatingPrompt, onClose]);
   const canUndo = !differs && high > 0 && (movie || episode === high);
   const statusFailed = change.variables?.action.kind === 'status' && !change.isPending && failed.length > 0;
   const close = () => {
@@ -212,6 +245,37 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
       </>}
     </Panel>;
   }
+  if (ratingOnly && search === undefined) {
+    const headerEntry = entries[0] ?? entries[1];
+    if (!allowRatingPrompt || !headerEntry) {
+      return <Panel title={combinedAnime.name} leading={logo} closeLabel="Skip" onClose={close}
+        footer={<Button label="Skip" onPress={close}/>}>
+        <Loading compact label="Checking rating…"/>
+      </Panel>;
+    }
+    return <Panel title={'Rate on ' + combinedAnime.name} leading={logo} closeLabel="Skip" onClose={close}
+      footer={<Button label={hasPersonalRating ? 'Done' : 'Skip'} preferredFocus onPress={close}/>}>
+      <Title match={headerEntry} content={content} compact backdrop={content.background}/>
+      {change.error && <Label error>{change.error.message}</Label>}
+      {!!failed.length && !change.isPending && <Label error>
+        {failed.map(i => labels[i]).join(' & ')} could not be updated.
+      </Label>}
+      {!!failed.length && !change.isPending && <Button label={'Retry ' + failed.map(i => labels[i]).join(' & ')}
+        onPress={() => change.mutate({action: change.variables!.action, retry: failed})}/>}
+      <View style={{borderTopWidth: 1, borderColor: colors.outlineVariant, paddingTop: 12}}>
+        <RatingBar
+          score={ratingScore}
+          disabled={busy}
+          pending={ratingPending}
+          canRemove={hasPersonalRating}
+          right={ratingNote ? <AppText role="labelMedium" style={{color: colors.onSurfaceVariant}}>{ratingNote}</AppText> : undefined}
+          caption="MAL rounds half stars up."
+          onRate={score => change.mutate({action: {kind: 'rate', score}})}
+          onRemove={() => change.mutate({action: {kind: 'rate'}})}/>
+      </View>
+    </Panel>;
+  }
+  const headerEntry = entries[0] ?? entries[1];
   return <Panel title={combinedAnime.name} leading={logo}
     onTitlePress={change.isPending ? undefined : openSwitcher}
     closeLabel={editing !== undefined && ready ? 'Back' : 'Close'} onClose={close}
@@ -234,18 +298,26 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
         setSelected(confirmation?.episode);
       }}/>
     </> : <>
+      {confirmation && headerEntry && <Title match={headerEntry} content={content} compact backdrop={content.background}/>}
       {entries.map((match, i) => match && <View key={i} style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
         <TrackerLogo id={animeServices[i].id} size={22}/>
-        <View style={{flex: 1}}>
+        <TVFocusable style={{flex: 1}} borderRadius={12} accessibilityRole="button"
+          accessibilityLabel={'Open ' + labels[i] + ' tracking'}
+          disabled={!onOpenService || !!confirmation || busy}
+          onPress={() => {
+            // Hand the individual page the entry shown here so it skips its own lookup.
+            client.setQueryData(matchQueryKey(animeServices[i], content), match);
+            onOpenService?.(animeServices[i]);
+          }}>
           <Label bold>{match.title}</Label>
           {progress[i].data && <Label>{[labels[i], progress[i].data?.listStatus,
             movie ? (counts[i] ? 'Watched' : 'Unwatched') : counts[i] + '/' + (progress[i].data?.total ?? '?') + ' episodes',
             rated[i] ? '★ ' + rated[i] : undefined].filter(Boolean).join(' · ')}</Label>}
-        </View>
+        </TVFocusable>
         <IconAction icon="web" label={'Open on ' + labels[i]} onPress={() => {
           animeServices[i].resolveUrl!(targets[i]).then(url => url && Linking.openURL(url)).catch(() => setWebError(true));
         }}/>
-        <IconAction icon="pencil-outline" label={'Change ' + labels[i] + ' match'} disabled={busy} onPress={() => setEditing(i)}/>
+        {!confirmation && <IconAction icon="pencil-outline" label={'Change ' + labels[i] + ' match'} disabled={busy} onPress={() => setEditing(i)}/>}
       </View>)}
       {webError && <Label error>Could not open the title.</Label>}
       {!loaded && (pair.isLoading || progress.some(q => q.isFetching)) && <Loading compact/>}
@@ -285,12 +357,12 @@ export function CombinedDialog({content, confirmation, onClose, openSwitcher}: P
       </Label>}
       {!!failed.length && !change.isPending && <Button label={'Retry ' + failed.map(i => labels[i]).join(' & ')}
         onPress={() => change.mutate({action: change.variables!.action, retry: failed})}/>}
-      {loaded && !confirmation && <View style={{borderTopWidth: 1, borderColor: colors.outlineVariant, paddingTop: 12}}>
+      {((loaded && !confirmation) || allowRatingPrompt) && <View style={{borderTopWidth: 1, borderColor: colors.outlineVariant, paddingTop: 12}}>
         <RatingBar
           score={ratingScore}
           disabled={busy}
           pending={ratingPending}
-          canRemove={rated.some(Boolean)}
+          canRemove={hasPersonalRating}
           right={ratingNote ? <AppText role="labelMedium" style={{color: colors.onSurfaceVariant}}>{ratingNote}</AppText> : undefined}
           caption="MAL rounds half stars up."
           onRate={score => change.mutate({action: {kind: 'rate', score}})}

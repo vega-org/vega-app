@@ -920,6 +920,53 @@ describe('anime list tracking', () => {
     }), true, undefined, expect.any(String));
   });
 
+  it('tracks exact offsets independently in combined mode and reviews uncertain offsets', async () => {
+    const services = [myAnimeList, aniList];
+    const content = {...showContent, isAnime: true, title: 'Split season'};
+    const item = {link: 'test', title: 'Episode 11', seasonNumber: 6, episodeNumber: 11};
+    for (const service of services) {
+      write(service.id + ':session', {name: 'viewer'});
+      setTitleEnabled(service, content, true);
+    }
+    setCombined(true);
+    const rows = [
+      {service: 'mal', target: 45, input: '1-', output: '1-'},
+      {service: 'anilist', target: 67, input: '2-12', output: '1-11'},
+    ];
+    const exact = {
+      myanimelist: mappings.convertEpisode(rows, 'mal', 11),
+      anilist: mappings.convertEpisode(rows, 'anilist', 11),
+    };
+    jest.spyOn(mappings, 'mappedAnime').mockReturnValue(true);
+    const lookup = jest.spyOn(mappings, 'mappedEpisodes').mockReturnValue(exact);
+    const mal = jest.spyOn(myAnimeList, 'setWatched').mockResolvedValue(undefined);
+    const ani = jest.spyOn(aniList, 'setWatched').mockResolvedValue(undefined);
+    const session = createPlayback(services, content, item);
+    session.progress(95, 100);
+    expect(session.needsConfirmation()).toBe(false);
+    expect(session.finish()).toEqual([]);
+    await Promise.all(services.map(drain));
+    expect(mal.mock.calls[0][0]).toMatchObject({id: '45', episode: {season: 1, episode: 11}});
+    expect(ani.mock.calls[0][0]).toMatchObject({id: '67', episode: {season: 1, episode: 10}});
+
+    const inferred = createPlayback(services, content, {link: 'test', title: 'S06E11'});
+    inferred.progress(95, 100);
+    expect(trackingChoices(inferred.finish())).toEqual([combinedAnime]);
+
+    lookup.mockReturnValueOnce({...exact, anilist: {id: '67', episode: 5, review: true}});
+    const uncertain = createPlayback(services, content, item);
+    uncertain.progress(95, 100);
+    expect(trackingChoices(uncertain.finish())).toEqual([combinedAnime]);
+
+    write(matchKey(aniList, {...content, mappingScope: '6:67:45'}), {...matchOne, id: '99'});
+    const override = createPlayback(services, content, item);
+    override.progress(95, 100);
+    expect(trackingChoices(override.finish())).toEqual([combinedAnime]);
+    await Promise.all(services.map(drain));
+    expect(mal).toHaveBeenCalledTimes(1);
+    expect(ani).toHaveBeenCalledTimes(1);
+  });
+
   it('reviews an incomplete pair once and queues complete pairs independently', async () => {
     const services = [myAnimeList, aniList];
     const content = {...showContent, isAnime: true};

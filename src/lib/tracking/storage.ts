@@ -107,6 +107,11 @@ export function confirmGuesses(tracker: Tracker) {
   return read<boolean>('confirm:' + accountKey(tracker)) !== false;
 }
 
+// Off by default. Only applies to per-episode trackers such as Trakt.
+export function markEarlier(tracker: Tracker) {
+  return read<boolean>('mark-earlier:' + accountKey(tracker)) === true;
+}
+
 export function titleEnabled(tracker: Tracker, content: Content) {
   return read<boolean>('enabled:' + matchKey(tracker, content)) ?? !requireOptIn(tracker);
 }

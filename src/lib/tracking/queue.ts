@@ -1,5 +1,5 @@
-import {accountKey, read, resolveMatch, write} from './storage';
-import type {Content, Tracker, PlaybackUpdate, Target} from './types';
+import {accountKey, markEarlier, read, resolveMatch, write} from './storage';
+import type {Content, Episode, Tracker, PlaybackUpdate, Target} from './types';
 
 type UpdateFailure = (tracker: Tracker, willRetry: boolean) => void;
 const failures = new Set<UpdateFailure>();
@@ -38,6 +38,23 @@ export function submit(tracker: Tracker, update: PlaybackUpdate) {
   drain(tracker).catch(() => {});
 }
 
+// With "Mark earlier episodes" on, also add unwatched regular episodes up to
+// this one, like "Mark through here". Falls back to the single episode.
+async function earlierBatch(tracker: Tracker, target: Target): Promise<Episode[] | undefined> {
+  const episode = target.episode;
+  if (!episode || target.kind === 'movie' || tracker.cumulative || !markEarlier(tracker)) return undefined;
+  try {
+    const progress = await tracker.progress({kind: target.kind, id: target.id});
+    const seen = new Set(progress.watched.map(item => item.season + ':' + item.episode));
+    const batch = (progress.available ?? []).filter(item => item.season > 0 &&
+      (item.season < episode.season || (item.season === episode.season && item.episode < episode.episode)) &&
+      !seen.has(item.season + ':' + item.episode));
+    return batch.length ? [...batch, episode] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function processUpdates(tracker: Tracker, key: string) {
   const attempted = new Set<string>();
   while (key === keyFor(tracker)) {
@@ -56,7 +73,7 @@ async function processUpdates(tracker: Tracker, key: string) {
       }
       const target: Target = {kind: next.content.kind, id: match.id, episode: next.episode};
       if (next.action === 'watched') {
-        await tracker.setWatched(target, true, undefined, next.at);
+        await tracker.setWatched(target, true, await earlierBatch(tracker, target), next.at);
       } else if (next.action !== 'start' || Date.now() - Date.parse(next.at) < 60000) {
         await tracker.scrobble?.(target, next.action, next.percent);
       }

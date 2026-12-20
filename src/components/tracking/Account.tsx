@@ -7,7 +7,7 @@ import {TrackerLogo} from './TrackerLogo';
 import {refreshMappings} from '../../lib/tracking/mappings';
 import {animeOnly} from '../../lib/tracking/storage';
 import {drain, pendingCount} from '../../lib/tracking/queue';
-import {accountKey, automaticEnabled, confirmGuesses, requireOptIn, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
+import {accountKey, automaticEnabled, confirmGuesses, markEarlier, requireOptIn, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
 import type {Tracker, TrackerCredentials} from '../../lib/tracking/types';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import SettingsSection from '../ui/SettingsSection';
@@ -208,6 +208,7 @@ export function TrackingAccount({tracker, hideAnimeOnly = false}: {tracker: Trac
   const [onlyAnime, setOnlyAnime] = useState(() => animeOnly(tracker));
   const [optIn, setOptIn] = useState(() => requireOptIn(tracker));
   const [confirm, setConfirm] = useState(() => confirmGuesses(tracker));
+  const [earlier, setEarlier] = useState(() => markEarlier(tracker));
   const [pending, setPending] = useState(() => pendingCount(tracker));
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState('');
@@ -221,6 +222,7 @@ export function TrackingAccount({tracker, hideAnimeOnly = false}: {tracker: Trac
       setOnlyAnime(animeOnly(tracker));
       setOptIn(requireOptIn(tracker));
       setConfirm(confirmGuesses(tracker));
+      setEarlier(markEarlier(tracker));
       setEnabled(automaticEnabled(tracker));
       setPending(pendingCount(tracker));
       setHasCustom(Boolean(tracker.credentials?.hasCustom()));
@@ -238,6 +240,7 @@ export function TrackingAccount({tracker, hideAnimeOnly = false}: {tracker: Trac
         description="Show this service for anime identified by providers or episode mappings."
         value={onlyAnime} onValueChange={value => write('anime-only:' + tracker.id, value)}/>}
       {account ? <>
+        {hideAnimeOnly ? <SettingsRow title="Connected" description={'@' + account}/> : <>
         <SettingsSwitchRow title="Automatic tracking" description={'Connected as @' + account}
           value={enabled} divider onValueChange={value => {
             write('auto:' + accountKey(tracker), value);
@@ -249,6 +252,10 @@ export function TrackingAccount({tracker, hideAnimeOnly = false}: {tracker: Trac
         <SettingsSwitchRow title="Confirm guessed episodes"
           description="Ask before updating inferred episodes. When off, send complete guesses and skip missing numbers."
           value={confirm} onValueChange={value => write('confirm:' + accountKey(tracker), value)}/>
+        {!tracker.cumulative && <SettingsSwitchRow title="Mark earlier episodes"
+          description="When an episode is marked watched, also mark earlier unwatched episodes, like Mark through here."
+          value={earlier} onValueChange={value => write('mark-earlier:' + accountKey(tracker), value)}/>}
+        </>}
         {pending > 0 && <SettingsRow
           title="Retry pending updates"
           description={retrying ? 'Syncing pending updates…' : String(pending)}

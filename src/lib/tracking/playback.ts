@@ -54,11 +54,13 @@ export function createPlayback(trackers: readonly Tracker[], content: Content, i
       watchedSubmitted: false,
     };
   });
-  // Require one review before either list advances if a match is missing
-  // or one account requires confirmation for the inferred episode.
   const pair = services.filter(service => animeServices.includes(service.tracker));
+  // Lists can split the same season at different episodes. Trust each offset
+  // only for the entry it was mapped to and a provider-supplied episode.
+  const differentEpisodes = pair.length === 2 && pair[0].episode?.episode !== pair[1].episode?.episode;
   const reviewPair = pair.length === 2 && combinedSetting() && pair.some(service =>
-    service.confirm || !service.match || service.episode?.episode !== pair[0].episode?.episode);
+    service.confirm || !service.match || (differentEpisodes &&
+      (!suggestion.automatic || service.match.id !== mappings?.[service.tracker.id]?.id)));
   if (reviewPair) {
     for (const service of pair) service.confirm = true;
   }
@@ -152,6 +154,15 @@ export function createPlayback(trackers: readonly Tracker[], content: Content, i
       (confirm || (!match && lookupState !== 'failed'));
   }
 
+  function shouldRate(service: ServiceState) {
+    return completed &&
+      service.tracker.account() === service.account &&
+      typeof service.tracker.rate === 'function' &&
+      Boolean(service.match) &&
+      (content.kind === 'movie' || Boolean(service.episode)) &&
+      !shouldPrompt(service);
+  }
+
   function needsConfirmation() {
     return !ended && services.some(shouldPrompt);
   }
@@ -160,7 +171,7 @@ export function createPlayback(trackers: readonly Tracker[], content: Content, i
     content, suggestion,
     promptFor(id: string) {
       if (!mappings || id === 'trakt') return {content, suggestion};
-      if (id === 'combined-anime' && pair[0]?.episode?.episode !== pair[1]?.episode?.episode) {
+      if (id === 'combined-anime' && differentEpisodes) {
         return {content: reviewContent, suggestion: {...suggestion, episode: undefined}};
       }
       const service = services.find(entry => entry.tracker.id === id ||
@@ -169,6 +180,21 @@ export function createPlayback(trackers: readonly Tracker[], content: Content, i
         ? {...suggestion, ...service.episode} : suggestion};
     },
     needsConfirmation,
+    needsRatingPrompt() {
+      return !ended && services.some(shouldRate);
+    },
+    ratingTrackers() {
+      return services.filter(shouldRate).map(service => service.tracker);
+    },
+    /** Matched services that could ask for a rating once this play completes. */
+    ratingCandidates() {
+      return services.filter(service =>
+        service.tracker.account() === service.account &&
+        typeof service.tracker.rate === 'function' &&
+        (content.kind === 'movie' || Boolean(service.episode)) &&
+        Boolean(service.match),
+      ).map(({tracker, match, episode: current}) => ({tracker, match: match!, episode: current}));
+    },
     progress(position: number, duration: number) {
       if (!services.length || completed || ended || !Number.isFinite(position) ||
         !Number.isFinite(duration) || duration <= 0 || position <= 0) return;

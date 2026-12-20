@@ -1,6 +1,6 @@
 import {parseEpisodeName} from '../localContent/model';
 import type {EpisodeLink} from '../providers/types';
-import type {Episode, Suggestion} from './types';
+import type {CatalogEpisode, Episode, Progress, Suggestion} from './types';
 
 const valid = (value: unknown, minimum: number): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= minimum;
@@ -43,4 +43,30 @@ export function completeEpisode(value: Partial<Episode>): Episode | undefined {
   if (valid(value.season, 0) && valid(value.episode, 1)) {
     return {season: value.season, episode: value.episode};
   }
+}
+
+export function isLastEpisode(
+  episode: Episode | undefined,
+  progress: Progress | undefined,
+  episodes?: CatalogEpisode[],
+  cumulative?: boolean,
+): boolean {
+  if (!episode) return false;
+  if (cumulative) {
+    const total = progress?.total ?? episodes?.length ?? progress?.available?.length;
+    return !!total && total > 0 && episode.episode === total;
+  }
+  const list = (episodes?.length ? episodes : progress?.available) ?? [];
+  const regular = list.filter(item => item.season > 0);
+  const pool = regular.length ? regular : list;
+  if (pool.length) {
+    let last = pool[0];
+    for (const item of pool) {
+      if (item.season > last.season || (item.season === last.season && item.episode > last.episode)) {
+        last = item;
+      }
+    }
+    return episode.season === last.season && episode.episode === last.episode;
+  }
+  return !!progress?.total && progress.total > 0 && episode.episode === progress.total;
 }
