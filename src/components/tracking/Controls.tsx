@@ -23,9 +23,9 @@ export function Button({leading, label, onPress, primary, disabled, preferredFoc
   </TVFocusable>;
 }
 
-export function Label({children, bold, error}: {children: React.ReactNode; bold?: boolean; error?: boolean}) {
+export function Label({children, bold, error, lines}: {children: React.ReactNode; bold?: boolean; error?: boolean; lines?: number}) {
   const colors = useM3Colors();
-  return <AppText role={bold ? 'titleMedium' : 'bodyMedium'}
+  return <AppText numberOfLines={lines} role={bold ? 'titleMedium' : 'bodyMedium'}
     style={{color: error ? colors.error : bold ? colors.onSurface : colors.onSurfaceVariant}}>{children}</AppText>;
 }
 

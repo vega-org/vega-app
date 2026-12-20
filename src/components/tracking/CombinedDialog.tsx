@@ -339,7 +339,7 @@ export function CombinedDialog({content, confirmation, ratingOnly, onClose, open
             setChoosingStatus(true);
           }}/>
       </>}
-      {loaded && differs && <Label>Progress differs. Updating advances each list up to your selection without lowering progress.</Label>}
+      {loaded && differs && !confirmation && <Label>Progress differs. Updating advances each list up to your selection without lowering progress.</Label>}
       {loaded && !movie && <View style={{flexDirection: 'row'}}>
         <Stepper label="Episode" minimum={1} value={episode} onChange={value => setSelected(value ?? null)}
           options={limit ? Array.from({length: limit}, (_, i) => i + 1) : undefined}/>
