@@ -140,7 +140,7 @@ export function Login({tracker, onConnected, onClose, onTitlePress}: {
     Linking.openURL(device.url).catch(() => setError('Open the activation page on another device.'));
   };
   return <Panel
-    height={520}
+    height={device && !error ? 520 : undefined}
     title={'Connect ' + (tracker.shortName ?? tracker.name)}
     leading={<TrackerLogo id={tracker.id} size={22} />}
     onTitlePress={onTitlePress}
