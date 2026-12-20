@@ -84,7 +84,7 @@ import {mappedAnime, resolveAnimeImdb} from '../../lib/tracking/mappings';
 import {visibleFor} from '../../lib/tracking/storage';
 import {TrackerLogo} from '../../components/tracking/TrackerLogo';
 import {trackers} from '../../lib/tracking/registry';
-import {trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
+import {connectedOrAll, trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
 import type {Content} from '../../lib/tracking/types';
 import {isAdultProvider} from '../../lib/providers/adultProvider';
 import ProviderMetadataDialog from '../../components/metadata/ProviderMetadataDialog';
@@ -500,7 +500,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     }
     return originalTrackingContent;
   }, [originalTrackingContent, trackingRevision]);
-  const visibleTrackers = trackingChoices(trackers.filter(t => trackingContent && visibleFor(t, trackingContent)));
+  const visibleTrackers = trackingChoices(connectedOrAll(trackers.filter(t => trackingContent && visibleFor(t, trackingContent))));
   const isTracked = useMemo(
     () =>
       Boolean(
@@ -893,7 +893,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           ) : tracking && trackingContent ? (
             <TrackingDialog
               tracker={tracking}
-              availableTrackers={trackers}
+              availableTrackers={connectedOrAll(trackers)}
               onSelectTracker={setTracking}
               onClose={() => setTracking(undefined)}
               content={trackingContent}

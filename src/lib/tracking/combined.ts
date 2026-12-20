@@ -31,6 +31,12 @@ export function trackingChoices(services: readonly Tracker[]): TrackerChoice[] {
   return [...services.filter(service => !animeServices.includes(service)), combinedAnime];
 }
 
+// Connected trackers only; when none are connected, all of them so one can be set up.
+export function connectedOrAll(services: readonly Tracker[]): readonly Tracker[] {
+  const connected = services.filter(service => service.account());
+  return connected.length ? connected : services;
+}
+
 export type PairAction =
   | {kind: 'rate'; score?: number}
   | {kind: 'status'; status: ListStatus}

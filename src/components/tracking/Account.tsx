@@ -102,10 +102,12 @@ export function Login({tracker, onConnected, onClose, onTitlePress}: {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  // Browser sign-ins wait for a tap instead of leaving the app straight away.
+  const [started, setStarted] = useState(() => !tracker.credentials?.redirect);
   const callback = React.useRef(onConnected);
   callback.current = onConnected;
   useEffect(() => {
-    if (!configured) return;
+    if (!configured || !started) return;
     const controller = new AbortController();
     setDevice(undefined);
     setCopied(false);
@@ -121,7 +123,7 @@ export function Login({tracker, onConnected, onClose, onTitlePress}: {
         if (!controller.signal.aborted) setError(reason.message);
       });
     return () => controller.abort();
-  }, [configured, tracker, attempt]);
+  }, [configured, started, tracker, attempt]);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 2000);
@@ -154,7 +156,10 @@ export function Login({tracker, onConnected, onClose, onTitlePress}: {
           setAttempt(value => value + 1);
         }}
       />
-    ) : error ? <>
+    ) : !started ? <>
+      <Label>Vega will open {tracker.name} in your browser. Sign in and approve access, and you'll come back here.</Label>
+      <Button primary label="Open sign-in page" onPress={() => setStarted(true)}/>
+    </> : error ? <>
       <Label error>{error}</Label>
       <Button label="Try again" onPress={() => setAttempt(value => value + 1)}/>
     </> : device ? <View style={{alignItems: 'center', gap: 14}}>

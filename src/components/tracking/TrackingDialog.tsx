@@ -10,7 +10,7 @@ import type {Content, Episode, ListStatus, Match, Progress, Suggestion, Target, 
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import AppText from '../ui/Text';
 import LoadingIndicator from '../ui/LoadingIndicator';
-import {trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
+import {connectedOrAll, trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
 import {CombinedDialog} from './CombinedDialog';
 import {Login} from './Account';
 import {Button, IconAction, Label, Loading, Panel, StatusPanel, Stepper, Title, TrackToggle} from './Controls';
@@ -502,7 +502,7 @@ export function TrackingDialog(props: Omit<Props, 'tracker'> & {tracker: Tracker
   }, [props.tracker]);
   const current = props.onSelectTracker ? props.tracker : selected;
   const switchTracker = props.onSelectTracker ?? setSelected;
-  const choices = trackingChoices(props.availableTrackers ?? registeredTrackers);
+  const choices = trackingChoices(props.availableTrackers ?? connectedOrAll(registeredTrackers));
   const openSwitcher = !props.confirmation && !props.ratingOnly && choices.length > 1 ? () => setSwitching(true) : undefined;
   if (switching) {
     return (
