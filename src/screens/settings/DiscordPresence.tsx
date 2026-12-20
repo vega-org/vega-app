@@ -1,5 +1,5 @@
 import {animeServices, combinedSetting, setCombined} from '../../lib/tracking/combined';
-import {accountKey, animeOnly, automaticEnabled, confirmGuesses, requireOptIn, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
+import {accountKey, alwaysConfirm, animeOnly, automaticEnabled, confirmGuesses, requireOptIn, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
 import type {Tracker} from '../../lib/tracking/types';
 import React, {useCallback, useState, useSyncExternalStore} from 'react';
 import {BackHandler, View} from 'react-native';
@@ -37,6 +37,8 @@ export default function DiscordPresence({navigation}: Props) {
     () => animeServices.every(service => requireOptIn(service)));
   const combinedConfirm = useSyncExternalStore(subscribeTrackingStorage,
     () => animeServices.every(service => confirmGuesses(service)));
+  const combinedAlways = useSyncExternalStore(subscribeTrackingStorage,
+    () => animeServices.every(service => alwaysConfirm(service)));
   const writeBoth = (prefix: string, value: boolean) =>
     animeServices.forEach(service => write(prefix + accountKey(service), value));
   const animeConnected = useSyncExternalStore(subscribeTrackingStorage,
@@ -123,6 +125,9 @@ export default function DiscordPresence({navigation}: Props) {
             <SettingsSwitchRow title="Confirm guessed episodes"
               description="Ask before updating inferred episodes. When off, send complete guesses and skip missing numbers."
               value={combinedConfirm} onValueChange={value => writeBoth('confirm:', value)}/>
+            <SettingsSwitchRow title="Always confirm episodes"
+              description="Ask before every automatic update, even when the provider supplies the episode number."
+              value={combinedAlways} onValueChange={value => writeBoth('always-confirm:', value)}/>
           </>}
         </SettingsSection>}
         {trackers.map(tracker => <TrackingAccount key={tracker.id} tracker={tracker}

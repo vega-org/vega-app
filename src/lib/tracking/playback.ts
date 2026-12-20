@@ -4,7 +4,7 @@ import {animeServices, combinedSetting} from './combined';
 import {completeEpisode, suggestEpisode} from './episode';
 import {belongsToShow, mappedAnime, mappedEpisodes, mappedMatch} from './mappings';
 import {submit} from './queue';
-import {visibleFor, automaticEnabled, confirmGuesses, resolveMatch, savedMatch, titleEnabled} from './storage';
+import {alwaysConfirm, visibleFor, automaticEnabled, confirmGuesses, resolveMatch, savedMatch, titleEnabled} from './storage';
 import type {Content, Episode, Match, PlaybackUpdate, Tracker} from './types';
 
 type LookupState = 'idle' | 'matched' | 'not_found' | 'failed';
@@ -45,7 +45,7 @@ export function createPlayback(trackers: readonly Tracker[], content: Content, i
       tracker,
       episode: mapped && episode ? {season: 1, episode: mapped.episode} : episode,
       mapped: !!mapped,
-      confirm: (!suggestion.automatic && confirmGuesses(tracker)) ||
+      confirm: alwaysConfirm(tracker) || (!suggestion.automatic && confirmGuesses(tracker)) ||
         (mapped ? mapped.review || episode?.season === 0 : !!tracker.cumulative &&
           (!!mappings || (!!episode && episode.season !== 1))),
       account: tracker.account(),

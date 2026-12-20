@@ -56,7 +56,6 @@ export default function LocalMetadataDialog({
   rescanning = false,
   externalServiceLabel,
   onOpenExternal,
-  onShareTitle,
   onChangeLinkedSource,
   onUnlinkSource,
 }: {
@@ -67,7 +66,6 @@ export default function LocalMetadataDialog({
   rescanning?: boolean;
   externalServiceLabel?: string;
   onOpenExternal?: () => void;
-  onShareTitle?: () => void;
   onChangeLinkedSource?: () => void;
   onUnlinkSource?: () => void;
 }) {
@@ -177,16 +175,6 @@ export default function LocalMetadataDialog({
                 onPress={() => {
                   onClose();
                   onOpenExternal();
-                }}
-              />
-            )}
-            {onShareTitle && (
-              <LocalMenuRow
-                label="Share title"
-                color={colors.onSurface}
-                onPress={() => {
-                  onClose();
-                  onShareTitle();
                 }}
               />
             )}

@@ -7,7 +7,7 @@ import {TrackerLogo} from './TrackerLogo';
 import {refreshMappings} from '../../lib/tracking/mappings';
 import {animeOnly} from '../../lib/tracking/storage';
 import {drain, pendingCount} from '../../lib/tracking/queue';
-import {accountKey, automaticEnabled, confirmGuesses, markEarlier, requireOptIn, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
+import {accountKey, alwaysConfirm, automaticEnabled, confirmGuesses, markEarlier, requireOptIn, subscribeTrackingStorage, write} from '../../lib/tracking/storage';
 import type {Tracker, TrackerCredentials} from '../../lib/tracking/types';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import SettingsSection from '../ui/SettingsSection';
@@ -209,6 +209,7 @@ export function TrackingAccount({tracker, hideAnimeOnly = false}: {tracker: Trac
   const [optIn, setOptIn] = useState(() => requireOptIn(tracker));
   const [confirm, setConfirm] = useState(() => confirmGuesses(tracker));
   const [earlier, setEarlier] = useState(() => markEarlier(tracker));
+  const [always, setAlways] = useState(() => alwaysConfirm(tracker));
   const [pending, setPending] = useState(() => pendingCount(tracker));
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState('');
@@ -223,6 +224,7 @@ export function TrackingAccount({tracker, hideAnimeOnly = false}: {tracker: Trac
       setOptIn(requireOptIn(tracker));
       setConfirm(confirmGuesses(tracker));
       setEarlier(markEarlier(tracker));
+      setAlways(alwaysConfirm(tracker));
       setEnabled(automaticEnabled(tracker));
       setPending(pendingCount(tracker));
       setHasCustom(Boolean(tracker.credentials?.hasCustom()));
@@ -252,6 +254,9 @@ export function TrackingAccount({tracker, hideAnimeOnly = false}: {tracker: Trac
         <SettingsSwitchRow title="Confirm guessed episodes"
           description="Ask before updating inferred episodes. When off, send complete guesses and skip missing numbers."
           value={confirm} onValueChange={value => write('confirm:' + accountKey(tracker), value)}/>
+        <SettingsSwitchRow title="Always confirm episodes"
+          description="Ask before every automatic update, even when the provider supplies the episode number."
+          value={always} onValueChange={value => write('always-confirm:' + accountKey(tracker), value)}/>
         {!tracker.cumulative && <SettingsSwitchRow title="Mark earlier episodes"
           description="When an episode is marked watched, also mark earlier unwatched episodes, like Mark through here."
           value={earlier} onValueChange={value => write('mark-earlier:' + accountKey(tracker), value)}/>}

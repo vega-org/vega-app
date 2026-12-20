@@ -615,9 +615,8 @@ describe('External DB lists UI in Library and Info menus', () => {
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Library source: Top Picks. Switch source'}).length).toBeGreaterThan(0);
   });
 
-  it('offers external link, share, Change linked source, and Unlink source in Info metadata dialogs when provided', async () => {
+  it('offers external link, Change linked source, and Unlink source in Info metadata dialogs when provided', async () => {
     const onOpenExternal = jest.fn();
-    const onShareTitle = jest.fn();
     const onChange = jest.fn();
     const onUnlink = jest.fn();
     const onClose = jest.fn();
@@ -633,7 +632,6 @@ describe('External DB lists UI in Library and Info menus', () => {
           link="https://p1/show"
           externalServiceLabel="AniList"
           onOpenExternal={onOpenExternal}
-          onShareTitle={onShareTitle}
           onChangeLinkedSource={onChange}
           onUnlinkSource={onUnlink}
         />,
@@ -647,12 +645,6 @@ describe('External DB lists UI in Library and Info menus', () => {
     });
     expect(onOpenExternal).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      providerTree.root
-        .findAllByProps({accessibilityLabel: 'Share title'})[0]
-        .props.onPress();
-    });
-    expect(onShareTitle).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       providerTree.root
@@ -665,7 +657,7 @@ describe('External DB lists UI in Library and Info menus', () => {
       providerTree.root.findAllByProps({accessibilityLabel: 'Unlink source'})[0].props.onPress();
     });
     expect(onUnlink).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledTimes(4);
+    expect(onClose).toHaveBeenCalledTimes(3);
     act(() => providerTree.unmount());
 
     let localTree!: renderer.ReactTestRenderer;
@@ -684,7 +676,6 @@ describe('External DB lists UI in Library and Info menus', () => {
           }}
           externalServiceLabel="AniList"
           onOpenExternal={onOpenExternal}
-          onShareTitle={onShareTitle}
           onChangeLinkedSource={onChange}
           onUnlinkSource={onUnlink}
         />,
@@ -698,12 +689,6 @@ describe('External DB lists UI in Library and Info menus', () => {
     });
     expect(onOpenExternal).toHaveBeenCalledTimes(2);
 
-    await act(async () => {
-      localTree.root
-        .findAllByProps({accessibilityLabel: 'Share title'})[0]
-        .props.onPress();
-    });
-    expect(onShareTitle).toHaveBeenCalledTimes(2);
 
     await act(async () => {
       localTree.root
@@ -711,7 +696,7 @@ describe('External DB lists UI in Library and Info menus', () => {
         .props.onPress();
     });
     expect(onChange).toHaveBeenCalledTimes(2);
-    expect(onClose).toHaveBeenCalledTimes(7);
+    expect(onClose).toHaveBeenCalledTimes(5);
     act(() => localTree.unmount());
   });
 });

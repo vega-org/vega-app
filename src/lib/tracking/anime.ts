@@ -194,7 +194,8 @@ function animeTracker(id: Service): Tracker {
         (!movie && target.episode?.season !== 1)) {
         throw Object.assign(new Error('Choose an episode in this entry.'), {status: 422});
       }
-      if (watched && count >= number) {
+      // Playback never lowers progress; only an explicit "Set progress" does.
+      if (watched && (movie || !target.exact ? count >= number : count === number)) {
         if ((movie || number === total) && listStatus !== 'Completed') await update(target.id, token, 'Completed', number);
         return;
       }

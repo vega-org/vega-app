@@ -75,7 +75,6 @@ export default function ProviderMetadataDialog({
   onSearchTitle,
   externalServiceLabel,
   onOpenExternal,
-  onShareTitle,
   onChangeLinkedSource,
   onUnlinkSource,
 }: {
@@ -87,7 +86,6 @@ export default function ProviderMetadataDialog({
   onSearchTitle?: () => void;
   externalServiceLabel?: string;
   onOpenExternal?: () => void;
-  onShareTitle?: () => void;
   onChangeLinkedSource?: () => void;
   onUnlinkSource?: () => void;
 }) {
@@ -248,17 +246,6 @@ export default function ProviderMetadataDialog({
                 onPress={() => {
                   close();
                   onOpenExternal();
-                }}
-              />
-            )}
-            {onShareTitle && (
-              <MenuActionRow
-                icon="share-variant"
-                label="Share title"
-                textColor={colors.onSurface}
-                onPress={() => {
-                  close();
-                  onShareTitle();
                 }}
               />
             )}

@@ -646,15 +646,7 @@ describe('Feed UI flows', () => {
       tree!.root.findAllByProps({accessibilityLabel: 'Remove linked source'}).length,
     ).toBeGreaterThan(0);
 
-    await act(async () => {
-      tree!.root.findAllByProps({accessibilityLabel: 'Share title'})[0].props.onPress();
-    });
-    expect(shareSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Dune',
-        url: 'https://www.themoviedb.org/movie/438631',
-      }),
-    );
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Share title'})).toHaveLength(0);
   });
 
   it('supports Add Catalog logo-only tabs, custom filters/rename, Manage Feed actions, and FeedCatalog pagination', async () => {

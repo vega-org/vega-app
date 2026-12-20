@@ -10,7 +10,7 @@ import {
 } from '@react-navigation/native-stack';
 import {StatusBar} from 'expo-status-bar';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Platform, BackHandler, FlatList, Image, Linking, RefreshControl, Share, UIManager, View, findNodeHandle, useWindowDimensions} from 'react-native';
+import {Platform, BackHandler, FlatList, Image, Linking, RefreshControl, UIManager, View, findNodeHandle, useWindowDimensions} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import type {WatchListStackParamList} from '../../App';
@@ -470,21 +470,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     });
   }, [safeExternalUrl]);
 
-  const shareTitleText = displayTitle || externalItem?.title || localTitle?.name;
-  const shareUrl =
-    safeExternalUrl ||
-    (webUrl && isSafeExternalUrl(webUrl) ? webUrl : undefined);
-  const handleShareTitle = useCallback(() => {
-    if (!shareTitleText) {
-      return;
-    }
-    const message = shareUrl ? `${shareTitleText}\n${shareUrl}` : shareTitleText;
-    Share.share({
-      title: shareTitleText,
-      message,
-      ...(shareUrl ? {url: shareUrl} : {}),
-    }).catch(() => {});
-  }, [shareTitleText, shareUrl]);
 
   const originalTrackingContent = useMemo<Content | undefined>(
     () =>
@@ -923,7 +908,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               rescanning={refreshing}
               externalServiceLabel={externalServiceName}
               onOpenExternal={safeExternalUrl ? handleOpenExternalUrl : undefined}
-              onShareTitle={shareTitleText ? handleShareTitle : undefined}
               onChangeLinkedSource={externalItem ? () => setExternalAttachVisible(true) : undefined}
               onUnlinkSource={externalItem ? () => {
                 useExternalListStore.getState().detachItem(
@@ -944,7 +928,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               onSearchTitle={showSearchInline ? undefined : searchTitle}
               externalServiceLabel={externalServiceName}
               onOpenExternal={safeExternalUrl ? handleOpenExternalUrl : undefined}
-              onShareTitle={shareTitleText ? handleShareTitle : undefined}
               onChangeLinkedSource={externalItem ? () => setExternalAttachVisible(true) : undefined}
               onUnlinkSource={externalItem ? () => {
                 useExternalListStore.getState().detachItem(

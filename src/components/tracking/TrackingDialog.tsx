@@ -208,13 +208,15 @@ function Manage(props: MatchedProps) {
   const offline = details.isError && status !== 404 && status !== 401 && status !== 422;
   const valid = movie || (!!episode && (tracker.cumulative ? !!data && (!data.total || episode.episode <= data.total) : episodes ? !!listed : details.isSuccess));
   const watchedSet = useMemo(() => new Set(data?.watched.map(episodeKey)), [data]);
-  const watched = movie ? data?.movieWatched : !!episode && watchedSet.has(episodeKey(episode));
+  // Cumulative lists store one count, so only the latest episode reads as watched.
+  const watched = movie ? data?.movieWatched : !!episode && (tracker.cumulative
+    ? episode.episode === (data?.watched.length ?? 0) : watchedSet.has(episodeKey(episode)));
   const batch = episode ? (data?.available ?? available)?.filter(item =>
     (item.season === episode.season && item.episode <= episode.episode ||
       item.season > 0 && item.season < episode.season) && !watchedSet.has(episodeKey(item))) : undefined;
   const mutation = useMutation({
     mutationFn: async (all: boolean) => {
-      await tracker.setWatched(target, all || !watched, all ? batch : undefined);
+      await tracker.setWatched(tracker.cumulative ? {...target, exact: true} : target, all || !watched, all ? batch : undefined);
     },
     onSuccess: (_, all) => {
       setBulk(false);

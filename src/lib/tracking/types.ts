@@ -40,7 +40,9 @@ export type Progress = {
   next?: Episode;
 };
 
-export type Target = {kind: Content['kind']; id: string; episode?: Episode; episodeId?: string};
+export type Target = {kind: Content['kind']; id: string; episode?: Episode; episodeId?: string;
+  /** Cumulative lists: set progress to exactly this episode, even if lower. */
+  exact?: boolean};
 export type PlaybackUpdate = {
   content: Content;
   episode?: Episode;

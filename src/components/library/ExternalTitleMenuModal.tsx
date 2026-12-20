@@ -4,7 +4,6 @@ import {
   Linking,
   Modal,
   Pressable,
-  Share,
   useWindowDimensions,
   View,
   findNodeHandle,
@@ -19,6 +18,7 @@ import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../tv';
 import AppText from '../ui/Text';
+import type {ExternalTracking} from './externalTracking';
 
 interface ExternalTitleMenuModalProps {
   visible: boolean;
@@ -103,6 +103,9 @@ const ExternalMenuButton = ({
   );
 };
 
+// Loaded on demand so list screens don't pull in the tracking stack.
+const tracking = () => require('./externalTracking') as typeof import('./externalTracking');
+
 const ExternalTitleMenuModal = ({
   visible,
   item,
@@ -116,8 +119,15 @@ const ExternalTitleMenuModal = ({
 }: ExternalTitleMenuModalProps) => {
   const colors = useM3Colors();
   const {width: screenWidth} = useWindowDimensions();
+  const [trackingTarget, setTracking] = useState<ExternalTracking>();
 
+  if (trackingTarget) {
+    const {TrackingDialog} = tracking();
+    return <TrackingDialog tracker={trackingTarget.choice} content={trackingTarget.content}
+      onClose={() => setTracking(undefined)}/>;
+  }
   if (!item) return null;
+  const canTrack = visible && tracking().canTrack();
 
   const dialogWidth = Math.min(screenWidth - 36, isTV ? 480 : 380);
   const MenuButton = ExternalMenuButton;
@@ -220,19 +230,17 @@ const ExternalTitleMenuModal = ({
             />
           ) : null}
 
-          <MenuButton
-            icon="share-variant"
-            label="Share title"
-            onPress={() => {
-              onClose();
-              const message = item.url ? `${item.title}\n${item.url}` : item.title;
-              Share.share({
-                title: item.title,
-                message,
-                ...(item.url ? {url: item.url} : {}),
-              }).catch(() => {});
-            }}
-          />
+          {canTrack ? (
+            <MenuButton
+              icon="playlist-check"
+              label="Track"
+              onPress={() => {
+                const next = tracking().trackingFor(item);
+                onClose();
+                setTracking(next);
+              }}
+            />
+          ) : null}
 
           {attachment ? (
             <MenuButton
