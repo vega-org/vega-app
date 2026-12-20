@@ -88,10 +88,7 @@ async function refresh(force: boolean, token: number) {
     (db && cached && now - cached.checked < day))) return;
   lastAttempt = now;
   const {strFromU8} = require('fflate') as typeof import('fflate');
-  // The scheduled job publishes to the unprotected `mappings` branch. Older data on main is the fallback.
-  const manifest = await download('mappings/mappings/manifest.json')
-    .catch(() => download('main/mappings/manifest.json'));
-  const meta = validateManifest(JSON.parse(strFromU8(manifest)));
+  const meta = validateManifest(JSON.parse(strFromU8(await download('main/mappings/manifest.json'))));
   if (generation !== token || !connected() || !mappingEnabled()) return;
   if (db && meta.sha256 === cached?.sha256) {
     write(cacheKey, {...meta, checked: now});
