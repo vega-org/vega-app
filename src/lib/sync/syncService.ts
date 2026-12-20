@@ -14,6 +14,8 @@ import {
   createDownloadSeasonDirectoryName,
   isSubtitleDownloadItem,
 } from '../downloadId';
+import {latestHistoryTitles, sameHistoryItem} from '../player/historyTitles';
+import {episodeId, sameTitleLink} from '../utils/providerLinks';
 import useContinueWatchingStore, {
   type ContinueWatchingItem,
 } from '../zustand/continueWatchingStore';
@@ -314,6 +316,9 @@ const applyRemoteHistory = (history: Record<string, SyncedHistory>) => {
   const progressClearedAt = getProgressClearedAt();
   const latestByInfoUrl = new Map<string, SyncedHistory>();
   const progressUpdates: Record<string, {position: number; duration: number}> = {};
+  // saveLocalHistory returns newest first. Keep that episode's position
+  // when an older entry used a different serialization of the same video.
+  const seenProgress = new Set<string>();
   Object.values(limitedHistory).forEach(item => {
     const episode = item.episode;
     const position = item.progress ?? item.currentTime ?? 0;
@@ -324,7 +329,12 @@ const applyRemoteHistory = (history: Record<string, SyncedHistory>) => {
       [episode.link, episode.sourceLink]
         .filter((key): key is string => Boolean(key))
         .forEach(key => {
-          progressUpdates[key] = {position, duration};
+          const id = episodeId(key, item.provider);
+          const identity = id ? JSON.stringify([item.provider, id]) : key;
+          if (seenProgress.has(identity)) return;
+          seenProgress.add(identity);
+          const storageKey = watchProgressStorage?.resolveKey?.(key, item.provider) ?? key;
+          progressUpdates[storageKey] = {position, duration};
         });
     }
     // Mark watched/unwatched saves a 1/1 or 0/1 entry. It sets episode
@@ -390,9 +400,7 @@ const applyRemoteHistory = (history: Record<string, SyncedHistory>) => {
   // Synced history holds only the latest 50 episodes. Merge it into the list
   // instead of replacing it, so older shows are not dropped. Removed shows
   // were already filtered out by their tombstones.
-  const items = [...itemsById.values()]
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 30);
+  const items = latestHistoryTitles([...itemsById.values()]);
 
   // Periodic sync usually finds nothing new. Skip the store update then, so
   // screens do not re-render and the store is not persisted again.
@@ -481,7 +489,8 @@ export const setSyncedEpisodeProgress = ({
     updatedAt,
   };
   saveLocalHistory(history);
-  watchProgressStorage?.setProgress?.(episode.link, position, duration);
+  const storageKey = watchProgressStorage?.resolveKey?.(episode.link, provider) ?? episode.link;
+  watchProgressStorage?.setProgress?.(storageKey, position, duration);
   if (isSyncActive()) {
     schedulePublish();
   }
@@ -768,10 +777,17 @@ export const initializeSyncService = async (): Promise<void> => {
         state.items.length >= 30 &&
         state.items.some(item => !previousContentIds.has(item.id));
       for (const item of previousHistory) {
-        if (!currentContentIds.has(item.id) && !trimmedAtCapacity) {
+        if (currentContentIds.has(item.id) || trimmedAtCapacity) continue;
+        // Opening the same show through another catalog isn't a deletion.
+        if (!state.items.some(other => sameHistoryItem(other, item))) {
           const history = getLocalHistory();
           for (const [id, historyItem] of Object.entries(history)) {
-            if (historyItem.link === item.infoUrl) {
+            if (historyItem.link === item.infoUrl ||
+                (historyItem.provider === item.providerValue && sameTitleLink(
+                  historyItem.link, item.infoUrl, item.providerValue,
+                  historyItem.episode?.sourceLink || historyItem.episode?.link,
+                  item.episode.sourceLink || item.episode.link,
+                ))) {
               delete history[id];
               addTombstone('history', id);
             }

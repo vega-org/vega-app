@@ -29,6 +29,7 @@ import {
   validateFeedBackup,
   type FeedBackup,
 } from './feed/feedBackup';
+import {latestHistoryTitles} from './player/historyTitles';
 import useContinueWatchingStore, {type ContinueWatchingItem} from './zustand/continueWatchingStore';
 import {watchProgressStorage, type WatchProgress} from './storage/WatchProgressStorage';
 
@@ -336,9 +337,7 @@ export const restoreHistoryBackup = (history?: ContinueWatchingItem[]): void => 
     }
   }
   // Continue watching keeps 30 titles; a restore must not exceed that.
-  const merged = Array.from(itemMap.values())
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 30);
+  const merged = latestHistoryTitles([...itemMap.values()]);
   useContinueWatchingStore.setState({items: merged});
 };
 

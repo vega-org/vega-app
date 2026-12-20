@@ -97,6 +97,8 @@ import {
 import {usePlayerDarkTheme} from '../../theme/playerTheme';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import TVFocusPressable from '../../components/tv/TVFocusPressable';
+import {matchesHistoryTitle} from '../../lib/player/historyTitles';
+import {sameEpisodeLink} from '../../lib/utils/providerLinks';
 import useContinueWatchingStore from '../../lib/zustand/continueWatchingStore';
 import useLocalVideoStore from '../../lib/zustand/localVideoStore';
 import useDownloadsStore, {
@@ -173,11 +175,11 @@ import {isAdultProvider} from '../../lib/providers/adultProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
 
-const readCachedProgress = (link?: string) => {
+const readCachedProgress = (link?: string, provider?: string) => {
   if (!link) {
     return {position: 0, duration: 0};
   }
-  const progress = watchProgressStorage.getProgress(link);
+  const progress = watchProgressStorage.getProgress(link, provider);
   return {
     position: progress?.position || 0,
     duration: progress?.duration || 0,
@@ -913,13 +915,18 @@ const Player = ({route}: Props): React.JSX.Element => {
     () =>
       useContinueWatchingStore
         .getState()
-        .items.find(item => item.id === continueWatchingId),
-    [continueWatchingId, activeEpisodeKey, syncReady],
+        .items.find(item => item.id === continueWatchingId ||
+          (continueWatchingId && route.params.providerValue && matchesHistoryTitle(
+            item, route.params.providerValue, continueWatchingId,
+            activeEpisode?.sourceLink || activeEpisode?.link,
+          ))),
+    [continueWatchingId, activeEpisodeKey, syncReady, route.params.providerValue,
+      activeEpisode?.sourceLink, activeEpisode?.link],
   );
   const syncedEpisodeMatches =
     Boolean(syncedContinueWatching) &&
-    getEpisodeIdentity(syncedContinueWatching?.episode) ===
-      getEpisodeIdentity(activeEpisode);
+    sameEpisodeLink(getEpisodeIdentity(syncedContinueWatching?.episode),
+      getEpisodeIdentity(activeEpisode), route.params.providerValue);
   const syncedPosition = syncedEpisodeMatches
     ? syncedContinueWatching?.position || 0
     : 0;
@@ -950,7 +957,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     ) {
       return;
     }
-    const cachedProgress = readCachedProgress(activeEpisode.link);
+    const cachedProgress = readCachedProgress(activeEpisode.link, route.params.providerValue);
     const position = syncedEpisodeMatches
       ? syncedPosition
       : cachedProgress.position;
@@ -1014,7 +1021,7 @@ const Player = ({route}: Props): React.JSX.Element => {
               continueWatchingId,
               activeEpisode,
               next,
-              readCachedProgress(next?.link),
+              readCachedProgress(next?.link, route.params.providerValue),
             )
           ) {
             upNextFromRef.current = getEpisodeIdentity(activeEpisode);
@@ -1178,6 +1185,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const {videoPositionRef, handleProgress, flushProgress, hasProgressRef} =
     usePlayerProgress({
       activeEpisode,
+      provider: route.params.providerValue,
       onProgressSaved: saveContinueWatchingProgress,
       disabled: isAdultContent,
     });
@@ -1598,7 +1606,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     if (syncedEpisodeMatches) {
       return getResumePosition(syncedPosition, syncedDuration);
     }
-    const cachedProgress = readCachedProgress(activeEpisode?.link);
+    const cachedProgress = readCachedProgress(activeEpisode?.link, route.params.providerValue);
     return getResumePosition(cachedProgress.position, cachedProgress.duration);
   }, [
     activeEpisode?.link,
@@ -2901,8 +2909,8 @@ const Player = ({route}: Props): React.JSX.Element => {
             ? videoPositionRef.current.duration
             : Number.isFinite(syncedDuration) && syncedDuration > 0
               ? syncedDuration
-              : readCachedProgress(activeEpisode?.link).duration > 0
-                ? readCachedProgress(activeEpisode?.link).duration
+              : readCachedProgress(activeEpisode?.link, route.params.providerValue).duration > 0
+                ? readCachedProgress(activeEpisode?.link, route.params.providerValue).duration
                 : undefined;
 
         await remotePlaybackManager.startRemotePlayback(targetDevice, {

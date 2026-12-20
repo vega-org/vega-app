@@ -1,4 +1,5 @@
 import type {EpisodeLink} from '../providers/types';
+import {sameEpisodeLink} from '../utils/providerLinks';
 import {getEpisodeIdentity} from '../utils/episodeIdentity';
 import type {ContinueWatchingItem} from '../zustand/continueWatchingStore';
 
@@ -122,7 +123,7 @@ export interface ManualWatchContext {
   now?: number;
 }
 
-const sameEpisode = (a?: EpisodeLink, b?: EpisodeLink): boolean => {
+const matchesEpisode = (provider: string, a?: EpisodeLink, b?: EpisodeLink): boolean => {
   if (!a || !b) {
     return false;
   }
@@ -133,7 +134,7 @@ const sameEpisode = (a?: EpisodeLink, b?: EpisodeLink): boolean => {
   }
   const linkA = a.sourceLink || a.link;
   const linkB = b.sourceLink || b.link;
-  return Boolean(linkA && linkB && linkA === linkB);
+  return sameEpisodeLink(linkA, linkB, provider);
 };
 
 /**
@@ -161,6 +162,7 @@ export const getContinueWatchingAfterMark = (
     now = Date.now(),
   } = context;
 
+  const sameEpisode = (a: EpisodeLink, b: EpisodeLink) => matchesEpisode(providerValue, a, b);
   if (markedEpisodes.length === 0) {
     return existing;
   }

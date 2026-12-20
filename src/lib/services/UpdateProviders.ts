@@ -89,7 +89,8 @@ class UpdateProvidersService {
 
       const refreshedProviders = extensionStorage.getInstalledProviders();
       if (refreshedProviders.some((provider, index) =>
-        provider.adult !== installedProviders[index]?.adult,
+        provider.adult !== installedProviders[index]?.adult ||
+        !!provider.linkIdentity !== !!installedProviders[index]?.linkIdentity,
       )) {
         useContentStore.getState().setInstalledProviders(refreshedProviders);
       }

@@ -44,6 +44,7 @@ jest.mock('../src/lib/storage', () => ({
 }));
 
 jest.mock('../src/lib/storage/StorageService', () => ({
+  mainStorage: {getArray: () => [{value: 'testProvider', linkIdentity: {titleField: 'malId', titlePrefix: 'mal:', episodeField: 'kitsuId', episodePrefix: 'kitsu:', seriesSeparator: ':'}}]},
   cacheStorage: {
     getString: (key: string) => mockCacheStrings.get(key),
     setString: (key: string, value: string) => mockCacheStrings.set(key, value),
@@ -101,6 +102,8 @@ jest.mock('../src/lib/zustand/downloadsStore', () => ({
 }));
 
 import {
+  findDownloadedFileForMedia,
+  getCompletedDownloadPathSync,
   fetchStreamList,
   getDownloadedSubtitlesForMedia,
   streamQueryOptions,
@@ -109,6 +112,8 @@ import {
   findCompletedDownloadForInfo,
   resolveContinueWatchingOfflinePlayback,
 } from '../src/lib/player/offlineContinueWatching';
+
+import {findEpisodeDownload} from '../src/lib/downloadLibrary';
 
 const makeDownload = (overrides: Record<string, any> = {}) => ({
   schemaVersion: 1,
@@ -147,6 +152,25 @@ describe('offline playback', () => {
     mockDownloadOutputExists.mockResolvedValue(true);
     mockIfExists.mockReset();
     mockIfExists.mockResolvedValue(false);
+  });
+
+  it('finds an existing anime download from Feed despite changed artwork and labels', async () => {
+    const original = JSON.stringify({malId: '123', title: 'JoJo', image: 'a', type: 'series'});
+    const infoUrl = 'mal:123';
+    const video = makeDownload({infoUrl: original, sourceLink: JSON.stringify({kitsuId: 'kitsu:42:10'})});
+    mockDownloads[video.id] = video;
+    const link = JSON.stringify({kitsuId: 'kitsu:42:10', malId: '123'});
+    const target = {provider: video.provider, downloadId: 'changed', infoUrl, link};
+    expect(findEpisodeDownload([video], target)).toBe(video);
+    expect(findEpisodeDownload([video], {...target, provider: 'different'})).toBeUndefined();
+    expect(findCompletedDownloadForInfo(mockDownloads, infoUrl, video.provider)).toBe(video);
+    const params = {infoUrl, providerValue: video.provider, primaryTitle: video.showName};
+    expect(getCompletedDownloadPathSync({link}, params)).toBe(video.filePath);
+    expect(await findDownloadedFileForMedia({link}, params)).toBe(video.filePath);
+    const other = JSON.stringify({kitsuId: 'kitsu:42:11', malId: '123'});
+    expect(findEpisodeDownload([video], {...target, link: other, downloadId: video.id,
+      seasonTitle: video.seasonTitle, episodeName: video.episodeName})).toBeUndefined();
+    expect(getCompletedDownloadPathSync({link: other, title: video.episodeName}, params)).toBeNull();
   });
 
   describe('resolveContinueWatchingOfflinePlayback', () => {

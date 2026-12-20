@@ -203,7 +203,7 @@ export function markEpisodesWatched<T extends EpisodeLink>(
   }
   const position = watched ? 1 : 0;
   episodes.forEach(episode =>
-    watchProgressStorage.setProgress(episode.link, position, 1),
+    watchProgressStorage.setProgress(episode.link, position, 1, options.sync.provider),
   );
   setSyncedEpisodeProgress({
     ...options.sync,
@@ -223,6 +223,6 @@ export function markEpisodesWatched<T extends EpisodeLink>(
     seasonEpisodes: options.seasonEpisodes || episodes,
     markedEpisodes: episodes,
     watched,
-    readProgress: link => watchProgressStorage.getProgress?.(link),
+    readProgress: link => watchProgressStorage.getProgress?.(link, options.sync.provider),
   });
 }

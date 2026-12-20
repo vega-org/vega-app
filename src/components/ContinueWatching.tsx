@@ -11,6 +11,7 @@ import ReactNativeHapticFeedback, {
 import type {HomeStackParamList, RootStackParamList} from '../App';
 import {useImageAccent} from '../lib/hooks/useImageAccent';
 import {resolveContinueWatchingOfflinePlayback} from '../lib/player/offlineContinueWatching';
+import {latestHistoryTitles} from '../lib/player/historyTitles';
 import {getContinueWatchingRow} from '../lib/player/upNext';
 import {settingsStorage} from '../lib/storage';
 import {showAppDialog} from '../lib/zustand/appDialogStore';
@@ -128,6 +129,13 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
   const storedItems = useContinueWatchingStore(state => state.items);
   const localTitles = useLocalContentStore(state => state.titles);
   const installedProviders = useContentStore(state => state.installedProviders);
+  // A provider update may introduce a link rule after history hydrated.
+  React.useEffect(() => {
+    if (!installedProviders.some(provider => provider.linkIdentity)) return;
+    const current = useContinueWatchingStore.getState().items;
+    const items = latestHistoryTitles(current);
+    if (items.length < current.length) useContinueWatchingStore.setState({items});
+  }, [installedProviders]);
   const hideAdultFromContinueWatching = useNavigationPreferencesStore(
     state => state.hideAdultFromContinueWatching,
   );

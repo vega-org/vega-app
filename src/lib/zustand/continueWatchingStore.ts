@@ -1,3 +1,4 @@
+import {matchesHistoryTitle, latestHistoryTitles, sameHistoryItem} from '../player/historyTitles';
 import {create} from 'zustand';
 import {createJSONStorage, persist} from 'zustand/middleware';
 import type {EpisodeLink} from '../providers/types';
@@ -71,7 +72,7 @@ const useContinueWatchingStore = create<ContinueWatchingState>()(
           items: [
             item,
             ...state.items
-              .filter(existing => existing.id !== item.id)
+              .filter(existing => !sameHistoryItem(existing, item))
               .sort((a, b) => b.updatedAt - a.updatedAt)
               .slice(0, 29),
           ].sort((a, b) => b.updatedAt - a.updatedAt),
@@ -126,8 +127,8 @@ const useContinueWatchingStore = create<ContinueWatchingState>()(
         const existing = get().items.find(
           item =>
             item.id === context.id ||
-            (item.infoUrl === context.infoUrl &&
-              item.providerValue === context.providerValue),
+            matchesHistoryTitle(item, context.providerValue, context.infoUrl,
+              context.markedEpisodes[0]?.link),
         );
         const updated = getContinueWatchingAfterMark(existing, context);
         if (!updated || updated === existing) {
@@ -158,6 +159,10 @@ const useContinueWatchingStore = create<ContinueWatchingState>()(
     }),
     {
       name: 'continue-watching-storage',
+      merge: (persisted, current) => {
+        const items = (persisted as Partial<ContinueWatchingState> | undefined)?.items;
+        return Array.isArray(items) ? {...current, items: latestHistoryTitles(items)} : current;
+      },
       storage: createJSONStorage(() => createZustandStorage()),
     },
   ),

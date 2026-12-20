@@ -1,3 +1,4 @@
+import {sameTitleLink, sameEpisodeLink, conflictsWithEpisode} from './utils/providerLinks';
 import type {DownloadItem} from './zustand/downloadsStore';
 import {
   extractEpisodeNumberFromName,
@@ -106,12 +107,17 @@ export const groupCompletedDownloads = (
 };
 
 export interface FindEpisodeDownloadTarget {
+  provider?: string;
   downloadId: string;
   infoUrl?: string;
   link?: string;
   seasonTitle?: string;
   episodeName?: string;
 }
+
+const sameDownloadTitle = (item: DownloadItem, target: FindEpisodeDownloadTarget) =>
+  (!target.provider || !item.provider || item.provider === target.provider) &&
+  sameTitleLink(item.infoUrl, target.infoUrl, target.provider, item.sourceLink, target.link);
 
 const normalizeEpisodeLabel = (value?: string): string =>
   (value || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -135,7 +141,8 @@ export const isConflictingEpisodeDownload = (
   item: DownloadItem,
   target: FindEpisodeDownloadTarget,
 ): boolean => {
-  if (target.infoUrl && item.infoUrl && item.infoUrl !== target.infoUrl) {
+  if ((target.infoUrl && item.infoUrl && !sameDownloadTitle(item, target)) ||
+      conflictsWithEpisode(item, target.link, target.provider)) {
     return true;
   }
   if (
@@ -155,7 +162,7 @@ export const isConflictingEpisodeDownload = (
   if (
     target.link &&
     item.sourceLink &&
-    item.sourceLink !== target.link &&
+    !sameEpisodeLink(item.sourceLink, target.link, target.provider) &&
     target.episodeName &&
     !item.episodeName
   ) {
@@ -173,7 +180,7 @@ export const findEpisodeDownload = (
   if (target.infoUrl && target.link) {
     const linkMatches = items.filter(
       item =>
-        item.infoUrl === target.infoUrl && item.sourceLink === target.link,
+        sameEpisodeLink(item.sourceLink, target.link, target.provider) && sameDownloadTitle(item, target),
     );
     if (linkMatches.length > 0) {
       return (
@@ -199,7 +206,7 @@ export const findEpisodeDownload = (
     const normalizedTargetName = normalizeEpisodeLabel(target.episodeName);
     const matchBySeasonEpisode = items.find(
       item =>
-        item.infoUrl === target.infoUrl &&
+        sameDownloadTitle(item, target) && !conflictsWithEpisode(item, target.link, target.provider) &&
         item.seasonTitle === target.seasonTitle &&
         normalizeEpisodeLabel(item.episodeName) === normalizedTargetName,
     );
@@ -233,8 +240,8 @@ export const findEpisodeSubtitleDownloads = (
     if (
       target.infoUrl &&
       target.link &&
-      item.infoUrl === target.infoUrl &&
-      item.sourceLink === target.link
+      sameDownloadTitle(item, target) &&
+      sameEpisodeLink(item.sourceLink, target.link, target.provider)
     ) {
       return true;
     }

@@ -359,6 +359,7 @@ const resolveAutoDownloadId = (
   const downloads = useDownloadsStore.getState().downloads;
   const target = {
     downloadId: baseDownloadId,
+    provider: show.provider,
     infoUrl: show.link,
     link: episode.link,
     seasonTitle: show.seasonTitle,

@@ -1,5 +1,5 @@
 jest.mock('../src/lib/storage/StorageService', () => ({
-  mainStorage: {getArray: () => [], getString: () => undefined, getObject: () => undefined, getBool: () => false, getNumber: () => undefined},
+  mainStorage: {getArray: (key: string) => key === 'installedProviders' ? [{value: 'vega', linkIdentity: {titleField: 'malId', titlePrefix: 'mal:', episodeField: 'kitsuId', episodePrefix: 'kitsu:', seriesSeparator: ':'}}] : [], getString: () => undefined, getObject: () => undefined, getBool: () => false, getNumber: () => undefined},
   createZustandStorage: () => ({getItem: () => null, setItem: jest.fn(), removeItem: jest.fn()}),
 }));
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
@@ -44,6 +44,45 @@ const createItem = (id: string, updatedAt: number): ContinueWatchingItem => ({
 describe('continue watching store', () => {
   beforeEach(() => {
     useContinueWatchingStore.setState({items: []});
+  });
+
+  it('reunites existing Feed and catalog entries on startup and subsequent playback', () => {
+    const catalog = JSON.stringify({malId: '123', title: 'Steel Ball Run', image: 'a', type: 'series'});
+    const feed = JSON.stringify({malId: '123', title: 'STEEL BALL RUN', image: 'b', type: 'series'});
+    const older = {...createItem(catalog, 10), position: 120,
+      episode: {title: '10', link: JSON.stringify({kitsuId: 'kitsu:42:10'})}};
+    const newer = {...createItem(feed, 20), position: 30,
+      episode: {title: '11', link: JSON.stringify({kitsuId: 'kitsu:42:11'})}};
+    const merge = useContinueWatchingStore.persist.getOptions().merge!;
+    const restored = merge({items: [older, newer]}, useContinueWatchingStore.getState());
+    expect(restored.items).toEqual([newer]);
+    useContinueWatchingStore.setState(restored);
+    const {upsertItem, updateProgress} = useContinueWatchingStore.getState();
+    upsertItem({...older, id: 'mal:123', infoUrl: 'mal:123'});
+    updateProgress('mal:123', 150, 1200, older.episode);
+    expect(useContinueWatchingStore.getState().items).toEqual([
+      expect.objectContaining({id: 'mal:123', position: 150, episode: older.episode}),
+    ]);
+  });
+
+  it('matches Kitsu fallback by series, keeping other IDs and providers separate', () => {
+    const {upsertItem} = useContinueWatchingStore.getState();
+    const link = (malId: number) => JSON.stringify({malId, title: 'JoJo', type: 'series'});
+    const episode = {title: '11', link: JSON.stringify({kitsuId: 'kitsu:42:11'})};
+    upsertItem({...createItem('catalog://42', 10), episode: {title: '10', link: JSON.stringify({kitsuId: 'kitsu:42:10'})}});
+    upsertItem({...createItem(link(123), 20), episode});
+    upsertItem({...createItem(link(124), 30), episode});
+    upsertItem({...createItem(link(125), 40), infoUrl: link(123), providerValue: 'another'});
+    expect(useContinueWatchingStore.getState().items.map(item => item.id))
+      .toEqual([link(125), link(124), link(123)]);
+  });
+
+  it('keeps opaque links separate for providers without an identity rule', () => {
+    const {upsertItem} = useContinueWatchingStore.getState();
+    for (const id of ['mal:123', JSON.stringify({malId: '123'})]) {
+      upsertItem({...createItem(id, 10), providerValue: 'other'});
+    }
+    expect(useContinueWatchingStore.getState().items).toHaveLength(2);
   });
 
   it('keeps a new show when the list is already full', () => {

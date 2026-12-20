@@ -214,6 +214,7 @@ const DownloadComponent = ({
   const videoDownload = useDownloadsStore(state =>
     findEpisodeDownload(Object.values(state.downloads), {
       downloadId,
+      provider: providerValue || provider.value,
       infoUrl,
       link,
       seasonTitle,
@@ -226,6 +227,7 @@ const DownloadComponent = ({
       findEpisodeSubtitleDownloads(Object.values(state.downloads), {
         downloadId,
         videoDownloadId: videoDownload?.id,
+        provider: providerValue || provider.value,
         infoUrl,
         link,
         seasonTitle,
@@ -241,6 +243,7 @@ const DownloadComponent = ({
       useDownloadsStore.getState().downloads,
       {
         downloadId,
+        provider: providerValue || provider.value,
         infoUrl,
         link,
         seasonTitle,

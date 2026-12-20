@@ -152,6 +152,30 @@ describe('continue watching sync', () => {
     useContinueWatchingStore.setState({items: []});
   });
 
+  it('keeps the latest resume point across catalog links and preserves other episodes', async () => {
+    mainStorage.setArray('installedProviders', [{value: 'vega', linkIdentity: {titleField: 'malId', titlePrefix: 'mal:', episodeField: 'kitsuId', episodePrefix: 'kitsu:', seriesSeparator: ':'}}]);
+    const entry = (title: string, number: number, time: number, position: number) => {
+      const show = JSON.stringify({malId: '123', type: 'series', title});
+      const link = JSON.stringify({kitsuId: 'kitsu:42:' + number, title});
+      return {...historyEntry(show, number, time, position, 1200), id: link,
+        episode: {title: 'Episode ' + number, link}};
+    };
+    const previous = entry('JoJo', 10, 100, 90);
+    const older = entry('JoJo', 11, 200, 460);
+    const latest = {...entry('JOJO', 11, 300, 120), link: 'mal:123'};
+    mockWatchProgress.clear();
+    readManifests.mockResolvedValue([remoteManifest([previous, older, latest])]);
+
+    await syncFromSharedFolder();
+
+    expect(useContinueWatchingStore.getState().items).toEqual([
+      expect.objectContaining({id: latest.link, position: 120}),
+    ]);
+    expect(mockWatchProgress.get(previous.id)?.position).toBe(90);
+    expect(mockWatchProgress.get(latest.id)?.position).toBe(120);
+    expect(mockWatchProgress.has(older.id)).toBe(false);
+  });
+
   it('keeps a show that fell out of the synced history', async () => {
     useContinueWatchingStore.setState({items: [localItem('old-show', 1)]});
     readManifests.mockResolvedValue([

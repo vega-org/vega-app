@@ -1,3 +1,4 @@
+import {sameTitleLink} from '../utils/providerLinks';
 import type {RootStackParamList} from '../../App';
 import {downloadOutputExists} from '../downloadDestination';
 import {sortDownloadedEpisodes} from '../downloadLibrary';
@@ -26,7 +27,8 @@ const getSeasonDownloadItems = (
       return false;
     }
     const sameShow =
-      (target.infoUrl && item.infoUrl === target.infoUrl) ||
+      ((!target.provider || !item.provider || item.provider === target.provider) &&
+        sameTitleLink(item.infoUrl, target.infoUrl, target.provider, item.sourceLink, target.sourceLink)) ||
       ((target.showName || target.title) &&
         (item.showName || item.title) === (target.showName || target.title));
     if (!sameShow) {
@@ -114,7 +116,7 @@ export const findCompletedDownloadForInfo = (
   const matching = Object.values(downloads).filter(
     item =>
       isCompletedVideoDownload(item) &&
-      item.infoUrl === infoUrl &&
+      sameTitleLink(item.infoUrl, infoUrl, providerValue, item.sourceLink) &&
       (!providerValue || !item.provider || item.provider === providerValue),
   );
   return sortDownloadedEpisodes(matching)[0];
@@ -142,6 +144,7 @@ export const resolveContinueWatchingOfflinePlayback = async (
 
   const completedPath = getCompletedDownloadPathSync(item.episode, {
     primaryTitle: item.title,
+    providerValue: item.providerValue,
     secondaryTitle: item.seasonTitle,
     infoUrl: item.infoUrl,
   });

@@ -12,6 +12,7 @@ import { providerManager } from '../services/ProviderManager';
 import { settingsStorage } from '../storage';
 import { ifExists } from '../file/ifExists';
 import { Stream } from '../providers/types';
+import {sameEpisodeLink, conflictsWithEpisode} from '../utils/providerLinks';
 import { getEpisodeIdentity } from '../utils/episodeIdentity';
 import useDownloadsStore, {
   isSubtitleDownloadItem,
@@ -107,6 +108,7 @@ export const findDownloadedFileForMedia = async (
   const infoUrl = routeParams?.infoUrl || routeParams?.link;
 
   for (const d of completedDownloads) {
+    if (conflictsWithEpisode(d, episodeSourceLink, routeParams?.providerValue)) continue;
     // A) ID match
     if (episodeId && (d.id === episodeId || d.id.includes(episodeId))) {
       if (await downloadOutputExists(d.filePath)) {
@@ -117,7 +119,7 @@ export const findDownloadedFileForMedia = async (
     // B) Source link match
     if (
       episodeSourceLink &&
-      (d.sourceLink === episodeSourceLink ||
+      (sameEpisodeLink(d.sourceLink, episodeSourceLink, routeParams?.providerValue) ||
         d.url === episodeSourceLink ||
         d.filePath === episodeSourceLink)
     ) {
@@ -196,6 +198,7 @@ export const getDownloadedSubtitlesForMedia = (
     }
 
     const episodeSourceLink = activeEpisode?.sourceLink || activeEpisode?.link;
+    if (conflictsWithEpisode(item, episodeSourceLink, routeParams?.providerValue)) return false;
     const isSingleEpisode =
       !routeParams?.episodeList || routeParams.episodeList.length <= 1;
     const initialEpisode =
@@ -238,7 +241,7 @@ export const getDownloadedSubtitlesForMedia = (
         !isSubtitleDownloadItem(candidate) &&
         ((activeLocalPath && candidate.filePath === activeLocalPath) ||
           (episodeSourceLink &&
-            (candidate.sourceLink === episodeSourceLink ||
+            (sameEpisodeLink(candidate.sourceLink, episodeSourceLink, routeParams?.providerValue) ||
               candidate.url === episodeSourceLink ||
               candidate.filePath === episodeSourceLink))),
     );
@@ -249,7 +252,7 @@ export const getDownloadedSubtitlesForMedia = (
       return true;
     }
 
-    if (episodeSourceLink && item.sourceLink === episodeSourceLink) {
+    if (episodeSourceLink && sameEpisodeLink(item.sourceLink, episodeSourceLink, routeParams?.providerValue)) {
       return true;
     }
 
@@ -359,13 +362,14 @@ export const getCompletedDownloadPathSync = (
       Boolean(d.filePath) &&
       !d.isSubtitle &&
       !isSubtitleDownloadItem(d) &&
+      !conflictsWithEpisode(d, episode.sourceLink || episode.link, params?.providerValue) &&
       ((episode.id && (d.id === episode.id || d.id.includes(episode.id))) ||
         (episode.link &&
-          (d.sourceLink === episode.link ||
+          (sameEpisodeLink(d.sourceLink, episode.link, params?.providerValue) ||
             d.url === episode.link ||
             d.filePath === episode.link)) ||
         (episode.sourceLink &&
-          (d.sourceLink === episode.sourceLink ||
+          (sameEpisodeLink(d.sourceLink, episode.sourceLink, params?.providerValue) ||
             d.url === episode.sourceLink ||
             d.filePath === episode.sourceLink))),
   );
@@ -380,6 +384,7 @@ export const getCompletedDownloadPathSync = (
   const infoUrl = params?.infoUrl || params?.link;
 
   const titleMatched = allDownloads.find(d => {
+    if (conflictsWithEpisode(d, episode.sourceLink || episode.link, params?.providerValue)) return false;
     if (
       d.status !== 'completed' ||
       !d.filePath ||

@@ -1,3 +1,4 @@
+import {episodeId, linkIdentity, type LinkIdentity} from '../utils/providerLinks';
 import {MMKVLoader} from 'react-native-mmkv-storage';
 import {cacheStorage, mainStorage, registerStorageClearHook} from './StorageService';
 
@@ -37,6 +38,26 @@ export class WatchProgressStorage {
   private revision = 0;
   private listeners = new Set<() => void>();
   private knownKeys = new Set<string>();
+  private episodeIndex?: {rule: LinkIdentity; keys: Map<string, string>};
+
+  // Resolve a changed episode payload to its existing key. Backups and
+  // providers without a rule continue to use their exact original links.
+  resolveKey(link: string, provider?: string): string {
+    const id = episodeId(link, provider);
+    if (!id) return link;
+    const rule = linkIdentity(provider);
+    if (!rule) return link;
+    void this.storage;
+    if (this.episodeIndex?.rule !== rule) {
+      const keys = new Map<string, string>();
+      for (const key of this.knownKeys) {
+        const existing = episodeId(key, provider);
+        if (existing) keys.set(existing, key);
+      }
+      this.episodeIndex = {rule, keys};
+    }
+    return this.episodeIndex.keys.get(id) || link;
+  }
 
   // Opened on first use so importing the storage index does not start MMKV.
   private get storage() {
@@ -72,10 +93,10 @@ export class WatchProgressStorage {
     } catch {}
   }
 
-  getProgress(key: string): WatchProgress | null {
+  getProgress(key: string, provider?: string): WatchProgress | null {
     if (key === '__keys__') return null;
     if (!key) return null;
-    const raw = this.storage.getString(key);
+    const raw = this.storage.getString(this.resolveKey(key, provider));
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw);
@@ -91,7 +112,8 @@ export class WatchProgressStorage {
     return null;
   }
 
-  setProgress(key: string, position: number, duration: number): void {
+  setProgress(key: string, position: number, duration: number, provider?: string): void {
+    key = this.resolveKey(key, provider);
     if (key === '__keys__') return;
     if (!key) return;
     const store = this.storage;
@@ -103,6 +125,7 @@ export class WatchProgressStorage {
     store.setString(key, serialized);
     if (!isKnown) {
       this.knownKeys.add(key);
+      this.episodeIndex = undefined;
       this.persistKnownKeys();
     }
     this.revision++;
@@ -111,6 +134,7 @@ export class WatchProgressStorage {
 
   removeProgress(key: string): void {
     if (!key) return;
+    this.episodeIndex = undefined;
     this.storage.removeItem(key);
     this.knownKeys.delete(key);
     this.persistKnownKeys();
@@ -121,6 +145,7 @@ export class WatchProgressStorage {
   clearAllProgress(): void {
     this.storage.clearStore();
     this.knownKeys.clear();
+    this.episodeIndex = undefined;
     this.revision++;
     this.notifyListeners();
   }
@@ -153,6 +178,7 @@ export class WatchProgressStorage {
       store.setString(key, serialized);
       if (!isKnown) {
         this.knownKeys.add(key);
+        this.episodeIndex = undefined;
         keysAdded = true;
       }
       changed = true;
@@ -199,6 +225,7 @@ export class WatchProgressStorage {
           for (const k of keys) {
             if (k !== '__keys__') {
               this.knownKeys.add(k);
+              this.episodeIndex = undefined;
             }
           }
           return keys.filter(k => k !== '__keys__');
