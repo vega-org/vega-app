@@ -5,6 +5,7 @@ import type {
   ExternalListRouteContext,
 } from '../../lib/library/externalListTypes';
 import type {WatchListItem} from '../../lib/storage/WatchListStorage';
+import type {Content} from '../../lib/tracking/types';
 import ExternalTitleAttachModal from '../library/ExternalTitleAttachModal';
 import ExternalTitleMenuModal from '../library/ExternalTitleMenuModal';
 import LibraryCollectionDialog from '../library/LibraryCollectionDialog';
@@ -15,7 +16,7 @@ interface FeedTitleModalsProps {
   menuTarget?: ExternalListItem;
   menuAttachment?: ExternalItemAttachment;
   menuProviderLabel?: string;
-  saveDialogItem?: WatchListItem;
+  saveDialogItem?: {item: WatchListItem; content?: Content};
   onCloseAttach: () => void;
   onImportLocalFolder: (target: ExternalListRouteContext) => void;
   onAttach: (draft: Omit<ExternalItemAttachment, 'attachedAt'>) => void;
@@ -54,6 +55,7 @@ const FeedTitleModals = ({
       onAttach={onAttach}
     />
     <ExternalTitleMenuModal
+      allowUnlinkedSave
       visible={Boolean(menuTarget)}
       item={menuTarget}
       attachment={menuAttachment}
@@ -66,7 +68,8 @@ const FeedTitleModals = ({
     />
     <LibraryCollectionDialog
       visible={Boolean(saveDialogItem)}
-      item={saveDialogItem}
+      item={saveDialogItem?.item}
+      content={saveDialogItem?.content}
       onClose={onCloseSaveDialog}
     />
   </>

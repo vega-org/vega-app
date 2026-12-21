@@ -11,13 +11,13 @@ import AppText from '../ui/Text';
 // Short screens (phone landscape) get tighter tracking dialogs.
 const useShort = () => useWindowDimensions().height < 440;
 
-export function Button({leading, label, onPress, primary, disabled, preferredFocus, loading}: {
+export function Button({leading, label, accessibilityLabel = label, onPress, primary, disabled, preferredFocus, loading}: {
   leading?: React.ReactNode; label: string; onPress: () => void; primary?: boolean; disabled?: boolean; preferredFocus?: boolean;
-  loading?: boolean;
+  loading?: boolean; accessibilityLabel?: string;
 }) {
   const colors = useM3Colors();
   const short = useShort();
-  return <TVFocusable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+  return <TVFocusable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
     disabled={loading ? true : disabled} hasTVPreferredFocus={isTV && preferredFocus} borderRadius={24}
     style={{backgroundColor: primary ? colors.primary : colors.surfaceContainerHighest,
       borderRadius: 24, opacity: disabled && !loading ? 0.5 : 1, paddingHorizontal: 16,

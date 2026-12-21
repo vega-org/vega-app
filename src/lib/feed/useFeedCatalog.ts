@@ -13,6 +13,7 @@ import {
 import {
   feedCatalogFingerprint,
   isPersonalFeedCatalog,
+  libraryFeedItem,
   type FeedCatalog,
   type FeedItem,
 } from './feedTypes';
@@ -65,14 +66,7 @@ function useLocalLibraryFeedItems(
       collectionId === '__all__'
         ? all
         : all.filter(item => getItemCollectionIds(item, existingIds).includes(collectionId));
-    return [...filtered].reverse().map(item => ({
-      kind: 'library',
-      key: `library:${item.provider}:${item.link}`,
-      title: item.title,
-      poster: item.poster || undefined,
-      link: item.link,
-      provider: item.provider,
-    }));
+    return [...filtered].reverse().map(libraryFeedItem);
   }, [collectionId, watchList, collections, localTitles]);
 }
 

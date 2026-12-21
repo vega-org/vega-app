@@ -1,8 +1,12 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import React, {useMemo, useState} from 'react';
-import {FlatList, RefreshControl, ScrollView, View} from 'react-native';
+import React, {useEffect, useMemo, useState} from 'react';
+import {BackHandler, FlatList, RefreshControl, ScrollView, View} from 'react-native';
+import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {removeTraktItems, traktRemovalPath} from '../../lib/library/externalListApi';
+import {showAppDialog} from '../../lib/zustand/appDialogStore';
+import {IconAction} from '../tracking/Controls';
 import ReactNativeHapticFeedback, {
   HapticFeedbackTypes,
 } from 'react-native-haptic-feedback';
@@ -89,6 +93,7 @@ const ExternalLibraryView = ({
   const [saveDialogItem, setSaveDialogItem] = useState<WatchListItem>();
 
   const {
+    connectedAccount,
     tabs,
     activeTab,
     selectTab,
@@ -99,6 +104,64 @@ const ExternalLibraryView = ({
     refresh,
     searchTokens,
   } = useExternalListView({activeSource, searchQuery, sort});
+
+  const client = useQueryClient();
+  const [selected, setSelected] = useState<Set<string>>();
+  const editable = activeSource.type === 'connected' && activeSource.service === 'trakt' &&
+    connectedAccount && activeTab && traktRemovalPath(activeTab);
+  const selectedItems = selected ? visibleItems.filter(item => selected.has(item.key)) : [];
+  const removal = useMutation({
+    mutationFn: ({account, tab, items}: {
+      account: string; tab: NonNullable<typeof activeTab>; items: ExternalListItem[];
+    }) => removeTraktItems(account, tab, items),
+    retry: false,
+    onSuccess: () => setSelected(undefined),
+    onError: error => showAppDialog({
+      title: 'Trakt removal incomplete', message: error.message, actions: [{label: 'OK'}],
+    }),
+    onSettled: async (_, __, {account, tab}) => {
+      await Promise.all([
+        client.invalidateQueries({queryKey: ['external-list', 'connected:trakt', account]}),
+        client.invalidateQueries({queryKey: ['external-list-tab', 'connected:trakt', tab.id, account]}),
+        client.invalidateQueries({queryKey: ['feed-catalog', 'personal']}),
+      ]);
+    },
+  });
+  useEffect(() => {
+    setSelected(undefined);
+  }, [connectedAccount, activeTab?.id, activeSource.type, searchQuery]);
+  useEffect(() => {
+    if (!selected) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSelected(undefined);
+      return true;
+    });
+    return () => back.remove();
+  }, [selected]);
+
+  const toggleItem = (key: string) => {
+    setSelected(previous => {
+      const next = new Set(previous);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const confirmRemoval = () => {
+    if (!editable || !activeTab || !connectedAccount || !selectedItems.length || removal.isPending) return;
+    const count = selectedItems.length;
+    showAppDialog({
+      title: 'Remove from ' + activeTab.name + '?',
+      message: `Remove ${count} ${count === 1 ? 'title' : 'titles'} from ${activeTab.name} on Trakt (@${connectedAccount})?`,
+      variant: 'warning',
+      actions: [
+        {label: 'Cancel'},
+        {label: 'Remove', variant: 'destructive', onPress: () => {
+          removal.mutate({account: connectedAccount, tab: activeTab, items: selectedItems});
+        }},
+      ],
+    });
+  };
 
   const installedProviderNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -160,7 +223,13 @@ const ExternalLibraryView = ({
         poster={item.poster}
         subtitle={providerLabel || defaultSubtitleForItem(item)}
         width={itemWidth}
+        selectionMode={!!selected}
+        selected={selected?.has(item.key)}
         onPress={() => {
+          if (selected) {
+            if (!removal.isPending) toggleItem(item.key);
+            return;
+          }
           if (attachment) {
             openAttachedInfo(toExternalRouteContext(item), attachment);
           } else {
@@ -169,6 +238,10 @@ const ExternalLibraryView = ({
         }}
         onLongPress={() => {
           triggerTick();
+          if (editable) {
+            if (!removal.isPending) toggleItem(item.key);
+            return;
+          }
           setMenuTarget(item);
         }}
       />
@@ -187,6 +260,28 @@ const ExternalLibraryView = ({
 
   return (
     <View style={{flex: 1}}>
+      {selected && editable ? (
+        <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 14}}>
+          <IconAction icon="close" label="Exit selection" onPress={() => setSelected(undefined)}/>
+          <AppText role="labelLarge" style={{flex: 1, color: colors.onSurface}}>
+            {selectedItems.length} selected
+          </AppText>
+          {selectedItems.length === 1 && (
+            <IconAction icon="dots-vertical" label="Title options" disabled={removal.isPending}
+              onPress={() => { setMenuTarget(selectedItems[0]); setSelected(undefined); }}/>
+          )}
+          <IconAction icon="select-inverse" label="Invert selection" disabled={removal.isPending}
+            onPress={() => setSelected(new Set(visibleItems.filter(item => !selected.has(item.key)).map(item => item.key)))}/>
+          <IconAction icon="select-all" label={selectedItems.length === visibleItems.length ? 'Deselect all' : 'Select all'}
+            disabled={removal.isPending} onPress={() => setSelected(new Set(
+              selectedItems.length === visibleItems.length ? [] : visibleItems.map(item => item.key),
+            ))}/>
+          {removal.isPending ? <LoadingIndicator size={22}/> :
+            <IconAction icon="trash-can-outline" danger label="Remove selected titles"
+              disabled={!selectedItems.length} onPress={confirmRemoval}/>}
+        </View>
+      ) : (
+      <View style={{flexDirection: 'row'}}>
       <ExternalListTabs
         tabs={tabs}
         activeTabId={activeTab?.id}
@@ -196,6 +291,12 @@ const ExternalLibraryView = ({
           selectTab(tabId);
         }}
       />
+      {!!editable && visibleItems.length > 0 && (
+        <IconAction icon="checkbox-multiple-marked-outline" label="Select items"
+          disabled={removal.isPending} onPress={() => setSelected(new Set())}/>
+      )}
+      </View>
+      )}
 
       {isLoading && visibleItems.length === 0 ? (
         <View style={{alignItems: 'center', flex: 1, justifyContent: 'center', gap: 12}}>

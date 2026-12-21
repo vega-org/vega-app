@@ -75,6 +75,8 @@ import {
   fetchConnectedList,
   fetchImportedList,
   fetchLazyExternalTab,
+  removeTraktItems,
+  traktRemovalPath,
   previewAndResolveImport,
 } from '../src/lib/library/externalListApi';
 import {externalItemKey, importedForProvider} from '../src/lib/library/externalListTypes';
@@ -430,6 +432,21 @@ describe('external list APIs', () => {
     expect(lazyTab.lazyLoader).toBeDefined();
     const lazyItems = await fetchLazyExternalTab(lazyTab.lazyLoader!);
     expect(lazyItems.map(i => i.title)).toEqual(['Arrival']);
+    expect(traktRemovalPath(data.tabs[1])).toBeUndefined();
+    expect(traktRemovalPath({id: 'liked:abc', name: 'Liked',
+      lazyLoader: {kind: 'trakt-user-list', listId: 'abc'}})).toBeUndefined();
+    expect(traktRemovalPath({id: 'favorites', name: 'Favorites'})).toBe('sync/favorites/remove');
+    await expect(removeTraktItems('bob', lazyTab, lazyItems)).rejects.toThrow('Reopen');
+    fetchMock.mockResolvedValueOnce(jsonResponse({deleted: {movies: 1, shows: 1}}));
+    await removeTraktItems('alice', data.tabs[0], [...data.tabs[0].items!, ...lazyItems]);
+    const [url, options] = fetchMock.mock.calls.at(-1)!;
+    expect(url).toBe('https://api.trakt.tv/sync/watchlist/remove');
+    expect(JSON.parse(String(options?.body))).toEqual({
+      movies: [{ids: {trakt: 300}}], shows: [{ids: {trakt: 100}}],
+    });
+    fetchMock.mockResolvedValueOnce(jsonResponse({deleted: {movies: 0}}));
+    await expect(removeTraktItems('alice', lazyTab, lazyItems)).rejects.toThrow('confirm every removal');
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('https://api.trakt.tv/users/me/lists/sci-fi/items/remove');
   });
 
   it('previews public Trakt list with All, Movies, and Shows tabs when mixed', async () => {

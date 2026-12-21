@@ -123,7 +123,7 @@ export function useExternalListView({
 
   const needsLazyLoad = Boolean(activeTab?.lazyLoader && activeTab.items === undefined);
   const lazyTabQuery = useQuery({
-    queryKey: ['external-list-tab', sourceKey, activeTab?.id ?? ''],
+    queryKey: ['external-list-tab', sourceKey, activeTab?.id ?? '', connectedAccount],
     queryFn: () => fetchLazyExternalTab(activeTab!.lazyLoader!),
     enabled: queryEnabled && needsLazyLoad,
     staleTime: 5 * 60 * 1000,
@@ -172,6 +172,7 @@ export function useExternalListView({
   }, [listQuery, needsLazyLoad, lazyTabQuery]);
 
   return {
+    connectedAccount,
     tabs,
     activeTab,
     selectTab,

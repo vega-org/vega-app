@@ -1,4 +1,5 @@
 import type {ExternalListItem, ImportedListTarget} from '../library/externalListTypes';
+import type {WatchListItem} from '../storage/WatchListStorage';
 import type {
   CatalogCustomFilter,
   CatalogFilterConfig,
@@ -168,6 +169,15 @@ export type FeedItem =
       borderRadius?: number;
       cornerTag?: string;
     };
+
+export function libraryFeedItem(item: WatchListItem): FeedItem {
+  const key = `library:${item.provider}:${item.link}`;
+  if (item.externalItem) return {kind: 'external', key, item: item.externalItem};
+  return {
+    kind: 'library', key, title: item.title, poster: item.poster || undefined,
+    link: item.link, provider: item.provider,
+  };
+}
 
 export interface FeedCatalogPage {
   items: FeedItem[];

@@ -98,7 +98,7 @@ describe('Tutorial empty Home screen', () => {
     mockParentNav = {navigate: mockParentNavigate};
   });
 
-  it('renders Install Cloud Providers, Play local file, and Import local media buttons', () => {
+  it('renders Install Providers, Play local file, and Import local media buttons', () => {
     let tree!: renderer.ReactTestRenderer;
     act(() => {
       tree = renderer.create(
@@ -108,7 +108,7 @@ describe('Tutorial empty Home screen', () => {
       );
     });
 
-    expect(findButton(tree, 'Install Cloud Providers')).toBeDefined();
+    expect(findButton(tree, 'Install Providers')).toBeDefined();
     expect(findButton(tree, 'Play local file')).toBeDefined();
     expect(findButton(tree, 'Import local media')).toBeDefined();
   });
@@ -134,7 +134,7 @@ describe('Tutorial empty Home screen', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  it('falls back to navigation when parent navigator is absent and supports Install Cloud Providers', () => {
+  it('falls back to navigation when parent navigator is absent and supports Install Providers', () => {
     mockParentNav = undefined;
     let tree!: renderer.ReactTestRenderer;
     act(() => {
@@ -147,7 +147,7 @@ describe('Tutorial empty Home screen', () => {
 
     act(() => {
       findButton(tree, 'Import local media').props.onPress();
-      findButton(tree, 'Install Cloud Providers').props.onPress();
+      findButton(tree, 'Install Providers').props.onPress();
     });
 
     expect(mockNavigate).toHaveBeenNthCalledWith(1, 'WatchListStack', {

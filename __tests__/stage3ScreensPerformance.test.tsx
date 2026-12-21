@@ -372,9 +372,10 @@ it('skips RefreshControl, StatusBarScrim, onScroll, and hidden modals on Info (T
       read: () => null,
     }));
     jest.doMock('../src/lib/tracking/combined', () => ({
+      connectedOrAll: (list: any[]) => list,
       trackingChoices: (list: any[]) => list,
     }));
-    jest.doMock('../src/lib/tracking/registry', () => ({trackers: []}));
+    jest.doMock('../src/lib/tracking/registry', () => ({trackers: [], libraryDestinations: () => []}));
     jest.doMock('../src/lib/tracking/mappings', () => ({
       mappedAnime: () => false,
       resolveAnimeImdb: () => Promise.resolve(null),

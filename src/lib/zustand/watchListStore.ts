@@ -2,6 +2,7 @@ import {create} from 'zustand';
 import useLocalContentStore from './localContentStore';
 import useFollowedShowsStore from './followedShowsStore';
 import {localContentId, localLibraryItem} from '../localContent/library';
+import {canonicalAttachmentKeys, type ExternalItemAttachment} from '../library/externalListTypes';
 import {
   createCollectionId,
   getItemCollectionIds,
@@ -23,6 +24,7 @@ interface WatchListStore {
   addItem: (item: WatchList) => void;
   /** Replace the categories of a title. No categories removes the title. */
   setItemCollections: (item: WatchList, ids: string[]) => void;
+  linkSavedTitles: (keys: ReadonlySet<string>, source: ExternalItemAttachment) => void;
   /** Take titles out of one category; titles left in none are removed. */
   removeFromCollection: (links: string[], collectionId: string) => void;
   createCollection: (draft: CollectionDraft) => LibraryCollection;
@@ -63,6 +65,39 @@ const useWatchListStore = create<WatchListStore>()((set, get) => ({
       return;
     }
     set({watchList: watchListStorage.setItemCollections(item, ids)});
+  },
+
+  linkSavedTitles: (keys, source) => {
+    const {watchList, collections} = get();
+    const matches = watchList.filter(item => item.externalItem &&
+      canonicalAttachmentKeys(item.externalItem).some(key => keys.has(key)));
+    if (!matches.length) return;
+
+    const localId = localContentId(source.link);
+    const local = useLocalContentStore.getState();
+    const title = localId ? local.titles.find(entry => entry.id === localId) : undefined;
+    if (localId && !title) return;
+    const existing = title
+      ? title.inLibrary !== false ? localLibraryItem(title) : undefined
+      : watchList.find(item => item.link === source.link);
+    const existingIds = new Set(collections.map(collection => collection.id));
+    const items = existing ? [existing, ...matches] : matches;
+    const ids = [...new Set(items.flatMap(item => getItemCollectionIds(item, existingIds)))];
+    const next = watchList.filter(item => !matches.includes(item) && item.link !== source.link);
+    if (title) {
+      if (!ids.length) return;
+      local.setCollections(title.id, ids);
+    } else {
+      next.push({
+        title: existing?.title || matches[0].title,
+        poster: existing?.poster || source.poster || matches[0].poster,
+        provider: source.provider,
+        link: source.link,
+        collections: ids,
+        updatedAt: Date.now(),
+      });
+    }
+    set({watchList: watchListStorage.saveWatchList(next)});
   },
 
   removeFromCollection: (links, collectionId) => {
