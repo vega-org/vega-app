@@ -39,6 +39,8 @@ export type ExternalListLazyLoader = {
   authenticated?: boolean;
 };
 
+export type ExternalListPrivacy = 'private' | 'friends' | 'link' | 'public';
+
 export interface ExternalListTab {
   id: string;
   name: string;
@@ -46,6 +48,8 @@ export interface ExternalListTab {
   count?: number;
   items?: ExternalListItem[];
   lazyLoader?: ExternalListLazyLoader;
+  shareUrl?: string;
+  privacy?: ExternalListPrivacy;
 }
 
 export interface ExternalListData {

@@ -18,6 +18,7 @@ import {
   type ExternalItemAttachment,
   type ExternalListItem,
   type ExternalListRouteContext,
+  type ExternalListTab,
   type LibrarySourceSelection,
 } from '../../lib/library/externalListTypes';
 import {
@@ -53,6 +54,7 @@ interface ExternalLibraryViewProps {
   numColumns: number;
   itemSpacing: number;
   onOpenConnectAccounts: () => void;
+  onActiveTabChange?: (tab?: ExternalListTab) => void;
 }
 
 function defaultSubtitleForItem(item: ExternalListItem): string | undefined {
@@ -75,6 +77,7 @@ const ExternalLibraryView = ({
   numColumns,
   itemSpacing,
   onOpenConnectAccounts,
+  onActiveTabChange,
 }: ExternalLibraryViewProps) => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
@@ -105,10 +108,21 @@ const ExternalLibraryView = ({
     searchTokens,
   } = useExternalListView({activeSource, searchQuery, sort});
 
+  useEffect(() => {
+    onActiveTabChange?.(activeTab);
+  }, [activeTab, onActiveTabChange]);
+
+  useEffect(() => {
+    return () => {
+      onActiveTabChange?.(undefined);
+    };
+  }, [onActiveTabChange]);
+
   const client = useQueryClient();
   const [selected, setSelected] = useState<Set<string>>();
   const editable = activeSource.type === 'connected' && activeSource.service === 'trakt' &&
     connectedAccount && activeTab && traktRemovalPath(activeTab);
+  const showSelectButton = Boolean(editable) && visibleItems.length > 0;
   const selectedItems = selected ? visibleItems.filter(item => selected.has(item.key)) : [];
   const removal = useMutation({
     mutationFn: ({account, tab, items}: {
@@ -280,23 +294,54 @@ const ExternalLibraryView = ({
             <IconAction icon="trash-can-outline" danger label="Remove selected titles"
               disabled={!selectedItems.length} onPress={confirmRemoval}/>}
         </View>
-      ) : (
-      <View style={{flexDirection: 'row'}}>
-      <ExternalListTabs
-        tabs={tabs}
-        activeTabId={activeTab?.id}
-        onSelectTab={tabId => {
-          if (tabId === activeTab?.id) return;
-          triggerTick();
-          selectTab(tabId);
-        }}
-      />
-      {!!editable && visibleItems.length > 0 && (
-        <IconAction icon="checkbox-multiple-marked-outline" label="Select items"
-          disabled={removal.isPending} onPress={() => setSelected(new Set())}/>
-      )}
-      </View>
-      )}
+      ) : tabs.length > 0 || showSelectButton ? (
+        <View style={{alignItems: 'center', flexDirection: 'row', gap: 8, marginBottom: 14}}>
+          <ExternalListTabs
+            tabs={tabs}
+            activeTabId={activeTab?.id}
+            hasTrailingAction={showSelectButton}
+            onSelectTab={tabId => {
+              if (tabId === activeTab?.id) return;
+              triggerTick();
+              selectTab(tabId);
+            }}
+          />
+          {showSelectButton && (
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel="Select items"
+              disabled={removal.isPending}
+              onPress={() => setSelected(new Set())}
+              borderRadius={18}
+              focusScale={1.08}
+              focusBorderColor={focusBorderColor}
+              style={{
+                alignItems: 'center',
+                backgroundColor: colors.surfaceContainerHigh,
+                borderRadius: 18,
+                flexDirection: 'row',
+                gap: 6,
+                height: isTV ? 44 : 36,
+                justifyContent: 'center',
+                marginRight: isTV ? 48 : 6,
+                opacity: removal.isPending ? 0.4 : 1,
+                paddingHorizontal: isTV ? 14 : 0,
+                width: isTV ? undefined : 36,
+              }}>
+              <MaterialCommunityIcons
+                name="checkbox-multiple-marked-outline"
+                size={19}
+                color={colors.primary}
+              />
+              {isTV ? (
+                <AppText role="labelLargeEmphasized" style={{color: colors.primary}}>
+                  Select
+                </AppText>
+              ) : null}
+            </TVFocusable>
+          )}
+        </View>
+      ) : null}
 
       {isLoading && visibleItems.length === 0 ? (
         <View style={{alignItems: 'center', flex: 1, justifyContent: 'center', gap: 12}}>
@@ -417,7 +462,7 @@ const ExternalLibraryView = ({
             showsVerticalScrollIndicator={false}
           />
         )
-      ) : (
+      ) : isTV ? (
         <View style={{alignItems: 'center', marginTop: 64, paddingHorizontal: 24}}>
           <MaterialCommunityIcons
             name={searchTokens.length > 0 ? 'magnify-close' : 'playlist-remove'}
@@ -432,6 +477,40 @@ const ExternalLibraryView = ({
               : `${activeTab?.name || 'List'} is empty`}
           </AppText>
         </View>
+      ) : (
+        <ScrollView
+          style={{flex: 1}}
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: 'center',
+            paddingTop: 64,
+            paddingHorizontal: 24,
+            paddingBottom: 50 + floatingTabBarInset,
+          }}
+          refreshControl={
+            <RefreshControl
+              colors={[colors.primary]}
+              progressBackgroundColor={colors.surfaceContainer}
+              refreshing={isRefreshing}
+              onRefresh={() => {
+                refresh().catch(() => {});
+              }}
+            />
+          }
+          showsVerticalScrollIndicator={false}>
+          <MaterialCommunityIcons
+            name={searchTokens.length > 0 ? 'magnify-close' : 'playlist-remove'}
+            size={64}
+            color={colors.onSurfaceVariant}
+          />
+          <AppText
+            role="titleMedium"
+            style={{color: colors.onSurface, marginTop: 14, textAlign: 'center'}}>
+            {searchTokens.length > 0
+              ? `No matches for "${searchQuery.trim()}"`
+              : `${activeTab?.name || 'List'} is empty`}
+          </AppText>
+        </ScrollView>
       )}
 
       <ExternalTitleAttachModal

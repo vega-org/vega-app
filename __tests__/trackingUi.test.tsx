@@ -165,7 +165,7 @@ jest.mock('../src/lib/tracking/registry', () => ({
 import {aniList, myAnimeList} from '../src/lib/tracking/anime';
 import {combinedAnime, combinedSetting, setCombined, trackingChoices} from '../src/lib/tracking/combined';
 import {isLastEpisode} from '../src/lib/tracking/episode';
-import {OnlineListSections, SaveToOnlineList} from '../src/components/library/SaveToOnlineList';
+import {ListSectionHeader, OnlineListSections, SaveToOnlineList} from '../src/components/library/SaveToOnlineList';
 import {ManageOnlineLists} from '../src/components/library/ManageOnlineLists';
 import {customListsQuery, preloadCustomLists} from '../src/lib/tracking/customLists';
 import {TrackingAccount} from '../src/components/tracking/Account';
@@ -404,6 +404,42 @@ describe('tracking UI components', () => {
     await flush();
     await act(async () => findButton(tree!.root, 'Save to Weekend').props.onPress());
     expect(addToList).toHaveBeenCalledWith({id: matchOne.id, kind: 'series'}, '19');
+  });
+
+  it('styles the manage lists button to match the online list section header and opens manager', async () => {
+    const tracker = makeTracker({
+      customLists: async () => [{id: '19', name: 'Weekend'}],
+      changeList: jest.fn(async () => undefined),
+    });
+    const onManage = jest.fn();
+    await act(async () => {
+      tree = renderer.create(<QueryClientProvider client={client}>
+        <OnlineListSections trackers={[tracker]} onSelect={() => {}} onManage={onManage}/>
+      </QueryClientProvider>);
+    });
+    await flush();
+    const manageButton = findButton(tree!.root, 'Manage Trakt lists');
+    expect(manageButton.props.style).toMatchObject({
+      backgroundColor: '#333333',
+      borderRadius: 16,
+      height: 32,
+      width: 32,
+    });
+    expect(manageButton.findByType('MaterialIcon' as any).props).toMatchObject({
+      name: 'playlist-edit',
+      color: '#aabbcc',
+    });
+    await act(async () => manageButton.props.onPress());
+    expect(onManage).toHaveBeenCalledWith({tracker, account: 'alice'});
+  });
+
+  it('renders the square rounded Vega icon in the local library section header', async () => {
+    await act(async () => {
+      tree = renderer.create(<ListSectionHeader/>);
+    });
+    const icon = tree!.root.findByType(Image);
+    expect(icon.props.source).toEqual(require('../assets/vega-icon.png'));
+    expect(icon.props.style).toEqual({height: 18, width: 18, borderRadius: 4, overflow: 'hidden'});
   });
 
   it('creates a named remote list and requires confirmation before deletion', async () => {
