@@ -22,6 +22,7 @@ function fixture({draft = true, existing = true, latest = 'commit', missingAab =
     },
     repos: {
       listReleases() {}, listReleaseAssets() {},
+      compareCommits: async () => ({data: {status: 'ahead', files: [{filename: 'src/App.tsx'}]}}),
       createRelease: record('create'), updateRelease: record('update'),
       uploadReleaseAsset: record('upload'), deleteReleaseAsset: record('delete'),
     },
@@ -33,6 +34,15 @@ function fixture({draft = true, existing = true, latest = 'commit', missingAab =
   }};
   return {calls, args};
 }
+
+test('main pushes start both platforms while manual runs respect the platform choice', () => {
+  const workflow = yaml.parse(fs.readFileSync(path.join(__dirname, '../../.github/workflows/action-build.yml'), 'utf8'));
+  for (const [id, platform] of [['build', 'android'], ['build-ios', 'ios']]) {
+    assert.equal(workflow.jobs[id].if,
+      `github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == '${platform}' || inputs.platform == '')`);
+    assert.equal(workflow.jobs[id].needs, undefined);
+  }
+});
 
 test('main pushes cancel previous runs and use nightly signing for both TV variants', () => {
   const workflow = yaml.parse(fs.readFileSync(path.join(__dirname, '../../.github/workflows/action-build.yml'), 'utf8'));
