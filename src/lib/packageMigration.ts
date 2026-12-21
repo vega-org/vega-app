@@ -9,6 +9,7 @@ import {
   restoreBackup,
   type VegaBackup,
 } from './backup';
+import {DEFAULT_FEED_CATALOG_IDS} from './feed/feedDefaults';
 import {
   FEED_CATALOGS_KEY,
   FEED_DEFAULTS_SEEDED_KEY,
@@ -167,7 +168,13 @@ export const isMigrationConsumer = (): boolean => {
 const hasNonDefaultCollections = (collections?: LibraryCollection[]): boolean =>
   Boolean(collections?.some(collection => collection.id !== DEFAULT_COLLECTION_ID));
 
+// Feed initializes the built-in catalogs even on an untouched installation.
+const defaultCatalogIds = new Set<string>(DEFAULT_FEED_CATALOG_IDS);
+const hasFeedData = ({feed}: VegaBackup): boolean =>
+  Boolean(feed?.settings || feed?.catalogs.some(catalog => !defaultCatalogIds.has(catalog.id)));
+
 export const hasUserDataToMigrate = (backup: VegaBackup): boolean =>
+  hasFeedData(backup) ||
   Object.keys(backup.settings ?? {}).length > 0 ||
   (backup.library?.items?.length ?? 0) > 0 ||
   hasNonDefaultCollections(backup.library?.collections) ||
@@ -188,6 +195,7 @@ export const hasLocalUserData = (): boolean =>
 
 const getPopulatedMigrationLabels = (backup: VegaBackup): string[] => {
   const labels = [
+    hasFeedData(backup) && 'feed',
     Object.keys(backup.settings ?? {}).length > 0 && 'settings',
     ((backup.library?.items?.length ?? 0) > 0 ||
       hasNonDefaultCollections(backup.library?.collections)) &&
