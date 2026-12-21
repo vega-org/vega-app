@@ -232,12 +232,12 @@ const Tutorial = () => {
             marginBottom: 24,
             lineHeight: 24,
           }}>
-          Connect your cloud provider to play network streams, or play and
-          import local media.
+          Install a provider, connect your personal server (WebDAV, Plex,
+          NASA, Jellyfin), or import local media.
         </Text>
         <TutorialActionButton
           buttonRef={installButtonRef}
-          label="Install Cloud Providers"
+          label="Install Providers"
           icon="download"
           primary
           hasTVPreferredFocus

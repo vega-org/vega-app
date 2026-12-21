@@ -22,6 +22,7 @@ type ShowProgress = {
   next_episode?: {season: number; number: number};
 };
 type SyncResult = {not_found?: Record<string, unknown[]>};
+type PersonalList = {name: string; ids: {trakt: number}};
 
 const segment = (kind: Content['kind']) => kind === 'movie' ? 'movies' : 'shows';
 
@@ -99,11 +100,14 @@ async function identifiers(target: Target) {
   return {type, ids: {trakt: Number(target.id)}};
 }
 
-async function sync(endpoint: string, payload: object) {
-  const result = await api<SyncResult>('sync/' + endpoint, payload);
+function checkSyncResult(result: SyncResult) {
   if (Object.values(result.not_found ?? {}).some(items => items.length)) {
     throw new Error('Trakt could not match this title or episode.');
   }
+}
+
+async function sync(endpoint: string, payload: object) {
+  checkSyncResult(await api<SyncResult>('sync/' + endpoint, payload));
 }
 
 const setWatched: Tracker['setWatched'] = async (target, watched, batch, at) => {
@@ -137,6 +141,34 @@ export const trakt: Tracker = {
   name: 'Trakt',
   notice: 'Vega uses Trakt but is not endorsed or certified by Trakt.',
   credentials, account, connect, disconnect, lookup, progress, setWatched,
+  async customLists() {
+    const lists = await api<PersonalList[]>('users/me/lists');
+    return lists.map(list => ({id: String(list.ids.trakt), name: list.name}));
+  },
+  async changeList(change) {
+    const path = change.kind === 'create' ? 'users/me/lists'
+      : 'users/me/lists/' + encodeURIComponent(change.list.id);
+    if (change.kind === 'delete') {
+      await api(path, undefined, 'DELETE');
+      return;
+    }
+    const list = change.kind === 'create'
+      ? await api<PersonalList>(path, {name: change.name, privacy: 'private'})
+      : await api<PersonalList>(path, {name: change.name}, 'PUT');
+    return {id: String(list.ids.trakt), name: list.name};
+  },
+  async addToList(target, listId) {
+    const payload = {[segment(target.kind)]: [{ids: {trakt: Number(target.id)}}]};
+    if (listId !== undefined) {
+      const result = await api<SyncResult & {existing?: Record<string, number>}>(
+        'users/me/lists/' + encodeURIComponent(listId) + '/items', payload);
+      checkSyncResult(result);
+      if (result.existing?.[segment(target.kind)]) return 'existing';
+    } else {
+      await sync('watchlist', payload);
+    }
+    return 'saved';
+  },
   async search(query, kind, page) {
     const type = kind === 'movie' ? 'movie' : 'show';
     const results = await api<Result[]>('search/' + type + '?extended=full,images&limit=10&page=' +

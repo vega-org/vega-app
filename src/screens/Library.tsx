@@ -22,11 +22,16 @@ import ReactNativeHapticFeedback, {
 import type {WatchListStackParamList} from '../App';
 import MediaPosterCard from '../components/MediaPosterCard';
 import ExternalLibraryView from '../components/library/ExternalLibraryView';
+import ExternalTitleAttachModal from '../components/library/ExternalTitleAttachModal';
+import {useFeedTitleActions} from '../components/feed/useFeedTitleActions';
+import {libraryFeedItem} from '../lib/feed/feedTypes';
 import ImportExternalListDialog from '../components/library/ImportExternalListDialog';
 import LibraryCollectionDialog from '../components/library/LibraryCollectionDialog';
 import LibraryIcon from '../components/library/LibraryIcon';
 import LibrarySourcePickerModal from '../components/library/LibrarySourcePickerModal';
 import {TrackerLogo} from '../components/tracking/TrackerLogo';
+import {ManageOnlineLists} from '../components/library/ManageOnlineLists';
+import {IconAction} from '../components/tracking/Controls';
 import {
   librarySourceKey,
   type LibrarySourceSelection,
@@ -101,6 +106,7 @@ const Library = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<WatchListStackParamList>>();
   const queryClient = useQueryClient();
+  const {handleItemPress, modalProps} = useFeedTitleActions(navigation);
   const remoteWatchList = useWatchListStore(state => state.watchList);
   const localTitles = useLocalContentStore(state => state.titles);
   const watchList = useMemo(() => [...remoteWatchList, ...localTitles.filter(title => title.inLibrary !== false).map(localLibraryItem)], [remoteWatchList, localTitles]);
@@ -149,6 +155,7 @@ const Library = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [editor, setEditor] = useState<EditorState>({visible: false});
+  const [manageAccount, setManageAccount] = useState<string>();
   const [selectedLinks, setSelectedLinks] = useState<Set<string>>(new Set());
   const [isSelectionModeActive, setIsSelectionModeActive] = useState(false);
 
@@ -327,11 +334,7 @@ const Library = () => {
       triggerHaptic(HapticFeedbackTypes.effectTick);
       toggleSelected(item.link);
     } else {
-      navigation.navigate('Info', {
-        link: item.link,
-        provider: item.provider,
-        poster: item.poster,
-      });
+      handleItemPress(libraryFeedItem(item));
     }
   };
 
@@ -663,6 +666,7 @@ const Library = () => {
       : activeConnected?.name || activeImported?.name || 'Library';
 
   const selectLibrarySource = (next: LibrarySourceSelection) => {
+    setManageAccount(undefined);
     setSelectedLinks(new Set());
     setIsSelectionModeActive(false);
     setActiveSource(next);
@@ -875,6 +879,10 @@ const Library = () => {
                   }}>
                   <MaterialCommunityIcons name="sort" size={20} color={colors.primary} />
                 </TVFocusable>
+                {activeConnected?.changeList && (
+                  <IconAction icon="playlist-edit" label={'Manage ' + activeConnected.name + ' lists'}
+                    onPress={() => setManageAccount(activeConnected.account())}/>
+                )}
                 {activeSource.type === 'local' ? (
                   <>
                     <TVFocusable
@@ -1277,6 +1285,20 @@ const Library = () => {
         />
       )}
 
+      {manageAccount && activeConnected?.changeList && activeConnected.account() === manageAccount && (
+        <ManageOnlineLists tracker={activeConnected} account={manageAccount}
+          onClose={() => setManageAccount(undefined)}/>
+      )}
+      {modalProps.attachTarget && (
+        <ExternalTitleAttachModal
+          visible
+          item={modalProps.attachTarget}
+          currentAttachment={modalProps.attachAttachment}
+          onAttach={modalProps.onAttach}
+          onImportLocalFolder={modalProps.onImportLocalFolder}
+          onClose={modalProps.onCloseAttach}
+        />
+      )}
       {editor.visible && (
         <LibraryCollectionDialog
           visible={editor.visible}

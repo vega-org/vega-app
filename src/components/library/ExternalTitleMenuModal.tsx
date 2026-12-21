@@ -28,6 +28,7 @@ interface ExternalTitleMenuModalProps {
   onChangeSource: () => void;
   onOpenTitle: () => void;
   onSaveToLibrary: () => void;
+  allowUnlinkedSave?: boolean;
   onRemoveAttachment: () => void;
   onClose: () => void;
 }
@@ -114,6 +115,7 @@ const ExternalTitleMenuModal = ({
   onChangeSource,
   onOpenTitle,
   onSaveToLibrary,
+  allowUnlinkedSave,
   onRemoveAttachment,
   onClose,
 }: ExternalTitleMenuModalProps) => {
@@ -198,26 +200,26 @@ const ExternalTitleMenuModal = ({
             }}
           />
 
-          {attachment ? (
-            <>
-              <MenuButton
-                icon="open-in-new"
-                label="Open title"
-                onPress={() => {
-                  onClose();
-                  onOpenTitle();
-                }}
-              />
-              <MenuButton
-                icon="bookmark-plus-outline"
-                label="Save to Vega Library"
-                onPress={() => {
-                  onClose();
-                  onSaveToLibrary();
-                }}
-              />
-            </>
-          ) : null}
+          {attachment && (
+            <MenuButton
+              icon="open-in-new"
+              label="Open title"
+              onPress={() => {
+                onClose();
+                onOpenTitle();
+              }}
+            />
+          )}
+          {(attachment || allowUnlinkedSave) && (
+            <MenuButton
+              icon="bookmark-plus-outline"
+              label={allowUnlinkedSave ? 'Add to Library' : 'Save to Vega Library'}
+              onPress={() => {
+                onClose();
+                onSaveToLibrary();
+              }}
+            />
+          )}
 
           {item.url ? (
             <MenuButton

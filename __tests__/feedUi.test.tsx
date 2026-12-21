@@ -375,7 +375,7 @@ jest.mock('../src/components/Skeleton', () => 'SkeletonLoader');
 jest.mock('../src/components/navigation/FloatingTabBarInsetContext', () => ({
   useFloatingTabBarInset: () => 0,
 }));
-jest.mock('../src/components/library/LibraryCollectionDialog', () => () => null);
+jest.mock('../src/components/library/LibraryCollectionDialog', () => 'LibraryCollectionDialog');
 jest.mock('../src/lib/zustand/appDialogStore', () => ({
   showAppDialog: (...args: any[]) => mockShowAppDialog(...args),
 }));
@@ -420,6 +420,9 @@ import {externalItemKey} from '../src/lib/library/externalListTypes';
 import {__resetTrackingStorageForTests} from '../src/lib/tracking/storage';
 import useContentStore from '../src/lib/zustand/contentStore';
 import useExternalListStore from '../src/lib/zustand/externalListStore';
+import useWatchListStore from '../src/lib/zustand/watchListStore';
+import {watchListStorage} from '../src/lib/storage/WatchListStorage';
+import {libraryFeedItem} from '../src/lib/feed/feedTypes';
 import useFeedStore from '../src/lib/zustand/feedStore';
 import Feed from '../src/screens/feed/Feed';
 import FeedCatalog from '../src/screens/feed/FeedCatalog';
@@ -449,6 +452,7 @@ describe('Feed UI flows', () => {
     __resetTrackingStorageForTests();
     useFeedStore.getState().reloadFromStorage();
     useExternalListStore.getState().reloadFromStorage();
+    useWatchListStore.setState({watchList: [], collections: watchListStorage.getCollections()});
     useContentStore.setState({
       provider: {
         value: 'cinema',
@@ -564,6 +568,25 @@ describe('Feed UI flows', () => {
           n.props.accessibilityLabel !== 'Open Trending This Week',
       );
     expect(duneCard).toBeDefined();
+    const picker = () => tree!.root.findByType('LibraryCollectionDialog' as any).props;
+    const addToLibrary = () => tree!.root.findAllByProps({accessibilityLabel: 'Add to Library'})[0].props.onPress();
+    const unlinkedCard = tree!.root.findAll(node =>
+      typeof node.props.onLongPress === 'function' && textOf(node).includes('Dune'))[0];
+    await act(async () => unlinkedCard.props.onLongPress());
+    await act(async () => addToLibrary());
+    expect(picker().visible).toBe(true);
+    expect(picker().item).toMatchObject({title: 'Dune', externalItem: {key: duneKey}});
+    expect(picker().content).toMatchObject({title: 'Dune', kind: 'movie', tmdbId: 438631});
+    const weekend = useWatchListStore.getState().createCollection({name: 'Weekend', icon: 'popcorn'});
+    await act(async () => useWatchListStore.getState().setItemCollections(picker().item, [weekend.id]));
+    expect(useExternalListStore.getState().attachments[duneKey]).toBeUndefined();
+    const saved = watchListStorage.getWatchList();
+    expect(saved).toHaveLength(1);
+    expect(libraryFeedItem(saved[0])).toMatchObject({kind: 'external', item: {key: duneKey}});
+    await act(async () => useWatchListStore.getState().addItem({
+      title: 'Dune', link: 'https://cinema.test/dune', provider: 'cinema', poster: '',
+    }));
+    await act(async () => picker().onClose());
     await act(async () => {
       duneCard!.props.onPress();
     });
@@ -588,6 +611,9 @@ describe('Feed UI flows', () => {
       provider: 'cinema',
       link: 'https://cinema.test/dune',
     });
+    expect(watchListStorage.getWatchList()).toEqual([
+      expect.objectContaining({link: 'https://cinema.test/dune', collections: ['watchlist', weekend.id]}),
+    ]);
     expect(mockNavigate).toHaveBeenCalledWith(
       'Info',
       expect.objectContaining({
@@ -637,7 +663,7 @@ describe('Feed UI flows', () => {
       tree!.root.findAllByProps({accessibilityLabel: 'Change linked source'}).length,
     ).toBeGreaterThan(0);
     expect(
-      tree!.root.findAllByProps({accessibilityLabel: 'Save to Vega Library'}).length,
+      tree!.root.findAllByProps({accessibilityLabel: 'Add to Library'}).length,
     ).toBeGreaterThan(0);
     expect(
       tree!.root.findAllByProps({accessibilityLabel: 'Open on TMDB'}).length,
@@ -647,6 +673,9 @@ describe('Feed UI flows', () => {
     ).toBeGreaterThan(0);
 
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Share title'})).toHaveLength(0);
+    await act(async () => addToLibrary());
+    expect(picker().item).toMatchObject({provider: 'cinema', link: 'https://cinema.test/dune'});
+    expect(picker().content).toMatchObject({tmdbId: 438631, provider: 'cinema'});
   });
 
   it('supports Add Catalog logo-only tabs, custom filters/rename, Manage Feed actions, and FeedCatalog pagination', async () => {

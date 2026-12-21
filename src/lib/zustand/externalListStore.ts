@@ -1,4 +1,5 @@
 import {create} from 'zustand';
+import useWatchListStore from './watchListStore';
 import {
   mainStorage,
   registerStorageClearHook,
@@ -122,11 +123,13 @@ const useExternalListStore = create<ExternalListStore>()((set, get) => ({
       attachedAt: Date.now(),
     };
     const next = {...get().attachments};
-    for (const key of new Set([itemKey, ...aliasKeys])) {
+    const keys = new Set([itemKey, ...aliasKeys]);
+    for (const key of keys) {
       if (key) next[key] = record;
     }
     mainStorage?.setObject?.(EXTERNAL_ATTACHMENTS_KEY, next);
     set({attachments: next});
+    useWatchListStore.getState().linkSavedTitles(keys, record);
   },
 
   detachItem: (itemKey, aliasKeys = []) => {

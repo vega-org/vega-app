@@ -83,7 +83,7 @@ import {Button as TrackingButton, Panel} from '../../components/tracking/Control
 import {mappedAnime, resolveAnimeImdb} from '../../lib/tracking/mappings';
 import {visibleFor} from '../../lib/tracking/storage';
 import {TrackerLogo} from '../../components/tracking/TrackerLogo';
-import {trackers} from '../../lib/tracking/registry';
+import {libraryDestinations, trackers} from '../../lib/tracking/registry';
 import {connectedOrAll, trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
 import type {Content} from '../../lib/tracking/types';
 import {isAdultProvider} from '../../lib/providers/adultProvider';
@@ -373,44 +373,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     setIsAtTop(offsetY <= 0);
   }, [iosPhone, statusUnderlap]);
 
-  const toggleLibrary = useCallback(() => {
-    if (settingsStorage.isHapticFeedbackEnabled()) {
-      ReactNativeHapticFeedback.trigger('effectClick', {
-        enableVibrateFallback: true,
-        ignoreAndroidSystemSettings: false,
-      });
-    }
-    // With one category, save to it or remove directly. With none or several,
-    // ask where to save.
-    if (localTitle || !onlyCollectionId) {
-      setCollectionPickerVisible(true);
-      return;
-    }
-    if (inLibrary) {
-      removeItem(route.params.link);
-      return;
-    }
-    setItemCollections(
-      {
-        title: displayTitle,
-        poster: posterImage,
-        link: route.params.link,
-        provider: providerValue,
-      },
-      [onlyCollectionId],
-    );
-  }, [
-    displayTitle,
-    localTitle,
-    inLibrary,
-    onlyCollectionId,
-    posterImage,
-    providerValue,
-    removeItem,
-    route.params.link,
-    setItemCollections,
-  ]);
-
   const handleActiveSeasonChange = useCallback(
     (_season: Link, index: number, episodes: EpisodeLink[]) => {
       setActiveSeasonIndex(index);
@@ -500,6 +462,43 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     }
     return originalTrackingContent;
   }, [originalTrackingContent, trackingRevision]);
+  const toggleLibrary = useCallback(() => {
+    if (settingsStorage.isHapticFeedbackEnabled()) {
+      ReactNativeHapticFeedback.trigger('effectClick', {
+        enableVibrateFallback: true,
+        ignoreAndroidSystemSettings: false,
+      });
+    }
+    if (localTitle || !onlyCollectionId || libraryDestinations(trackingContent).length) {
+      setCollectionPickerVisible(true);
+      return;
+    }
+    if (inLibrary) {
+      removeItem(route.params.link);
+      return;
+    }
+    setItemCollections(
+      {
+        title: displayTitle,
+        poster: posterImage,
+        link: route.params.link,
+        provider: providerValue,
+      },
+      [onlyCollectionId],
+    );
+  }, [
+    displayTitle,
+    localTitle,
+    inLibrary,
+    onlyCollectionId,
+    trackingContent,
+    posterImage,
+    providerValue,
+    removeItem,
+    route.params.link,
+    setItemCollections,
+  ]);
+
   const visibleTrackers = trackingChoices(connectedOrAll(trackers.filter(t => trackingContent && visibleFor(t, trackingContent))));
   const isTracked = useMemo(
     () =>
@@ -877,6 +876,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           {collectionPickerVisible && (
             <LibraryCollectionDialog
               visible={collectionPickerVisible}
+              content={trackingContent}
               onClose={() => setCollectionPickerVisible(false)}
               item={{
                 title: displayTitle,

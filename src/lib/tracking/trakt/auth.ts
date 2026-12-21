@@ -100,7 +100,7 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-async function send<T>(path: string, body?: object, token?: string, signal?: AbortSignal): Promise<T> {
+async function send<T>(path: string, body?: object, token?: string, signal?: AbortSignal, method?: 'PUT' | 'DELETE'): Promise<T> {
   const creds = getCredentials();
   if (!creds) {
     throw new Error('This build needs a Trakt client ID to connect.');
@@ -113,7 +113,7 @@ async function send<T>(path: string, body?: object, token?: string, signal?: Abo
   try {
     const baseUrl = path.startsWith('oauth/') ? 'https://auth.trakt.tv/' : 'https://api.trakt.tv/';
     const response = await fetch(baseUrl + path, {
-      method: body ? 'POST' : 'GET',
+      method: method ?? (body ? 'POST' : 'GET'),
       headers: {
         'Content-Type': 'application/json',
         'trakt-api-key': creds.clientId,
@@ -166,18 +166,18 @@ export function publicApi<T>(path: string): Promise<T> {
   return send<T>(path);
 }
 
-export async function api<T>(path: string, body?: object): Promise<T> {
+export async function api<T>(path: string, body?: object, method?: 'PUT' | 'DELETE'): Promise<T> {
   let auth = session();
   if (!auth) throw new TraktError(401);
   if (Date.now() / 1000 + 60 >= auth.created_at + auth.expires_in) auth = await refresh(auth);
   try {
-    return await send<T>(path, body, auth.access_token);
+    return await send<T>(path, body, auth.access_token, undefined, method);
   } catch (error) {
     if (!(error instanceof TraktError) || error.status !== 401) throw error;
     const latest = session();
     if (!latest || latest.username !== auth.username) throw error;
     const next = latest === auth ? await refresh(auth) : latest;
-    return send<T>(path, body, next.access_token);
+    return send<T>(path, body, next.access_token, undefined, method);
   }
 }
 

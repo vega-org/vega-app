@@ -64,8 +64,17 @@ export type TrackerCredentials = {
   helpUrl?: string;
 };
 
+export type OnlineList = {id: string; name: string};
+export type ListChange =
+  | {kind: 'create'; name: string}
+  | {kind: 'rename'; list: OnlineList; name: string}
+  | {kind: 'delete'; list: OnlineList};
+
 export interface Tracker {
   animeList?: boolean;
+  customLists?(): Promise<OnlineList[]>;
+  changeList?(change: ListChange): Promise<OnlineList | undefined>;
+  addToList?(target: Target, listId?: string): Promise<'saved' | 'existing'>;
   setStatus?(target: Target, status: ListStatus): Promise<void>;
   cumulative?: boolean;
   wholeRatings?: boolean;

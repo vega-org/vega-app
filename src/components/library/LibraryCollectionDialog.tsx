@@ -32,7 +32,13 @@ import {TVFocusable, TVFocusGuide} from '../tv';
 import AppText from '../ui/Text';
 import LibraryIcon from './LibraryIcon';
 
+import type {Content} from '../../lib/tracking/types';
+import {libraryDestinations} from '../../lib/tracking/registry';
+import {ListSectionHeader, OnlineListSections, SaveToOnlineList, type ListSelection} from './SaveToOnlineList';
+import {ManageOnlineLists} from './ManageOnlineLists';
+
 interface LibraryCollectionDialogProps {
+  content?: Content;
   visible: boolean;
   onClose: () => void;
   /** Title to save. Opens the category picker for it. */
@@ -57,6 +63,7 @@ const LibraryCollectionDialog = ({
   visible,
   onClose,
   item,
+  content,
   collection,
   onSaved,
 }: LibraryCollectionDialogProps) => {
@@ -74,6 +81,8 @@ const LibraryCollectionDialog = ({
   const deleteCollection = useWatchListStore(state => state.deleteCollection);
 
   const [view, setView] = useState<View_>(item ? 'pick' : 'edit');
+  const [destination, setDestination] = useState<ListSelection>();
+  const [manager, setManager] = useState<ListSelection>();
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('popcorn');
   const [color, setColor] = useState<string | undefined>(undefined);
@@ -87,12 +96,14 @@ const LibraryCollectionDialog = ({
 
   // Reset only when the dialog opens or its target changes. Parents build
   // `item` inline, so a new object each render must not reset the form.
-  const itemLink = item?.link;
+  const itemLink = item?.link ?? content?.link;
   const collectionId = collection?.id;
   useEffect(() => {
     if (!visible) {
       return;
     }
+    setDestination(undefined);
+    setManager(undefined);
     setView(item ? 'pick' : 'edit');
     setName(collection?.name || '');
     setIcon(collection?.icon || 'popcorn');
@@ -312,11 +323,12 @@ const LibraryCollectionDialog = ({
     const rows = collections;
     return (
       <>
-        {renderHeader('Save to library', item?.title)}
+        {renderHeader('Save to library', item?.title ?? content?.title)}
         <ScrollView
           style={{flexGrow: 0, maxHeight: maxDialogHeight - 200}}
           contentContainerStyle={{gap: 8}}
           showsVerticalScrollIndicator={false}>
+          <ListSectionHeader/>
           {rows.map((row, index) => {
             const checked = selectedIds.includes(row.id);
             return (
@@ -410,6 +422,8 @@ const LibraryCollectionDialog = ({
               New category
             </AppText>
           </TVFocusable>
+          {visible && <OnlineListSections trackers={libraryDestinations(content)}
+            onSelect={setDestination} onManage={setManager}/>}
         </ScrollView>
         <View style={{flexDirection: 'row', marginTop: 16}}>
           {renderButton({label: 'Done', onPress: onClose, primary: true})}
@@ -669,6 +683,17 @@ const LibraryCollectionDialog = ({
     );
   };
 
+  if (visible && content && manager) {
+    return <ManageOnlineLists {...manager} onClose={() => setManager(undefined)}
+      onCreated={list => {
+        setDestination({...manager, list});
+        setManager(undefined);
+      }}/>;
+  }
+  if (visible && content && destination) {
+    return <SaveToOnlineList key={destination.tracker.id + content.link}
+      {...destination} content={content} onClose={() => setDestination(undefined)} />;
+  }
   return (
     <Modal
       visible={visible}

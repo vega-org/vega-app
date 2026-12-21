@@ -19,6 +19,7 @@ import {
 } from '../../lib/discord/discordPresence';
 import {MappingSettings} from '../../components/tracking/MappingSettings';
 import {TrackingAccount} from '../../components/tracking/Account';
+import {LibraryListSettings} from '../../components/tracking/LibraryListSettings';
 import {trackers} from '../../lib/tracking/registry';
 import {settingsStorage} from '../../lib/storage';
 import {isTV} from '../../lib/tv';
@@ -136,6 +137,7 @@ export default function DiscordPresence({navigation}: Props) {
             description="Show a short message when Vega updates a list automatically, without a dialog. Applies to all lists."
             value={updateToast} onValueChange={value => write('auto-update-toast', value)}/>
         </SettingsSection>}
+        <LibraryListSettings trackers={trackers}/>
         {trackers.map(tracker => <TrackingAccount key={tracker.id} tracker={tracker}
           hideAnimeOnly={combined === true && (animeServices as readonly Tracker[]).includes(tracker)}/>)}
         {isDiscordPresenceSupported() && <SettingsSection title="Discord Rich Presence">

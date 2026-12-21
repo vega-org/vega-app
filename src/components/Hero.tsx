@@ -49,6 +49,8 @@ import useAmbientArtworkStore from '../lib/zustand/ambientArtworkStore';
 import useHeroStore from '../lib/zustand/herostore';
 import useWatchListStore, {type WatchList} from '../lib/zustand/watchListStore';
 import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesStore';
+import {libraryDestinations} from '../lib/tracking/registry';
+import type {Content} from '../lib/tracking/types';
 import LibraryCollectionDialog from './library/LibraryCollectionDialog';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {isLightHex, mixHex} from '../theme/seeds';
@@ -269,7 +271,7 @@ const Hero = memo(
     const insets = useSafeAreaInsets();
     const [logoFailed, setLogoFailed] = useState(false);
     const [searchActive, setSearchActive] = useState(false);
-    const [libraryItem, setLibraryItem] = useState<WatchList | null>(null);
+    const [libraryItem, setLibraryItem] = useState<{item: WatchList; content: Content} | null>(null);
     const [searchButtonColor, setSearchButtonColor] = useState('#FFFFFF');
     const [loadedImageUri, setLoadedImageUri] = useState('');
     const [failedImageUri, setFailedImageUri] = useState('');
@@ -522,8 +524,15 @@ const Hero = memo(
       };
       const {collections, removeItem, setItemCollections} =
         useWatchListStore.getState();
-      if (collections.length !== 1) {
-        setLibraryItem(item);
+      const content: Content = {
+        ...item,
+        kind: heroData?.type === 'movie' ? 'movie' : 'series',
+        imdbId: heroData?.imdbId,
+        tmdbId: heroData?.tmdbId,
+        isAnime: heroData?.isAnime,
+      };
+      if (collections.length !== 1 || libraryDestinations(content).length) {
+        setLibraryItem({item, content});
       } else if (inLibrary) {
         removeItem(item.link);
       } else {
@@ -1201,7 +1210,8 @@ const Hero = memo(
           {libraryItem && (
             <LibraryCollectionDialog
               visible
-              item={libraryItem}
+              item={libraryItem.item}
+              content={libraryItem.content}
               onClose={() => setLibraryItem(null)}
             />
           )}

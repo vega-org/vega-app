@@ -38,7 +38,8 @@ import {enableFreeze, enableScreens} from 'react-native-screens';
 import {Toast} from './platform/feedback';
 import {combinedSetting} from './lib/tracking/combined';
 import {onWatchedUpdateFailure} from './lib/tracking/queue';
-import {retryTracking} from './lib/tracking/registry';
+import {retryTracking, trackers} from './lib/tracking/registry';
+import {preloadCustomLists} from './lib/tracking/customLists';
 import {M3ThemeProvider, useM3Colors, useM3HostTheme} from './theme/M3ThemeProvider';
 import {AppState, Linking, LogBox, Platform, useWindowDimensions, View} from 'react-native';
 import {vegaCastService} from './lib/remote/vegaCastService';
@@ -1071,12 +1072,14 @@ const App = () => {
   // One AppState listener and one timer. They were registered twice, so every
   // foreground, background and 30 s tick ran the sync twice.
   useEffect(() => {
+    preloadCustomLists(queryClient, trackers);
     if (AppState.currentState === 'active') {
       retryTracking();
       void setExploringPresence();
     }
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') {
+        preloadCustomLists(queryClient, trackers);
         retryTracking();
         void setExploringPresence();
         endUIInteraction('app-background');

@@ -1,4 +1,5 @@
 import {mainStorage} from './StorageService';
+import type {ExternalListRouteContext} from '../library/externalListTypes';
 
 /**
  * Storage keys for the library (saved titles and their categories)
@@ -21,6 +22,8 @@ export const DEFAULT_COLLECTION_ID = 'watchlist';
  * Interface for watchlist item
  */
 export interface WatchListItem {
+  /** Catalog metadata for a title saved before a playback source was selected. */
+  externalItem?: ExternalListRouteContext;
   title: string;
   poster: string;
   link: string;
@@ -85,6 +88,11 @@ export class WatchListStorage {
       .map(item => ({...item, poster: item.poster || ''}) as WatchListItem);
   }
 
+  saveWatchList(items: WatchListItem[]): WatchListItem[] {
+    mainStorage.setArray(WatchListKeys.WATCH_LIST, items);
+    return items;
+  }
+
   /**
    * Add an item to the watchlist
    */
@@ -111,10 +119,7 @@ export class WatchListStorage {
       updatedAt: Date.now(),
     });
 
-    // Save the updated watchlist
-    mainStorage.setArray(WatchListKeys.WATCH_LIST, newWatchList);
-
-    return newWatchList;
+    return this.saveWatchList(newWatchList);
   }
 
   /**

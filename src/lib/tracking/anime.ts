@@ -66,6 +66,26 @@ export async function getAnimeAccessToken(id: Service): Promise<string> {
   return access();
 }
 
+type AniListSettings = {Viewer: {mediaListOptions: {animeList: {customLists: string[] | null}}}};
+const customListSettings = 'Viewer{mediaListOptions{animeList{customLists}}}';
+
+async function addToAniListCustomList(mediaId: number, name: string, token: string) {
+  type Membership = {id: number; customLists: Record<string, boolean> | null};
+  const {Viewer, Media} = await graphql<AniListSettings & {Media: {mediaListEntry: Membership | null}}>(
+    token, `query($id:Int!){${customListSettings} Media(id:$id,type:ANIME){mediaListEntry{id customLists}}}`,
+    {id: mediaId});
+  if (!Viewer.mediaListOptions.animeList.customLists?.includes(name)) {
+    throw new Error('This AniList list was renamed or deleted. Reopen the picker.');
+  }
+  const entry = Media.mediaListEntry;
+  const memberships = Object.entries(entry?.customLists ?? {}).filter(([, active]) => active).map(([key]) => key);
+  if (memberships.includes(name)) return 'existing';
+  await graphql(token, `mutation($id:Int!,$lists:[String!]!,$status:MediaListStatus){
+    SaveMediaListEntry(mediaId:$id,customLists:$lists,status:$status){id}}`,
+    {id: mediaId, lists: [...memberships, name], ...(entry ? {} : {status: 'PLANNING'})});
+  return 'saved';
+}
+
 function animeTracker(id: Service): Tracker {
   const ani = id === 'anilist';
   const auth = animeAuth(id, async token => ani
@@ -105,6 +125,46 @@ function animeTracker(id: Service): Tracker {
 
   return {
     animeList: true,
+    changeList: ani ? async change => {
+      const token = await auth.access();
+      if (change.kind === 'rename') throw new Error('AniList does not support renaming here.');
+      if (change.kind === 'delete') {
+        const result = await graphql<{DeleteCustomList: {deleted: boolean}}>(token,
+          'mutation($name:String!){DeleteCustomList(customList:$name,type:ANIME){deleted}}',
+          {name: change.list.id});
+        if (!result.DeleteCustomList?.deleted) throw new Error('AniList could not delete this list.');
+        return;
+      }
+      // UpdateUser replaces the entire custom list array. Read it fresh before appending.
+      const {Viewer} = await graphql<AniListSettings>(token, '{' + customListSettings + '}');
+      const names = Viewer.mediaListOptions.animeList.customLists ?? [];
+      if (names.some(name => name.toLowerCase() === change.name.toLowerCase())) {
+        throw new Error('A list with this name already exists.');
+      }
+      const result = await graphql<{UpdateUser: AniListSettings['Viewer']}>(token,
+        `mutation($names:[String!]!){
+          UpdateUser(animeListOptions:{customLists:$names}){mediaListOptions{animeList{customLists}}}}`,
+        {names: [...names, change.name]});
+      if (!result.UpdateUser.mediaListOptions.animeList.customLists?.includes(change.name)) {
+        throw new Error('AniList could not create this list.');
+      }
+      return {id: change.name, name: change.name};
+    } : undefined,
+    customLists: ani ? async () => {
+      const {Viewer} = await graphql<AniListSettings>(await auth.access(), '{' + customListSettings + '}');
+      return (Viewer.mediaListOptions.animeList.customLists ?? []).map(name => ({id: name, name}));
+    } : undefined,
+    async addToList(target, listId) {
+      const token = await auth.access();
+      if (listId !== undefined) {
+        if (!ani) throw new Error('MyAnimeList does not support custom lists.');
+        return addToAniListCustomList(Number(target.id), listId, token);
+      }
+      const entry = await details(target.id, token);
+      if (entry.listStatus) return 'existing';
+      await update(target.id, token, 'Plan to watch');
+      return 'saved';
+    },
     async setStatus(target, status) {
       const token = await auth.access();
       const total = status === 'Completed' ? (await details(target.id, token)).total : undefined;

@@ -29,6 +29,7 @@ import {
   TraktPresetKind,
   FeedCatalogFilters,
   FeedCatalogPage,
+  libraryFeedItem,
   FeedItem,
 } from './feedTypes';
 import {fetchProviderCatalogPage} from './providerFeedApi';
@@ -234,14 +235,7 @@ export function getLibraryLocalFeedItems(collectionId: string): FeedItem[] {
     collectionId === '__all__'
       ? all
       : all.filter(item => getItemCollectionIds(item, existingIds).includes(collectionId));
-  return [...filtered].reverse().map(item => ({
-    kind: 'library',
-    key: `library:${item.provider}:${item.link}`,
-    title: item.title,
-    poster: item.poster || undefined,
-    link: item.link,
-    provider: item.provider,
-  }));
+  return [...filtered].reverse().map(libraryFeedItem);
 }
 
 export function getFeedCatalogAccountScope(catalog: FeedCatalog): string {

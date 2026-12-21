@@ -26,7 +26,7 @@ jest.mock('react-native-mmkv-storage', () => ({
     }
     initialize() {
       return {
-        getString: (key: string) => mockStore.get(key),
+        getString: (key: string) => mockStore?.get(key),
         setString: (key: string, value: string) => {
           mockStore.set(key, value);
         },
@@ -165,7 +165,12 @@ jest.mock('../src/lib/tracking/registry', () => ({
 import {aniList, myAnimeList} from '../src/lib/tracking/anime';
 import {combinedAnime, combinedSetting, setCombined, trackingChoices} from '../src/lib/tracking/combined';
 import {isLastEpisode} from '../src/lib/tracking/episode';
+import {OnlineListSections, SaveToOnlineList} from '../src/components/library/SaveToOnlineList';
+import {ManageOnlineLists} from '../src/components/library/ManageOnlineLists';
+import {customListsQuery, preloadCustomLists} from '../src/lib/tracking/customLists';
 import {TrackingAccount} from '../src/components/tracking/Account';
+import {LibraryListSettings} from '../src/components/tracking/LibraryListSettings';
+import {showService} from '../src/lib/tracking/listVisibility';
 import {TrackerLogo} from '../src/components/tracking/TrackerLogo';
 import {TrackingDialog} from '../src/components/tracking/TrackingDialog';
 import {usePlaybackTracking} from '../src/components/tracking/usePlaybackTracking';
@@ -335,6 +340,139 @@ describe('tracking UI components', () => {
     }
     client.clear();
     jest.useRealTimers();
+  });
+
+  it('shows connected list settings only and remembers hidden destinations per account', async () => {
+    let account: string | undefined;
+    const tracker = makeTracker({account: () => account, addToList: async () => 'saved',
+      customLists: async () => [{id: '19', name: 'Weekend'}]});
+    const settings = <QueryClientProvider client={client}>
+      <LibraryListSettings trackers={[tracker]}/>
+    </QueryClientProvider>;
+    const toggle = async (label: string) => {
+      await act(async () => findButton(tree!.root, label).props.onPress());
+    };
+    await act(async () => { tree = renderer.create(settings); });
+    expect(textValues(tree!.root)).not.toContain('Add to Library');
+    await act(async () => { account = 'alice'; write('session', account); });
+    await flush();
+    await toggle('Weekend');
+    await toggle('Trakt');
+    expect(showService(tracker, 'alice')).toBe(false);
+    expect(showService(tracker, 'bob')).toBe(true);
+    await toggle('Trakt');
+    await toggle('Show online lists');
+    expect(showService(tracker, 'alice')).toBe(false);
+    expect(findButtons(tree!.root, 'Trakt')).toHaveLength(0);
+    await toggle('Show online lists');
+    expect(showService(tracker, 'alice')).toBe(true);
+    await act(async () => tree!.update(<QueryClientProvider client={client}>
+      <OnlineListSections trackers={[tracker]} onSelect={jest.fn()}/>
+    </QueryClientProvider>));
+    expect(findButtons(tree!.root, 'Trakt · Weekend')).toHaveLength(0);
+    expect(findButton(tree!.root, 'Trakt · Watchlist')).toBeDefined();
+    await act(async () => tree!.update(settings));
+    await toggle('Watchlist');
+    await act(async () => tree!.update(<QueryClientProvider client={client}>
+      <OnlineListSections trackers={[tracker]} onSelect={jest.fn()}/>
+    </QueryClientProvider>));
+    expect(tree!.root.findAllByType(TrackerLogo)).toHaveLength(0);
+    await act(async () => tree!.update(settings));
+    await act(async () => { account = undefined; write('session', account); });
+    expect(textValues(tree!.root)).not.toContain('Add to Library');
+  });
+
+  it('shows custom lists beside the watchlist and saves to the chosen list', async () => {
+    const list = {id: '19', name: 'Weekend'};
+    const addToList = jest.fn<NonNullable<Tracker['addToList']>>().mockResolvedValue('saved');
+    const tracker = makeTracker({customLists: async () => [list], addToList});
+    const select = jest.fn();
+    await act(async () => {
+      tree = renderer.create(<QueryClientProvider client={client}>
+        <OnlineListSections trackers={[tracker]} onSelect={select}/>
+      </QueryClientProvider>);
+    });
+    await flush();
+    expect(textValues(tree!.root)).toEqual(expect.arrayContaining(['Trakt', 'Watchlist', 'Weekend']));
+    expect(tree!.root.findAllByType(TrackerLogo)).toHaveLength(1);
+    expect(findButton(tree!.root, 'Trakt · Watchlist')).toBeDefined();
+    await act(async () => findButton(tree!.root, 'Trakt · Weekend').props.onPress());
+    expect(select).toHaveBeenCalledWith({tracker, account: 'alice', list});
+    await act(async () => tree!.update(<QueryClientProvider client={client}>
+      <SaveToOnlineList tracker={tracker} account="alice" list={list} content={showContent} onClose={() => {}}/>
+    </QueryClientProvider>));
+    await flush();
+    await act(async () => findButton(tree!.root, 'Save to Weekend').props.onPress());
+    expect(addToList).toHaveBeenCalledWith({id: matchOne.id, kind: 'series'}, '19');
+  });
+
+  it('creates a named remote list and requires confirmation before deletion', async () => {
+    const list = {id: '19', name: 'Weekend'};
+    const changeList = jest.fn<NonNullable<Tracker['changeList']>>().mockResolvedValueOnce(list);
+    const tracker = makeTracker({customLists: async () => changeList.mock.calls.length === 1 ? [list] : [], changeList});
+    const onCreated = jest.fn();
+    await act(async () => {
+      tree = renderer.create(<QueryClientProvider client={client}>
+        <ManageOnlineLists tracker={tracker} account="alice" onClose={() => {}} onCreated={onCreated}/>
+      </QueryClientProvider>);
+    });
+    await flush();
+    await act(async () => findButton(tree!.root, 'New list').props.onPress());
+    await act(async () => findField(tree!.root, 'List name').props.onChangeText(' Weekend '));
+    await act(async () => findButton(tree!.root, 'Create').props.onPress());
+    await flush();
+    expect(onCreated).toHaveBeenCalledWith(list);
+    expect(changeList).toHaveBeenCalledWith({kind: 'create', name: 'Weekend'});
+    await act(async () => findButton(tree!.root, 'Weekend').props.onPress());
+    await act(async () => findButton(tree!.root, 'Delete list').props.onPress());
+    expect(changeList).toHaveBeenCalledTimes(1);
+    await act(async () => findButton(tree!.root, 'Confirm delete').props.onPress());
+    await flush();
+    expect(changeList).toHaveBeenLastCalledWith({kind: 'delete', list});
+    expect(findButtons(tree!.root, 'Weekend')).toHaveLength(0);
+  });
+
+  it('preloads lists and restores them in a fresh query client for the same account', async () => {
+    const lists = [{id: '19', name: 'Weekend'}];
+    const customLists = jest.fn(async () => lists);
+    const tracker = makeTracker({customLists});
+    const startup = makeClient();
+    preloadCustomLists(startup, [tracker]);
+    const options = customListsQuery(tracker, 'alice');
+    await expect(startup.fetchQuery(options)).resolves.toEqual(lists);
+    startup.clear();
+    expect(customListsQuery(tracker, 'bob').initialData).toBeUndefined();
+
+    await act(async () => {
+      tree = renderer.create(<QueryClientProvider client={client}>
+        <OnlineListSections trackers={[tracker]} onSelect={() => {}}/>
+      </QueryClientProvider>);
+    });
+    expect(findButton(tree!.root, 'Trakt · Weekend')).toBeDefined();
+    expect(textValues(tree!.root)).not.toContain('Loading custom lists…');
+    expect(customLists).toHaveBeenCalledTimes(1);
+  });
+
+  it('confirms the selected online title and can retry a failed save', async () => {
+    const addToList = jest.fn<NonNullable<Tracker['addToList']>>()
+      .mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce('saved');
+    const tracker = makeTracker({lookup: async () => undefined, addToList});
+    await act(async () => {
+      tree = renderer.create(<QueryClientProvider client={client}>
+        <SaveToOnlineList tracker={tracker} account="alice" content={showContent} onClose={() => {}}/>
+      </QueryClientProvider>);
+    });
+    await flush();
+    await flush();
+    await act(async () => findButton(tree!.root, matchTwo.title).props.onPress());
+    expect(addToList).not.toHaveBeenCalled();
+    await act(async () => findButton(tree!.root, 'Save to Watchlist').props.onPress());
+    await flush();
+    expect(textValues(tree!.root)).toContain('Offline');
+    await act(async () => findButton(tree!.root, 'Save to Watchlist').props.onPress());
+    await flush();
+    expect(addToList).toHaveBeenLastCalledWith({kind: 'series', id: matchTwo.id}, undefined);
+    expect(findButton(tree!.root, 'Done')).toBeDefined();
   });
 
   it('TrackingAccount prompts for custom credentials when unconfigured, starts device login, toggles auto, and disconnects', async () => {

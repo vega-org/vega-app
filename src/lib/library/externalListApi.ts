@@ -504,6 +504,35 @@ function mapTraktError(error: unknown, notFoundMessage: string, privateMessage: 
   return error instanceof Error ? error : new Error(String(error));
 }
 
+export function traktRemovalPath(tab: ExternalListTab): string | undefined {
+  if (tab.id === 'watchlist' || tab.id === 'favorites') return 'sync/' + tab.id + '/remove';
+  if (tab.lazyLoader?.kind === 'trakt-my-list' && tab.lazyLoader.listId) {
+    return 'users/me/lists/' + encodeURIComponent(tab.lazyLoader.listId) + '/items/remove';
+  }
+}
+
+export async function removeTraktItems(account: string, tab: ExternalListTab, items: ExternalListItem[]) {
+  const path = traktRemovalPath(tab);
+  if (!path || !account || trakt.account() !== account) {
+    throw new Error('Reopen your Trakt list and try again.');
+  }
+  const movies: {ids: {trakt: number}}[] = [];
+  const shows: typeof movies = [];
+  for (const item of items) {
+    const id = Number(item.remoteId);
+    if (item.service !== 'trakt' || !Number.isSafeInteger(id) || id <= 0) {
+      throw new Error('A selected title has no valid Trakt ID.');
+    }
+    const group = item.kind === 'movie' ? movies : shows;
+    group.push({ids: {trakt: id}});
+  }
+  if (!items.length) return;
+  const result = await traktApi<{deleted?: {movies?: number; shows?: number}}>(path, {movies, shows});
+  if ((result.deleted?.movies ?? 0) !== movies.length || (result.deleted?.shows ?? 0) !== shows.length) {
+    throw new Error('Trakt could not confirm every removal. Check the list before retrying.');
+  }
+}
+
 function buildTraktCustomTab(
   prefix: string,
   list: TraktListSummary,
