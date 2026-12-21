@@ -107,9 +107,11 @@ int main() {
   printf("%s norm16=%d\n", glGetString(GL_RENDERER), ctx.yuv.norm16);
   for (bool ten : {false, true}) {
     TestFrame sample(65, 33, ten);
-    if (ten && !ctx.yuv.norm16) {
-      CHECK(!uploadYuv(ctx.yuv, &sample.frame, 709, false));
-      continue;
+    if (ten && ctx.yuv.norm16) {
+      checkColor(ctx, sample, 709, false, 63, 102, 240, 255, 0, 0);
+      // Exercise the GLES 3 fallback even on devices that expose R16.
+      ctx.yuv.norm16 = false;
+      ctx.yuv.format = -1;
     }
     checkColor(ctx, sample, 709, false, 16, 128, 128, 0, 0, 0);
     checkColor(ctx, sample, 709, false, 235, 128, 128, 255, 255, 255);
@@ -117,6 +119,9 @@ int main() {
     checkColor(ctx, sample, 601, false, 145, 54, 34, 0, 255, 0);
     checkColor(ctx, sample, 2020, false, 74, 97, 240, 255, 0, 0);
     checkColor(ctx, sample, 601, true, 29, 255, 107, 0, 0, 255);
+    // Switch from padded to tightly packed planes without changing texture size.
+    for (int i = 0; i < 3; ++i) sample.frame.linesize[i] = (i ? 33 : 65) * sample.bytes;
+    checkColor(ctx, sample, 709, false, 63, 102, 240, 255, 0, 0);
     sample.frame.linesize[0] *= -1;
     CHECK(!uploadYuv(ctx.yuv, &sample.frame, 709, false));
     TestFrame hd(1920, 1080, ten);

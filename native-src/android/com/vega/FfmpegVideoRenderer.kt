@@ -28,6 +28,7 @@ class FfmpegVideoRenderer(
     private var colorMatrix = 0
     private var fullRange = false
     private var outputMode: Int = C.VIDEO_OUTPUT_MODE_SURFACE_YUV
+    private var playbackSpeed = 1f
 
     override fun getName(): String = "FfmpegVideoRenderer"
 
@@ -63,6 +64,33 @@ class FfmpegVideoRenderer(
     override fun setDecoderOutputMode(outputMode: Int) {
         this.outputMode = outputMode
         activeDecoder?.outputMode = outputMode
+    }
+
+    override fun setPlaybackSpeed(currentPlaybackSpeed: Float, targetPlaybackSpeed: Float) {
+        playbackSpeed = currentPlaybackSpeed
+    }
+
+    override fun shouldDropOutputBuffer(earlyUs: Long, elapsedRealtimeUs: Long): Boolean {
+        // Media3 1.8 reports media time here. At 2x, 30 ms late is only 15 ms
+        // on the playback clock. Use wall time for both dropping and catch-up.
+        val playoutEarlyUs = (earlyUs / playbackSpeed.toDouble()).toLong()
+        activeDecoder?.let { decoder ->
+            // Dropping an already decoded frame saves only the upload. When
+            // further behind, let FFmpeg skip disposable frames until caught up.
+            if (playoutEarlyUs < -50_000) decoder.skipNonReferenceFrames = true
+            else if (playoutEarlyUs >= -10_000) decoder.skipNonReferenceFrames = false
+        }
+        return super.shouldDropOutputBuffer(playoutEarlyUs, elapsedRealtimeUs)
+    }
+
+    override fun flushDecoder() {
+        activeDecoder?.skipNonReferenceFrames = false
+        super.flushDecoder()
+    }
+
+    override fun onStopped() {
+        activeDecoder?.skipNonReferenceFrames = false
+        super.onStopped()
     }
 
     override fun renderOutputBufferToSurface(
