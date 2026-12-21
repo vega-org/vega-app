@@ -9,9 +9,11 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   BackHandler,
+  Clipboard,
   FlatList,
   Platform,
   ScrollView,
+  Share,
   useWindowDimensions,
   View,
   findNodeHandle,
@@ -31,11 +33,16 @@ import LibraryIcon from '../components/library/LibraryIcon';
 import LibrarySourcePickerModal from '../components/library/LibrarySourcePickerModal';
 import {TrackerLogo} from '../components/tracking/TrackerLogo';
 import {ManageOnlineLists} from '../components/library/ManageOnlineLists';
-import {IconAction} from '../components/tracking/Controls';
 import {
   librarySourceKey,
+  type ExternalListTab,
   type LibrarySourceSelection,
 } from '../lib/library/externalListTypes';
+import {
+  resolveExternalListShareTarget,
+  type ExternalListShareTarget,
+} from '../lib/library/externalListShare';
+import {Toast} from '../platform/feedback';
 import {trackers} from '../lib/tracking/registry';
 import {subscribeTrackingStorage} from '../lib/tracking/storage';
 import {navigateToSettingsScreen} from '../lib/navigation/navigationTabs';
@@ -156,6 +163,7 @@ const Library = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [editor, setEditor] = useState<EditorState>({visible: false});
   const [manageAccount, setManageAccount] = useState<string>();
+  const [activeExternalTab, setActiveExternalTab] = useState<ExternalListTab>();
   const [selectedLinks, setSelectedLinks] = useState<Set<string>>(new Set());
   const [isSelectionModeActive, setIsSelectionModeActive] = useState(false);
 
@@ -475,6 +483,14 @@ const Library = () => {
     minWidth: 40,
     padding: 4,
   };
+  const headerIconButtonStyle = {
+    alignItems: 'center' as const,
+    backgroundColor: colors.surfaceContainerHigh,
+    borderRadius: 18,
+    height: 36,
+    justifyContent: 'center' as const,
+    width: 36,
+  };
 
   const chips: Array<{
     id: string;
@@ -656,6 +672,21 @@ const Library = () => {
     activeSource.type === 'connected'
       ? connectedTrackers.find(item => item.id === activeSource.service)
       : undefined;
+  const activeConnectedAccount = activeConnected?.account();
+  const activeSourceKey = librarySourceKey(activeSource);
+  useEffect(() => {
+    setActiveExternalTab(undefined);
+  }, [activeSourceKey]);
+  const shareTarget = useMemo(
+    () =>
+      resolveExternalListShareTarget({
+        activeSource,
+        activeTab: activeExternalTab,
+        connectedAccount: activeConnectedAccount,
+        importedConfig: activeImported,
+      }),
+    [activeSource, activeExternalTab, activeConnectedAccount, activeImported],
+  );
   const activeService =
     activeSource.type === 'connected'
       ? activeSource.service
@@ -663,10 +694,11 @@ const Library = () => {
   const sourceTitle =
     activeSource.type === 'local'
       ? 'Library'
-      : activeConnected?.name || activeImported?.name || 'Library';
+      : activeConnected?.shortName || activeConnected?.name || activeImported?.name || 'Library';
 
   const selectLibrarySource = (next: LibrarySourceSelection) => {
     setManageAccount(undefined);
+    setActiveExternalTab(undefined);
     setSelectedLinks(new Set());
     setIsSelectionModeActive(false);
     setActiveSource(next);
@@ -676,12 +708,40 @@ const Library = () => {
     navigateToSettingsScreen(navigation, 'DiscordPresence');
   };
 
-  const handleRefreshExternal = () => {
-    if (activeSource.type === 'local') return;
+  const shareExternalList = (target: ExternalListShareTarget) => {
+    if (isTV) {
+      Clipboard.setString(target.url);
+      Toast.show('List link copied', Toast.SHORT);
+      return;
+    }
+    const payload =
+      Platform.OS === 'ios'
+        ? {title: target.title, url: target.url}
+        : {title: target.title, message: target.url};
+    void Share.share(payload).catch(() => Toast.show('Could not share list', Toast.SHORT));
+  };
+
+  const handleShareExternal = () => {
+    if (!shareTarget) return;
     triggerHaptic(HapticFeedbackTypes.effectClick);
-    const sourceKey = librarySourceKey(activeSource);
-    queryClient.refetchQueries({queryKey: ['external-list', sourceKey]}).catch(() => {});
-    queryClient.refetchQueries({queryKey: ['external-list-tab', sourceKey]}).catch(() => {});
+    if (shareTarget.privacy === 'private' || shareTarget.privacy === 'friends') {
+      const visibilityLabel =
+        shareTarget.privacy === 'private' ? 'private' : 'friends-only';
+      showAppDialog({
+        title: `Share ${visibilityLabel} list?`,
+        message: `${shareTarget.title} is set to ${visibilityLabel} on Trakt. Others may not be able to open this link unless you change its privacy on Trakt.`,
+        variant: 'warning',
+        actions: [
+          {label: 'Cancel'},
+          {
+            label: isTV ? 'Copy link' : 'Share link',
+            onPress: () => shareExternalList(shareTarget),
+          },
+        ],
+      });
+      return;
+    }
+    shareExternalList(shareTarget);
   };
 
   return (
@@ -844,14 +904,7 @@ const Library = () => {
                   }}
                   borderRadius={18}
                   focusBorderColor={focusBorderColor}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: colors.surfaceContainerHigh,
-                    borderRadius: 18,
-                    height: 36,
-                    justifyContent: 'center',
-                    width: 36,
-                  }}>
+                  style={headerIconButtonStyle}>
                   <MaterialCommunityIcons
                     name={searchOpen ? 'close' : 'magnify'}
                     size={20}
@@ -869,20 +922,25 @@ const Library = () => {
                   onPress={() => setSortPickerVisible(true)}
                   borderRadius={18}
                   focusBorderColor={focusBorderColor}
-                  style={{
-                    alignItems: 'center',
-                    backgroundColor: colors.surfaceContainerHigh,
-                    borderRadius: 18,
-                    height: 36,
-                    justifyContent: 'center',
-                    width: 36,
-                  }}>
+                  style={headerIconButtonStyle}>
                   <MaterialCommunityIcons name="sort" size={20} color={colors.primary} />
                 </TVFocusable>
-                {activeConnected?.changeList && (
-                  <IconAction icon="playlist-edit" label={'Manage ' + activeConnected.name + ' lists'}
-                    onPress={() => setManageAccount(activeConnected.account())}/>
-                )}
+                {activeConnected?.changeList ? (
+                  <TVFocusable
+                    accessibilityRole="button"
+                    accessibilityLabel={'Manage ' + activeConnected.name + ' lists'}
+                    onPress={() => setManageAccount(activeConnected.account())}
+                    borderRadius={18}
+                    focusScale={1.08}
+                    focusBorderColor={focusBorderColor}
+                    style={headerIconButtonStyle}>
+                    <MaterialCommunityIcons
+                      name="playlist-edit"
+                      size={20}
+                      color={colors.primary}
+                    />
+                  </TVFocusable>
+                ) : null}
                 {activeSource.type === 'local' ? (
                   <>
                     <TVFocusable
@@ -891,14 +949,7 @@ const Library = () => {
                       onPress={() => navigation.navigate('LocalContent', {collectionId: activeCollection?.id})}
                       borderRadius={18}
                       focusBorderColor={focusBorderColor}
-                      style={{
-                        alignItems: 'center',
-                        backgroundColor: colors.surfaceContainerHigh,
-                        borderRadius: 18,
-                        height: 36,
-                        justifyContent: 'center',
-                        width: 36,
-                      }}>
+                      style={headerIconButtonStyle}>
                       <MaterialCommunityIcons name="folder-play-outline" size={20} color={colors.primary} />
                     </TVFocusable>
                     {editableCollection ? (
@@ -911,14 +962,7 @@ const Library = () => {
                         borderRadius={18}
                         focusScale={1.08}
                         focusBorderColor={focusBorderColor}
-                        style={{
-                          alignItems: 'center',
-                          backgroundColor: colors.surfaceContainerHigh,
-                          borderRadius: 18,
-                          height: 36,
-                          justifyContent: 'center',
-                          width: 36,
-                        }}>
+                        style={headerIconButtonStyle}>
                         <MaterialCommunityIcons
                           name="pencil-outline"
                           size={18}
@@ -970,24 +1014,22 @@ const Library = () => {
                       </TVFocusable>
                     ) : null}
                   </>
-                ) : (
+                ) : shareTarget ? (
                   <TVFocusable
                     accessibilityRole="button"
-                    accessibilityLabel="Refresh list"
-                    onPress={handleRefreshExternal}
+                    accessibilityLabel="Share list"
+                    onPress={handleShareExternal}
                     borderRadius={18}
+                    focusScale={1.08}
                     focusBorderColor={focusBorderColor}
-                    style={{
-                      alignItems: 'center',
-                      backgroundColor: colors.surfaceContainerHigh,
-                      borderRadius: 18,
-                      height: 36,
-                      justifyContent: 'center',
-                      width: 36,
-                    }}>
-                    <MaterialCommunityIcons name="refresh" size={20} color={colors.primary} />
+                    style={headerIconButtonStyle}>
+                    <MaterialCommunityIcons
+                      name="share-variant-outline"
+                      size={19}
+                      color={colors.primary}
+                    />
                   </TVFocusable>
-                )}
+                ) : null}
               </View>
             </View>
             {searchOpen ? (
@@ -1025,6 +1067,7 @@ const Library = () => {
             numColumns={numColumns}
             itemSpacing={itemSpacing}
             onOpenConnectAccounts={openConnectAccounts}
+            onActiveTabChange={setActiveExternalTab}
           />
         ) : visibleItems.length > 0 ? (isTV ? (
           <ScrollView

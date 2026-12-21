@@ -1,6 +1,8 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useState} from 'react';
 import {Image, StyleSheet, View} from 'react-native';
 import {useM3Colors} from '../../theme/M3PaletteContext';
+import {TVFocusable} from '../tv';
 import AppText from '../ui/Text';
 import {useMutation, useQueries, useQuery, useQueryClient} from '@tanstack/react-query';
 import {customListsQuery} from '../../lib/tracking/customLists';
@@ -8,7 +10,7 @@ import {defaultListName, isShown, listKey} from '../../lib/tracking/listVisibili
 import {matchQueryKey, progressKey} from '../../lib/tracking/ratingPrefetch';
 import {resolveMatch} from '../../lib/tracking/storage';
 import type {Content, Match, OnlineList, Tracker} from '../../lib/tracking/types';
-import {Button, IconAction, Label, Loading, Panel} from '../tracking/Controls';
+import {Button, Label, Loading, Panel} from '../tracking/Controls';
 import {TitleSearch, TitleSummary} from '../tracking/TitleSearch';
 import {TrackerLogo} from '../tracking/TrackerLogo';
 
@@ -20,10 +22,28 @@ export function ListSectionHeader({tracker, onManage}: {tracker?: Tracker; onMan
   return <View
     style={{flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4}}>
     {tracker ? <TrackerLogo id={tracker.id} size={18}/> :
-      <Image source={require('../../../assets/ios/icon.png')} style={{height: 18, width: 18, borderRadius: 4}}/>}
+      <Image source={require('../../../assets/vega-icon.png')} style={{height: 18, width: 18, borderRadius: 4, overflow: 'hidden'}}/>}
     <AppText accessibilityRole="header" role="labelLarge" style={{color: colors.onSurfaceVariant}}>{title}</AppText>
     <View style={{flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.outlineVariant}}/>
-    {onManage && <IconAction icon="playlist-edit" label={'Manage ' + title + ' lists'} onPress={onManage}/>}
+    {onManage && (
+      <TVFocusable
+        accessibilityRole="button"
+        accessibilityLabel={'Manage ' + title + ' lists'}
+        onPress={onManage}
+        registerScreenFocus={false}
+        borderRadius={16}
+        focusScale={1.08}
+        style={{
+          alignItems: 'center',
+          backgroundColor: colors.surfaceContainerHighest,
+          borderRadius: 16,
+          height: 32,
+          justifyContent: 'center',
+          width: 32,
+        }}>
+        <MaterialCommunityIcons name="playlist-edit" size={18} color={colors.primary} />
+      </TVFocusable>
+    )}
   </View>;
 }
 

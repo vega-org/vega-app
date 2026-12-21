@@ -1,6 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import React from 'react';
+import {RefreshControl, Share} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 
 jest.mock('../src/lib/uriPermission', () => ({
@@ -268,9 +269,11 @@ const textOf = (node: any): string => {
 describe('External DB lists UI in Library and Info menus', () => {
   let client: QueryClient;
   let tree: renderer.ReactTestRenderer | undefined;
+  let shareSpy: jest.SpiedFunction<typeof Share.share>;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({action: Share.sharedAction});
     mockTrackingStore.clear();
     mockMainStore.clear();
     __resetTrackingStorageForTests();
@@ -301,6 +304,7 @@ describe('External DB lists UI in Library and Info menus', () => {
   });
 
   afterEach(() => {
+    shareSpy.mockRestore();
     if (tree) {
       const mounted = tree;
       tree = undefined;
@@ -383,6 +387,22 @@ describe('External DB lists UI in Library and Info menus', () => {
     });
     await flush();
     const button = (label: string) => tree!.root.findAllByProps({accessibilityLabel: label})[0];
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Refresh list'})).toHaveLength(0);
+    for (const label of ['Manage Trakt lists', 'Select items', 'Share list']) {
+      const target = button(label);
+      expect(target.props.style).toMatchObject({
+        backgroundColor: '#222222',
+        borderRadius: 18,
+        height: 36,
+        width: 36,
+      });
+      expect(target.findByType('MaterialCommunityIcons' as any).props.color).toBe('#aabbcc');
+    }
+    await act(async () => button('Share list').props.onPress());
+    expect(shareSpy).toHaveBeenCalledWith({
+      title: 'Trakt · Watchlist',
+      message: 'https://trakt.tv/users/alice/watchlist',
+    });
     const card = tree!.root.findAll(node => !!node.props.onLongPress && textOf(node).includes('Arrival'))[0];
     act(() => card.props.onLongPress());
     expect(textOf(tree!.toJSON())).toContain('1 selected');
@@ -395,6 +415,77 @@ describe('External DB lists UI in Library and Info menus', () => {
     expect(mockRemoveTraktItems).toHaveBeenCalledWith('alice', watchlist, items);
     act(() => button('Watched').props.onPress());
     expect(button('Select items')).toBeUndefined();
+  });
+
+  it('hides Share list on local Library, warns before sharing private Trakt lists, and enables pull-to-refresh on empty external lists', async () => {
+    await act(async () => {
+      tree = renderer.create(<QueryClientProvider client={client}><Library /></QueryClientProvider>);
+    });
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Share list'})).toHaveLength(0);
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Refresh list'})).toHaveLength(0);
+    act(() => tree!.unmount());
+    tree = undefined;
+
+    mockTrackingStore.set('trakt:session', JSON.stringify({
+      username: 'alice',
+      access_token: 'tok',
+      created_at: Date.now() / 1000,
+      expires_in: 3600,
+    }));
+    __resetTraktAuthForTests();
+    useExternalListStore.getState().setActiveSource({type: 'connected', service: 'trakt'});
+    mockFetchConnectedList.mockResolvedValue({
+      tabs: [{
+        id: 'list:weekend',
+        name: 'Weekend',
+        items: [],
+        shareUrl: 'https://trakt.tv/users/alice-slug/lists/weekend',
+        privacy: 'private',
+      }],
+      defaultTabId: 'list:weekend',
+    });
+    await act(async () => {
+      tree = renderer.create(<QueryClientProvider client={client}><Library /></QueryClientProvider>);
+    });
+    await flush();
+
+    expect(tree!.root.findAllByType(RefreshControl)).toHaveLength(1);
+    const shareButton = tree!.root.findAllByProps({accessibilityLabel: 'Share list'})[0];
+    act(() => shareButton.props.onPress());
+    expect(shareSpy).not.toHaveBeenCalled();
+    const dialog = mockShowAppDialog.mock.calls.at(-1)![0] as {
+      title: string;
+      actions: {label: string; onPress?: () => void}[];
+    };
+    expect(dialog.title).toMatch(/private/i);
+    await act(async () => dialog.actions[1].onPress!());
+    expect(shareSpy).toHaveBeenCalledWith({
+      title: 'Trakt · Weekend',
+      message: 'https://trakt.tv/users/alice-slug/lists/weekend',
+    });
+  });
+
+  it('uses shortName MAL as the Library header title for connected MyAnimeList', async () => {
+    mockTrackingStore.set('myanimelist:session', JSON.stringify({
+      access_token: 'mal-tok',
+      expires_in: 3600,
+      expires: Date.now() + 3600_000,
+      name: 'bob',
+    }));
+    useExternalListStore.getState().setActiveSource({type: 'connected', service: 'myanimelist'});
+    mockFetchConnectedList.mockResolvedValue({
+      tabs: [{id: '__all__', name: 'All', count: 0, items: []}],
+      defaultTabId: '__all__',
+    });
+    await act(async () => {
+      tree = renderer.create(<QueryClientProvider client={client}><Library /></QueryClientProvider>);
+    });
+    await flush();
+
+    const selector = tree!.root.findAllByProps({accessibilityLabel: 'Library source: MAL. Switch source'})[0];
+    expect(selector).toBeDefined();
+    expect(textOf(selector)).toContain('MAL');
+    expect(textOf(selector)).not.toContain('MyAnimeList');
   });
 
   it('switches library source via header selector, hides + New on external tabs, attaches provider, and supports changing/removing via long press', async () => {
@@ -646,6 +737,14 @@ describe('External DB lists UI in Library and Info menus', () => {
     expect(tree!.root.findAllByProps({accessibilityLabel: 'All, 1 titles'}).length).toBeGreaterThan(0);
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Movies, 1 titles'}).length).toBeGreaterThan(0);
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Library source: Top Picks. Switch source'}).length).toBeGreaterThan(0);
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Refresh list'})).toHaveLength(0);
+    await act(async () => {
+      tree!.root.findAllByProps({accessibilityLabel: 'Share list'})[0].props.onPress();
+    });
+    expect(shareSpy).toHaveBeenCalledWith({
+      title: 'Top Picks',
+      message: 'https://trakt.tv/users/alice/lists/top-picks',
+    });
   });
 
   it('offers external link, Change linked source, and Unlink source in Info metadata dialogs when provided', async () => {

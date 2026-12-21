@@ -11,12 +11,14 @@ import LibraryIcon from './LibraryIcon';
 interface ExternalListTabsProps {
   tabs: readonly ExternalListTab[];
   activeTabId?: string;
+  hasTrailingAction?: boolean;
   onSelectTab: (tabId: string) => void;
 }
 
 const ExternalListTabs = ({
   tabs,
   activeTabId,
+  hasTrailingAction = false,
   onSelectTab,
 }: ExternalListTabsProps) => {
   const colors = useM3Colors();
@@ -28,11 +30,11 @@ const ExternalListTabs = ({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={{flexGrow: 0, marginBottom: 14}}
+      style={{flex: 1}}
       contentContainerStyle={{
         gap: 8,
         paddingLeft: isTV ? 12 : 6,
-        paddingRight: isTV ? 48 : 6,
+        paddingRight: hasTrailingAction ? 6 : (isTV ? 48 : 6),
         paddingVertical: 4,
       }}>
       {tabs.map(tab => {

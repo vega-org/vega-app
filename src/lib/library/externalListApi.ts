@@ -4,10 +4,17 @@ import {trakt} from '../tracking/trakt';
 import {api as traktApi, publicApi as traktPublicApi, TraktError} from '../tracking/trakt/auth';
 import {parseExternalListInput} from './externalListParser';
 import {
+  buildAniListUrl,
+  buildMalListUrl,
+  buildTraktListUrl,
+  buildTraktUserUrl,
+} from './externalListShare';
+import {
   externalItemKey,
   type ExternalListData,
   type ExternalListItem,
   type ExternalListLazyLoader,
+  type ExternalListPrivacy,
   type ExternalListService,
   type ExternalListTab,
   type ImportedListConfig,
@@ -263,12 +270,20 @@ async function fetchAniListCollection(
       icon: iconForListName(name, group.status),
       count: items.length,
       items,
+      shareUrl: buildAniListUrl(resolvedUser, name),
     };
   });
 
   if (listTabs.length === 0) {
     return {
-      tabs: [{id: ALL_TAB_ID, name: 'All', icon: 'list', count: 0, items: []}],
+      tabs: [{
+        id: ALL_TAB_ID,
+        name: 'All',
+        icon: 'list',
+        count: 0,
+        items: [],
+        shareUrl: buildAniListUrl(resolvedUser),
+      }],
       defaultTabId: ALL_TAB_ID,
     };
   }
@@ -280,7 +295,14 @@ async function fetchAniListCollection(
   const allItems = deduplicateItems(listTabs.flatMap(tab => tab.items ?? []));
   return {
     tabs: [
-      {id: ALL_TAB_ID, name: 'All', icon: 'list', count: allItems.length, items: allItems},
+      {
+        id: ALL_TAB_ID,
+        name: 'All',
+        icon: 'list',
+        count: allItems.length,
+        items: allItems,
+        shareUrl: buildAniListUrl(resolvedUser),
+      },
       ...listTabs,
     ],
     defaultTabId: ALL_TAB_ID,
@@ -387,6 +409,7 @@ async function fetchMalAnimeList(
     grouped.set(statusLabel, bucket);
   }
 
+  const resolvedUser = usernameOrMe === '@me' ? myAnimeList.account() : usernameOrMe;
   const uniqueAll = deduplicateItems(allItems);
   const statusTabs: ExternalListTab[] = [];
   for (const status of MAL_STATUS_ORDER) {
@@ -398,12 +421,20 @@ async function fetchMalAnimeList(
       icon: iconForListName(status),
       count: items.length,
       items: deduplicateItems(items),
+      shareUrl: resolvedUser ? buildMalListUrl(resolvedUser, status) : undefined,
     });
   }
 
   return {
     tabs: [
-      {id: ALL_TAB_ID, name: 'All', icon: 'list', count: uniqueAll.length, items: uniqueAll},
+      {
+        id: ALL_TAB_ID,
+        name: 'All',
+        icon: 'list',
+        count: uniqueAll.length,
+        items: uniqueAll,
+        shareUrl: resolvedUser ? buildMalListUrl(resolvedUser) : undefined,
+      },
       ...statusTabs,
     ],
     defaultTabId: ALL_TAB_ID,
@@ -432,6 +463,7 @@ type TraktEntryRaw = {
 type TraktListSummary = {
   name: string;
   item_count?: number;
+  privacy?: ExternalListPrivacy;
   ids: {trakt: number; slug?: string};
   user?: {username?: string; ids?: {slug?: string}};
 };
@@ -538,6 +570,7 @@ function buildTraktCustomTab(
   list: TraktListSummary,
   loader: ExternalListLazyLoader,
   icon: string,
+  shareUrl?: string,
 ): ExternalListTab {
   const id = list.ids.slug || String(list.ids.trakt);
   return {
@@ -546,6 +579,8 @@ function buildTraktCustomTab(
     icon,
     count: list.item_count,
     lazyLoader: loader,
+    shareUrl,
+    privacy: list.privacy,
   };
 }
 
@@ -582,15 +617,38 @@ async function fetchConnectedTraktLists(): Promise<ExternalListData> {
   ]).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
   const personalLists = valueOf<TraktListSummary[]>(4, []);
   const likedLists = valueOf<TraktLikedListRaw[]>(5, []);
+  const ownerSlug =
+    personalLists.find(list => list?.user?.ids?.slug)?.user?.ids?.slug || trakt.account();
 
   const tabs: ExternalListTab[] = [
-    {id: 'watchlist', name: 'Watchlist', icon: 'bookmark', count: watchlistItems.length, items: watchlistItems},
+    {
+      id: 'watchlist',
+      name: 'Watchlist',
+      icon: 'bookmark',
+      count: watchlistItems.length,
+      items: watchlistItems,
+      shareUrl: ownerSlug ? buildTraktUserUrl(ownerSlug, 'watchlist') : undefined,
+    },
   ];
   if (favoritesItems.length > 0) {
-    tabs.push({id: 'favorites', name: 'Favorites', icon: 'heart', count: favoritesItems.length, items: favoritesItems});
+    tabs.push({
+      id: 'favorites',
+      name: 'Favorites',
+      icon: 'heart',
+      count: favoritesItems.length,
+      items: favoritesItems,
+      shareUrl: ownerSlug ? buildTraktUserUrl(ownerSlug, 'favorites') : undefined,
+    });
   }
   if (watchedItems.length > 0) {
-    tabs.push({id: 'watched', name: 'Watched', icon: 'check', count: watchedItems.length, items: watchedItems});
+    tabs.push({
+      id: 'watched',
+      name: 'Watched',
+      icon: 'check',
+      count: watchedItems.length,
+      items: watchedItems,
+      shareUrl: ownerSlug ? buildTraktUserUrl(ownerSlug, 'history') : undefined,
+    });
   }
 
   const seenTraktIds = new Set<number>();
@@ -598,7 +656,16 @@ async function fetchConnectedTraktLists(): Promise<ExternalListData> {
     if (!list?.ids?.trakt) continue;
     seenTraktIds.add(list.ids.trakt);
     const listId = list.ids.slug || String(list.ids.trakt);
-    tabs.push(buildTraktCustomTab('list', list, {kind: 'trakt-my-list', listId, authenticated: true}, 'list'));
+    const owner = list.user?.ids?.slug || list.user?.username || ownerSlug;
+    tabs.push(
+      buildTraktCustomTab(
+        'list',
+        list,
+        {kind: 'trakt-my-list', listId, authenticated: true},
+        'list',
+        buildTraktListUrl(listId, owner),
+      ),
+    );
   }
 
   for (const entry of likedLists) {
@@ -606,24 +673,27 @@ async function fetchConnectedTraktLists(): Promise<ExternalListData> {
     if (!list?.ids?.trakt || seenTraktIds.has(list.ids.trakt)) continue;
     seenTraktIds.add(list.ids.trakt);
     const owner = list.user?.ids?.slug || list.user?.username;
+    const listId = owner ? list.ids.slug || String(list.ids.trakt) : String(list.ids.trakt);
     const loader: ExternalListLazyLoader = owner
-      ? {kind: 'trakt-user-list', username: owner, listId: list.ids.slug || String(list.ids.trakt), authenticated: true}
-      : {kind: 'trakt-public-list', listId: String(list.ids.trakt), authenticated: true};
-    tabs.push(buildTraktCustomTab('liked', list, loader, 'thumbsup'));
+      ? {kind: 'trakt-user-list', username: owner, listId, authenticated: true}
+      : {kind: 'trakt-public-list', listId, authenticated: true};
+    tabs.push(
+      buildTraktCustomTab('liked', list, loader, 'thumbsup', buildTraktListUrl(listId, owner)),
+    );
   }
 
   return {tabs, defaultTabId: 'watchlist'};
 }
 
-function buildTraktSingleListTabs(items: ExternalListItem[]): ExternalListData {
+function buildTraktSingleListTabs(items: ExternalListItem[], shareUrl?: string): ExternalListData {
   const movies = items.filter(item => item.kind === 'movie');
   const shows = items.filter(item => item.kind === 'series');
   const tabs: ExternalListTab[] = [
-    {id: ALL_TAB_ID, name: 'All', icon: 'list', count: items.length, items},
+    {id: ALL_TAB_ID, name: 'All', icon: 'list', count: items.length, items, shareUrl},
   ];
   if (movies.length > 0 && shows.length > 0) {
-    tabs.push({id: 'movies', name: 'Movies', icon: 'film', count: movies.length, items: movies});
-    tabs.push({id: 'shows', name: 'Shows', icon: 'tv', count: shows.length, items: shows});
+    tabs.push({id: 'movies', name: 'Movies', icon: 'film', count: movies.length, items: movies, shareUrl});
+    tabs.push({id: 'shows', name: 'Shows', icon: 'tv', count: shows.length, items: shows, shareUrl});
   }
   return {tabs, defaultTabId: ALL_TAB_ID};
 }
@@ -643,22 +713,32 @@ async function fetchImportedTraktTarget(
     const watchlistItems = watchlistRes.status === 'fulfilled' ? mapTraktEntries(watchlistRes.value) : [];
     const customLists = listsRes.status === 'fulfilled' ? listsRes.value : [];
     const tabs: ExternalListTab[] = [
-      {id: 'watchlist', name: 'Watchlist', icon: 'bookmark', count: watchlistItems.length, items: watchlistItems},
+      {
+        id: 'watchlist',
+        name: 'Watchlist',
+        icon: 'bookmark',
+        count: watchlistItems.length,
+        items: watchlistItems,
+        shareUrl: buildTraktUserUrl(target.username, 'watchlist'),
+      },
       ...customLists
         .filter(list => Boolean(list?.ids?.trakt))
-        .map(list =>
-          buildTraktCustomTab(
+        .map(list => {
+          const listId = list.ids.slug || String(list.ids.trakt);
+          const owner = list.user?.ids?.slug || list.user?.username || target.username;
+          return buildTraktCustomTab(
             'list',
             list,
             {
               kind: 'trakt-user-list',
               username: target.username,
-              listId: list.ids.slug || String(list.ids.trakt),
+              listId,
               authenticated: false,
             },
             'list',
-          ),
-        ),
+            buildTraktListUrl(listId, owner),
+          );
+        }),
     ];
     return {data: {tabs, defaultTabId: 'watchlist'}};
   }
@@ -673,8 +753,14 @@ async function fetchImportedTraktTarget(
       traktPublicApi<TraktListSummary>(basePath).catch(() => undefined),
       traktPublicApi<TraktEntryRaw[]>(`${basePath}/items?extended=full,images`),
     ]);
+    const shareUrl =
+      target.type === 'trakt-user-list'
+        ? buildTraktListUrl(target.listSlug, target.username)
+        : meta?.user?.ids?.slug && meta?.ids?.slug
+          ? buildTraktListUrl(meta.ids.slug, meta.user.ids.slug)
+          : buildTraktListUrl(target.listId);
     return {
-      data: buildTraktSingleListTabs(mapTraktEntries(itemsRaw)),
+      data: buildTraktSingleListTabs(mapTraktEntries(itemsRaw), shareUrl),
       resolvedName: meta?.name?.trim() || undefined,
     };
   } catch (error) {
