@@ -190,7 +190,9 @@ export function Stepper({label, value, onChange, minimum, options}: {
 }) {
   const colors = useM3Colors();
   const short = useShort();
-  const previous = options?.filter(n => n < (value ?? minimum)).at(-1);
+  const previous = options && options.length > 1 && value === options[0]
+    ? options.at(-1)
+    : options?.filter(n => n < (value ?? minimum)).at(-1);
   const next = options?.find(n => value === undefined || n > value);
   return <View style={{flex: 1, gap: short ? 2 : 4}}>
     <AppText role={short ? 'labelSmall' : 'labelMediumEmphasized'} numberOfLines={1} style={{color: colors.onSurfaceVariant, paddingLeft: 6}}>

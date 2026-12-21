@@ -799,7 +799,7 @@ describe('tracking UI components', () => {
     expect(savedMatch(tracker, showContent)).toEqual(matchTwo);
   });
 
-  it('preloads season counts, clamps navigation, and separates opt-in from matching and removal', async () => {
+  it('preloads season counts, wraps backward, and separates opt-in from matching and removal', async () => {
     const tracker = makeTracker({
       episodes: jest.fn(async () => [
         {season: 1, episode: 1, title: 'Pilot'},
@@ -822,6 +822,20 @@ describe('tracking UI components', () => {
     expect(textValues(tree!.root)).toContain('S01E02 · Second');
     expect(textValues(tree!.root)).toContain('Episode  ·  2 total');
     expect(findButton(tree!.root, 'Next episode').props.disabled).toBe(true);
+    const previous = async (label: string) => {
+      const button = findButton(tree!.root, 'Previous ' + label);
+      expect(button.props.disabled).toBeFalsy();
+      await act(async () => { button.props.onPress(); });
+    };
+    await previous('episode');
+    expect(textValues(tree!.root)).toContain('S01E01 · Pilot');
+    await previous('episode');
+    expect(textValues(tree!.root)).toContain('S01E02 · Second');
+    await previous('season');
+    expect(textValues(tree!.root)).toContain('S02E01 · New season');
+    expect(findButton(tree!.root, 'Previous episode').props.disabled).toBe(true);
+    await previous('season');
+    expect(textValues(tree!.root)).toContain('S01E01 · Pilot');
     await act(async () => {
       findButton(tree!.root, 'Track this show').props.onPress();
       findButton(tree!.root, 'Next season').props.onPress();
