@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "rows": 44075,
-  "bytes": 433102,
+  "rows": 44044,
+  "bytes": 432475,
   "unpacked": 1531904,
-  "sha256": "3611ee0fef0d646839fb6b0031629216a32ce66b921a5db727750f09b095fae9",
-  "commit": "e8b88239653da1ad4c82e5b7061ee4b5d9e963a5"
+  "sha256": "b3baee2b8bb7b4737f02038af7ed032ff0500401d89c80fbc226448bd1dd4c2d",
+  "commit": "7a09a04001ba3619c237e5d304baaefc8389b9dc"
 }
