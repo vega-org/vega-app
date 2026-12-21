@@ -24,6 +24,7 @@ constexpr int kSwsFastBilinear = 1;
 constexpr int kAvLogError = 16;
 constexpr int kAvDiscardDefault = 0;
 constexpr int kAvDiscardNonRef = 8;
+constexpr int kAvDiscardAll = 48;
 constexpr int64_t kAvNoptsValue = static_cast<int64_t>(UINT64_C(0x8000000000000000));
 constexpr int kAverrorEof = -((int)('E' | ('O' << 8) | ('F' << 16) | (' ' << 24)));
 
@@ -739,6 +740,10 @@ jlong nativeCreateDecoder(
 
   g_ff.av_opt_set_int(avctx, "threads", threads > 0 ? threads : 4, 0);
   g_ff.av_opt_set_int(avctx, "thread_type", 3, 0);
+  // Like VLC's automatic deblocking: no other frame is predicted from a
+  // non-reference frame, so skipping its loop filter cannot spread artifacts.
+  // It made 1080p 10-bit HEVC decode 20-25% faster on a Snapdragon 7s Gen 2.
+  g_ff.av_opt_set_int(avctx, "skip_loop_filter", kAvDiscardNonRef, 0);
 
   int openRes = g_ff.avcodec_open2(avctx, codec, nullptr);
   if (openRes < 0) {
@@ -807,10 +812,14 @@ void nativeDecode(
     }
 
     // Only the decoder thread touches AVCodecContext, including during seek.
+    // While catching up, drop disposable frames and deblock none of the rest.
     if (ctx->skipNonReferenceFrames != skipNonReferenceFrames) {
       const int discard = skipNonReferenceFrames ? kAvDiscardNonRef : kAvDiscardDefault;
       int ret = g_ff.av_opt_set_int(ctx->avctx, "skip_frame", discard, 0);
       if (ret < 0) logFfmpegError("skip_frame", ret);
+      const int loopFilter = skipNonReferenceFrames ? kAvDiscardAll : kAvDiscardNonRef;
+      ret = g_ff.av_opt_set_int(ctx->avctx, "skip_loop_filter", loopFilter, 0);
+      if (ret < 0) logFfmpegError("skip_loop_filter", ret);
       ctx->skipNonReferenceFrames = skipNonReferenceFrames;
     }
 

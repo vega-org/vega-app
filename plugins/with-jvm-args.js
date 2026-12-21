@@ -9,7 +9,7 @@ const GRADLE_PROPERTIES = {
   'org.gradle.workers.max': '4',
   // Bound the Kotlin daemon heap; it otherwise sizes to the host and adds up.
   'kotlin.daemon.jvmargs': '-Xmx1536m',
-  // The source-built ARMv7 FFmpeg libraries are produced by the Linux build job.
+  // ARMv7 needs the source-built FFmpeg libraries from the Linux build job.
   'reactNativeArchitectures': process.platform === 'win32'
     ? 'arm64-v8a'
     : 'armeabi-v7a,arm64-v8a',

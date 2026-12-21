@@ -176,7 +176,7 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      - uses: ./.github/actions/ffmpeg-armv7
+      - uses: ./.github/actions/ffmpeg
 
       - name: Generate standalone native project
         env:

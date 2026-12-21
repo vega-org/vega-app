@@ -368,13 +368,18 @@ allprojects {
         }
       }
 
-      // Source-built ARMv7 FFmpegKit supplements the Maven artifact's 64-bit ABIs.
-      const armv7 = path.join(projectRoot, '.native', 'ffmpeg-armv7');
-      if (fs.existsSync(path.join(armv7, 'armeabi-v7a'))) {
-        fs.cpSync(path.join(armv7, 'armeabi-v7a'), path.join(targetJniDir, 'armeabi-v7a'), {recursive: true});
-        const licenses = path.join(armv7, 'licenses');
-        if (fs.existsSync(licenses)) fs.cpSync(licenses,
-          path.join(projectRoot, 'android/app/src/main/assets/ffmpeg-armv7'), {recursive: true});
+      // Speed-optimized FFmpegKit from scripts/build-ffmpeg.sh. It replaces the
+      // Maven artifact's size-optimized arm64 libraries and supplies ARMv7.
+      const ffmpeg = path.join(projectRoot, '.native', 'ffmpeg');
+      let copiedFfmpeg = false;
+      for (const abi of ['armeabi-v7a', 'arm64-v8a']) {
+        if (!fs.existsSync(path.join(ffmpeg, abi))) continue;
+        fs.cpSync(path.join(ffmpeg, abi), path.join(targetJniDir, abi), {recursive: true});
+        copiedFfmpeg = true;
+      }
+      const licenses = path.join(ffmpeg, 'licenses');
+      if (copiedFfmpeg && fs.existsSync(licenses)) {
+        fs.cpSync(licenses, path.join(projectRoot, 'android/app/src/main/assets/ffmpeg'), {recursive: true});
       }
 
       return cfg;
@@ -564,25 +569,43 @@ allprojects {
     // Keep pre-existing native projects aligned with the source-built JNI API.
     contents = contents.replace(/dev\.ffmpegkit-maintained:ffmpeg-kit-https:[^'"\s]+/g,
       'dev.ffmpegkit-maintained:ffmpeg-kit-https:8.1.9');
-    const armv7Guard = '// Vega: require complete ARMv7 FFmpegKit in release builds';
-    // Migrate the old unconditional check in an existing Expo prebuild.
+    // Replace any earlier FFmpegKit guard block in an existing Expo prebuild.
     contents = contents.replace(
-      /(def verifyFfmpegArmv7 = tasks.register\('verifyFfmpegArmv7'\) \{\r?\n)(    doLast)/,
-      "$1    onlyIf { android.defaultConfig.ndk.abiFilters.contains('armeabi-v7a') }\n$2",
+      /\r?\n\/\/ Vega: require complete ARMv7 FFmpegKit in release builds[\s\S]*?dependsOn\(verifyFfmpegArmv7\)\r?\n\}\r?\n?/,
+      '\n',
     );
-    if (!contents.includes(armv7Guard)) contents += `
-${armv7Guard}
-def verifyFfmpegArmv7 = tasks.register('verifyFfmpegArmv7') {
-    onlyIf { android.defaultConfig.ndk.abiFilters.contains('armeabi-v7a') }
+    contents = contents.replace(
+      /\r?\n\/\/ Vega: require speed-built FFmpegKit in release builds[\s\S]*?dependsOn\(verifyFfmpegNative\)\r?\n\}\r?\n?/,
+      '\n',
+    );
+    const ffmpegGuard = '// Vega: require speed-built FFmpegKit in release builds';
+    if (!contents.includes(ffmpegGuard)) contents += `
+${ffmpegGuard}
+def vegaFfmpegLibs = ['ffmpegkit', 'ffmpegkit_abidetect', 'avcodec', 'avformat', 'avutil', 'avfilter', 'avdevice', 'swresample', 'swscale']
+// When speed-built arm64 libraries are copied into src/main/jniLibs, AGP visits
+// project jniLibs before the Maven AAR; pickFirsts avoids duplicate-file warnings
+// and future AGP errors while preserving local Maven fallback when absent.
+android.packaging.jniLibs.pickFirsts.addAll(
+    vegaFfmpegLibs.collect { "lib/arm64-v8a/lib\${it}.so" }
+)
+def verifyFfmpegNative = tasks.register('verifyFfmpegNative') {
     doLast {
-        ['ffmpegkit', 'ffmpegkit_abidetect', 'avcodec', 'avformat', 'avutil', 'avfilter', 'avdevice', 'swresample', 'swscale'].each { name ->
-            def library = file("src/main/jniLibs/armeabi-v7a/lib" + name + ".so")
-            if (!library.isFile()) throw new GradleException("Missing ARMv7 FFmpegKit: " + library + ". Run bash scripts/build-ffmpeg-armv7.sh before Expo prebuild.")
+        // ARMv7 has no Maven libraries. CI must also replace the Maven
+        // artifact's size-optimized arm64 libraries; local builds may use them.
+        def ci = (System.getenv('CI') ?: '').toLowerCase() in ['true', '1'] || System.getenv('GITHUB_ACTIONS') == 'true'
+        android.defaultConfig.ndk.abiFilters.each { abi ->
+            vegaFfmpegLibs.each { name ->
+                def library = file("src/main/jniLibs/" + abi + "/lib" + name + ".so")
+                if (library.isFile()) return
+                def message = "Missing speed-built FFmpegKit: " + library + ". Run bash scripts/build-ffmpeg.sh before Expo prebuild."
+                if (abi == 'armeabi-v7a' || ci) throw new GradleException(message)
+                logger.warn(message + " Falling back to the slower Maven build.")
+            }
         }
     }
 }
 tasks.configureEach { task ->
-    if (task.name.startsWith('merge') && task.name.endsWith('ReleaseNativeLibs')) task.dependsOn(verifyFfmpegArmv7)
+    if (task.name.startsWith('merge') && task.name.endsWith('ReleaseNativeLibs')) task.dependsOn(verifyFfmpegNative)
 }
 `;
 
