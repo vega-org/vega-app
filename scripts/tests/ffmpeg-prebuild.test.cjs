@@ -23,7 +23,7 @@ function plugin() {
   return {copyNative, configureGradle, configureManifest};
 }
 
-test('prebuild copies ARMv7 FFmpeg and license notices without replacing other native libraries', async () => {
+test('prebuild copies both ARM FFmpeg builds and license notices without replacing other native libraries', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vega-ffmpeg-prebuild-'));
   try {
     const write = (relative, content) => {
@@ -32,13 +32,17 @@ test('prebuild copies ARMv7 FFmpeg and license notices without replacing other n
       fs.writeFileSync(target, content);
     };
     write('native-src/android/jniLibs/armeabi-v7a/libciadpi.so', 'existing');
-    write('.native/ffmpeg-armv7/armeabi-v7a/libffmpegkit.so', 'armv7');
-    write('.native/ffmpeg-armv7/licenses/SOURCE.txt', 'pinned source');
+    write('native-src/android/jniLibs/arm64-v8a/libciadpi.so', 'existing64');
+    write('.native/ffmpeg/armeabi-v7a/libffmpegkit.so', 'armv7');
+    write('.native/ffmpeg/arm64-v8a/libavcodec.so', 'arm64');
+    write('.native/ffmpeg/licenses/SOURCE.txt', 'pinned source');
     await plugin().copyNative({modRequest: {projectRoot: root}, android: {package: 'vega.app'}});
     const base = path.join(root, 'android/app/src/main');
     assert.equal(fs.readFileSync(path.join(base, 'jniLibs/armeabi-v7a/libciadpi.so'), 'utf8'), 'existing');
+    assert.equal(fs.readFileSync(path.join(base, 'jniLibs/arm64-v8a/libciadpi.so'), 'utf8'), 'existing64');
     assert.equal(fs.readFileSync(path.join(base, 'jniLibs/armeabi-v7a/libffmpegkit.so'), 'utf8'), 'armv7');
-    assert.equal(fs.readFileSync(path.join(base, 'assets/ffmpeg-armv7/SOURCE.txt'), 'utf8'), 'pinned source');
+    assert.equal(fs.readFileSync(path.join(base, 'jniLibs/arm64-v8a/libavcodec.so'), 'utf8'), 'arm64');
+    assert.equal(fs.readFileSync(path.join(base, 'assets/ffmpeg/SOURCE.txt'), 'utf8'), 'pinned source');
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
@@ -50,23 +54,29 @@ test('prebuild aligns existing Maven dependency and adds one mandatory release c
   const gradle = cfg.modResults.contents;
   assert.match(gradle, /ffmpeg-kit-https:8\.1\.9/);
   assert.doesNotMatch(gradle, /ffmpeg-kit-https:8\.1\.8/);
-  assert.equal((gradle.match(/tasks.register\('verifyFfmpegArmv7'\)/g) || []).length, 1);
-  assert.match(gradle, /endsWith\('ReleaseNativeLibs'\).*dependsOn\(verifyFfmpegArmv7\)/);
+  assert.equal((gradle.match(/tasks.register\('verifyFfmpegNative'\)/g) || []).length, 1);
+  assert.match(gradle, /endsWith\('ReleaseNativeLibs'\).*dependsOn\(verifyFfmpegNative\)/);
   assert.match(gradle, /ffmpegkit_abidetect/);
+  assert.match(gradle, /abi == 'armeabi-v7a' \|\| ci/);
 });
 
-test('prebuild updates existing ARMv7 verification to check the packaged ABIs', () => {
+test('prebuild replaces the earlier ARMv7-only verification in an existing project', () => {
   const {configureGradle} = plugin();
   const cfg = {modRequest: {projectRoot: __dirname}, modResults: {contents: `
 dependencies {}
 // Vega: require complete ARMv7 FFmpegKit in release builds
 def verifyFfmpegArmv7 = tasks.register('verifyFfmpegArmv7') {
+    onlyIf { android.defaultConfig.ndk.abiFilters.contains('armeabi-v7a') }
     doLast {}
+}
+tasks.configureEach { task ->
+    if (task.name.startsWith('merge') && task.name.endsWith('ReleaseNativeLibs')) task.dependsOn(verifyFfmpegArmv7)
 }
 `}};
   configureGradle(cfg);
   configureGradle(cfg);
-  assert.equal((cfg.modResults.contents.match(/onlyIf \{ android\.defaultConfig\.ndk\.abiFilters\.contains\('armeabi-v7a'\) \}/g) || []).length, 1);
+  assert.doesNotMatch(cfg.modResults.contents, /verifyFfmpegArmv7/);
+  assert.equal((cfg.modResults.contents.match(/tasks.register\('verifyFfmpegNative'\)/g) || []).length, 1);
 });
 
 test('prebuild isolates the private proxy service on new and existing installs', () => {

@@ -1,11 +1,11 @@
-name: Verify ARMv7 FFmpegKit build
+name: Verify FFmpegKit build
 on:
   pull_request:
     paths:
-      - 'scripts/build-ffmpeg-armv7.sh'
+      - 'scripts/build-ffmpeg.sh'
       - 'scripts/check-ffmpeg-abis.py'
-      - '.github/actions/ffmpeg-armv7/**'
-      - '.github/workflows/ffmpeg-armv7.yml'
+      - '.github/actions/ffmpeg/**'
+      - '.github/workflows/ffmpeg.yml'
       - 'plugins/with-custom-native-modules.js'
   workflow_dispatch:
 permissions:
@@ -27,9 +27,9 @@ jobs:
         run: |
           python3 scripts/tests/test_ffmpeg_abis.py
           node --test scripts/tests/ffmpeg-prebuild.test.cjs
-      - uses: ./.github/actions/ffmpeg-armv7
+      - uses: ./.github/actions/ffmpeg
       - uses: actions/upload-artifact@v4
         with:
-          name: ffmpeg-armv7-8.1.9
-          path: .native/ffmpeg-armv7
+          name: ffmpeg-8.1.9
+          path: .native/ffmpeg
           retention-days: 14
