@@ -193,6 +193,11 @@ jest.mock('../src/lib/zustand/appDialogStore', () => ({
 
 import * as backupModule from '../src/lib/backup';
 import {BACKUP_VERSION, parseBackup} from '../src/lib/backup';
+import {FEED_SETTINGS_KEY} from '../src/lib/feed/feedTypes';
+import {
+  FollowedShowsKeys,
+  followedShowsStorage,
+} from '../src/lib/storage/FollowedShowsStorage';
 import {
   cancelPendingMigrationRetry,
   cancelScheduledMigrationSnapshotSync,
@@ -349,6 +354,25 @@ describe('packageMigration', () => {
       mockContentState.provider = sampleProvider;
       expect(await syncMigrationSnapshot()).toBe(true);
       expect(createBackupSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('updates the snapshot when auto download or feed settings change', async () => {
+      const show = JSON.parse(sampleSnapshot).followedShows.shows[0];
+      mockValues.set(FollowedShowsKeys.SHOWS, [show]);
+      expect(await syncMigrationSnapshot()).toBe(true);
+      const lastWritten = () =>
+        parseBackup(mockWriteMigrationSnapshot.mock.calls.at(-1)![0]);
+
+      followedShowsStorage.setAutoDownload(show.id, true);
+      expect(await syncMigrationSnapshot()).toBe(true);
+      expect(lastWritten().followedShows?.autoDownloadIds).toEqual([show.id]);
+
+      mockValues.set(FEED_SETTINGS_KEY, {showHero: true, showSearch: false});
+      expect(await syncMigrationSnapshot()).toBe(true);
+      expect(lastWritten().feed?.settings).toEqual({
+        showHero: true,
+        showSearch: false,
+      });
     });
 
     it('debounces scheduled syncs and cancels them on immediate sync', async () => {

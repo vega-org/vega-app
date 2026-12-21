@@ -9,6 +9,11 @@ import {
   restoreBackup,
   type VegaBackup,
 } from './backup';
+import {
+  FEED_CATALOGS_KEY,
+  FEED_DEFAULTS_SEEDED_KEY,
+  FEED_SETTINGS_KEY,
+} from './feed/feedTypes';
 import {ExtensionKeys} from './storage/extensionStorage';
 import {
   FollowedShowsKeys,
@@ -48,6 +53,10 @@ const MIGRATION_MAIN_STORAGE_KEYS: readonly string[] = [
   FollowedShowsKeys.WIFI_ONLY,
   FollowedShowsKeys.UNFOLLOW_ON_LIBRARY_REMOVAL,
   FollowedShowsKeys.UNFOLLOW_ON_CONTINUE_WATCHING_REMOVAL,
+  FollowedShowsKeys.AUTO_DOWNLOAD,
+  FEED_CATALOGS_KEY,
+  FEED_DEFAULTS_SEEDED_KEY,
+  FEED_SETTINGS_KEY,
   'continue-watching-storage',
 ];
 
