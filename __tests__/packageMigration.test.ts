@@ -193,6 +193,12 @@ jest.mock('../src/lib/zustand/appDialogStore', () => ({
 
 import * as backupModule from '../src/lib/backup';
 import {BACKUP_VERSION, parseBackup} from '../src/lib/backup';
+import {createDefaultFeedCatalogs} from '../src/lib/feed/feedDefaults';
+import {FEED_CATALOGS_KEY, FEED_DEFAULTS_SEEDED_KEY, FEED_SETTINGS_KEY} from '../src/lib/feed/feedTypes';
+import {
+  FollowedShowsKeys,
+  followedShowsStorage,
+} from '../src/lib/storage/FollowedShowsStorage';
 import {
   cancelPendingMigrationRetry,
   cancelScheduledMigrationSnapshotSync,
@@ -351,6 +357,46 @@ describe('packageMigration', () => {
       expect(createBackupSpy).toHaveBeenCalledTimes(3);
     });
 
+    it('ignores built-in catalogs alone but snapshots standalone Feed changes', async () => {
+      const defaults = createDefaultFeedCatalogs();
+      mockValues.set(FEED_CATALOGS_KEY, defaults);
+      mockValues.set(FEED_DEFAULTS_SEEDED_KEY, true);
+      expect(await syncMigrationSnapshot()).toBe(false);
+      expect(mockWriteMigrationSnapshot).not.toHaveBeenCalled();
+
+      const settings = {showHero: true, showSearch: false};
+      mockValues.set(FEED_SETTINGS_KEY, settings);
+      expect(await syncMigrationSnapshot()).toBe(true);
+      expect(parseBackup(mockWriteMigrationSnapshot.mock.calls[0][0]).feed?.settings).toEqual(settings);
+      expect(await syncMigrationSnapshot()).toBe(false);
+
+      mockValues.delete(FEED_SETTINGS_KEY);
+      expect(await syncMigrationSnapshot()).toBe(false);
+      const custom = {...defaults[0], id: 'custom'};
+      mockValues.set(FEED_CATALOGS_KEY, [...defaults, custom]);
+      expect(await syncMigrationSnapshot()).toBe(true);
+      expect(parseBackup(mockWriteMigrationSnapshot.mock.calls[1][0]).feed?.catalogs).toContainEqual(custom);
+    });
+
+    it('updates the snapshot when auto download or feed settings change', async () => {
+      const show = JSON.parse(sampleSnapshot).followedShows.shows[0];
+      mockValues.set(FollowedShowsKeys.SHOWS, [show]);
+      expect(await syncMigrationSnapshot()).toBe(true);
+      const lastWritten = () =>
+        parseBackup(mockWriteMigrationSnapshot.mock.calls.at(-1)![0]);
+
+      followedShowsStorage.setAutoDownload(show.id, true);
+      expect(await syncMigrationSnapshot()).toBe(true);
+      expect(lastWritten().followedShows?.autoDownloadIds).toEqual([show.id]);
+
+      mockValues.set(FEED_SETTINGS_KEY, {showHero: true, showSearch: false});
+      expect(await syncMigrationSnapshot()).toBe(true);
+      expect(lastWritten().feed?.settings).toEqual({
+        showHero: true,
+        showSearch: false,
+      });
+    });
+
     it('debounces scheduled syncs and cancels them on immediate sync', async () => {
       jest.useFakeTimers();
       mockValues.set('hapticFeedback', false);
@@ -414,6 +460,22 @@ describe('packageMigration', () => {
   describe('consumer (renamed package)', () => {
     beforeEach(() => {
       mockNativeModule.packageName = 'vega.app';
+    });
+
+    it('offers a Feed-only snapshot and imports settings after confirmation', async () => {
+      const settings = {showHero: false, showSearch: true};
+      mockHasLegacyMigrationSnapshot.mockResolvedValue(true);
+      mockReadLegacyMigrationSnapshot.mockResolvedValue(JSON.stringify({
+        app: 'vega', version: BACKUP_VERSION, createdAt: new Date().toISOString(),
+        feed: {catalogs: [], settings},
+      }));
+      expect(await checkLegacyPackageMigration()).toBe(true);
+      const dialog = mockShowAppDialog.mock.calls[0][0];
+      expect(dialog.message).toContain('(feed)');
+      expect(mockValues.get(FEED_SETTINGS_KEY)).toBeUndefined();
+      await dialog.actions[1].onPress();
+      expect(mockValues.get(FEED_SETTINGS_KEY)).toEqual(settings);
+      expect(mockDevReload).toHaveBeenCalled();
     });
 
     it('never writes snapshots and asks explicit user confirmation before importing data', async () => {
