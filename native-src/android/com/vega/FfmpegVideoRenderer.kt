@@ -5,6 +5,7 @@ import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.CryptoConfig
 import androidx.media3.decoder.VideoDecoderOutputBuffer
@@ -12,6 +13,11 @@ import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.video.DecoderVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
+import com.google.common.util.concurrent.Uninterruptibles
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 @OptIn(UnstableApi::class)
 @UnstableApi
@@ -23,7 +29,12 @@ class FfmpegVideoRenderer(
     maxDroppedFramesToNotify: Int,
 ) : DecoderVideoRenderer(allowedVideoJoiningTimeMs, eventHandler, eventListener, maxDroppedFramesToNotify) {
 
-    private var nativeRendererHandle: Long = 0L
+    // EGL stays on one worker. Only one upload may be outstanding, so a slow
+    // display cannot build up a queue of stale frames or starve the decoder.
+    private var renderWorker: ExecutorService? = null
+    private var pendingFrame: Future<Boolean>? = null
+    private var firstFrame = true
+    private var nativeRendererHandle: Long = 0L // Worker only.
     private var activeDecoder: FfmpegVideoDecoder? = null
     private var colorMatrix = 0
     private var fullRange = false
@@ -83,55 +94,107 @@ class FfmpegVideoRenderer(
         return super.shouldDropOutputBuffer(playoutEarlyUs, elapsedRealtimeUs)
     }
 
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+        super.render(positionUs, elapsedRealtimeUs)
+        // At EOS there won't be another output buffer to collect the result.
+        if (isEnded && !finishFrame()) {
+            throw createRendererException(
+                FfmpegVideoDecoderException("Failed to render final FFmpeg frame"),
+                null,
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+            )
+        }
+    }
+
     override fun flushDecoder() {
+        finishFrame()
+        firstFrame = true
         activeDecoder?.skipNonReferenceFrames = false
         super.flushDecoder()
     }
 
     override fun onStopped() {
+        finishFrame()
         activeDecoder?.skipNonReferenceFrames = false
         super.onStopped()
+    }
+
+    private fun finishFrame(): Boolean {
+        val frame = pendingFrame ?: return true
+        pendingFrame = null
+        return try {
+            Uninterruptibles.getUninterruptibly(frame)
+        } catch (error: ExecutionException) {
+            android.util.Log.e(name, "FFmpeg surface rendering failed", error.cause)
+            false
+        }
     }
 
     override fun renderOutputBufferToSurface(
         outputBuffer: VideoDecoderOutputBuffer,
         surface: Surface,
     ) {
-        try {
-            FfmpegVideoDecoder.ensureNativeLoaded()
-            if (nativeRendererHandle == 0L) {
-                nativeRendererHandle = FfmpegVideoDecoder.nativeCreateRenderer()
-            }
-            if (nativeRendererHandle == 0L ||
-                !FfmpegVideoDecoder.nativeRenderFrame(
-                    nativeRendererHandle,
-                    outputBuffer.decoderPrivate,
-                    surface,
-                    colorMatrix,
-                    fullRange,
-                )
-            ) {
-                throw FfmpegVideoDecoderException("Failed to render FFmpeg frame to surface")
-            }
-        } finally {
+        if (!finishFrame()) {
             outputBuffer.release()
+            throw FfmpegVideoDecoderException("Failed to render FFmpeg frame to surface")
+        }
+        val worker = renderWorker ?: Executors.newSingleThreadExecutor { task ->
+            Thread(task, "Vega:FFmpegGL")
+        }.also { renderWorker = it }
+        val matrix = colorMatrix
+        val full = fullRange
+        pendingFrame = worker.submit<Boolean> {
+            try {
+                if (nativeRendererHandle == 0L) {
+                    nativeRendererHandle = FfmpegVideoDecoder.nativeCreateRenderer()
+                }
+                nativeRendererHandle != 0L && FfmpegVideoDecoder.nativeRenderFrame(
+                    nativeRendererHandle, outputBuffer.decoderPrivate, surface, matrix, full,
+                )
+            } finally {
+                outputBuffer.release()
+            }
+        }
+        // Media3 must not announce the first frame until the surface has it.
+        if (firstFrame) {
+            if (!finishFrame()) throw FfmpegVideoDecoderException("Failed to render first FFmpeg frame")
+            firstFrame = false
         }
     }
 
     override fun handleMessage(messageType: Int, message: Any?) {
-        super.handleMessage(messageType, message)
-        if (messageType == Renderer.MSG_SET_VIDEO_OUTPUT && message !is Surface && nativeRendererHandle != 0L) {
-            FfmpegVideoDecoder.nativeDetachSurface(nativeRendererHandle)
+        if (messageType == Renderer.MSG_SET_VIDEO_OUTPUT) {
+            finishFrame()
+            firstFrame = true
+            if (message !is Surface) renderWorker?.let { worker ->
+                Uninterruptibles.getUninterruptibly(worker.submit {
+                    FfmpegVideoDecoder.nativeDetachSurface(nativeRendererHandle)
+                })
+            }
         }
+        super.handleMessage(messageType, message)
+    }
+
+    override fun releaseDecoder() {
+        finishFrame()
+        firstFrame = true
+        activeDecoder = null
+        super.releaseDecoder()
     }
 
     override fun onDisabled() {
-        activeDecoder = null
-        val handle = nativeRendererHandle
-        if (handle != 0L) {
-            nativeRendererHandle = 0L
-            FfmpegVideoDecoder.nativeDestroyRenderer(handle)
+        try {
+            super.onDisabled()
+        } finally {
+            renderWorker?.let { worker ->
+                renderWorker = null
+                val destroy = worker.submit {
+                    FfmpegVideoDecoder.nativeDestroyRenderer(nativeRendererHandle)
+                    nativeRendererHandle = 0L
+                }
+                worker.shutdown()
+                Uninterruptibles.getUninterruptibly(destroy)
+            }
         }
-        super.onDisabled()
     }
 }

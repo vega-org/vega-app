@@ -1098,7 +1098,9 @@ jboolean nativeRenderFrame(
     }
   }
 
-  if (eglMakeCurrent(rctx->eglDisplay, rctx->eglSurface, rctx->eglSurface, rctx->eglContext) != EGL_TRUE) {
+  // The dedicated render worker keeps the context current between swaps.
+  if (eglGetCurrentContext() != rctx->eglContext &&
+      eglMakeCurrent(rctx->eglDisplay, rctx->eglSurface, rctx->eglSurface, rctx->eglContext) != EGL_TRUE) {
     __android_log_print(ANDROID_LOG_ERROR, kLogTag, "eglMakeCurrent in render failed (%x)", eglGetError());
     detachSurface(env, rctx);
     return JNI_FALSE;
