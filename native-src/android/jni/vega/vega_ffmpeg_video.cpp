@@ -22,6 +22,8 @@ constexpr const char* kDecoderClassName = "com/vega/FfmpegVideoDecoder";
 constexpr int kFfPadding = 64;
 constexpr int kSwsFastBilinear = 1;
 constexpr int kAvLogError = 16;
+constexpr int kAvDiscardDefault = 0;
+constexpr int kAvDiscardNonRef = 8;
 constexpr int64_t kAvNoptsValue = static_cast<int64_t>(UINT64_C(0x8000000000000000));
 constexpr int kAverrorEof = -((int)('E' | ('O' << 8) | ('F' << 16) | (' ' << 24)));
 
@@ -44,17 +46,20 @@ void main() {
 }
 )";
 
-// The 10-bit path samples 16-bit normalized textures, so highp is essential.
+// 10-bit samples occupy the low bits of a 16-bit word, so highp is essential.
 constexpr const char* kYuvFragmentShaderSrc = R"(
 precision highp float;
 uniform highp sampler2D uY;
 uniform highp sampler2D uU;
 uniform highp sampler2D uV;
+uniform vec2 uSampleWeights;
 uniform mat3 uMatrix;
 uniform vec3 uOffset;
 varying highp vec2 vTex;
 void main() {
-  vec3 yuv = vec3(texture2D(uY, vTex).r, texture2D(uU, vTex).r, texture2D(uV, vTex).r);
+  vec3 yuv = vec3(dot(texture2D(uY, vTex).rg, uSampleWeights),
+                  dot(texture2D(uU, vTex).rg, uSampleWeights),
+                  dot(texture2D(uV, vTex).rg, uSampleWeights));
   gl_FragColor = vec4(uMatrix * (yuv - uOffset), 1.0);
 }
 )";
@@ -165,6 +170,7 @@ struct FfmpegApi {
   int (*avcodec_receive_frame)(void* avctx, AVFrameCompat* frame) = nullptr;
   void (*avcodec_free_context)(void** avctx) = nullptr;
   AVPacketCompat* (*av_packet_alloc)() = nullptr;
+  int (*av_new_packet)(AVPacketCompat* pkt, int size) = nullptr;
   void (*av_packet_free)(AVPacketCompat** pkt) = nullptr;
   void (*av_packet_unref)(AVPacketCompat* pkt) = nullptr;
 
@@ -281,6 +287,7 @@ bool ensureFfmpegLoaded(JNIEnv* env, jstring jNativeLibDir) {
   ok &= resolveSymbol(g_ff.avcodec, "avcodec_receive_frame", g_ff.avcodec_receive_frame);
   ok &= resolveSymbol(g_ff.avcodec, "avcodec_free_context", g_ff.avcodec_free_context);
   ok &= resolveSymbol(g_ff.avcodec, "av_packet_alloc", g_ff.av_packet_alloc);
+  ok &= resolveSymbol(g_ff.avcodec, "av_new_packet", g_ff.av_new_packet);
   ok &= resolveSymbol(g_ff.avcodec, "av_packet_free", g_ff.av_packet_free);
   ok &= resolveSymbol(g_ff.avcodec, "av_packet_unref", g_ff.av_packet_unref);
 
@@ -367,7 +374,7 @@ struct DecoderContext {
   void* avctx = nullptr;
   AVPacketCompat* pkt = nullptr;
   AVFrameCompat* tempFrame = nullptr;
-  std::vector<uint8_t> packetScratch;
+  bool skipNonReferenceFrames = false;
   std::deque<AVFrameCompat*> readyFrames;
 };
 
@@ -376,6 +383,8 @@ struct YuvRenderer {
   GLuint planes[3] = {};
   GLint matrixLoc = -1;
   GLint offsetLoc = -1;
+  GLint sampleWeightsLoc = -1;
+  std::vector<uint8_t> packedPlane;
   bool norm16 = false;
   int width = 0;
   int height = 0;
@@ -475,6 +484,7 @@ void initYuvRenderer(YuvRenderer& yuv) {
   glUseProgram(yuv.program);
   yuv.matrixLoc = glGetUniformLocation(yuv.program, "uMatrix");
   yuv.offsetLoc = glGetUniformLocation(yuv.program, "uOffset");
+  yuv.sampleWeightsLoc = glGetUniformLocation(yuv.program, "uSampleWeights");
   glUniform1i(glGetUniformLocation(yuv.program, "uY"), 0);
   glUniform1i(glGetUniformLocation(yuv.program, "uU"), 1);
   glUniform1i(glGetUniformLocation(yuv.program, "uV"), 2);
@@ -772,6 +782,7 @@ void nativeDecode(
     jint offset,
     jint size,
     jlong timeUs,
+    jboolean skipNonReferenceFrames,
     jlongArray outMeta) {
   jlong meta[5] = {0, 0, 0, 0, 0};
   auto finish = [&]() {
@@ -795,13 +806,22 @@ void nativeDecode(
       return;
     }
 
-    ctx->packetScratch.resize(static_cast<size_t>(size) + kFfPadding);
-    std::memcpy(ctx->packetScratch.data(), rawPtr + offset, static_cast<size_t>(size));
-    std::memset(ctx->packetScratch.data() + size, 0, kFfPadding);
+    // Only the decoder thread touches AVCodecContext, including during seek.
+    if (ctx->skipNonReferenceFrames != skipNonReferenceFrames) {
+      const int discard = skipNonReferenceFrames ? kAvDiscardNonRef : kAvDiscardDefault;
+      int ret = g_ff.av_opt_set_int(ctx->avctx, "skip_frame", discard, 0);
+      if (ret < 0) logFfmpegError("skip_frame", ret);
+      ctx->skipNonReferenceFrames = skipNonReferenceFrames;
+    }
 
-    g_ff.av_packet_unref(ctx->pkt);
-    ctx->pkt->data = ctx->packetScratch.data();
-    ctx->pkt->size = size;
+    // FFmpeg supplies the zero padding and can retain this refcounted packet
+    // across worker threads without copying the compressed bytes again.
+    if (g_ff.av_new_packet(ctx->pkt, size) < 0) {
+      meta[0] = -1;
+      finish();
+      return;
+    }
+    std::memcpy(ctx->pkt->data, rawPtr + offset, static_cast<size_t>(size));
     ctx->pkt->pts = timeUs;
     ctx->pkt->dts = timeUs;
 
@@ -809,8 +829,6 @@ void nativeDecode(
     if (sendRet == -EAGAIN) {
       int drainRet = drainReadyFrames(ctx);
       if (drainRet < 0) {
-        ctx->pkt->data = nullptr;
-        ctx->pkt->size = 0;
         g_ff.av_packet_unref(ctx->pkt);
         meta[0] = -1;
         finish();
@@ -819,8 +837,6 @@ void nativeDecode(
       sendRet = g_ff.avcodec_send_packet(ctx->avctx, ctx->pkt);
     }
 
-    ctx->pkt->data = nullptr;
-    ctx->pkt->size = 0;
     g_ff.av_packet_unref(ctx->pkt);
 
     if (sendRet < 0 && sendRet != -EAGAIN) {
@@ -907,7 +923,7 @@ void setYuvMatrix(const YuvRenderer& yuv, int matrix, bool full, bool tenBit) {
 bool uploadYuv(YuvRenderer& yuv, const AVFrameCompat* frame, int matrix, bool full) {
   if (!yuv.program) return false;
   const bool tenBit = frame->format == g_ff.yuv420p10le;
-  if (tenBit ? !yuv.norm16 : (frame->format != g_ff.yuv420p && frame->format != g_ff.yuvj420p)) {
+  if (!tenBit && frame->format != g_ff.yuv420p && frame->format != g_ff.yuvj420p) {
     return false;
   }
   const int bytes = tenBit ? 2 : 1;
@@ -929,33 +945,51 @@ bool uploadYuv(YuvRenderer& yuv, const AVFrameCompat* frame, int matrix, bool fu
     yuv.matrix = matrix;
     yuv.fullRange = full;
   }
-  const GLenum type = tenBit ? GL_UNSIGNED_SHORT : GL_UNSIGNED_BYTE;
+  // GLES 3 guarantees RG8 even without EXT_texture_norm16. Recombine the
+  // little-endian bytes after linear filtering, in the same units as R16.
+  const bool split = tenBit && !yuv.norm16;
+  const GLenum internal = split ? GL_RG8_EXT : tenBit ? GL_R16_EXT : GL_R8_EXT;
+  const GLenum format = split ? GL_RG_EXT : GL_RED_EXT;
+  const GLenum type = tenBit && !split ? GL_UNSIGNED_SHORT : GL_UNSIGNED_BYTE;
+  if (resize) {
+    glUniform2f(yuv.sampleWeightsLoc, split ? 1.f / 257.f : 1.f, split ? 256.f / 257.f : 0.f);
+  }
   for (int i = 0; i < 3; ++i) {
     const int width = i ? (w + 1) / 2 : w;
     const int height = i ? (h + 1) / 2 : h;
     glActiveTexture(GL_TEXTURE0 + i);
     glBindTexture(GL_TEXTURE_2D, yuv.planes[i]);
-    // Upload from FFmpeg memory directly, excluding alignment padding.
-    glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, frame->linesize[i] / bytes);
+    // Some GL drivers split strided uploads into a transfer per row. Keep
+    // tight planes zero-copy and reuse one staging buffer for padded planes.
+    const auto* data = frame->data[i];
+    const size_t rowBytes = static_cast<size_t>(width) * bytes;
+    if (static_cast<size_t>(frame->linesize[i]) != rowBytes) {
+      const size_t size = rowBytes * height;
+      if (yuv.packedPlane.size() < size) yuv.packedPlane.resize(size);
+      for (int row = 0; row < height; ++row) {
+        std::memcpy(yuv.packedPlane.data() + row * rowBytes,
+                    data + static_cast<size_t>(row) * frame->linesize[i], rowBytes);
+      }
+      data = yuv.packedPlane.data();
+    }
     if (resize) {
-      glTexImage2D(GL_TEXTURE_2D, 0, tenBit ? GL_R16_EXT : GL_R8_EXT,
-                   width, height, 0, GL_RED_EXT, type, frame->data[i]);
+      glTexImage2D(GL_TEXTURE_2D, 0, internal, width, height, 0, format, type, data);
     } else {
-      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RED_EXT, type, frame->data[i]);
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, format, type, data);
     }
   }
-  glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, 0);
   glActiveTexture(GL_TEXTURE0);
   if (resize) {
     const GLenum error = glGetError();
     if (error != GL_NO_ERROR) {
-      __android_log_print(ANDROID_LOG_WARN, kLogTag, "YUV upload failed (%x), using RGBA", error);
-      if (tenBit) {
+      if (tenBit && !split) {
         yuv.norm16 = false;
-      } else {
-        glDeleteProgram(yuv.program);
-        yuv.program = 0;
+        yuv.format = -1;
+        return uploadYuv(yuv, frame, matrix, full);
       }
+      __android_log_print(ANDROID_LOG_WARN, kLogTag, "YUV upload failed (%x), using RGBA", error);
+      glDeleteProgram(yuv.program);
+      yuv.program = 0;
       yuv.format = -1;
       return false;
     }
@@ -1119,7 +1153,7 @@ const JNINativeMethod kNativeMethods[] = {
     {"nativeIsCodecAvailable", "(Ljava/lang/String;Ljava/lang/String;)Z", reinterpret_cast<void*>(nativeIsCodecAvailable)},
     {"nativeCreateDecoder", "(Ljava/lang/String;Ljava/lang/String;[BIII)J", reinterpret_cast<void*>(nativeCreateDecoder)},
     {"nativeFlushDecoder", "(J)V", reinterpret_cast<void*>(nativeFlushDecoder)},
-    {"nativeDecode", "(JLjava/nio/ByteBuffer;IIJ[J)V", reinterpret_cast<void*>(nativeDecode)},
+    {"nativeDecode", "(JLjava/nio/ByteBuffer;IIJZ[J)V", reinterpret_cast<void*>(nativeDecode)},
     {"nativeReleaseFrame", "(J)V", reinterpret_cast<void*>(nativeReleaseFrame)},
     {"nativeDestroyDecoder", "(J)V", reinterpret_cast<void*>(nativeDestroyDecoder)},
     {"nativeCreateRenderer", "()J", reinterpret_cast<void*>(nativeCreateRenderer)},
