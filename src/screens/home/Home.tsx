@@ -398,12 +398,9 @@ const Home = ({}: Props) => {
   );
 
   const openDrawer = useCallback(() => {
-    if (!isTV && disableDrawer) {
-      return;
-    }
     setDrawerSceneActive(true);
     setIsDrawerOpen(true);
-  }, [disableDrawer]);
+  }, []);
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
   const acknowledgeNativeClose = useCallback(() => {
     setIsDrawerOpen(false);
@@ -436,14 +433,14 @@ const Home = ({}: Props) => {
 
   const renderDrawerContent = useCallback(
     () =>
-      !disableDrawer && !isTV ? (
+      !isTV ? (
         <ProviderDrawer
           isOpen={isDrawerOpen}
           onSelectProvider={selectProvider}
           onClose={closeDrawer}
         />
       ) : null,
-    [closeDrawer, disableDrawer, isDrawerOpen, selectProvider],
+    [closeDrawer, isDrawerOpen, selectProvider],
   );
 
   const refreshControl = useMemo(
@@ -616,8 +613,8 @@ const Home = ({}: Props) => {
                     <SoftTopBlur solidHeight={top + 36} featherHeight={34} />
                   </Animated.View>
                 )}
-                <Animated.View pointerEvents="box-none" style={[{marginHorizontal: 16, flexDirection: 'row', justifyContent: showMenu && !disableDrawer ? 'space-between' : 'flex-end'}, controlStyle]}>
-                  {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor={topIconColor} label="Open provider drawer" onPress={openDrawer} />}
+                <Animated.View pointerEvents="box-none" style={[{marginHorizontal: 16, flexDirection: 'row', justifyContent: showMenu ? 'space-between' : 'flex-end'}, controlStyle]}>
+                  {showMenu && <HeroTopButton icon="menu" iconColor={topIconColor} label="Open provider drawer" onPress={openDrawer} />}
                   <HeroTopButton icon="magnify" iconColor={topIconColor} label={`Search in ${provider.display_name}`} onPress={() => setSearchOpen(true)} />
                 </Animated.View>
                 {(manualRefreshing || pullSpinnerVisible) && (
