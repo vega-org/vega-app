@@ -472,10 +472,7 @@ const Hero = memo(
     const showHamburgerMenu = useNavigationPreferencesStore(
       state => state.showHamburgerMenu ?? true,
     );
-    const disableDrawer = useNavigationPreferencesStore(
-      state => Boolean(state.disableDrawer),
-    );
-    const showMenuButton = showHamburgerMenu && (isTV || !disableDrawer);
+    const showMenuButton = showHamburgerMenu;
     const effectiveHamburgerNode = showMenuButton ? hamburgerNode : null;
     const topFocusNode = effectiveHamburgerNode ?? searchNode ?? undefined;
     useEffect(() => {

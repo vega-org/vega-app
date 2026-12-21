@@ -101,7 +101,7 @@ const entries: SearchEntry[] = [
   {label: 'Bottom bar style', page: 'Appearance', route: 'Appearance', keywords: 'ios glass material navigation style', phoneOnly: true},
   {label: 'Hide glass bar on subpages', page: 'Appearance', route: 'Appearance', keywords: 'glass bottom bar navigation hide subpages detail pages', phoneOnly: true},
   ...['Preferences', 'Auto update providers', 'Hide NSFW providers', 'Hide NSFW from Continue Watching', 'Provider verification windows', 'Haptic feedback',
-    'Hold to preview', 'Hero Add to Library', 'Disable drawer', 'External downloader', 'Skip in-app webview', 'Excluded qualities',
+    'Hold to preview', 'Hero Add to Library', 'Swipe to open drawer', 'External downloader', 'Skip in-app webview', 'Excluded qualities',
     'TMDB API key', 'Download location', 'Reset download location', 'Connections per download',
     'Automatically try next server'].map(
     (label): SearchEntry => ({
@@ -112,7 +112,9 @@ const entries: SearchEntry[] = [
       keywords:
         label === 'Hold to preview'
           ? 'preview trailer gif video hold long press'
-          : undefined,
+          : label === 'Swipe to open drawer'
+            ? 'disable drawer gesture left edge provider menu'
+            : undefined,
       androidOnly: label === 'Connections per download',
     }),
   ),

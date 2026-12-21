@@ -273,7 +273,7 @@ describe('Hamburger menu setting', () => {
     useNavigationPreferencesStore.getState().syncFromStorage();
   });
 
-  it('shows the drawer button on Hero by default and hides it when showHamburgerMenu or disableDrawer changes', () => {
+  it('shows the drawer button on Hero by default, keeps it when swipe is disabled, and hides it when showHamburgerMenu is false', () => {
     const onOpenDrawer = jest.fn();
     let tree!: renderer.ReactTestRenderer;
     act(() => {
@@ -299,12 +299,22 @@ describe('Hamburger menu setting', () => {
     expect(findPressableByLabel(tree, 'Search in Vega')).toHaveLength(1);
     expect(findTopBar(tree).props.style.justifyContent).toBe('flex-end');
 
-    // Turning it back on while disableDrawer is true on phone still keeps the button hidden
+    // Turning it back on while disableDrawer (swipe disabled) is true still shows the button
     act(() => {
       useNavigationPreferencesStore.getState().setShowHamburgerMenu(true);
       useNavigationPreferencesStore.getState().setDisableDrawer(true);
     });
-    expect(findPressableByLabel(tree, 'Open provider drawer')).toHaveLength(0);
+    const drawerBtnSwipeDisabled = findPressableByLabel(
+      tree,
+      'Open provider drawer',
+    );
+    expect(drawerBtnSwipeDisabled).toHaveLength(1);
+    expect(findTopBar(tree).props.style.justifyContent).toBe('space-between');
+
+    act(() => {
+      drawerBtnSwipeDisabled[0].props.onPress();
+    });
+    expect(onOpenDrawer).toHaveBeenCalledTimes(2);
 
     act(() => tree.unmount());
   });
