@@ -55,9 +55,35 @@ test('prebuild aligns existing Maven dependency and adds one mandatory release c
   assert.match(gradle, /ffmpeg-kit-https:8\.1\.9/);
   assert.doesNotMatch(gradle, /ffmpeg-kit-https:8\.1\.8/);
   assert.equal((gradle.match(/tasks.register\('verifyFfmpegNative'\)/g) || []).length, 1);
+  assert.equal((gradle.match(/android\.packaging\.jniLibs\.pickFirsts\.addAll\(/g) || []).length, 1);
+  assert.match(gradle, /"lib\/arm64-v8a\/lib\$\{it\}\.so"/);
+  assert.match(gradle, /\(System\.getenv\('CI'\) \?: ''\)\.toLowerCase\(\) in \['true', '1'\] \|\| System\.getenv\('GITHUB_ACTIONS'\) == 'true'/);
   assert.match(gradle, /endsWith\('ReleaseNativeLibs'\).*dependsOn\(verifyFfmpegNative\)/);
   assert.match(gradle, /ffmpegkit_abidetect/);
   assert.match(gradle, /abi == 'armeabi-v7a' \|\| ci/);
+});
+
+test('prebuild upgrades an earlier verifyFfmpegNative block without pickFirsts', () => {
+  const {configureGradle} = plugin();
+  const cfg = {modRequest: {projectRoot: __dirname}, modResults: {contents: `
+dependencies {}
+// Vega: require speed-built FFmpegKit in release builds
+def verifyFfmpegNative = tasks.register('verifyFfmpegNative') {
+    doLast {
+        def ci = System.getenv('CI') == 'true'
+    }
+}
+tasks.configureEach { task ->
+    if (task.name.startsWith('merge') && task.name.endsWith('ReleaseNativeLibs')) task.dependsOn(verifyFfmpegNative)
+}
+`}};
+  configureGradle(cfg);
+  configureGradle(cfg);
+  const gradle = cfg.modResults.contents;
+  assert.equal((gradle.match(/tasks.register\('verifyFfmpegNative'\)/g) || []).length, 1);
+  assert.equal((gradle.match(/android\.packaging\.jniLibs\.pickFirsts\.addAll\(/g) || []).length, 1);
+  assert.match(gradle, /"lib\/arm64-v8a\/lib\$\{it\}\.so"/);
+  assert.match(gradle, /\['true', '1'\]/);
 });
 
 test('prebuild replaces the earlier ARMv7-only verification in an existing project', () => {

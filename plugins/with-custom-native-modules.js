@@ -569,21 +569,32 @@ allprojects {
     // Keep pre-existing native projects aligned with the source-built JNI API.
     contents = contents.replace(/dev\.ffmpegkit-maintained:ffmpeg-kit-https:[^'"\s]+/g,
       'dev.ffmpegkit-maintained:ffmpeg-kit-https:8.1.9');
-    // Replace the earlier ARMv7-only check in an existing Expo prebuild.
+    // Replace any earlier FFmpegKit guard block in an existing Expo prebuild.
     contents = contents.replace(
-      /\r?\n\/\/ Vega: require complete ARMv7 FFmpegKit in release builds[\s\S]*?dependsOn\(verifyFfmpegArmv7\)\r?\n\}\r?\n/,
+      /\r?\n\/\/ Vega: require complete ARMv7 FFmpegKit in release builds[\s\S]*?dependsOn\(verifyFfmpegArmv7\)\r?\n\}\r?\n?/,
+      '\n',
+    );
+    contents = contents.replace(
+      /\r?\n\/\/ Vega: require speed-built FFmpegKit in release builds[\s\S]*?dependsOn\(verifyFfmpegNative\)\r?\n\}\r?\n?/,
       '\n',
     );
     const ffmpegGuard = '// Vega: require speed-built FFmpegKit in release builds';
     if (!contents.includes(ffmpegGuard)) contents += `
 ${ffmpegGuard}
+def vegaFfmpegLibs = ['ffmpegkit', 'ffmpegkit_abidetect', 'avcodec', 'avformat', 'avutil', 'avfilter', 'avdevice', 'swresample', 'swscale']
+// When speed-built arm64 libraries are copied into src/main/jniLibs, AGP visits
+// project jniLibs before the Maven AAR; pickFirsts avoids duplicate-file warnings
+// and future AGP errors while preserving local Maven fallback when absent.
+android.packaging.jniLibs.pickFirsts.addAll(
+    vegaFfmpegLibs.collect { "lib/arm64-v8a/lib\${it}.so" }
+)
 def verifyFfmpegNative = tasks.register('verifyFfmpegNative') {
     doLast {
         // ARMv7 has no Maven libraries. CI must also replace the Maven
         // artifact's size-optimized arm64 libraries; local builds may use them.
-        def ci = System.getenv('CI') == 'true'
+        def ci = (System.getenv('CI') ?: '').toLowerCase() in ['true', '1'] || System.getenv('GITHUB_ACTIONS') == 'true'
         android.defaultConfig.ndk.abiFilters.each { abi ->
-            ['ffmpegkit', 'ffmpegkit_abidetect', 'avcodec', 'avformat', 'avutil', 'avfilter', 'avdevice', 'swresample', 'swscale'].each { name ->
+            vegaFfmpegLibs.each { name ->
                 def library = file("src/main/jniLibs/" + abi + "/lib" + name + ".so")
                 if (library.isFile()) return
                 def message = "Missing speed-built FFmpegKit: " + library + ". Run bash scripts/build-ffmpeg.sh before Expo prebuild."
