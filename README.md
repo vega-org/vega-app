@@ -3,12 +3,11 @@
 # Vega-App
 Android app for streaming and casting media.
 ### Features
-- Stream and Download.
-- Cast support: Google Cast/DLNA with custom remuxer supports embedded audio and sub track change support.
-- WatchList.
+- Play and Download.
+- Cast support: Google Cast/DLNA with custom remuxer supports embedded audio and subtitle track change support.
+- Tracking and Rating support on Trakt, MyAnimeList, Anilist, etc.
 - External player and Downloader support.
-- Sync with desktop app
-- Create custom plugins.
+- Sync with desktop app.
 <br>
 
 [![Discord](https://custom-icon-badges.demolab.com/badge/-Join_Discord-6567a5?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/cr42m6maWy)
@@ -97,7 +96,7 @@ https://reactnative.dev/docs/signed-apk-android
 
 ---
 > [!IMPORTANT]
-> Vega App does not host, store, or provide any media content. It is not affiliated with or connected to any external providers or extensions. All content accessed through the app is managed and sourced directly by the user via third-party tools or integrations. Vega App has no control over it.
+> Providers must always be used to connect to a personal server or LAN you are authorised to use.
 
 ***
 
