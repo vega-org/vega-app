@@ -10,6 +10,7 @@ RCT_EXTERN_METHOD(showToast:(NSString *)message duration:(double)duration)
 RCT_EXTERN_METHOD(clearWebData:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(importFile:(NSString *)path resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(writeText:(NSString *)path text:(NSString *)text resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(writeSnapshot:(NSString *)path base64:(NSString *)base64 resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(showAirPlay)
 @end
 @interface RCT_EXTERN_MODULE(ProviderHttpModule, NSObject)

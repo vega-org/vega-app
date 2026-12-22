@@ -28,7 +28,6 @@ import {
 import {
   getTombstoneKey,
   getDownloadMediaKey,
-  MAX_SYNC_HISTORY_ITEMS,
   mergeSyncManifests,
   VEGA_SYNC_SCHEMA_VERSION,
   type SyncTombstone,
@@ -232,13 +231,12 @@ const getLocalHistory = (): Record<string, SyncedHistory> =>
   mainStorage.getObject<Record<string, SyncedHistory>>(HISTORY_KEY) || {};
 
 const saveLocalHistory = (history: Record<string, SyncedHistory>) => {
-  const limited = Object.fromEntries(
+  const sorted = Object.fromEntries(
     Object.entries(history)
       .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
-      .slice(0, MAX_SYNC_HISTORY_ITEMS),
   );
-  mainStorage.setObject(HISTORY_KEY, limited);
-  return limited;
+  mainStorage.setObject(HISTORY_KEY, sorted);
+  return sorted;
 };
 
 const mergeContinueWatchingIntoHistory = (items: ContinueWatchingItem[]) => {
@@ -312,14 +310,14 @@ const applyRemoteProgressClear = (clearedAt: number) => {
 };
 
 const applyRemoteHistory = (history: Record<string, SyncedHistory>) => {
-  const limitedHistory = saveLocalHistory(history);
+  const sortedHistory = saveLocalHistory(history);
   const progressClearedAt = getProgressClearedAt();
   const latestByInfoUrl = new Map<string, SyncedHistory>();
   const progressUpdates: Record<string, {position: number; duration: number}> = {};
   // saveLocalHistory returns newest first. Keep that episode's position
   // when an older entry used a different serialization of the same video.
   const seenProgress = new Set<string>();
-  Object.values(limitedHistory).forEach(item => {
+  Object.values(sortedHistory).forEach(item => {
     const episode = item.episode;
     const position = item.progress ?? item.currentTime ?? 0;
     const duration = item.duration ?? 0;

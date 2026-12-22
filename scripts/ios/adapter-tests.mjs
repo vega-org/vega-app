@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {stripTypeScriptTypes} from 'node:module';
+import {createRequire, stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
+const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // Execute the real adapter code with only platform boundaries replaced.
 async function load(file, mocks = {}) {
   const context = vm.createContext({console, URL, AbortController, setTimeout, clearTimeout, Date, Map, Set, Error, Uint8Array, Buffer});
+  context.require = specifier => {
+    if (Object.hasOwn(mocks, specifier)) return mocks[specifier];
+    throw new Error(`Unmocked boundary: ${specifier}`);
+  };
   const modules = new Map();
   async function compile(name, supplied) {
     if (modules.has(name)) return modules.get(name);
@@ -185,7 +190,17 @@ test('Header-dependent streams fail explicitly instead of launching a broken ext
 test('External-app cancellation returns false and does not open anything',async()=>{choice='ask';opened=undefined;assert.equal(await external.openExternalApp('player','https://example.test/movie',null),false);assert.equal(opened,undefined);});
 test('Local video export opens the native share sheet',async()=>{await external.openExternalApp('player','file:///documents/a.mp4',null);assert.equal(shareCount,1);});
 const manifest=revision=>({schemaVersion:1,deviceId:'phone',revision,generatedAt:revision,downloads:{},history:{},watchlist:{},tombstones:{}});
-const sync=await load('src/lib/sync/mobileManifestStorage.ios.ts',{'@dr.pogodin/react-native-fs':fs,'../../platform/iosFiles':{iosFiles:()=>({writeText:fs.writeFile,restoreAccess:async path=>path.replace('/old','/documents')}),ensureIOSDownloadPath:async path=>path.replace('/old','/documents')},'../storage':{settingsStorage:{isSyncEnabled:()=>true}}});
+const sync=await load('src/lib/sync/mobileManifestStorage.ios.ts',{
+  '@dr.pogodin/react-native-fs':fs,
+  '@msgpack/msgpack':require('@msgpack/msgpack'),
+  'base64-js':require('base64-js'),
+  'expo-sqlite':require('../../__tests__/fixtures/nodeSqliteAdapter.cjs'),
+  '../../platform/iosFiles':{
+    iosFiles:()=>({writeSnapshot:fs.writeFile}),
+    ensureIOSDownloadPath:async path=>path.replace('/old','/documents'),
+  },
+  '../storage':{settingsStorage:{isSyncEnabled:()=>true}},
+});
 const syncLocation={type:'path',path:'/old/Downloads'};
 test('Folder sync restores its bookmark and rewrites one device manifest',async()=>{disk.clear();disk.set('/documents/Downloads',null);for(let i=1;i<=3;i++)assert.equal(await sync.writeMobileSyncManifest(syncLocation,manifest(i)),true);const data=await sync.readMobileSyncManifests(syncLocation);assert.equal(data.length,1);assert.equal(data[0].revision,3);assert.equal([...disk.keys()].filter(k=>k.endsWith('.pending')).length,0);});
 test('Sync ownership conflicts preserve the previous device manifest',async()=>{assert.equal(await sync.writeMobileSyncManifest(syncLocation,manifest(9),()=>false),false);assert.equal((await sync.readMobileSyncManifests(syncLocation))[0].revision,3);});

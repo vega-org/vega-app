@@ -130,13 +130,23 @@ final class VegaIOS: NSObject, UIDocumentPickerDelegate {
     }
   }
   @objc func writeText(_ path: String, text: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    writeCoordinated(path, data: Data(text.utf8), resolver: resolve, rejecter: reject)
+  }
+  @objc func writeSnapshot(_ path: String, base64: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let data = Data(base64Encoded: base64) else {
+      reject("WRITE_FAILED", "Invalid sync snapshot", nil)
+      return
+    }
+    writeCoordinated(path, data: data, resolver: resolve, rejecter: reject)
+  }
+  private func writeCoordinated(_ path: String, data: Data, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     DispatchQueue.global(qos: .utility).async {
       let url = URL(fileURLWithPath: path)
       let coordinator = NSFileCoordinator(filePresenter: nil)
       var coordinationError: NSError?
       var writeError: Error?
       coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { destination in
-        do { try text.write(to: destination, atomically: true, encoding: .utf8) }
+        do { try data.write(to: destination, options: .atomic) }
         catch { writeError = error }
       }
       if let error = writeError ?? coordinationError { reject("WRITE_FAILED", error.localizedDescription, error) }

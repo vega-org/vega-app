@@ -52,11 +52,8 @@ const {
   getRoot: location => ensureIOSDownloadPath(location.path),
   listDirectory,
   createDocument,
-  readFile: uri => RNFS.readFile(uri),
-  // Native coordinated atomic replacement also supports existing files on iOS.
-  writeFile: async (uri, content) => {
-    await iosFiles().writeText(uri, content);
-  },
+  readFile: (uri, binary) => RNFS.readFile(uri, binary ? 'base64' : 'utf8'),
+  writeSnapshot: (uri, content) => iosFiles().writeSnapshot(uri, content),
 });
 
 export {
