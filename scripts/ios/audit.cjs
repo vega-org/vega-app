@@ -39,7 +39,7 @@ for (const name of ['Button','DropdownField','SearchField','MaterialDialogSurfac
 for (const module of ['VegaIOS','VegaHLS','ProviderHttpModule','VegaLog']) {
   if (!fs.readFileSync(path.join(root,'native-src/ios/VegaBridge.m'),'utf8').includes(`RCT_EXTERN_MODULE(${module},`)) errors.push(`Missing native bridge ${module}`);
 }
-for (const method of ['pickVideo', 'pickFolder', 'restoreAccess']) {
+for (const method of ['pickVideo', 'pickFolder', 'restoreAccess', 'getNetworkTransportState', 'getBatteryState', 'sha256File', 'pinnedHttpsRequest', 'downloadChunkToStaging', 'uploadChunkFromFile', 'abortTransfer']) {
   const bridge = fs.readFileSync(path.join(root, 'native-src/ios/VegaBridge.m'), 'utf8');
   const implementation = fs.readFileSync(path.join(root, 'native-src/ios/VegaIOS.swift'), 'utf8');
   if (!bridge.includes(`RCT_EXTERN_METHOD(${method}:`) || !implementation.includes(`@objc func ${method}(`)) errors.push(`Missing iOS file method ${method}`);

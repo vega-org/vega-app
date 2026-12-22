@@ -38,8 +38,11 @@ import {clearMappings} from '../../lib/tracking/mappings';
 import {clearTrackingStorage} from '../../lib/tracking/storage';
 import {
   clearSyncedWatchProgress,
+  eraseSyncV2LocalData,
+  reconcileSyncV2AfterBackupRestore,
   syncFromSharedFolder,
 } from '../../lib/sync/syncService';
+import {WatchHistoryModal} from './components/WatchHistoryModal';
 import {isTV} from '../../lib/tv';
 import {showAppDialog} from '../../lib/zustand/appDialogStore';
 import {useM3Colors} from '../../theme/M3PaletteContext';
@@ -49,6 +52,7 @@ type Props = NativeStackScreenProps<SettingsStackParamList, 'DataManagement'>;
 export default function DataManagement({navigation}: Props) {
   const colors = useM3Colors();
   const [backupOptionsVisible, setBackupOptionsVisible] = useState(false);
+  const [watchHistoryVisible, setWatchHistoryVisible] = useState(false);
   const [syncEnabled, setSyncEnabled] = useState(() => settingsStorage.isSyncEnabled());
   const [legacyMigrationAvailable, setLegacyMigrationAvailable] = useState(false);
 
@@ -160,10 +164,11 @@ export default function DataManagement({navigation}: Props) {
 
   const eraseAllLocalData = useCallback(async () => {
     // The database filename depends on the digest stored in MMKV.
+    await eraseSyncV2LocalData();
     clearMappings();
     clearAllMMKVStorage();
     clearTrackingStorage();
-    await clearMigrationSnapshot().catch(() => {});
+    await clearMigrationSnapshot();
     await reloadApp('All MMKV storage erased');
   }, [reloadApp]);
 
@@ -178,7 +183,10 @@ export default function DataManagement({navigation}: Props) {
         {
           label: 'Erase everything',
           variant: 'destructive',
-          onPress: eraseAllLocalData,
+          onPress: () => eraseAllLocalData().catch(error => {
+            showAppDialog({title: 'Could not erase local data', message: String(error),
+              variant: 'error', actions: [{label: 'OK'}]});
+          }),
         },
       ],
     });
@@ -212,9 +220,16 @@ export default function DataManagement({navigation}: Props) {
             label: 'Restore',
             variant: 'primary',
             onPress: async () => {
-              restoreBackup(backup);
-              await syncMigrationSnapshot(true).catch(() => {});
-              await reloadApp('Backup restored');
+              try {
+                const {resolveBackupReplaceTables} = require('../../lib/backup') as typeof import('../../lib/backup');
+                const replaceTables = resolveBackupReplaceTables(backup);
+                await reconcileSyncV2AfterBackupRestore(backup, () => restoreBackup(backup), replaceTables);
+                await syncMigrationSnapshot(true);
+                await reloadApp('Backup restored');
+              } catch (error) {
+                showAppDialog({title: 'Could not restore backup', message: String(error),
+                  variant: 'error', actions: [{label: 'OK'}]});
+              }
             },
           },
         ],
@@ -275,8 +290,14 @@ export default function DataManagement({navigation}: Props) {
         </AppText>
 
         <SettingsSection title="Sync">
+          <SettingsRow
+            title="Vega Sync (LAN)"
+            description="Pair with desktop and choose what to sync: history, library, feed, and providers"
+            icon="sync"
+            onPress={() => navigation.navigate('VegaSync')}
+          />
           <SettingsSwitchRow
-            title="Sync"
+            title="Shared folder sync"
             description="Sync watch history, watchlist, and downloads across devices via the download folder"
             value={syncEnabled}
             divider={false}
@@ -285,6 +306,12 @@ export default function DataManagement({navigation}: Props) {
         </SettingsSection>
 
         <SettingsSection title="Watch Progress">
+          <SettingsRow
+            title="Watch history"
+            description="Browse and manage full watch history"
+            icon="clock-outline"
+            onPress={() => setWatchHistoryVisible(true)}
+          />
           <SettingsRow
             title="Clear watch progress"
             description="Reset playback progress for all episodes and videos"
@@ -346,6 +373,10 @@ export default function DataManagement({navigation}: Props) {
           onExport={exportBackupHandler}
         />
       )}
+      <WatchHistoryModal
+        visible={watchHistoryVisible}
+        onDismiss={() => setWatchHistoryVisible(false)}
+      />
     </TVFocusGuide>
   );
 }

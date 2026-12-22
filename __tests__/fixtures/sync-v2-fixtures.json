@@ -1,0 +1,790 @@
+{
+  "version": 1,
+  "hlc": {
+    "maxDriftMs": 300000,
+    "strictlyAscending": [
+      "000000000001000:0000:dev-a",
+      "000000000001000:0000:dev-b",
+      "000000000001000:0001:dev-a",
+      "000000000001001:0000:dev-a",
+      "000170000000000:0000:dev-a",
+      "000170000000000:000a:dev-a",
+      "000170000000000:000b:dev-a",
+      "000170000000001:0000:000"
+    ],
+    "skew": {
+      "nowMs": 1000000,
+      "acceptedRemote": "000000001060000:0000:dev-b",
+      "acceptedPhysicalMs": 1060000,
+      "rejectedRemote": "000000001600000:0000:dev-b"
+    }
+  },
+  "conflicts": {
+    "nowMs": 1700000500000,
+    "concurrentDifferentEpisodes": {
+      "phoneChanges": [
+        {
+          "opId": "ep3-hist-op",
+          "category": "history",
+          "entityKind": "history",
+          "entityKey": "prov-a:ep-3",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0000:phone",
+          "payload": {
+            "entryKey": "prov-a:ep-3",
+            "titleKey": "prov-a:/show/1",
+            "playableKey": "prov-a:ep-3",
+            "provider": "prov-a",
+            "link": "/show/1",
+            "title": "Sample Show",
+            "episodeTitle": "Episode 3",
+            "seasonTitle": "Season 1",
+            "isSeries": true,
+            "lastPlayedMs": 1700000001000,
+            "visible": true,
+            "progressOnly": false,
+            "versionHlc": "001700000001000:0000:phone"
+          }
+        },
+        {
+          "opId": "ep3-prog-op",
+          "category": "history",
+          "entityKind": "progress",
+          "entityKey": "prov-a:ep-3",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0000:phone",
+          "payload": {
+            "playableKey": "prov-a:ep-3",
+            "titleKey": "prov-a:/show/1",
+            "provider": "prov-a",
+            "positionMs": 420000,
+            "durationMs": 1800000,
+            "completed": false,
+            "lastPlayedMs": 1700000001000,
+            "versionHlc": "001700000001000:0000:phone"
+          }
+        }
+      ],
+      "desktopChanges": [
+        {
+          "opId": "ep4-hist-op",
+          "category": "history",
+          "entityKind": "history",
+          "entityKey": "prov-a:ep-4",
+          "opType": "upsert",
+          "versionHlc": "001700000002000:0000:desktop",
+          "payload": {
+            "entryKey": "prov-a:ep-4",
+            "titleKey": "prov-a:/show/1",
+            "playableKey": "prov-a:ep-4",
+            "provider": "prov-a",
+            "link": "/show/1",
+            "title": "Sample Show",
+            "episodeTitle": "Episode 4",
+            "seasonTitle": "Season 1",
+            "isSeries": true,
+            "lastPlayedMs": 1700000002000,
+            "visible": true,
+            "progressOnly": false,
+            "versionHlc": "001700000002000:0000:desktop"
+          }
+        },
+        {
+          "opId": "ep4-prog-op",
+          "category": "history",
+          "entityKind": "progress",
+          "entityKey": "prov-a:ep-4",
+          "opType": "upsert",
+          "versionHlc": "001700000002000:0000:desktop",
+          "payload": {
+            "playableKey": "prov-a:ep-4",
+            "titleKey": "prov-a:/show/1",
+            "provider": "prov-a",
+            "positionMs": 150000,
+            "durationMs": 1800000,
+            "completed": false,
+            "lastPlayedMs": 1700000002000,
+            "versionHlc": "001700000002000:0000:desktop"
+          }
+        }
+      ],
+      "expectedContinueWatchingEntryKey": "prov-a:ep-4",
+      "expectedProgressPositions": {
+        "prov-a:ep-3": 420000,
+        "prov-a:ep-4": 150000
+      }
+    },
+    "deliberateRewind": {
+      "changes": [
+        {
+          "opId": "rewind-old",
+          "category": "history",
+          "entityKind": "progress",
+          "entityKey": "prov-a:movie-1",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0000:phone",
+          "payload": {
+            "playableKey": "prov-a:movie-1",
+            "titleKey": "prov-a:/movie/1",
+            "provider": "prov-a",
+            "positionMs": 600000,
+            "durationMs": 7200000,
+            "completed": false,
+            "lastPlayedMs": 1700000001000,
+            "versionHlc": "001700000001000:0000:phone"
+          }
+        },
+        {
+          "opId": "rewind-new",
+          "category": "history",
+          "entityKind": "progress",
+          "entityKey": "prov-a:movie-1",
+          "opType": "upsert",
+          "versionHlc": "001700000002000:0000:desktop",
+          "payload": {
+            "playableKey": "prov-a:movie-1",
+            "titleKey": "prov-a:/movie/1",
+            "provider": "prov-a",
+            "positionMs": 30000,
+            "durationMs": 7200000,
+            "completed": false,
+            "lastPlayedMs": 1700000002000,
+            "versionHlc": "001700000002000:0000:desktop"
+          }
+        }
+      ],
+      "expectedPositionMs": 30000
+    },
+    "stalePlaybackSession": {
+      "changes": [
+        {
+          "opId": "sess-s1-start",
+          "category": "history",
+          "entityKind": "progress",
+          "entityKey": "prov-a:ep-9",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0000:phone",
+          "payload": {
+            "playableKey": "prov-a:ep-9",
+            "titleKey": "prov-a:/show/9",
+            "provider": "prov-a",
+            "positionMs": 100000,
+            "durationMs": 1800000,
+            "completed": false,
+            "sessionId": "s1",
+            "sessionStartedHlc": "001700000001000:0000:phone",
+            "lastPlayedMs": 1700000001000,
+            "versionHlc": "001700000001000:0000:phone"
+          }
+        },
+        {
+          "opId": "sess-s2-start",
+          "category": "history",
+          "entityKind": "progress",
+          "entityKey": "prov-a:ep-9",
+          "opType": "upsert",
+          "versionHlc": "001700000002000:0000:desktop",
+          "payload": {
+            "playableKey": "prov-a:ep-9",
+            "titleKey": "prov-a:/show/9",
+            "provider": "prov-a",
+            "positionMs": 250000,
+            "durationMs": 1800000,
+            "completed": false,
+            "sessionId": "s2",
+            "sessionStartedHlc": "001700000002000:0000:desktop",
+            "lastPlayedMs": 1700000002000,
+            "versionHlc": "001700000002000:0000:desktop"
+          }
+        },
+        {
+          "opId": "sess-s1-late",
+          "category": "history",
+          "entityKind": "progress",
+          "entityKey": "prov-a:ep-9",
+          "opType": "upsert",
+          "versionHlc": "001700000003000:0000:phone",
+          "payload": {
+            "playableKey": "prov-a:ep-9",
+            "titleKey": "prov-a:/show/9",
+            "provider": "prov-a",
+            "positionMs": 120000,
+            "durationMs": 1800000,
+            "completed": false,
+            "sessionId": "s1",
+            "sessionStartedHlc": "001700000001000:0000:phone",
+            "lastPlayedMs": 1700000003000,
+            "versionHlc": "001700000003000:0000:phone"
+          }
+        },
+        {
+          "opId": "sess-s2-next",
+          "category": "history",
+          "entityKind": "progress",
+          "entityKey": "prov-a:ep-9",
+          "opType": "upsert",
+          "versionHlc": "001700000004000:0000:desktop",
+          "payload": {
+            "playableKey": "prov-a:ep-9",
+            "titleKey": "prov-a:/show/9",
+            "provider": "prov-a",
+            "positionMs": 310000,
+            "durationMs": 1800000,
+            "completed": false,
+            "sessionId": "s2",
+            "sessionStartedHlc": "001700000002000:0000:desktop",
+            "lastPlayedMs": 1700000004000,
+            "versionHlc": "001700000004000:0000:desktop"
+          }
+        }
+      ],
+      "expectedAfterLateS1PositionMs": 250000,
+      "expectedAfterLateS1SessionId": "s2",
+      "expectedFinalPositionMs": 310000
+    },
+    "concurrentDifferentCollections": {
+      "phoneChanges": [
+        {
+          "opId": "col-movie-a-phone",
+          "category": "watchlist",
+          "entityKind": "watchlist",
+          "entityKey": "/movie/a",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0000:phone",
+          "payload": {
+            "link": "/movie/a",
+            "title": "Movie A",
+            "poster": "a.jpg",
+            "provider": "prov-a",
+            "updatedAtMs": 1700000001000,
+            "versionHlc": "001700000001000:0000:phone"
+          }
+        },
+        {
+          "opId": "col-horror-def",
+          "category": "watchlist",
+          "entityKind": "collection",
+          "entityKey": "col-horror",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0001:phone",
+          "payload": {
+            "id": "col-horror",
+            "name": "Horror",
+            "icon": "ghost",
+            "createdAtMs": 1700000001000,
+            "updatedAtMs": 1700000001000,
+            "versionHlc": "001700000001000:0001:phone"
+          }
+        },
+        {
+          "opId": "mem-horror",
+          "category": "watchlist",
+          "entityKind": "membership",
+          "entityKey": "[\"/movie/a\",\"col-horror\"]",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0002:phone",
+          "payload": {
+            "watchlistLink": "/movie/a",
+            "collectionId": "col-horror",
+            "versionHlc": "001700000001000:0002:phone"
+          }
+        }
+      ],
+      "desktopChanges": [
+        {
+          "opId": "col-movie-a-desktop",
+          "category": "watchlist",
+          "entityKind": "watchlist",
+          "entityKey": "/movie/a",
+          "opType": "upsert",
+          "versionHlc": "001700000002000:0000:desktop",
+          "payload": {
+            "link": "/movie/a",
+            "title": "Movie A",
+            "poster": "a.jpg",
+            "provider": "prov-a",
+            "updatedAtMs": 1700000002000,
+            "versionHlc": "001700000002000:0000:desktop"
+          }
+        },
+        {
+          "opId": "col-fav-def",
+          "category": "watchlist",
+          "entityKind": "collection",
+          "entityKey": "col-favorites",
+          "opType": "upsert",
+          "versionHlc": "001700000002000:0001:desktop",
+          "payload": {
+            "id": "col-favorites",
+            "name": "Favorites",
+            "icon": "star",
+            "createdAtMs": 1700000002000,
+            "updatedAtMs": 1700000002000,
+            "versionHlc": "001700000002000:0001:desktop"
+          }
+        },
+        {
+          "opId": "mem-fav",
+          "category": "watchlist",
+          "entityKind": "membership",
+          "entityKey": "[\"/movie/a\",\"col-favorites\"]",
+          "opType": "upsert",
+          "versionHlc": "001700000002000:0002:desktop",
+          "payload": {
+            "watchlistLink": "/movie/a",
+            "collectionId": "col-favorites",
+            "versionHlc": "001700000002000:0002:desktop"
+          }
+        }
+      ],
+      "expectedCollectionIds": ["col-favorites", "col-horror"]
+    },
+    "deletionAndReadd": {
+      "watchlistAddT1": {
+        "opId": "wl-add-t1",
+        "category": "watchlist",
+        "entityKind": "watchlist",
+        "entityKey": "/movie/del",
+        "opType": "upsert",
+        "versionHlc": "001700000001000:0000:phone",
+        "payload": {
+          "link": "/movie/del",
+          "title": "Deleted Movie",
+          "poster": "d.jpg",
+          "provider": "prov-a",
+          "updatedAtMs": 1700000001000,
+          "versionHlc": "001700000001000:0000:phone"
+        }
+      },
+      "watchlistDeleteT2": {
+        "opId": "wl-del-t2",
+        "category": "watchlist",
+        "entityKind": "watchlist",
+        "entityKey": "/movie/del",
+        "opType": "delete",
+        "versionHlc": "001700000002000:0000:desktop",
+        "payload": {
+          "link": "/movie/del",
+          "deletedAtMs": 1700000002000,
+          "versionHlc": "001700000002000:0000:desktop"
+        }
+      },
+      "watchlistOldReplayT1": {
+        "opId": "wl-add-t1-replay",
+        "category": "watchlist",
+        "entityKind": "watchlist",
+        "entityKey": "/movie/del",
+        "opType": "upsert",
+        "versionHlc": "001700000001000:0000:phone",
+        "payload": {
+          "link": "/movie/del",
+          "title": "Deleted Movie",
+          "poster": "d.jpg",
+          "provider": "prov-a",
+          "updatedAtMs": 1700000001000,
+          "versionHlc": "001700000001000:0000:phone"
+        }
+      },
+      "watchlistReaddT3": {
+        "opId": "wl-readd-t3",
+        "category": "watchlist",
+        "entityKind": "watchlist",
+        "entityKey": "/movie/del",
+        "opType": "upsert",
+        "versionHlc": "001700000003000:0000:phone",
+        "payload": {
+          "link": "/movie/del",
+          "title": "Deleted Movie",
+          "poster": "d2.jpg",
+          "provider": "prov-a",
+          "updatedAtMs": 1700000003000,
+          "versionHlc": "001700000003000:0000:phone"
+        }
+      },
+      "historyAddT1": {
+        "opId": "hist-add-t1",
+        "category": "history",
+        "entityKind": "history",
+        "entityKey": "prov-a:del-h",
+        "opType": "upsert",
+        "versionHlc": "001700000001000:0000:phone",
+        "payload": {
+          "entryKey": "prov-a:del-h",
+          "titleKey": "prov-a:/show/del",
+          "playableKey": "prov-a:del-h",
+          "provider": "prov-a",
+          "link": "/show/del",
+          "title": "Del Show",
+          "isSeries": true,
+          "lastPlayedMs": 1700000001000,
+          "visible": true,
+          "progressOnly": false,
+          "versionHlc": "001700000001000:0000:phone"
+        }
+      },
+      "historyDeleteT2": {
+        "opId": "hist-del-t2",
+        "category": "history",
+        "entityKind": "history",
+        "entityKey": "prov-a:del-h",
+        "opType": "delete",
+        "versionHlc": "001700000002000:0000:desktop",
+        "payload": {
+          "entryKey": "prov-a:del-h",
+          "deletedAtMs": 1700000002000,
+          "versionHlc": "001700000002000:0000:desktop"
+        }
+      },
+      "historyOldReplayT1": {
+        "opId": "hist-add-t1-replay",
+        "category": "history",
+        "entityKind": "history",
+        "entityKey": "prov-a:del-h",
+        "opType": "upsert",
+        "versionHlc": "001700000001000:0000:phone",
+        "payload": {
+          "entryKey": "prov-a:del-h",
+          "titleKey": "prov-a:/show/del",
+          "playableKey": "prov-a:del-h",
+          "provider": "prov-a",
+          "link": "/show/del",
+          "title": "Del Show",
+          "isSeries": true,
+          "lastPlayedMs": 1700000001000,
+          "visible": true,
+          "progressOnly": false,
+          "versionHlc": "001700000001000:0000:phone"
+        }
+      },
+      "historyReaddT3": {
+        "opId": "hist-readd-t3",
+        "category": "history",
+        "entityKind": "history",
+        "entityKey": "prov-a:del-h",
+        "opType": "upsert",
+        "versionHlc": "001700000003000:0000:phone",
+        "payload": {
+          "entryKey": "prov-a:del-h",
+          "titleKey": "prov-a:/show/del",
+          "playableKey": "prov-a:del-h",
+          "provider": "prov-a",
+          "link": "/show/del",
+          "title": "Del Show",
+          "isSeries": true,
+          "lastPlayedMs": 1700000003000,
+          "visible": true,
+          "progressOnly": false,
+          "versionHlc": "001700000003000:0000:phone"
+        }
+      },
+      "collectionDelete": {
+        "seed": [
+          {
+            "opId": "cd-wl",
+            "category": "watchlist",
+            "entityKind": "watchlist",
+            "entityKey": "/movie/stay",
+            "opType": "upsert",
+            "versionHlc": "001700000001000:0000:phone",
+            "payload": {
+              "link": "/movie/stay",
+              "title": "Stay Saved",
+              "poster": "s.jpg",
+              "provider": "prov-a",
+              "updatedAtMs": 1700000001000,
+              "versionHlc": "001700000001000:0000:phone"
+            }
+          },
+          {
+            "opId": "cd-col",
+            "category": "watchlist",
+            "entityKind": "collection",
+            "entityKey": "col-temp",
+            "opType": "upsert",
+            "versionHlc": "001700000001000:0001:phone",
+            "payload": {
+              "id": "col-temp",
+              "name": "Temp",
+              "icon": "folder",
+              "createdAtMs": 1700000001000,
+              "updatedAtMs": 1700000001000,
+              "versionHlc": "001700000001000:0001:phone"
+            }
+          },
+          {
+            "opId": "cd-mem",
+            "category": "watchlist",
+            "entityKind": "membership",
+            "entityKey": "[\"/movie/stay\",\"col-temp\"]",
+            "opType": "upsert",
+            "versionHlc": "001700000001000:0002:phone",
+            "payload": {
+              "watchlistLink": "/movie/stay",
+              "collectionId": "col-temp",
+              "versionHlc": "001700000001000:0002:phone"
+            }
+          }
+        ],
+        "deleteCollection": {
+          "opId": "cd-del-col",
+          "category": "watchlist",
+          "entityKind": "collection",
+          "entityKey": "col-temp",
+          "opType": "delete",
+          "versionHlc": "001700000002000:0000:desktop",
+          "payload": {
+            "id": "col-temp",
+            "deletedAtMs": 1700000002000,
+            "versionHlc": "001700000002000:0000:desktop"
+          }
+        },
+        "membershipDelete": {
+          "opId": "cd-mem-del",
+          "category": "watchlist",
+          "entityKind": "membership",
+          "entityKey": "[\"/movie/stay\",\"col-temp\"]",
+          "opType": "delete",
+          "versionHlc": "001700000003000:0000:desktop",
+          "payload": {
+            "watchlistLink": "/movie/stay",
+            "collectionId": "col-temp",
+            "deletedAtMs": 1700000003000,
+            "versionHlc": "001700000003000:0000:desktop"
+          }
+        },
+        "membershipReadd": {
+          "opId": "cd-mem-readd",
+          "category": "watchlist",
+          "entityKind": "membership",
+          "entityKey": "[\"/movie/stay\",\"col-temp\"]",
+          "opType": "upsert",
+          "versionHlc": "001700000004000:0000:phone",
+          "payload": {
+            "watchlistLink": "/movie/stay",
+            "collectionId": "col-temp",
+            "versionHlc": "001700000004000:0000:phone"
+          }
+        }
+      }
+    },
+    "progressClearAndRewatch": {
+      "initial": [
+        {
+          "opId": "pc-prog-t1",
+          "category": "history",
+          "entityKind": "progress",
+          "entityKey": "prov-a:ep-pc",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0000:phone",
+          "payload": {
+            "playableKey": "prov-a:ep-pc",
+            "titleKey": "prov-a:/show/pc",
+            "provider": "prov-a",
+            "positionMs": 500000,
+            "durationMs": 1800000,
+            "completed": false,
+            "lastPlayedMs": 1700000001000,
+            "versionHlc": "001700000001000:0000:phone"
+          }
+        },
+        {
+          "opId": "pc-marker-t1",
+          "category": "history",
+          "entityKind": "history",
+          "entityKey": "prov-a:ep-pc-marker",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0001:phone",
+          "payload": {
+            "entryKey": "prov-a:ep-pc-marker",
+            "titleKey": "prov-a:/show/pc",
+            "playableKey": "prov-a:ep-pc-marker",
+            "provider": "prov-a",
+            "link": "/show/pc",
+            "title": "PC Show",
+            "isSeries": true,
+            "lastPlayedMs": 1700000001000,
+            "visible": false,
+            "progressOnly": true,
+            "versionHlc": "001700000001000:0001:phone"
+          }
+        },
+        {
+          "opId": "pc-hist-t1",
+          "category": "history",
+          "entityKind": "history",
+          "entityKey": "prov-a:ep-pc",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0002:phone",
+          "payload": {
+            "entryKey": "prov-a:ep-pc",
+            "titleKey": "prov-a:/show/pc",
+            "playableKey": "prov-a:ep-pc",
+            "provider": "prov-a",
+            "link": "/show/pc",
+            "title": "PC Show",
+            "episodeTitle": "Ep 1",
+            "isSeries": true,
+            "lastPlayedMs": 1700000001000,
+            "visible": true,
+            "progressOnly": false,
+            "versionHlc": "001700000001000:0002:phone"
+          }
+        }
+      ],
+      "clearT2": {
+        "opId": "pc-clear-t2",
+        "category": "history",
+        "entityKind": "clear_marker",
+        "entityKey": "progress",
+        "opType": "clear",
+        "versionHlc": "001700000002000:0000:desktop",
+        "payload": {
+          "scope": "progress",
+          "clearedAtMs": 1700000002000,
+          "versionHlc": "001700000002000:0000:desktop"
+        }
+      },
+      "staleReplayT1": {
+        "opId": "pc-prog-t1-replay",
+        "category": "history",
+        "entityKind": "progress",
+        "entityKey": "prov-a:ep-pc",
+        "opType": "upsert",
+        "versionHlc": "001700000001000:0000:phone",
+        "payload": {
+          "playableKey": "prov-a:ep-pc",
+          "titleKey": "prov-a:/show/pc",
+          "provider": "prov-a",
+          "positionMs": 500000,
+          "durationMs": 1800000,
+          "completed": false,
+          "lastPlayedMs": 1700000001000,
+          "versionHlc": "001700000001000:0000:phone"
+        }
+      },
+      "rewatchT3": {
+        "opId": "pc-prog-t3",
+        "category": "history",
+        "entityKind": "progress",
+        "entityKey": "prov-a:ep-pc",
+        "opType": "upsert",
+        "versionHlc": "001700000003000:0000:phone",
+        "payload": {
+          "playableKey": "prov-a:ep-pc",
+          "titleKey": "prov-a:/show/pc",
+          "provider": "prov-a",
+          "positionMs": 90000,
+          "durationMs": 1800000,
+          "completed": false,
+          "lastPlayedMs": 1700000003000,
+          "versionHlc": "001700000003000:0000:phone"
+        }
+      }
+    },
+    "historyMetadataPreservation": {
+      "changes": [
+        {
+          "opId": "meta-rich",
+          "category": "history",
+          "entityKind": "history",
+          "entityKey": "prov-a:ep-meta",
+          "opType": "upsert",
+          "versionHlc": "001700000001000:0000:phone",
+          "payload": {
+            "entryKey": "prov-a:ep-meta",
+            "titleKey": "prov-a:/show/meta",
+            "playableKey": "prov-a:ep-meta",
+            "provider": "prov-a",
+            "link": "/show/meta",
+            "title": "Meta Show",
+            "poster": "poster.jpg",
+            "background": "bg.jpg",
+            "episodeTitle": "Pilot",
+            "seasonTitle": "Season 1",
+            "episodeJson": "{\"id\":\"ep-meta\",\"title\":\"Pilot\",\"link\":\"/ep/meta\"}",
+            "isSeries": true,
+            "lastPlayedMs": 1700000001000,
+            "visible": true,
+            "progressOnly": false,
+            "versionHlc": "001700000001000:0000:phone"
+          }
+        },
+        {
+          "opId": "meta-minimal",
+          "category": "history",
+          "entityKind": "history",
+          "entityKey": "prov-a:ep-meta",
+          "opType": "upsert",
+          "versionHlc": "001700000002000:0000:desktop",
+          "payload": {
+            "entryKey": "prov-a:ep-meta",
+            "titleKey": "prov-a:/show/meta",
+            "playableKey": "prov-a:ep-meta",
+            "provider": "prov-a",
+            "link": "/show/meta",
+            "title": "Meta Show",
+            "isSeries": true,
+            "lastPlayedMs": 1700000002000,
+            "visible": true,
+            "progressOnly": false,
+            "versionHlc": "001700000002000:0000:desktop"
+          }
+        }
+      ],
+      "expected": {
+        "poster": "poster.jpg",
+        "background": "bg.jpg",
+        "episodeTitle": "Pilot",
+        "seasonTitle": "Season 1",
+        "episodeJson": "{\"id\":\"ep-meta\",\"title\":\"Pilot\",\"link\":\"/ep/meta\"}"
+      }
+    },
+    "forbiddenLocalRecords": [
+      {
+        "opId": "forbid-local-provider",
+        "category": "history",
+        "entityKind": "history",
+        "entityKey": "local:video-1",
+        "opType": "upsert",
+        "versionHlc": "001700000001000:0000:phone",
+        "payload": {
+          "entryKey": "local:video-1",
+          "titleKey": "local:vega-local:video-1",
+          "playableKey": "local:video-1",
+          "provider": "local",
+          "link": "/private/video.mp4",
+          "title": "Private Local Video",
+          "isSeries": false,
+          "lastPlayedMs": 1700000001000,
+          "visible": true,
+          "progressOnly": false,
+          "versionHlc": "001700000001000:0000:phone"
+        }
+      },
+      {
+        "opId": "forbid-vega-local-link",
+        "category": "watchlist",
+        "entityKind": "watchlist",
+        "entityKey": "vega-local:abc",
+        "opType": "upsert",
+        "versionHlc": "001700000001000:0000:phone",
+        "payload": {
+          "link": "vega-local:abc",
+          "title": "Imported Folder Title",
+          "poster": "",
+          "provider": "prov-a",
+          "updatedAtMs": 1700000001000,
+          "versionHlc": "001700000001000:0000:phone"
+        }
+      }
+    ]
+  },
+  "v1Migration": {
+    "manifestHistoryCount": 75,
+    "progressClearedAt": 1700000000500,
+    "secretSentinel": "Bearer SECRET_TOKEN_DO_NOT_SYNC",
+    "privateUrlSentinel": "https://cdn.example.invalid/signed?token=SENSITIVE_SIG_123",
+    "privateCachedInfoSentinel": "PRIVATE_CACHED_INFO_PAYLOAD_XYZ",
+    "localTitleSentinel": "Secret Local Folder Movie"
+  }
+}

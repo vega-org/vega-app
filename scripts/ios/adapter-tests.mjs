@@ -8,7 +8,11 @@ import vm from 'node:vm';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // Execute the real adapter code with only platform boundaries replaced.
 async function load(file, mocks = {}) {
-  const context = vm.createContext({console, URL, AbortController, setTimeout, clearTimeout, Date, Map, Set, Error, Uint8Array, Buffer});
+  const requireMock = specifier => {
+    if (Object.hasOwn(mocks, specifier)) return mocks[specifier];
+    throw new Error(`Unmocked require boundary: ${specifier}`);
+  };
+  const context = vm.createContext({console, URL, AbortController, setTimeout, clearTimeout, Date, Map, Set, Error, Uint8Array, Buffer, require: requireMock});
   const modules = new Map();
   async function compile(name, supplied) {
     if (modules.has(name)) return modules.get(name);
@@ -223,6 +227,29 @@ test('Fresh installs create default Downloads before a read, including re-rooted
 test('Missing user-selected folders are never silently recreated', async () => {
   await iosPaths.ensureIOSDownloadPath('/external/Downloads');
   assert.equal(await fs.exists('/external/Downloads'),false);
+});
+const syncFileIo = await load('src/lib/sync/v2/fileIo.ts', {
+  './lanCrypto': {base64ToBytes: b => Uint8Array.from(Buffer.from(b, 'base64')), bytesToBase64: u => Buffer.from(u).toString('base64'), Sha256Hasher: class { update() { return this; } digestHex() { return '0'.repeat(64); } }},
+  'react-native': {
+    Platform: {OS: 'ios', isTV: false},
+    NativeModules: {
+      VegaIOS: {
+        getNetworkTransportState: async () => ({connected: true, interfaceKind: 'wifi', isMetered: false, isRoaming: false}),
+        getBatteryState: async () => ({isCharging: true, batteryLevel: 0.85, isPowerSaveMode: false}),
+        sha256File: async () => ({sha256: 'a'.repeat(64), size: 123}),
+      },
+    },
+  },
+  '../../../platform/iosFiles': {ensureIOSDownloadPath: async p => p.replace('/old', '/documents')},
+  '@dr.pogodin/react-native-fs': fs,
+});
+test('iOS sync fileIo delegates network, battery, and SHA-256 to VegaIOS without Android SAF', async () => {
+  assert.deepEqual(await syncFileIo.readMobileNetworkTransportState(), {connected: true, interfaceKind: 'wifi', isMetered: false, isRoaming: false});
+  assert.deepEqual(await syncFileIo.readMobileDevicePowerState(), {isCharging: true, batteryLevel: 0.85, isPowerSaveMode: false});
+  const io = syncFileIo.createMobileSyncFileIO({getDestination: () => ({kind: 'path', root: '/old/Downloads'})});
+  assert.equal(io.isSafDestination(), false);
+  assert.deepEqual(await io.sha256File('/old/Downloads/a.mp4'), {sha256: 'a'.repeat(64), size: 123});
+  assert.equal(await syncFileIo.mobileBackgroundScheduler.scheduleBackgroundSync(30, true, false), false);
 });
 let count=0;
 for(const [name,fn] of tests){try{await fn();count++;console.log(`PASS ${name}`);}catch(error){console.error(`FAIL ${name}`,error);process.exitCode=1;}}

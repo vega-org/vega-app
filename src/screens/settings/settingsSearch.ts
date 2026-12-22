@@ -152,6 +152,10 @@ const entries: SearchEntry[] = [
     'Export backup', 'Import backup', 'Erase all local data'].map(
     (label): SearchEntry => ({label, page: 'Data management', route: 'DataManagement'}),
   ),
+  {label: 'Vega Sync', page: 'Vega Sync (LAN)', route: 'VegaSync', keywords: 'lan pair desktop qr sync categories'},
+  {label: 'Pair with Desktop', page: 'Vega Sync (LAN)', route: 'VegaSync', keywords: 'qr code scan desktop pairing'},
+  {label: 'Sync Feed', page: 'Vega Sync (LAN)', route: 'VegaSync', keywords: 'feed catalogs hero search sync'},
+  {label: 'Sync Providers', page: 'Vega Sync (LAN)', route: 'VegaSync', keywords: 'providers author installed uninstalled opt-in sync'},
   {label: 'About & updates', page: 'Vega', route: 'About', keywords: 'app information version'},
   ...['Version', 'Download updates in Vega', 'Check on startup', 'Update channel', 'Check for updates',
     'OTA updates', 'Check for OTA update', 'Current bundle',

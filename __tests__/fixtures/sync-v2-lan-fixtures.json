@@ -1,0 +1,94 @@
+{
+  "version": 2,
+  "invite": {
+    "inviteId": "inv-test-001",
+    "inviteSecret": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+    "desktopDeviceId": "desktop-device-001",
+    "desktopName": "Living Room PC",
+    "endpoints": [
+      "http://192.168.1.42:47821",
+      "http://127.0.0.1:47821"
+    ],
+    "expiresAtMs": 1700000120000,
+    "desktopFingerprint": "bf1b5262082651419e9484d90aeacd4c",
+    "qrUri": "vega-sync://pair?v=2&id=inv-test-001&s=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA&d=desktop-device-001&fp=bf1b5262082651419e9484d90aeacd4c&n=Living%20Room%20PC&e=http%3A%2F%2F192.168.1.42%3A47821%2Chttp%3A%2F%2F127.0.0.1%3A47821&exp=1700000120000"
+  },
+  "pairing": {
+    "phoneDeviceId": "phone-device-001",
+    "phoneNonce": "phone-nonce-012345",
+    "pairProof": "ef1080b20ca5a66e3ac66fd258d6883c3d4fbcba20d4bc329ff03cac58deb671",
+    "pairKeyHex": "84cf2a9b1338d80dfc7080b94db9fd6d3359386423be46e0a8c98738666dd30c",
+    "confirmationCode": "937340",
+    "keyFingerprint": "882b80d791ed4283e71d97ec970908ac8709f53bbb401f2567b35efe3479fc89"
+  },
+  "session": {
+    "clientNonce": "client-nonce-12345",
+    "serverNonce": "server-nonce-67890",
+    "sessionId": "session-test-001",
+    "seq": 7,
+    "helloKeyHex": "48fc0740a008b34934166f052ab468e0e0153c5780b8808484c1aa98695a5d60",
+    "sessionKeyHex": "3c57cdfa3ea16c859d0bf94594633c419b02b6aa2172cdcd44a114acaf4e3524"
+  },
+  "envelopes": {
+    "clientHello": {
+      "aad": "hello:c2s:phone-device-001:client-nonce-12345",
+      "ivHex": "000102030405060708090a0b",
+      "payload": {
+        "protocolVersion": 2,
+        "peerDeviceId": "phone-device-001",
+        "categories": [
+          "history",
+          "watchlist"
+        ]
+      },
+      "envelope": {
+        "iv": "AAECAwQFBgcICQoL",
+        "ciphertext": "gEx7ZVgsqpcfZyYrHAXr0XgHBAHS/xicYLLmAgaeLfWYPoo0nveGNxF5tC8igXol+Kn+S7QMJxWlZsF694XiKDvJbkSGPv9nmEysXvbgSQ3im8Br5AgCzilK4MIEb1o7XDmfQF9QDmX53thF"
+      }
+    },
+    "serverHello": {
+      "aad": "hello:s2c:phone-device-001:client-nonce-12345:server-nonce-67890",
+      "ivHex": "101112131415161718191a1b",
+      "payload": {
+        "protocolVersion": 2,
+        "sessionId": "session-test-001",
+        "serverNonce": "server-nonce-67890",
+        "dbGeneration": "gen-abc-123",
+        "categories": [
+          "history",
+          "watchlist"
+        ]
+      },
+      "envelope": {
+        "iv": "EBESExQVFhcYGRob",
+        "ciphertext": "CRn4MBSUGWqw9WUdURS5/gCHH/oM0eBpsGHGVH4dlQ1frAJakryQSykg+kaG0jP7yvVheYIhTlJuVm3w92fMUb18Wbw4WfwKQAxnmjVo/zlIqmVuCK1kVMB3B+jQnungZDtKCsB+OBI098a2sT3tWcy9jtPmJm19slw2oxIKHV/Gmg5aPDau9XpllFfCc4TDNBh1LYVdtKM35Kd40SPVQrJVD9Zu/Yf8Mg=="
+      }
+    },
+    "rpcRequest": {
+      "aad": "rpc:c2s:session-test-001:7",
+      "ivHex": "202122232425262728292a2b",
+      "payload": {
+        "type": "getCategoryState",
+        "category": "history"
+      },
+      "envelope": {
+        "iv": "ICEiIyQlJicoKSor",
+        "ciphertext": "Azh1hLkkjI8EAQNg+LaOqoft37t3ZMzoO45h/VDwJ16t5bolcFI/iNnvlE1kI/+gMqAXplb0/mycXWUhXVB1rA=="
+      }
+    },
+    "rpcResponse": {
+      "aad": "rpc:s2c:session-test-001:7",
+      "ivHex": "303132333435363738393a3b",
+      "payload": {
+        "type": "categoryState",
+        "category": "history",
+        "dbGeneration": "gen-abc-123",
+        "latestSeq": 42
+      },
+      "envelope": {
+        "iv": "MDEyMzQ1Njc4OTo7",
+        "ciphertext": "y9+CsYkxfE7vvsMImEAg+vJ9eAt6dHwKLUQ49lYH1sY/DsNTtwPcx/o/QxWpPWGzEsnVDGHf1G4Tb55QddVwJzdMG9Sho7qG6ET8w+2ph12hOeMwu2I4zHWZR0/37g3/NZiRk2s5XXxy"
+      }
+    }
+  }
+}

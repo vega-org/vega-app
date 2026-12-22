@@ -112,6 +112,7 @@ import {
 } from './lib/navigation/navigationTabs';
 import {
   initializeSyncService,
+  isLegacySharedFolderActive,
   publishSyncManifest,
   syncFromSharedFolder,
 } from './lib/sync/syncService';
@@ -321,6 +322,7 @@ export type SettingsStackParamList = {
   WatchListStack: NavigatorScreenParams<WatchListStackParamList> | undefined;
   DownloadsStack: undefined;
   DataManagement: SettingsSearchParams;
+  VegaSync: SettingsSearchParams;
   FollowedShows: SettingsSearchParams;
   DiscordPresence: SettingsSearchParams;
   Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
@@ -650,6 +652,8 @@ const getAppearance = (): typeof import('./screens/settings/Appearance').default
   require('./screens/settings/Appearance').default;
 const getDataManagement = (): typeof import('./screens/settings/DataManagement').default =>
   require('./screens/settings/DataManagement').default;
+const getVegaSync = (): typeof import('./screens/settings/VegaSyncSettings').default =>
+  require('./screens/settings/VegaSyncSettings').default;
 const getFollowedShows = (): typeof import('./screens/settings/FollowedShows').default =>
   require('./screens/settings/FollowedShows').default;
 const getDiscordPresence = (): typeof import('./screens/settings/DiscordPresence').default =>
@@ -763,6 +767,7 @@ function SettingsStackScreen() {
       <SettingsStack.Screen name="PlayerSettings" getComponent={getPlayerSettings} options={subpageOptions} />
       <SettingsStack.Screen name="PlayerControlSettings" getComponent={getPlayerControlSettings} options={subpageOptions} />
       <SettingsStack.Screen name="DataManagement" getComponent={getDataManagement} options={subpageOptions} />
+      <SettingsStack.Screen name="VegaSync" getComponent={getVegaSync} options={subpageOptions} />
       <SettingsStack.Screen
         name="FollowedShows"
         getComponent={getFollowedShows}
@@ -1059,6 +1064,13 @@ const App = () => {
       reconciled = true;
       reconcileDownloadState()
         .then(() => initializeSyncService())
+        .then(() => {
+          if (AppState.currentState === 'active') {
+            return import('./lib/sync/v2/lifecycleRuntime')
+              .then(m => m.getMobileSyncLifecycleController().onForeground());
+          }
+          return undefined;
+        })
         .catch(error => console.error('Download startup failed:', error));
     };
 
@@ -1087,26 +1099,41 @@ const App = () => {
         reconcileCompletedDownloadOutputs().catch(error =>
           console.warn('Download foreground reconciliation failed:', error),
         );
-        if (settingsStorage.isSyncEnabled()) {
+        if (settingsStorage.isSyncEnabled() && isLegacySharedFolderActive()) {
           syncFromSharedFolder().catch(error =>
             console.warn('[VegaSync] Foreground sync failed:', error),
           );
         }
+        void import('./lib/sync/v2/lifecycleRuntime')
+          .then(m => m.getMobileSyncLifecycleController().onForeground())
+          .catch(error => console.warn('[VegaSyncV2] Foreground sync failed:', error));
       } else {
         void clearDiscordPresence();
         beginUIInteraction('app-background');
         flushInteractionCommits();
-        if (settingsStorage.isSyncEnabled()) {
+        if (settingsStorage.isSyncEnabled() && isLegacySharedFolderActive()) {
           publishSyncManifest().catch(error =>
             console.warn('[VegaSync] Background publish failed:', error),
           );
         }
+        void import('./lib/sync/v2/lifecycleRuntime')
+          .then(m => m.getMobileSyncLifecycleController().onBackground())
+          .catch(error => console.warn('[VegaSyncV2] Background transition failed:', error));
         scheduleMigrationSnapshotSync(300);
       }
     });
     const interval = setInterval(() => {
-      if (AppState.currentState === 'active' && settingsStorage.isSyncEnabled()) {
-        scheduleWhenIdle(() => syncFromSharedFolder());
+      if (AppState.currentState !== 'active') return;
+      if (isLegacySharedFolderActive()) {
+        if (settingsStorage.isSyncEnabled()) {
+          scheduleWhenIdle(() => syncFromSharedFolder());
+        }
+      } else {
+        scheduleWhenIdle(() => {
+          void import('./lib/sync/v2/lifecycleRuntime')
+            .then(m => m.getMobileSyncLifecycleController().onForeground())
+            .catch(() => undefined);
+        });
       }
     }, 30000);
     return () => {

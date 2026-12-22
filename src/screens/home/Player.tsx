@@ -87,7 +87,11 @@ import {
   resolveTorrentStream,
 } from '../../lib/torrentStream';
 import {ensureTorrentEnabled} from '../../lib/zustand/torrentConsentStore';
-import {syncFromSharedFolder} from '../../lib/sync/syncService';
+import {
+  startSyncV2PlaybackSession,
+  syncFromSharedFolder,
+} from '../../lib/sync/syncService';
+import {portable} from '../../lib/sync/v2/wirePrivacy';
 import {
   M3HostThemeContext,
   M3PaletteContext,
@@ -179,7 +183,9 @@ const readCachedProgress = (link?: string, provider?: string) => {
   if (!link) {
     return {position: 0, duration: 0};
   }
-  const progress = watchProgressStorage.getProgress(link, provider);
+  const progress =
+    watchProgressStorage.getProgress(link, provider) ||
+    watchProgressStorage.getProgress(portable(provider ? `${provider}:${link}` : link));
   return {
     position: progress?.position || 0,
     duration: progress?.duration || 0,
@@ -1624,6 +1630,11 @@ const Player = ({route}: Props): React.JSX.Element => {
     appliedPersistedLocalVideoRef.current = false;
     remoteCastPositionRef.current = 0;
     upNextFromRef.current = '';
+    const epRaw = activeEpisode?.sourceLink || activeEpisode?.id || activeEpisode?.link;
+    if (epRaw && !route.params.localContent && !isAdultContent) {
+      const provider = route.params.providerValue || '';
+      startSyncV2PlaybackSession(provider ? `${provider}:${epRaw}` : epRaw);
+    }
   }, [activeEpisode?.id, activeEpisode?.link, activeEpisode?.sourceLink]);
 
   // Auto-resume a remembered local video file for this episode (e.g. when

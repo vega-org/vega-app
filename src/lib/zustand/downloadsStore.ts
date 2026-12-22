@@ -65,6 +65,9 @@ export interface DownloadItem {
   server?: string;
   quality?: string;
   isSubtitle?: boolean;
+  syncMediaKey?: string;
+  syncVariant?: string;
+  syncSubtitleParentKey?: string;
   videoType?: string | null;
   sourceType: DownloadSourceType;
   isTorrent: boolean;

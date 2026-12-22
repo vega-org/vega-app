@@ -40,4 +40,9 @@ if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('VegaEpisodeChec
   await runHeadlessEpisodeCheck();
 });
 
+if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('VegaSyncV2Background', () => async () => {
+  const {runHeadlessSyncV2BackgroundTask} = require('./src/lib/sync/v2/lifecycleRuntime');
+  await runHeadlessSyncV2BackgroundTask();
+});
+
 AppRegistry.registerComponent('main', () => App);

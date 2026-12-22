@@ -105,6 +105,13 @@ const provider = {
 };
 
 describe('backup', () => {
+  it('rejects durable rows outside the selected sections', () => {
+    const settings = {app: 'vega', version: 2, settings: {}, durableLibrary: {devices: []}};
+    expect(() => parseBackup(JSON.stringify(settings))).toThrow(/durable library/);
+    const history = {...settings, history: [], durableLibrary: {history: []}};
+    expect(parseBackup(JSON.stringify(history)).durableLibrary).toEqual({history: []});
+    expect(() => parseBackup(JSON.stringify({...history, durableLibrary: {progress: []}}))).toThrow();
+  });
   beforeEach(() => {
     mockValues.clear();
     mockProgress.clear();

@@ -160,6 +160,7 @@ export const BACKUP_SETTING_KEYS: readonly string[] = Object.keys(BACKUP_SETTING
 type SettingValue = boolean | string | number | string[];
 
 export interface VegaBackup {
+  durableLibrary?: import('./sync/v2/types').BackupRows;
   library?: LibraryBackup;
   app: 'vega';
   version: number;
@@ -444,6 +445,15 @@ export const parseBackup = (text: string): VegaBackup => {
     (settings === undefined && providers === undefined && library === undefined && history === undefined && progress === undefined && followedShows === undefined && feed === undefined)) {
     throw new Error('This backup file is incomplete');
   }
+  if (data.durableLibrary !== undefined) {
+    const tables = backupTables(data);
+    const rows = data.durableLibrary;
+    if (!tables.length || !rows || typeof rows !== 'object' ||
+        Object.keys(rows).length !== tables.length ||
+        tables.some(table => !Array.isArray(rows[table]))) {
+      throw new Error('Invalid durable library backup');
+    }
+  }
   validateLibraryBackup(data.library);
   validateHistoryBackup(data.history);
   validateProgressBackup(data.progress);
@@ -720,8 +730,40 @@ const getBackupFileName = () =>
  * Saves a single backup document without requesting access to its whole folder.
  * Returns false when the user cancels the picker.
  */
+export function backupTables(backup: VegaBackup): string[] {
+  return [
+    ...(backup.library !== undefined ? ['watchlist', 'collections', 'memberships'] : []),
+    ...(backup.history !== undefined ? ['history'] : []),
+    ...(backup.progress !== undefined ? ['progress'] : []),
+    ...(backup.feed !== undefined ? ['feed_catalogs', 'feed_settings'] : []),
+    ...(backup.providers !== undefined ? ['provider_states'] : []),
+    ...(backup.library !== undefined && backup.history !== undefined && backup.progress !== undefined
+      ? ['titles', 'title_aliases', 'episodes', 'assets', 'deletions', 'clear_markers']
+      : []),
+  ];
+}
+
+export function resolveBackupReplaceTables(backup: VegaBackup): string[] {
+  const candidates = backupTables(backup);
+  if (!backup.durableLibrary) return candidates;
+  return candidates.filter(table =>
+    Object.prototype.hasOwnProperty.call(backup.durableLibrary, table) &&
+    Array.isArray(backup.durableLibrary![table]),
+  );
+}
+
+async function createPortableBackup(selection: Partial<BackupSelection>): Promise<VegaBackup> {
+  const backup = createBackup(selection);
+  const tables = backupTables(backup);
+  if (tables.length) {
+    const {exportSyncV2Backup} = await import('./sync/syncService');
+    backup.durableLibrary = await exportSyncV2Backup(tables);
+  }
+  return backup;
+}
+
 export const exportBackup = async (selection: Partial<BackupSelection> = ALL_SECTIONS): Promise<boolean> => {
-  const contents = JSON.stringify(createBackup(selection), null, 2);
+  const contents = JSON.stringify(await createPortableBackup(selection), null, 2);
   if (Platform.OS === 'ios') {
     const {iosFiles} = require('../platform/iosFiles') as typeof import('../platform/iosFiles');
     return iosFiles().exportText(`${getBackupFileName()}.json`, contents);

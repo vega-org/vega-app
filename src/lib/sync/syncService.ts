@@ -20,6 +20,26 @@ import useContinueWatchingStore, {
   type ContinueWatchingItem,
 } from '../zustand/continueWatchingStore';
 import useWatchListStore from '../zustand/watchListStore';
+import {projectHistoryBaseline, replaceHistoryBaseline} from './historyBaseline';
+import {
+  buildMobileV1ImportPlan,
+  clearAllPeerEndpointHints,
+  createMobileCredentialStore,
+  createMobileSyncBridge,
+  DEFAULT_MIGRATION_ID,
+  getMobileSyncRepository,
+  isCapacityEviction,
+  MOBILE_CONTINUE_WATCHING_CAPACITY,
+  readLanSyncSettings,
+  runV1Migration,
+  type LibraryCounts,
+  type MigrationStateRecord,
+  type MobileSyncBridge,
+  type StoreMeta,
+  type SyncLibraryRepository,
+  type V1MigrationReport,
+} from './v2';
+import {portable} from './v2/wirePrivacy';
 import {
   getSafEntryName,
   isSafDownloadLocation,
@@ -58,16 +78,25 @@ const REVISION_KEY = 'vega-sync-revision';
 const TOMBSTONES_KEY = 'vega-sync-tombstones';
 const HISTORY_KEY = 'vega-sync-history';
 const PROGRESS_CLEARED_KEY = 'vega-sync-progress-cleared-at';
+const PRECUTOVER_BACKUP_KEY = 'vega-sync-v1-precutover-backup';
 const PUBLISH_DELAY_MS = 1000;
 const FOCUS_SYNC_COOLDOWN_MS = 60 * 1000;
 
 const getProgressClearedAt = () =>
   mainStorage.getNumber(PROGRESS_CLEARED_KEY) || 0;
 
+export const isLegacySharedFolderActive = (): boolean => {
+  try {
+    return readLanSyncSettings().syncWriterMode !== 'builtin_lan';
+  } catch {
+    return true;
+  }
+};
+
 const isSyncActive = () =>
-  typeof settingsStorage?.isSyncEnabled === 'function'
+  (typeof settingsStorage?.isSyncEnabled === 'function'
     ? settingsStorage.isSyncEnabled()
-    : true;
+    : true) && isLegacySharedFolderActive();
 
 let initialized = false;
 let applyingRemoteState = false;
@@ -78,6 +107,178 @@ let previousDownloads: Record<string, DownloadItem> = {};
 let previousHistory: ContinueWatchingItem[] = [];
 let previousWatchList: WatchListItem[] = [];
 let previousCollections: LibraryCollection[] = [];
+let previousFeedCatalogs: unknown[] = [];
+let previousFeedSettings = {showHero: false, showSearch: false};
+let previousProviderSources: unknown[] = [];
+let previousInstalledProviders: unknown[] = [];
+let feedProvidersSubscribed = false;
+let injectedSyncV2Repo: SyncLibraryRepository | null = null;
+let mobileSyncBridge: MobileSyncBridge | null = null;
+let v2InitPromise: Promise<void> | undefined;
+let lastV2ValidationError: string | null = null;
+
+export const getSyncV2InitError = (): string | null => lastV2ValidationError;
+
+const snapshotLocalStoreHeads = (): void => {
+  previousDownloads = useDownloadsStore.getState().downloads;
+  previousHistory = useContinueWatchingStore.getState().items;
+  previousWatchList = watchListStorage.getWatchList();
+  previousCollections = watchListStorage.getCollections();
+  if (feedProvidersSubscribed && !isJestEnv()) {
+    try {
+      const useFeedStore = (
+        require('../zustand/feedStore') as typeof import('../zustand/feedStore')
+      ).default;
+      const feedState = useFeedStore.getState();
+      previousFeedCatalogs = feedState.catalogs;
+      previousFeedSettings = {
+        showHero: feedState.showHero,
+        showSearch: feedState.showSearch,
+      };
+      const {extensionStorage} = require('../storage/extensionStorage') as typeof import('../storage/extensionStorage');
+      previousProviderSources = extensionStorage.getProviderSources();
+      previousInstalledProviders = extensionStorage.getInstalledProviders();
+    } catch {
+      // Optional stores may not be initialized in isolated tests.
+    }
+  }
+};
+
+const isJestEnv = (): boolean =>
+  typeof process !== 'undefined' && Boolean(process.env?.JEST_WORKER_ID);
+
+const getActiveSyncV2Repo = (): SyncLibraryRepository | null => {
+  if (injectedSyncV2Repo) return injectedSyncV2Repo;
+  if (isJestEnv()) return null;
+  return getMobileSyncRepository();
+};
+
+const getMobileSyncBridge = (): MobileSyncBridge | null => {
+  const repo = getActiveSyncV2Repo();
+  if (!repo) return null;
+  if (!mobileSyncBridge) {
+    mobileSyncBridge = createMobileSyncBridge(repo, {
+      providersSyncEnabled: () =>
+        !isJestEnv() && readLanSyncSettings().categories.providers,
+    });
+  }
+  return mobileSyncBridge;
+};
+
+export const runWithoutSyncV2EchoSync = <T>(fn: () => T): T => {
+  const wasApplying = applyingRemoteState;
+  applyingRemoteState = true;
+  try {
+    return fn();
+  } finally {
+    snapshotLocalStoreHeads();
+    applyingRemoteState = wasApplying;
+  }
+};
+
+export const runWithoutSyncV2Echo = async <T>(fn: () => Promise<T>): Promise<T> => {
+  const wasApplying = applyingRemoteState;
+  applyingRemoteState = true;
+  try {
+    return await fn();
+  } finally {
+    snapshotLocalStoreHeads();
+    applyingRemoteState = wasApplying;
+  }
+};
+
+export const startSyncV2PlaybackSession = (playableKey: string): string => {
+  const bridge = getMobileSyncBridge();
+  if (!bridge || !playableKey) return '';
+  return bridge.startPlaybackSession(playableKey);
+};
+
+export const exportV1CompatibilityManifest = async (): Promise<{
+  manifest: VegaSyncManifest;
+  truncatedHistoryCount: number;
+  totalHistoryCount: number;
+  warning: string | null;
+}> => {
+  const allHistory = Object.values(getLocalHistory());
+  const totalHistoryCount = allHistory.length;
+  const manifest = buildManifest();
+  const truncatedHistoryCount = Math.max(
+    0,
+    totalHistoryCount - Object.keys(manifest.history || {}).length,
+  );
+  return {
+    manifest,
+    truncatedHistoryCount,
+    totalHistoryCount,
+    warning:
+      truncatedHistoryCount > 0
+        ? `Legacy V1 manifests cap history at ${MAX_SYNC_HISTORY_ITEMS} episodes (${truncatedHistoryCount} older entries omitted from this export; SQLite retains full history).`
+        : null,
+  };
+};
+
+export const ensureSyncV2Initialized = (): Promise<void> => {
+  const repo = getActiveSyncV2Repo();
+  if (!repo) return Promise.resolve();
+  if (!v2InitPromise) {
+    v2InitPromise = (async () => {
+      const state = await repo.getMigrationState(DEFAULT_MIGRATION_ID);
+      if (state?.status !== 'completed') {
+        const report = await migrateLocalLibraryToSyncV2({
+          includeSharedFolderManifests: isLegacySharedFolderActive(),
+          resume: true,
+        });
+        if (!report.validation.passed) {
+          lastV2ValidationError =
+            report.validation.mismatches.join('; ') || 'Sync V2 migration validation failed';
+          throw new Error(lastV2ValidationError);
+        }
+        lastV2ValidationError = null;
+      } else {
+        lastV2ValidationError = null;
+      }
+    })().catch(error => {
+      lastV2ValidationError = error instanceof Error ? error.message : String(error);
+      console.warn('[VegaSyncV2] Initial migration blocked:', error);
+      v2InitPromise = undefined;
+    });
+  }
+  return v2InitPromise;
+};
+
+export const retrySyncV2Migration = async (): Promise<V1MigrationReport | null> => {
+  const repo = getActiveSyncV2Repo();
+  if (!repo) return null;
+  const report = await migrateLocalLibraryToSyncV2({
+    includeSharedFolderManifests: isLegacySharedFolderActive(),
+    resume: true,
+  });
+  if (!report.validation.passed) {
+    lastV2ValidationError =
+      report.validation.mismatches.join('; ') || 'Sync V2 migration validation failed';
+    throw new Error(lastV2ValidationError);
+  }
+  lastV2ValidationError = null;
+  v2InitPromise = Promise.resolve();
+  return report;
+};
+
+export const setSyncV2RepositoryForTests = (
+  repo: SyncLibraryRepository | null,
+): void => {
+  injectedSyncV2Repo = repo;
+  mobileSyncBridge = null;
+  v2InitPromise = undefined;
+};
+
+export const flushSyncV2BridgeForTests = async (): Promise<void> => {
+  if (v2InitPromise) {
+    await v2InitPromise;
+  }
+  if (mobileSyncBridge) {
+    await mobileSyncBridge.flush();
+  }
+};
 
 const DEVICE_OWNER_KEY = 'vega-sync-device-owner';
 const getDeviceId = () => {
@@ -253,6 +454,334 @@ const mergeContinueWatchingIntoHistory = (items: ContinueWatchingItem[]) => {
   return saveLocalHistory(history);
 };
 
+/** Stage local history for migration checks without publishing a manifest. */
+export const stageLocalSyncHistory = async (): Promise<number> => {
+  const history = [
+    ...Object.values(getLocalHistory()),
+    ...useContinueWatchingStore.getState().items.map(toSyncedHistory),
+  ];
+  return replaceHistoryBaseline(projectHistoryBaseline(history, getProgressClearedAt()));
+};
+
+/**
+ * Migrate retained mobile V1 stores (and optionally raw V1 folder manifests)
+ * into the private SQLite Sync V2 database without altering V1 sync state.
+ */
+export const migrateLocalLibraryToSyncV2 = async (options?: {
+  includeSharedFolderManifests?: boolean;
+  resume?: boolean;
+}): Promise<V1MigrationReport> => {
+  const repo = getActiveSyncV2Repo();
+  if (!repo) {
+    throw new Error('Sync V2 repository unavailable');
+  }
+  const location = settingsStorage.getDownloadLocationConfig();
+  const manifests =
+    options?.includeSharedFolderManifests && canSyncToLocation(location)
+      ? await readMobileSyncManifests(location)
+      : [];
+  const completedDownloads = Object.values(useDownloadsStore.getState().downloads).filter(
+    item => item.status === 'completed',
+  );
+  const standaloneProgress =
+    typeof watchProgressStorage?.getAllProgress === 'function'
+      ? watchProgressStorage.getAllProgress()
+      : {};
+  const localHistory = getLocalHistory();
+  const continueWatching = useContinueWatchingStore.getState().items;
+  const watchlist = watchListStorage.getWatchList();
+  const collections = watchListStorage.getCollections();
+  const existingMig = await repo.getMigrationState(DEFAULT_MIGRATION_ID);
+  if (
+    (!existingMig || existingMig.status !== 'completed') &&
+    !mainStorage.getString(PRECUTOVER_BACKUP_KEY)
+  ) {
+    try {
+      mainStorage.setString(
+        PRECUTOVER_BACKUP_KEY,
+        JSON.stringify({
+          savedAt: Date.now(),
+          historyCount: Object.keys(localHistory).length,
+          continueWatchingCount: continueWatching.length,
+          watchlistCount: watchlist.length,
+          collectionsCount: collections.length,
+          progressClearedAt: getProgressClearedAt(),
+          localHistory,
+          continueWatching,
+          watchlist,
+          collections,
+          tombstones: getTombstones(),
+        }),
+      );
+    } catch {
+      // Storage quota errors should not block migration.
+    }
+  }
+  const plan = buildMobileV1ImportPlan({
+    sourceDeviceId: getDeviceId(),
+    localHistory,
+    continueWatching,
+    standaloneProgress,
+    watchlist,
+    collections,
+    completedDownloads,
+    tombstones: getTombstones(),
+    progressClearedAt: getProgressClearedAt(),
+    manifests,
+  });
+  const report = await runV1Migration(repo, plan, {
+    resume: options?.resume,
+  });
+  if (report.validation.passed && repo.upsertLocalLocators) {
+    const locators: Array<{portableKey: string; kind: string; provider: string; localValue: string; updatedAtMs: number}> = [];
+    const nowMs = Date.now();
+    for (const item of [...Object.values(localHistory)]) {
+      const provider = item.provider || '';
+      const rawEntry = provider ? `${provider}:${item.id}` : item.id;
+      const pEntry = portable(rawEntry);
+      if (pEntry !== rawEntry) {
+        locators.push({portableKey: pEntry, kind: 'playable', provider, localValue: rawEntry, updatedAtMs: item.updatedAt || nowMs});
+      }
+      if (item.link) {
+        const pLink = portable(item.link);
+        if (pLink !== item.link) {
+          locators.push({portableKey: pLink, kind: 'link', provider, localValue: item.link, updatedAtMs: item.updatedAt || nowMs});
+        }
+      }
+    }
+    if (locators.length > 0) {
+      await repo.upsertLocalLocators(locators).catch(() => undefined);
+    }
+  }
+  return report;
+};
+
+export const getSyncV2Status = async (): Promise<{
+  meta: StoreMeta;
+  counts: LibraryCounts;
+  migration: MigrationStateRecord | null;
+}> => {
+  const repo = getActiveSyncV2Repo();
+  if (!repo) {
+    throw new Error('Sync V2 repository unavailable');
+  }
+  const [meta, counts, migration] = await Promise.all([
+    repo.getMeta(),
+    repo.getLibraryCounts(),
+    repo.getMigrationState(DEFAULT_MIGRATION_ID),
+  ]);
+  return {meta, counts, migration};
+};
+
+export const exportSyncV2Backup = async (tables: string[]) => {
+  const repo = getActiveSyncV2Repo();
+  if (!repo) return undefined;
+  await ensureSyncV2Initialized();
+  await mobileSyncBridge?.flush();
+  return repo.exportBackupRows(tables);
+};
+
+const stopMobileSyncWorkForReset = async (reason: string): Promise<void> => {
+  if (isJestEnv()) return;
+  try {
+    const {getMobileTransferEngine} = require('./v2/transferRuntime') as typeof import('./v2/transferRuntime');
+    await getMobileTransferEngine().pauseAllActive(reason);
+  } catch {
+    // Transfer engine may not be initialized.
+  }
+  try {
+    const {mobileBackgroundScheduler} = require('./v2/fileIo') as typeof import('./v2/fileIo');
+    await mobileBackgroundScheduler.cancelBackgroundSync();
+  } catch {
+    // Scheduler may be unavailable.
+  }
+};
+
+const ALL_DURABLE_BACKUP_TABLES = [
+  'titles',
+  'title_aliases',
+  'episodes',
+  'collections',
+  'watchlist',
+  'memberships',
+  'history',
+  'progress',
+  'assets',
+  'clear_markers',
+  'deletions',
+  'feed_catalogs',
+  'feed_settings',
+  'provider_states',
+];
+
+const captureMobileLegacySnapshot = () => {
+  const progressKeys =
+    typeof watchProgressStorage?.getAllProgress === 'function'
+      ? watchProgressStorage.getAllProgress()
+      : {};
+  return {
+    history: getLocalHistory(),
+    continueWatching: useContinueWatchingStore.getState().items,
+    watchlist: watchListStorage.getWatchList(),
+    collections: watchListStorage.getCollections(),
+    progress: progressKeys,
+    tombstones: getTombstones(),
+  };
+};
+
+const restoreMobileLegacySnapshot = (
+  snap: ReturnType<typeof captureMobileLegacySnapshot>,
+): void => {
+  mainStorage.setObject(HISTORY_KEY, snap.history);
+  useContinueWatchingStore.setState({items: snap.continueWatching});
+  mainStorage.setArray(WatchListKeys.WATCH_LIST, snap.watchlist);
+  mainStorage.setArray(WatchListKeys.COLLECTIONS, snap.collections);
+  useWatchListStore.setState({
+    watchList: snap.watchlist,
+    collections: snap.collections,
+  });
+  saveTombstones(snap.tombstones);
+};
+
+export const reconcileSyncV2AfterBackupRestore = async (
+  backup: import('../backup').VegaBackup,
+  restoreLegacy: () => void,
+  replace: string[] = [],
+): Promise<void> => {
+  const full = Boolean(
+    backup.library !== undefined &&
+    backup.history !== undefined &&
+    backup.progress !== undefined,
+  );
+  const partialLegacy =
+    !full &&
+    !backup.durableLibrary &&
+    Boolean(backup.library !== undefined || backup.history !== undefined || backup.progress !== undefined);
+  const repo = getActiveSyncV2Repo();
+  if (!repo || (!full && !backup.durableLibrary && !partialLegacy)) {
+    restoreLegacy();
+    return;
+  }
+  await v2InitPromise;
+  await mobileSyncBridge?.flush();
+  await stopMobileSyncWorkForReset('backup_restore');
+  if (partialLegacy) {
+    const beforeHistory = useContinueWatchingStore.getState().items;
+    const beforeWl = watchListStorage.getWatchList();
+    const beforeCols = watchListStorage.getCollections();
+    const legacySnap = captureMobileLegacySnapshot();
+    try {
+      restoreLegacy();
+      const bridge = getMobileSyncBridge();
+      if (bridge) {
+        if (backup.history !== undefined) {
+          bridge.onContinueWatchingChanged(beforeHistory, useContinueWatchingStore.getState().items);
+        }
+        if (backup.library !== undefined) {
+          bridge.onWatchListChanged(
+            beforeWl,
+            watchListStorage.getWatchList(),
+            beforeCols,
+            watchListStorage.getCollections(),
+          );
+        }
+        await bridge.flush();
+      }
+      if (backup.progress !== undefined) {
+        const nowMs = Date.now();
+        for (const [rawKey, entry] of Object.entries(backup.progress)) {
+          if (!rawKey || !entry || typeof entry.position !== 'number' || typeof entry.duration !== 'number') {
+            continue;
+          }
+          const durationMs = entry.duration > 0 ? Math.round(entry.duration * 1000) : null;
+          const positionMs = Math.max(0, Math.round(entry.position * 1000));
+          const completed = durationMs !== null && durationMs > 0 && positionMs / durationMs >= 0.9;
+          await repo.upsertProgress({
+            playableKey: portable(rawKey),
+            titleKey: portable(rawKey),
+            provider: '',
+            positionMs,
+            durationMs,
+            completed,
+            lastPlayedMs: nowMs,
+          });
+        }
+      }
+    } catch (error) {
+      restoreMobileLegacySnapshot(legacySnap);
+      throw error;
+    }
+    return;
+  }
+  // Never proceed without a readable rollback snapshot of durable SQLite state.
+  const rollbackRows = await repo.exportBackupRows(ALL_DURABLE_BACKUP_TABLES);
+  const legacySnap = captureMobileLegacySnapshot();
+  const effectiveReplace = backup.durableLibrary
+    ? replace.filter(t => Object.prototype.hasOwnProperty.call(backup.durableLibrary, t))
+    : replace;
+  const rowsToApply = backup.durableLibrary
+    ? backup.durableLibrary
+    : Object.fromEntries(
+        effectiveReplace.map(t => [t, [] as Array<Record<string, string | number | null>>]),
+      );
+  applyingRemoteState = true;
+  try {
+    await repo.resetForBackupRestore(rowsToApply, full, effectiveReplace);
+    restoreLegacy();
+    if (!backup.durableLibrary) {
+      const report = await migrateLocalLibraryToSyncV2({
+        includeSharedFolderManifests: false,
+        resume: false,
+      });
+      if (!report.validation.passed) {
+        throw new Error(
+          report.validation.mismatches.join('; ') || 'Backup migration validation failed',
+        );
+      }
+    }
+    if (full && !isJestEnv()) {
+      await createMobileCredentialStore().clearAll();
+      clearAllPeerEndpointHints();
+    }
+  } catch (error) {
+    const rollbackErrors: string[] = [];
+    try {
+      await repo.resetForBackupRestore(rollbackRows, false, ALL_DURABLE_BACKUP_TABLES);
+    } catch (rbErr) {
+      rollbackErrors.push(`SQLite rollback failed: ${rbErr instanceof Error ? rbErr.message : String(rbErr)}`);
+    }
+    try {
+      restoreMobileLegacySnapshot(legacySnap);
+    } catch (rbErr) {
+      rollbackErrors.push(`Legacy store rollback failed: ${rbErr instanceof Error ? rbErr.message : String(rbErr)}`);
+    }
+    if (rollbackErrors.length > 0) {
+      throw new Error(
+        `Restore failed (${error instanceof Error ? error.message : String(error)}). Automatic rollback was incomplete (${rollbackErrors.join('; ')}). Repair or re-import the backup before syncing.`,
+      );
+    }
+    throw error;
+  } finally {
+    snapshotLocalStoreHeads();
+    applyingRemoteState = false;
+  }
+};
+
+export const eraseSyncV2LocalData = async (): Promise<void> => {
+  const repo = getActiveSyncV2Repo();
+  if (!repo) return;
+  await v2InitPromise;
+  await mobileSyncBridge?.flush();
+  await stopMobileSyncWorkForReset('data_erase');
+  if (!isJestEnv()) {
+    await createMobileCredentialStore().clearAll();
+    clearAllPeerEndpointHints();
+  }
+  await repo.eraseAllData();
+  v2InitPromise = undefined;
+  lastV2ValidationError = null;
+};
+
 const buildManifest = (): VegaSyncManifest => {
   const revision = (mainStorage.getNumber(REVISION_KEY) || 0) + 1;
   mainStorage.setNumber(REVISION_KEY, revision);
@@ -297,6 +826,7 @@ export const clearSyncedWatchProgress = () => {
   const clearedAt = Date.now();
   mainStorage.setNumber(PROGRESS_CLEARED_KEY, clearedAt);
   watchProgressStorage.clearAllProgress();
+  getMobileSyncBridge()?.onProgressCleared();
   if (isSyncActive()) {
     schedulePublish();
   }
@@ -491,6 +1021,19 @@ export const setSyncedEpisodeProgress = ({
   saveLocalHistory(history);
   const storageKey = watchProgressStorage?.resolveKey?.(episode.link, provider) ?? episode.link;
   watchProgressStorage?.setProgress?.(storageKey, position, duration);
+  getMobileSyncBridge()?.onEpisodeProgressSaved({
+    episode,
+    title,
+    poster,
+    background,
+    provider,
+    infoUrl,
+    type,
+    position,
+    duration,
+    seasonTitle,
+    updatedAt,
+  });
   if (isSyncActive()) {
     schedulePublish();
   }
@@ -686,6 +1229,10 @@ const runSharedFolderSync = async (): Promise<void> => {
   // folder was read are merged instead of overwritten.
   const localManifest = buildManifest();
   const merged = mergeSyncManifests([...manifests, localManifest]);
+  const beforeDownloads = useDownloadsStore.getState().downloads;
+  const beforeHistory = useContinueWatchingStore.getState().items;
+  const beforeWatchList = watchListStorage.getWatchList();
+  const beforeCollections = watchListStorage.getCollections();
   applyingRemoteState = true;
   try {
     saveTombstones(merged.tombstones);
@@ -702,6 +1249,23 @@ const runSharedFolderSync = async (): Promise<void> => {
   previousHistory = useContinueWatchingStore.getState().items;
   previousWatchList = watchListStorage.getWatchList();
   previousCollections = watchListStorage.getCollections();
+  const activeRepo = getActiveSyncV2Repo();
+  if (activeRepo) {
+    const migState = await activeRepo.getMigrationState(DEFAULT_MIGRATION_ID);
+    if (migState?.status === 'completed') {
+      const bridge = getMobileSyncBridge();
+      bridge?.onDownloadsChanged(beforeDownloads, previousDownloads);
+      bridge?.onContinueWatchingChanged(beforeHistory, previousHistory);
+      bridge?.onWatchListChanged(
+        beforeWatchList,
+        previousWatchList,
+        beforeCollections,
+        previousCollections,
+      );
+    } else {
+      await ensureSyncV2Initialized();
+    }
+  }
   await publishSyncManifest();
   lastSharedFolderSyncAt = Date.now();
 };
@@ -734,6 +1298,7 @@ export const syncFromSharedFolderIfDue = (
 };
 
 export const initializeSyncService = async (): Promise<void> => {
+  await ensureSyncV2Initialized();
   if (!initialized) {
     initialized = true;
     previousDownloads = useDownloadsStore.getState().downloads;
@@ -741,12 +1306,22 @@ export const initializeSyncService = async (): Promise<void> => {
     mergeContinueWatchingIntoHistory(previousHistory);
     previousWatchList = watchListStorage.getWatchList();
     previousCollections = watchListStorage.getCollections();
+    if (!isJestEnv()) {
+      try {
+        const {hydrateDirtyMobileCategories} = require('./v2/lanRuntime') as typeof import('./v2/lanRuntime');
+        await hydrateDirtyMobileCategories();
+        snapshotLocalStoreHeads();
+      } catch (err) {
+        console.warn('[VegaSyncV2] Startup hydration failed:', err);
+      }
+    }
     useDownloadsStore.subscribe(state => {
       if (applyingRemoteState) {
         previousDownloads = state.downloads;
         return;
       }
-      for (const [id, item] of Object.entries(previousDownloads)) {
+      const prevSnapshot = previousDownloads;
+      for (const [id, item] of Object.entries(prevSnapshot)) {
         if (item.status === 'completed' && !state.downloads[id]) {
           addTombstone(
             'download',
@@ -756,10 +1331,11 @@ export const initializeSyncService = async (): Promise<void> => {
         }
       }
       const shouldPublish = hasCompletedDownloadChanges(
-        previousDownloads,
+        prevSnapshot,
         state.downloads,
       );
       previousDownloads = state.downloads;
+      getMobileSyncBridge()?.onDownloadsChanged(prevSnapshot, state.downloads);
       if (shouldPublish && isSyncActive()) {
         schedulePublish();
       }
@@ -769,14 +1345,16 @@ export const initializeSyncService = async (): Promise<void> => {
         previousHistory = state.items;
         return;
       }
+      const prevSnapshot = previousHistory;
       mergeContinueWatchingIntoHistory(state.items);
       const currentContentIds = new Set(state.items.map(item => item.id));
-      const previousContentIds = new Set(previousHistory.map(item => item.id));
-      const trimmedAtCapacity =
-        previousHistory.length >= 30 &&
-        state.items.length >= 30 &&
-        state.items.some(item => !previousContentIds.has(item.id));
-      for (const item of previousHistory) {
+      const trimmedAtCapacity = isCapacityEviction(
+        prevSnapshot,
+        state.items,
+        MOBILE_CONTINUE_WATCHING_CAPACITY,
+        item => item.id,
+      );
+      for (const item of prevSnapshot) {
         if (currentContentIds.has(item.id) || trimmedAtCapacity) continue;
         // Opening the same show through another catalog isn't a deletion.
         if (!state.items.some(other => sameHistoryItem(other, item))) {
@@ -796,6 +1374,7 @@ export const initializeSyncService = async (): Promise<void> => {
         }
       }
       previousHistory = state.items;
+      getMobileSyncBridge()?.onContinueWatchingChanged(prevSnapshot, state.items);
       if (isSyncActive()) {
         schedulePublish();
       }
@@ -806,8 +1385,11 @@ export const initializeSyncService = async (): Promise<void> => {
         previousCollections = state.collections;
         return;
       }
+      const prevWlSnapshot = previousWatchList;
+      const prevColSnapshot = previousCollections;
+      const nextWl = watchListStorage.getWatchList();
       const currentLinks = new Set(state.watchList.map(item => item.link));
-      for (const item of previousWatchList) {
+      for (const item of prevWlSnapshot) {
         if (!currentLinks.has(item.link)) {
           addTombstone('watchlist', item.link);
         }
@@ -815,17 +1397,76 @@ export const initializeSyncService = async (): Promise<void> => {
       const currentCollectionIds = new Set(
         state.collections.map(collection => collection.id),
       );
-      for (const collection of previousCollections) {
+      for (const collection of prevColSnapshot) {
         if (!currentCollectionIds.has(collection.id)) {
           addTombstone('collection', collection.id);
         }
       }
-      previousWatchList = watchListStorage.getWatchList();
+      previousWatchList = nextWl;
       previousCollections = state.collections;
+      getMobileSyncBridge()?.onWatchListChanged(
+        prevWlSnapshot,
+        nextWl,
+        prevColSnapshot,
+        state.collections,
+      );
       if (isSyncActive()) {
         schedulePublish();
       }
     });
+    if (!isJestEnv()) {
+      feedProvidersSubscribed = true;
+      const useFeedStore = (
+        require('../zustand/feedStore') as typeof import('../zustand/feedStore')
+      ).default;
+      const initialFeed = useFeedStore.getState();
+      previousFeedCatalogs = initialFeed.catalogs;
+      previousFeedSettings = {
+        showHero: initialFeed.showHero,
+        showSearch: initialFeed.showSearch,
+      };
+      useFeedStore.subscribe(state => {
+        const nextSettings = {
+          showHero: state.showHero,
+          showSearch: state.showSearch,
+        };
+        if (applyingRemoteState) {
+          previousFeedCatalogs = state.catalogs;
+          previousFeedSettings = nextSettings;
+          return;
+        }
+        const prevCat = previousFeedCatalogs as typeof state.catalogs;
+        const prevSet = previousFeedSettings;
+        previousFeedCatalogs = state.catalogs;
+        previousFeedSettings = nextSettings;
+        if (readLanSyncSettings().categories.feed) {
+          getMobileSyncBridge()?.onFeedChanged(prevCat, state.catalogs, prevSet, nextSettings);
+        }
+      });
+
+      const {extensionStorage} = require('../storage/extensionStorage') as typeof import('../storage/extensionStorage');
+      const useContentStore = (
+        require('../zustand/contentStore') as typeof import('../zustand/contentStore')
+      ).default;
+      previousProviderSources = extensionStorage.getProviderSources();
+      previousInstalledProviders = extensionStorage.getInstalledProviders();
+      useContentStore.subscribe(() => {
+        if (applyingRemoteState) {
+          previousProviderSources = extensionStorage.getProviderSources();
+          previousInstalledProviders = extensionStorage.getInstalledProviders();
+          return;
+        }
+        const oldSrc = previousProviderSources as ReturnType<typeof extensionStorage.getProviderSources>;
+        const oldInst = previousInstalledProviders as ReturnType<typeof extensionStorage.getInstalledProviders>;
+        const nextSrc = extensionStorage.getProviderSources();
+        const nextInst = extensionStorage.getInstalledProviders();
+        previousProviderSources = nextSrc;
+        previousInstalledProviders = nextInst;
+        if (readLanSyncSettings().categories.providers) {
+          getMobileSyncBridge()?.onProvidersChanged(oldSrc, nextSrc, oldInst, nextInst);
+        }
+      });
+    }
   }
   if (isSyncActive()) {
     await syncFromSharedFolder();

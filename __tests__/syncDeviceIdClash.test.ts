@@ -143,6 +143,8 @@ describe('stable sync device identity', () => {
     mockDirectories.clear();
     mockDirectories.add('content://tree');
     mockUuid = 0;
+    require('../src/lib/storage/StorageService').mainStorage.values.clear();
+    require('../src/lib/storage/StorageService').cacheStorage.values.clear();
   });
 
   it('keeps two phones separate even when Auto Backup copied the old device id', async () => {
