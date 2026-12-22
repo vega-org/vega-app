@@ -78,7 +78,7 @@ class SyncStorageModule(private val context: ReactApplicationContext) : ReactCon
                     DocumentsContract.getTreeDocumentId(parent)
                 }
                 val document = DocumentsContract.buildDocumentUriUsingTree(parent, id)
-                val mime = if (directory) DocumentsContract.Document.MIME_TYPE_DIR else "application/json"
+                val mime = if (directory) DocumentsContract.Document.MIME_TYPE_DIR else "application/octet-stream"
                 val created = DocumentsContract.createDocument(context.contentResolver, document, mime, name)
                     ?: throw java.io.IOException("Unable to create sync document")
                 promise.resolve(created.toString())
@@ -103,14 +103,28 @@ class SyncStorageModule(private val context: ReactApplicationContext) : ReactCon
     }
 
     @ReactMethod
-    fun writeManifest(uri: String, content: String, promise: Promise) {
+    fun readSnapshot(uri: String, promise: Promise) {
         writer.execute {
             try {
-                val bytes = content.toByteArray(Charsets.UTF_8)
+                val input = context.contentResolver.openInputStream(Uri.parse(uri))
+                    ?: throw java.io.IOException("Unable to open sync snapshot")
+                val bytes = input.use { it.readBytes() }
+                promise.resolve(android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+            } catch (error: Exception) {
+                promise.reject("SYNC_READ_FAILED", "Unable to read sync snapshot", error)
+            }
+        }
+    }
+
+    @ReactMethod
+    fun writeSnapshot(uri: String, content: String, promise: Promise) {
+        writer.execute {
+            try {
+                val bytes = android.util.Base64.decode(content, android.util.Base64.NO_WRAP)
                 val descriptor = context.contentResolver.openFileDescriptor(Uri.parse(uri), "rwt")
                     ?: throw java.io.IOException("Unable to open sync document")
                 AutoCloseOutputStream(descriptor).use { output ->
-                    // SAF's plain 'w' mode need not truncate, leaving old JSON at the end.
+                    // SAF's plain 'w' mode can leave bytes from the previous snapshot.
                     output.channel.truncate(0)
                     output.write(bytes)
                     output.flush()

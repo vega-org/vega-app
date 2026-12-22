@@ -1,7 +1,6 @@
 import {
   getDownloadMediaKey,
   getTombstoneKey,
-  MAX_SYNC_HISTORY_ITEMS,
   mergeSyncManifests,
   parseSyncManifest,
   type VegaSyncManifest,
@@ -233,7 +232,7 @@ describe('Vega sync manifest', () => {
     ).toBe(45);
   });
 
-  it('syncs only the 50 most recently played episodes', () => {
+  it('retains history beyond the previous 50-entry sync limit', () => {
     const history = Object.fromEntries(
       Array.from({length: 105}, (_, index) => [
         `episode-${index}`,
@@ -249,9 +248,9 @@ describe('Vega sync manifest', () => {
 
     const merged = mergeSyncManifests([manifest('mobile', {history})]);
 
-    expect(Object.keys(merged.history)).toHaveLength(MAX_SYNC_HISTORY_ITEMS);
+    expect(Object.keys(merged.history)).toHaveLength(105);
     expect(merged.history['episode-104']).toBeDefined();
-    expect(merged.history['episode-0']).toBeUndefined();
+    expect(merged.history['episode-0']).toBeDefined();
   });
 
   it('deduplicates different platform ids for the same episode', () => {

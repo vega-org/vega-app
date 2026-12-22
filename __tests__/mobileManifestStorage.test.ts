@@ -1,6 +1,8 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 import type {VegaSyncManifest} from '../src/lib/sync/manifest';
 
+jest.mock('expo-sqlite', () => require('./fixtures/nodeSqliteAdapter.cjs'));
+
 type Entry = {uri: string; name: string; isDirectory: boolean};
 const mockEntries = new Map<string, Entry[]>();
 const mockFiles = new Map<string, string>();
@@ -27,7 +29,8 @@ const mockNative = {
     if (!mockFiles.has(uri)) throw new Error('File missing');
     return mockFiles.get(uri)!;
   }),
-  writeManifest: jest.fn(async (uri: string, text: string) => {
+  readSnapshot: async (uri: string) => mockFiles.get(uri)!,
+  writeSnapshot: jest.fn(async (uri: string, text: string) => {
     mockFiles.set(uri, text);
   }),
 };
@@ -84,6 +87,7 @@ const manifest = (revision = 1): VegaSyncManifest => ({
   downloads: {},
   history: {},
   watchlist: {},
+  collections: {},
   tombstones: {},
 });
 
@@ -96,8 +100,8 @@ beforeEach(() => {
   mockList.mockClear();
   mockCreate.mockClear();
   mockNative.readManifest.mockClear();
-  mockNative.writeManifest.mockReset();
-  mockNative.writeManifest.mockImplementation(async (uri, text) => {
+  mockNative.writeSnapshot.mockReset();
+  mockNative.writeSnapshot.mockImplementation(async (uri, text) => {
     mockFiles.set(uri, text);
   });
 });
@@ -108,7 +112,7 @@ describe('sync document storage', () => {
     const uri = 'content://com.android.providers.downloads.documents/tree/msd%3A5046/document/msf%3A5048';
     mockEntries.get(directory)!.push({uri, name: 'vega-peer.json', isDirectory: false});
     mockFiles.set(uri, JSON.stringify(manifest()));
-    expect(await readMobileSyncManifests(location)).toEqual([manifest()]);
+    expect(await readMobileSyncManifests(location)).toEqual([JSON.parse(mockFiles.get(uri)!)]);
     expect(mockNative.readManifest).toHaveBeenCalledWith(uri);
   });
   it('reuses one folder and manifest across 40 writes with opaque document ids', async () => {
@@ -117,7 +121,7 @@ describe('sync document storage', () => {
     }
     expect(mockCreate.mock.calls.map(call => call.slice(1))).toEqual([
       ['.vega-sync', true],
-      ['vega-phone.json', false],
+      ['vega-phone.sqlite', false],
     ]);
     const directory = mockEntries.get(location.uri)![0].uri;
     expect(mockCreate.mock.calls[1][0]).toBe(directory);
@@ -162,7 +166,7 @@ describe('sync document storage', () => {
     await writeMobileSyncManifest(location, manifest());
     expect(mockCreate).toHaveBeenCalledWith(
       canonical,
-      'vega-phone.json',
+      'vega-phone.sqlite',
       false,
     );
     expect(mockCreate).toHaveBeenCalledTimes(1);
@@ -186,7 +190,7 @@ describe('sync document storage', () => {
     await writeMobileSyncManifest(location, manifest());
     expect(mockCreate).toHaveBeenCalledWith(
       directory,
-      'vega-phone.json',
+      'vega-phone.sqlite',
       false,
     );
   });
@@ -199,22 +203,35 @@ describe('sync document storage', () => {
     expect(await readMobileSyncManifests(location)).toEqual([manifest()]);
   });
 
+  it('reads legacy snapshots alongside SQLite without rewriting the legacy file', async () => {
+    const directory = await mockCreate(location.uri, '.vega-sync', true);
+    const legacy = await mockCreate(directory, 'vega-phone.json', false);
+    const original = JSON.stringify(manifest());
+    mockFiles.set(legacy, original);
+    await expect(writeMobileSyncManifest(location, manifest(2), () => false)).resolves.toBe(false);
+    await writeMobileSyncManifest(location, manifest(2));
+    expect(mockFiles.get(legacy)).toBe(original);
+    expect(await readMobileSyncManifests(location)).toEqual([manifest(), manifest(2)]);
+    const binary = [...mockFiles.entries()].find(([uri]) => uri !== legacy)![1];
+    expect(Buffer.from(binary, 'base64').subarray(0, 16).toString()).toBe('SQLite format 3\0');
+  });
+
   it('overwrites the same document without deleting or creating a replacement', async () => {
     await writeMobileSyncManifest(location, manifest());
     const file = [...mockFiles.keys()][0];
     mockCreate.mockClear();
     await writeMobileSyncManifest(location, manifest(2));
     expect(mockCreate).not.toHaveBeenCalled();
-    expect(mockNative.writeManifest).toHaveBeenLastCalledWith(
+    expect(mockNative.writeSnapshot).toHaveBeenLastCalledWith(
       file,
-      JSON.stringify(manifest(2)),
+      expect.any(String),
     );
     expect(mockFiles.size).toBe(1);
   });
 
   it('rejects a write when a provider leaves trailing old content', async () => {
-    mockNative.writeManifest.mockImplementation(async (uri, text) => {
-      mockFiles.set(uri, text + 'old trailing JSON');
+    mockNative.writeSnapshot.mockImplementation(async (uri, text) => {
+      mockFiles.set(uri, text + 'old trailing content');
     });
     await expect(writeMobileSyncManifest(location, manifest())).rejects.toThrow(
       'verification failed',
@@ -223,7 +240,7 @@ describe('sync document storage', () => {
 
   it('does not recreate documents when writing fails', async () => {
     await writeMobileSyncManifest(location, manifest());
-    mockNative.writeManifest.mockRejectedValueOnce(new Error('Write denied'));
+    mockNative.writeSnapshot.mockRejectedValueOnce(new Error('Write denied'));
     await expect(
       writeMobileSyncManifest(location, manifest(2)),
     ).rejects.toThrow('Write denied');

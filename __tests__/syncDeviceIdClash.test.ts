@@ -1,5 +1,9 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
+import {decodeSyncSnapshot} from '../src/lib/sync/sqliteSnapshot';
+
+jest.mock('expo-sqlite', () => require('./fixtures/nodeSqliteAdapter.cjs'));
+
 // One shared SAF folder; every phone gets its own modules and storage.
 const mockFiles = new Map<string, string>();
 const mockDirectories = new Set<string>(['content://tree']);
@@ -112,7 +116,8 @@ jest.mock('react-native', () => ({
         return child;
       },
       readManifest: async (uri: string) => mockFiles.get(uri) ?? '',
-      writeManifest: async (uri: string, content: string) => {
+      readSnapshot: async (uri: string) => mockFiles.get(uri) ?? '',
+      writeSnapshot: async (uri: string, content: string) => {
         mockFiles.set(uri, content);
       },
     },
@@ -135,7 +140,7 @@ const installApp = (hardwareId: string): Phone => {
   return phone!;
 };
 
-const manifests = () => [...mockFiles.values()].map(content => JSON.parse(content));
+const manifests = () => Promise.all([...mockFiles.values()].map(decodeSyncSnapshot));
 
 describe('stable sync device identity', () => {
   beforeEach(() => {
@@ -156,9 +161,10 @@ describe('stable sync device identity', () => {
     await b.publish();
     a.setWatchList(['a-new']);
     await a.publish();
-    expect(manifests().map(file => file.deviceId).sort()).toEqual(['hardware-a', 'hardware-b']);
-    expect(Object.keys(manifests().find(file => file.deviceId === 'hardware-a').watchlist)).toEqual(['a-new']);
-    expect(Object.keys(manifests().find(file => file.deviceId === 'hardware-b').watchlist)).toEqual(['b']);
+    const snapshots = await manifests();
+    expect(snapshots.map(file => file.deviceId).sort()).toEqual(['hardware-a', 'hardware-b']);
+    expect(Object.keys(snapshots.find(file => file.deviceId === 'hardware-a')!.watchlist!)).toEqual(['a-new']);
+    expect(Object.keys(snapshots.find(file => file.deviceId === 'hardware-b')!.watchlist!)).toEqual(['b']);
   });
 
   it('does not create a device when Syncthing restores an older revision', async () => {
@@ -168,9 +174,9 @@ describe('stable sync device identity', () => {
     await phone.publish();
     mockFiles.set(uri, first);
     await phone.publish();
-    expect(manifests()).toHaveLength(1);
-    expect(manifests()[0].deviceId).toBe('hardware-a');
-    expect(manifests()[0].revision).toBe(3);
+    expect((await manifests())).toHaveLength(1);
+    expect((await manifests())[0].deviceId).toBe('hardware-a');
+    expect((await manifests())[0].revision).toBe(3);
   });
 
   it('reuses its hardware identity across updates with restored local state', async () => {
@@ -180,15 +186,15 @@ describe('stable sync device identity', () => {
     const updated = installApp('hardware-a');
     state.forEach((value, key) => updated.storage.values.set(key, value));
     await updated.publish();
-    expect(manifests()).toHaveLength(1);
-    expect(manifests()[0].revision).toBe(2);
+    expect((await manifests())).toHaveLength(1);
+    expect((await manifests())[0].revision).toBe(2);
   });
 
   it('serializes overlapping publishes without rotating identity or reordering revisions', async () => {
     const phone = installApp('hardware-a');
     await Promise.all(Array.from({length: 10}, () => phone.publish()));
-    expect(manifests()).toHaveLength(1);
-    expect(manifests()[0].revision).toBe(10);
+    expect((await manifests())).toHaveLength(1);
+    expect((await manifests())[0].revision).toBe(10);
   });
   it('preserves an existing installation id when upgrading from before device binding', async () => {
     const phone = installApp('hardware-a');
@@ -196,8 +202,8 @@ describe('stable sync device identity', () => {
     phone.storage.values.set('vega-sync-published-revision', 500);
     await phone.publish();
     await phone.publish();
-    expect(manifests()).toHaveLength(1);
-    expect(manifests()[0].deviceId).toBe('legacy-device-id');
+    expect((await manifests())).toHaveLength(1);
+    expect((await manifests())[0].deviceId).toBe('legacy-device-id');
   });
 
 });

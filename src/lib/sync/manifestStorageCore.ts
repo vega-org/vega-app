@@ -4,6 +4,7 @@ import {
   VEGA_SYNC_DIRECTORY,
   type VegaSyncManifest,
 } from './manifest';
+import {decodeSyncSnapshot, encodeSyncSnapshot} from './sqliteSnapshot';
 
 export type DirectoryEntry = {uri: string; name: string; isDirectory: boolean};
 
@@ -21,8 +22,8 @@ export type ManifestStorageDriver<TLocation> = {
     name: string,
     directory: boolean,
   ) => Promise<string>;
-  readFile: (uri: string) => Promise<string>;
-  writeFile: (uri: string, content: string) => Promise<void>;
+  readFile: (uri: string, binary: boolean) => Promise<string>;
+  writeSnapshot: (uri: string, content: string) => Promise<void>;
 };
 
 const isSyncActive = () =>
@@ -105,27 +106,25 @@ export const createMobileManifestStorage = <TLocation>(
       return [];
     }
     const entries = await driver.listDirectory(directory);
-    const manifests = await Promise.all(
-      entries
-        .filter(
-          entry =>
-            !entry.isDirectory && entry.name.toLowerCase().endsWith('.json'),
-        )
-        .map(async entry => {
-          const content = await driver.readFile(entry.uri);
-          return parseSyncManifest(content);
-        }),
-    );
-    return manifests.filter(
-      (manifest): manifest is VegaSyncManifest => manifest !== null,
-    );
+    const manifests: VegaSyncManifest[] = [];
+    for (const entry of entries) {
+      const extension = entry.name.toLowerCase().split('.').pop();
+      if (entry.isDirectory || (extension !== 'sqlite' && extension !== 'json')) {
+        continue;
+      }
+      const manifest = await readManifestFile(entry.uri, extension === 'sqlite');
+      if (manifest) manifests.push(manifest);
+    }
+    return manifests;
   };
 
   const readManifestFile = async (
     fileUri: string,
+    binary: boolean,
   ): Promise<VegaSyncManifest | null> => {
     try {
-      return parseSyncManifest(await driver.readFile(fileUri));
+      const content = await driver.readFile(fileUri, binary);
+      return binary ? await decodeSyncSnapshot(content) : parseSyncManifest(content);
     } catch {
       return null;
     }
@@ -143,20 +142,29 @@ export const createMobileManifestStorage = <TLocation>(
     if (!directory) {
       throw new Error('Unable to create Vega sync directory');
     }
-    const fileName = `vega-${manifest.deviceId}.json`;
+    if (!/^[a-z0-9-]+$/i.test(manifest.deviceId)) {
+      throw new Error('Invalid sync device id');
+    }
+    const fileName = `vega-${manifest.deviceId}.sqlite`;
     const existing = await findChild(directory, fileName, 'file');
-    if (existing && canOverwrite) {
-      const current = await readManifestFile(existing);
+    if (canOverwrite) {
+      const legacy = existing ? undefined : await findChild(
+        directory, `vega-${manifest.deviceId}.json`, 'file',
+      );
+      const current = existing
+        ? await readManifestFile(existing, true)
+        : legacy ? await readManifestFile(legacy, false) : null;
       if (current?.deviceId === manifest.deviceId && !canOverwrite(current)) {
         return false;
       }
     }
+    const content = await encodeSyncSnapshot(manifest);
+    if (!isSyncActive()) return false;
     const fileUri =
       existing || (await driver.createDocument(directory, fileName, false));
-    const content = JSON.stringify(manifest);
-    await driver.writeFile(fileUri, content);
-    const written = await driver.readFile(fileUri);
-    if (written !== content || !parseSyncManifest(written)) {
+    await driver.writeSnapshot(fileUri, content);
+    const written = await driver.readFile(fileUri, true);
+    if (written !== content) {
       throw new Error('Vega sync manifest verification failed');
     }
     return true;

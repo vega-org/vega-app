@@ -9,6 +9,7 @@ type IOSFiles = {
   exportText(name: string, text: string): Promise<boolean>;
   shareFile(path: string): Promise<boolean>;
   writeText(path: string, text: string): Promise<void>;
+  writeSnapshot(path: string, base64: string): Promise<void>;
 };
 export const iosFiles = (): IOSFiles => {
   if (!NativeModules.VegaIOS) throw new Error('The iOS native modules are missing. Install a native Vega build.');
