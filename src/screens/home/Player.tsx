@@ -10,6 +10,12 @@ import {leavePlayerPresence, setWatchingPresence} from '../../lib/discord/discor
 import {getStreamDrm} from '../../lib/player/streamDrm';
 import {localContentId} from '../../lib/localContent/library';
 import useLocalContentStore from '../../lib/zustand/localContentStore';
+import {
+  handoffPlaybackToCarAudio,
+  notifyPhonePlaybackStarted,
+  subscribeCarPausePhonePlayer,
+} from '../../lib/androidAuto/carBridge';
+import {buildCarHandoffPayload} from '../../lib/androidAuto/carCatalog';
 import PlayerMoreMenu from '../../components/PlayerMoreMenu';
 import {controlForegroundColor, PlayerControlStyle} from '../../lib/player/controlStyle';
 import {preferredSubtitleIndex, subtitleLanguagePreference, subtitlePreferenceKey} from '../../lib/player/subtitlePreference';
@@ -1279,6 +1285,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const handleVideoPlay = useCallback(() => {
     trackingSession?.resume();
     playbackPausedRef.current = false;
+    notifyPhonePlaybackStarted().catch(() => {});
     syncDiscordPresenceRef.current({paused: false});
   }, [trackingSession]);
   const [autoNextVisible, setAutoNextVisible] = useState(false);
@@ -1431,11 +1438,111 @@ const Player = ({route}: Props): React.JSX.Element => {
   );
 
   useEffect(() => {
+    return subscribeCarPausePhonePlayer(() => {
+      if (isRemoteActiveRef.current) return;
+      if (isTV) setIsPaused(true);
+      else playerRef.current?.pause();
+    });
+  }, []);
+
+  useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') flushProgress();
+      if (
+        state === 'background' &&
+        !isTV &&
+        !isRemoteActiveRef.current &&
+        !playbackPausedRef.current &&
+        !playbackWindowRef.current.isLive &&
+        !isAdultContent &&
+        settingsStorage.isCarAudioContinueWhileDrivingEnabled()
+      ) {
+        const matchedDownload = findDownloadForEpisode(
+          useDownloadsStore.getState().downloads,
+          activeEpisode,
+          selectedStream,
+        );
+        const offlineDownloadUri =
+          matchedDownload?.status === 'completed' &&
+          matchedDownload.sourceType !== 'torrent'
+            ? matchedDownload.finalDocumentUri || matchedDownload.filePath
+            : undefined;
+        const streamUri = route.params.localContent
+          ? activeEpisode?.link || offlineDownloadUri || selectedStream?.link
+          : offlineDownloadUri || selectedStream?.link;
+        const source = route.params.localContent
+          ? 'local'
+          : offlineDownloadUri
+            ? 'download'
+            : 'continueWatching';
+        const localId = route.params.localContent
+          ? localContentId(route.params.infoUrl || '')
+          : undefined;
+        const episodeIdentity =
+          activeEpisode?.sourceLink ||
+          activeEpisode?.id ||
+          activeEpisode?.link ||
+          undefined;
+        const payload = buildCarHandoffPayload({
+          itemId: route.params.localContent
+            ? `local:${localId || 'file'}:${activeEpisode?.link || streamUri || ''}`
+            : offlineDownloadUri && matchedDownload
+              ? `dl:${matchedDownload.id}`
+              : `cw:${continueWatchingId || route.params.primaryTitle || 'video'}:${episodeIdentity || ''}`,
+          title:
+            activeEpisode?.title ||
+            route.params.primaryTitle ||
+            'Playing video',
+          subtitle: route.params.secondaryTitle || route.params.primaryTitle,
+          uri: streamUri,
+          mimeType: offlineDownloadUri
+            ? matchedDownload?.videoType
+            : selectedStream?.type,
+          headers: offlineDownloadUri
+            ? matchedDownload?.headers
+            : selectedStream?.headers,
+          poster: route.params.poster?.poster,
+          type: route.params.type,
+          source,
+          positionSeconds: videoPositionRef.current.position,
+          durationSeconds:
+            playbackWindowRef.current.duration > 0
+              ? playbackWindowRef.current.duration
+              : videoPositionRef.current.duration,
+          providerValue: route.params.providerValue,
+          infoUrl: route.params.infoUrl,
+          episodeIdentity,
+          localTitleId: localId || undefined,
+          isLive: playbackWindowRef.current.isLive,
+          isAdult: isAdultContent,
+        });
+        if (payload) {
+          handoffPlaybackToCarAudio(payload)
+            .then(handedOff => {
+              if (handedOff) {
+                playerRef.current?.pause();
+              }
+            })
+            .catch(() => {});
+        }
+      }
     });
     return () => subscription.remove();
-  }, [flushProgress]);
+  }, [
+    activeEpisode,
+    continueWatchingId,
+    flushProgress,
+    isAdultContent,
+    route.params.infoUrl,
+    route.params.localContent,
+    route.params.poster?.poster,
+    route.params.primaryTitle,
+    route.params.providerValue,
+    route.params.secondaryTitle,
+    route.params.type,
+    selectedStream,
+    videoPositionRef,
+  ]);
 
   // Select only the matching download's skip list. Subscribing to all
   // downloads re-rendered the player on every download progress update.
