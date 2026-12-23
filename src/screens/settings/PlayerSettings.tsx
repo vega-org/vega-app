@@ -13,8 +13,8 @@ import {torrentManager} from '../../lib/torrentManager';
 import {setVideoIntentsEnabled, supportsVideoIntents} from '../../lib/services/videoIntent';
 import {
   setNativeCarAudioContinueWhileDriving,
-  supportsAndroidAuto,
-} from '../../lib/androidAuto/carBridge';
+  supportsCarPlayback,
+} from '../../lib/car/carBridge';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
@@ -220,7 +220,7 @@ export default function PlayerSettings({navigation}: Props) {
               />
             )}
           </SettingsSection>
-          {supportsAndroidAuto && !isTV && (
+          {supportsCarPlayback && !isTV && (
             <SettingsSection title={Platform.OS === 'ios' ? 'CarPlay' : 'Android Auto'}>
               <SettingsSwitchRow
                 title="Continue as audio when driving"

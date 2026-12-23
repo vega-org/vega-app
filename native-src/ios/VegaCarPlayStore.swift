@@ -1,7 +1,7 @@
 import Foundation
 
 /// Headless JSON storage for Apple CarPlay browsing and resume-progress sync.
-/// Shares the exact schema used by `src/lib/androidAuto/carCatalog.ts` so
+/// Shares the exact schema used by `src/lib/car/carCatalog.ts` so
 /// CarPlay can browse and play cold before React Native initializes.
 public struct VegaCarCatalogItem: Codable {
   public let id: String

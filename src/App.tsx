@@ -96,7 +96,7 @@ import {
   startCarCatalogSync,
   syncCarAudioPreference,
   syncCarCatalogNow,
-} from './lib/androidAuto/carSync';
+} from './lib/car/carSync';
 import {
   getInitialSourceIntent,
   setPendingSourceToken,

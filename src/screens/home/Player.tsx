@@ -14,8 +14,8 @@ import {
   handoffPlaybackToCarAudio,
   notifyPhonePlaybackStarted,
   subscribeCarPausePhonePlayer,
-} from '../../lib/androidAuto/carBridge';
-import {buildCarHandoffPayload} from '../../lib/androidAuto/carCatalog';
+} from '../../lib/car/carBridge';
+import {buildCarHandoffPayload} from '../../lib/car/carCatalog';
 import PlayerMoreMenu from '../../components/PlayerMoreMenu';
 import {controlForegroundColor, PlayerControlStyle} from '../../lib/player/controlStyle';
 import {preferredSubtitleIndex, subtitleLanguagePreference, subtitlePreferenceKey} from '../../lib/player/subtitlePreference';

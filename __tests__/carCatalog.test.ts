@@ -5,7 +5,7 @@ import {
   parseCarProgressUpdates,
   reconcileCarProgress,
   sanitizeHeaders,
-} from '../src/lib/androidAuto/carCatalog';
+} from '../src/lib/car/carCatalog';
 import type {LocalTitle} from '../src/lib/localContent/model';
 import type {ContinueWatchingItem} from '../src/lib/zustand/continueWatchingStore';
 import type {DownloadItem} from '../src/lib/zustand/downloadsStore';

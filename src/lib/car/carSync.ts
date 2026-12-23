@@ -7,7 +7,7 @@ import useLocalContentStore from '../zustand/localContentStore';
 import {
   drainNativeCarProgress,
   setNativeCarAudioContinueWhileDriving,
-  supportsAndroidAuto,
+  supportsCarPlayback,
   syncNativeCarCatalog,
 } from './carBridge';
 import {
@@ -22,7 +22,7 @@ let inFlightSync = false;
 let syncRequestedAgain = false;
 
 function isEnabledOnPlatform(): boolean {
-  return supportsAndroidAuto && !isTV;
+  return supportsCarPlayback && !isTV;
 }
 
 function areCatalogStoresHydrated(): boolean {
@@ -58,7 +58,7 @@ export async function syncCarCatalogNow(force = false): Promise<void> {
     await syncNativeCarCatalog(snapshot);
     lastCatalogSignature = signature;
   } catch (error) {
-    console.warn('[AndroidAuto] Failed to sync catalog:', error);
+    console.warn('[CarPlayback] Failed to sync catalog:', error);
   } finally {
     inFlightSync = false;
     if (syncRequestedAgain) {
@@ -102,7 +102,7 @@ export async function drainCarProgressUpdates(): Promise<number> {
         watchProgressStorage.setProgress(key, position, duration),
     });
   } catch (error) {
-    console.warn('[AndroidAuto] Failed to drain car progress:', error);
+    console.warn('[CarPlayback] Failed to drain car progress:', error);
     return 0;
   }
 }
@@ -114,7 +114,7 @@ export function syncCarAudioPreference(): void {
   setNativeCarAudioContinueWhileDriving(
     settingsStorage.isCarAudioContinueWhileDrivingEnabled(),
   ).catch(error =>
-    console.warn('[AndroidAuto] Failed to sync preference:', error),
+    console.warn('[CarPlayback] Failed to sync preference:', error),
   );
 }
 
