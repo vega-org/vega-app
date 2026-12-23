@@ -1,31 +1,59 @@
+import {NativeEventEmitter, NativeModules} from 'react-native';
 import type {CarCatalogItem, CarCatalogSnapshot} from './carCatalog';
 
-export const supportsAndroidAuto = false;
+const native = NativeModules.VegaCarPlay;
+
+export const supportsAndroidAuto = Boolean(native);
 
 export async function syncNativeCarCatalog(
-  _snapshot: CarCatalogSnapshot,
+  snapshot: CarCatalogSnapshot,
 ): Promise<number> {
-  return 0;
+  if (!supportsAndroidAuto) {
+    return 0;
+  }
+  return Number(await native.syncCatalog(JSON.stringify(snapshot))) || 0;
 }
 
 export async function drainNativeCarProgress(): Promise<string> {
-  return '[]';
+  if (!supportsAndroidAuto) {
+    return '[]';
+  }
+  const raw = await native.drainProgressUpdates();
+  return typeof raw === 'string' ? raw : '[]';
 }
 
 export async function setNativeCarAudioContinueWhileDriving(
-  _enabled: boolean,
-): Promise<void> {}
-
-export async function notifyPhonePlaybackStarted(): Promise<void> {}
-
-export async function handoffPlaybackToCarAudio(
-  _item: CarCatalogItem,
-): Promise<boolean> {
-  return false;
+  enabled: boolean,
+): Promise<void> {
+  if (!supportsAndroidAuto) {
+    return;
+  }
+  await native.setContinueAudioWhileDriving(enabled);
 }
 
-export function subscribeCarPausePhonePlayer(
-  _listener: () => void,
-): () => void {
-  return () => {};
+export async function notifyPhonePlaybackStarted(): Promise<void> {
+  if (!supportsAndroidAuto) {
+    return;
+  }
+  await native.notifyPhonePlaybackStarted();
+}
+
+export async function handoffPlaybackToCarAudio(
+  item: CarCatalogItem,
+): Promise<boolean> {
+  if (!supportsAndroidAuto) {
+    return false;
+  }
+  return Boolean(await native.handoffActivePlayback(JSON.stringify(item)));
+}
+
+export function subscribeCarPausePhonePlayer(listener: () => void): () => void {
+  if (!supportsAndroidAuto) {
+    return () => {};
+  }
+  const subscription = new NativeEventEmitter(native).addListener(
+    'onVegaCarPausePhonePlayer',
+    () => listener(),
+  );
+  return () => subscription.remove();
 }

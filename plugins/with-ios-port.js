@@ -1,12 +1,19 @@
-const {withPodfile, withAppDelegate, withInfoPlist} = require('expo/config-plugins');
+const {withPodfile, withAppDelegate, withInfoPlist, withEntitlementsPlist} = require('expo/config-plugins');
 
 const SCENE_MANIFEST = {
-  UIApplicationSupportsMultipleScenes: false,
+  UIApplicationSupportsMultipleScenes: true,
   UISceneConfigurations: {
     UIWindowSceneSessionRoleApplication: [
       {
         UISceneConfigurationName: 'Default Configuration',
         UISceneDelegateClassName: '$(PRODUCT_MODULE_NAME).SceneDelegate',
+      },
+    ],
+    CPTemplateApplicationSceneSessionRoleApplication: [
+      {
+        UISceneConfigurationName: 'CarPlay Configuration',
+        UISceneClassName: 'CPTemplateApplicationScene',
+        UISceneDelegateClassName: 'VegaCarPlaySceneDelegate',
       },
     ],
   },
@@ -49,6 +56,13 @@ module.exports = config => {
     configurationForConnecting connectingSceneSession: UISceneSession,
     options: UIScene.ConnectionOptions
   ) -> UISceneConfiguration {
+    #if canImport(CarPlay)
+    if connectingSceneSession.role.rawValue == "CPTemplateApplicationSceneSessionRoleApplication" {
+      let config = UISceneConfiguration(name: "CarPlay Configuration", sessionRole: connectingSceneSession.role)
+      config.delegateClass = VegaCarPlaySceneDelegate.self
+      return config
+    }
+    #endif
     let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
     config.delegateClass = SceneDelegate.self
     return config
@@ -146,5 +160,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     p.UIApplicationSceneManifest = SCENE_MANIFEST;
     return cfg;
   });
+  if (typeof process !== 'undefined' && process.env.ENABLE_CARPLAY_ENTITLEMENTS === '1' && typeof withEntitlementsPlist === 'function') {
+    config = withEntitlementsPlist(config, cfg => {
+      cfg.modResults['com.apple.developer.carplay-audio'] = true;
+      if (process.env.ENABLE_CARPLAY_VIDEO_ENTITLEMENT === '1') {
+        cfg.modResults['com.apple.developer.carplay-video'] = true;
+      }
+      return cfg;
+    });
+  }
   return config;
 };

@@ -221,10 +221,10 @@ export default function PlayerSettings({navigation}: Props) {
             )}
           </SettingsSection>
           {supportsAndroidAuto && !isTV && (
-            <SettingsSection title="Android Auto">
+            <SettingsSection title={Platform.OS === 'ios' ? 'CarPlay' : 'Android Auto'}>
               <SettingsSwitchRow
                 title="Continue as audio when driving"
-                description="Video plays when parked. When the vehicle leaves Park, hand off playback to audio-only on Android Auto."
+                description={`Video plays when parked. When the vehicle leaves Park, hand off playback to audio-only on ${Platform.OS === 'ios' ? 'CarPlay' : 'Android Auto'}.`}
                 value={carAudioContinueWhileDriving}
                 divider={false}
                 onValueChange={next => {
