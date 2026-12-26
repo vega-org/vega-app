@@ -11,6 +11,10 @@ import type {SettingsStackParamList} from '../../App';
 import {settingsStorage, PLAYER_RESIZE_MODES, SEEK_INTERVAL_OPTIONS, PLAYBACK_SPEED_MIN, PLAYBACK_SPEED_MAX, PLAYBACK_SPEED_STEP} from '../../lib/storage';
 import {torrentManager} from '../../lib/torrentManager';
 import {setVideoIntentsEnabled, supportsVideoIntents} from '../../lib/services/videoIntent';
+import {
+  setNativeCarAudioContinueWhileDriving,
+  supportsCarPlayback,
+} from '../../lib/car/carBridge';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
@@ -89,6 +93,8 @@ export default function PlayerSettings({navigation}: Props) {
   const [openVideosFromOtherApps, setOpenVideosFromOtherApps] = useState(() =>
     settingsStorage.isOpenVideosFromOtherAppsEnabled(),
   );
+  const [carAudioContinueWhileDriving, setCarAudioContinueWhileDriving] =
+    useState(() => settingsStorage.isCarAudioContinueWhileDrivingEnabled());
   const updatingVideoIntents = React.useRef(false);
 
   const [OpenExternalPlayer, setOpenExternalPlayer] = useState(() =>
@@ -214,6 +220,21 @@ export default function PlayerSettings({navigation}: Props) {
               />
             )}
           </SettingsSection>
+          {supportsCarPlayback && !isTV && (
+            <SettingsSection title={Platform.OS === 'ios' ? 'CarPlay' : 'Android Auto'}>
+              <SettingsSwitchRow
+                title="Continue as audio when driving"
+                description={`Video plays when parked. When the vehicle leaves Park, hand off playback to audio-only on ${Platform.OS === 'ios' ? 'CarPlay' : 'Android Auto'}.`}
+                value={carAudioContinueWhileDriving}
+                divider={false}
+                onValueChange={next => {
+                  settingsStorage.setCarAudioContinueWhileDriving(next);
+                  setCarAudioContinueWhileDriving(next);
+                  setNativeCarAudioContinueWhileDriving(next).catch(() => {});
+                }}
+              />
+            </SettingsSection>
+          )}
           <SettingsSection title="Playback">
             {!isTV && (
               <SettingsSwitchRow

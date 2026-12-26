@@ -571,6 +571,17 @@ export class SettingsStorage {
     mainStorage.setBool(SettingsKeys.AUTO_PLAY_NEXT_EPISODE, enabled);
   }
 
+  isCarAudioContinueWhileDrivingEnabled(): boolean {
+    return mainStorage.getBool(
+      SettingsKeys.CAR_AUDIO_CONTINUE_WHILE_DRIVING,
+      true,
+    );
+  }
+
+  setCarAudioContinueWhileDriving(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.CAR_AUDIO_CONTINUE_WHILE_DRIVING, enabled);
+  }
+
   isAmbientVideoEnabled(): boolean {
     return mainStorage.getBool(SettingsKeys.AMBIENT_VIDEO, false);
   }

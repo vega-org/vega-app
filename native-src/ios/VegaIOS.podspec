@@ -10,7 +10,8 @@ Pod::Spec.new do |s|
   s.swift_version = '5.0'
   s.source_files = '*.{swift,h,m}'
   s.public_header_files = 'VegaOrientation.h'
-  s.frameworks = 'UIKit', 'WebKit', 'AVKit', 'AVFoundation'
+  s.frameworks = 'UIKit', 'WebKit', 'AVKit', 'AVFoundation', 'MediaPlayer'
+  s.weak_frameworks = 'CarPlay'
   s.dependency 'React-Core'
   s.dependency 'react-native-orientation-locker'
 end

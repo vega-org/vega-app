@@ -1,0 +1,60 @@
+import {NativeEventEmitter, NativeModules, Platform} from 'react-native';
+import type {CarCatalogItem, CarCatalogSnapshot} from './carCatalog';
+
+const native = NativeModules.VegaCarCatalog;
+
+export const supportsCarPlayback =
+  Platform.OS === 'android' && Boolean(native);
+
+export async function syncNativeCarCatalog(
+  snapshot: CarCatalogSnapshot,
+): Promise<number> {
+  if (!supportsCarPlayback) {
+    return 0;
+  }
+  return Number(await native.syncCatalog(JSON.stringify(snapshot))) || 0;
+}
+
+export async function drainNativeCarProgress(): Promise<string> {
+  if (!supportsCarPlayback) {
+    return '[]';
+  }
+  const raw = await native.drainProgressUpdates();
+  return typeof raw === 'string' ? raw : '[]';
+}
+
+export async function setNativeCarAudioContinueWhileDriving(
+  enabled: boolean,
+): Promise<void> {
+  if (!supportsCarPlayback) {
+    return;
+  }
+  await native.setContinueAudioWhileDriving(enabled);
+}
+
+export async function notifyPhonePlaybackStarted(): Promise<void> {
+  if (!supportsCarPlayback) {
+    return;
+  }
+  await native.notifyPhonePlaybackStarted();
+}
+
+export async function handoffPlaybackToCarAudio(
+  item: CarCatalogItem,
+): Promise<boolean> {
+  if (!supportsCarPlayback) {
+    return false;
+  }
+  return Boolean(await native.handoffActivePlayback(JSON.stringify(item)));
+}
+
+export function subscribeCarPausePhonePlayer(listener: () => void): () => void {
+  if (!supportsCarPlayback) {
+    return () => {};
+  }
+  const subscription = new NativeEventEmitter(native).addListener(
+    'onVegaCarPausePhonePlayer',
+    () => listener(),
+  );
+  return () => subscription.remove();
+}

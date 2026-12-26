@@ -92,6 +92,12 @@ import {syncWarpSettings} from './lib/services/warpService';
 import {syncByeDpiSettings} from './lib/services/byeDpiService';
 import {checkForOtaUpdate} from './lib/services/otaUpdateService';
 import {
+  drainCarProgressUpdates,
+  startCarCatalogSync,
+  syncCarAudioPreference,
+  syncCarCatalogNow,
+} from './lib/car/carSync';
+import {
   getInitialSourceIntent,
   setPendingSourceToken,
   subscribeSourceIntent,
@@ -215,6 +221,9 @@ const applyRemoteDefaultChanges = (changedKeys: string[]) => {
       .catch(error =>
         console.warn('Failed to update video Open with support:', error),
       );
+  }
+  if (changed.has(SettingsKeys.CAR_AUDIO_CONTINUE_WHILE_DRIVING)) {
+    syncCarAudioPreference();
   }
 };
 
@@ -1072,6 +1081,7 @@ const App = () => {
   // One AppState listener and one timer. They were registered twice, so every
   // foreground, background and 30 s tick ran the sync twice.
   useEffect(() => {
+    const stopCarSync = startCarCatalogSync();
     preloadCustomLists(queryClient, trackers);
     if (AppState.currentState === 'active') {
       retryTracking();
@@ -1084,6 +1094,9 @@ const App = () => {
         void setExploringPresence();
         endUIInteraction('app-background');
         cancelScheduledMigrationSnapshotSync();
+        drainCarProgressUpdates()
+          .then(() => syncCarCatalogNow())
+          .catch(() => {});
         reconcileCompletedDownloadOutputs().catch(error =>
           console.warn('Download foreground reconciliation failed:', error),
         );
@@ -1096,6 +1109,7 @@ const App = () => {
         void clearDiscordPresence();
         beginUIInteraction('app-background');
         flushInteractionCommits();
+        syncCarCatalogNow().catch(() => {});
         if (settingsStorage.isSyncEnabled()) {
           publishSyncManifest().catch(error =>
             console.warn('[VegaSync] Background publish failed:', error),
@@ -1110,6 +1124,7 @@ const App = () => {
       }
     }, 30000);
     return () => {
+      stopCarSync();
       subscription.remove();
       clearInterval(interval);
       cancelScheduledMigrationSnapshotSync();

@@ -35,6 +35,7 @@ module.exports = () => {
   const APP_SCHEME = IS_PLAYSTORE ? 'vegaapp' : 'com.vega';
   const plugins = [
     './plugins/with-custom-native-modules.js',
+    './plugins/with-android-auto.js',
     './plugins/with-distribution-channel.js',
     './plugins/with-ios-port.js',
       [
