@@ -55,6 +55,7 @@ public final class VegaCarPlayStore {
 
   private var cachedItems: [VegaCarCatalogItem] = []
   private var cachedModifiedDate: Date?
+  private var cachedFileSize: Int?
 
   private init() {}
 
@@ -105,6 +106,25 @@ public final class VegaCarPlayStore {
     return url
   }
 
+  /// Mirrors `needsContainerCompatibility` in `src/lib/player/iosPlaybackRoute.ts`.
+  /// CarPlay audio-only playback uses AVPlayer directly (no AetherEngine in this pod),
+  /// so container formats that require remuxing are omitted and rejected before handoff.
+  public static func isDirectlyPlayable(uri: String?, mimeType: String? = nil) -> Bool {
+    guard let normalized = normalizePlayableURL(uri), let trimmed = uri else {
+      return false
+    }
+    let type = mimeType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+    if ["mkv", "matroska", "video/x-matroska", "webm", "video/webm", "avi", "flv", "mpd", "application/dash+xml"].contains(type) {
+      return false
+    }
+    if ["m3u8", "mp4", "mov", "m4v"].contains(type) {
+      return true
+    }
+    let pathOnly = trimmed.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? normalized.path
+    let ext = (pathOnly as NSString).pathExtension.lowercased()
+    return !["mkv", "webm", "avi", "flv", "mpd"].contains(ext)
+  }
+
   @discardableResult
   public func saveCatalog(json: String) throws -> Int {
     guard let data = json.data(using: .utf8) else {
@@ -119,7 +139,9 @@ public final class VegaCarPlayStore {
     try queue.sync {
       try data.write(to: catalogURL, options: .atomic)
       cachedItems = valid
-      cachedModifiedDate = (try? FileManager.default.attributesOfItem(atPath: catalogURL.path)[.modificationDate]) as? Date
+      let attrs = try? FileManager.default.attributesOfItem(atPath: catalogURL.path)
+      cachedModifiedDate = attrs?[.modificationDate] as? Date
+      cachedFileSize = attrs?[.size] as? Int
     }
     NotificationCenter.default.post(name: Self.catalogDidUpdateNotification, object: nil)
     return valid.count
@@ -130,27 +152,43 @@ public final class VegaCarPlayStore {
       guard FileManager.default.fileExists(atPath: catalogURL.path) else {
         cachedItems = []
         cachedModifiedDate = nil
+        cachedFileSize = nil
         return []
       }
-      let modified = (try? FileManager.default.attributesOfItem(atPath: catalogURL.path)[.modificationDate]) as? Date
-      if let modified = modified, modified == cachedModifiedDate {
-        return cachedItems
-      }
-      guard let data = try? Data(contentsOf: catalogURL),
-            let snapshot = try? JSONDecoder().decode(VegaCarCatalogSnapshot.self, from: data) else {
+      let attrs = try? FileManager.default.attributesOfItem(atPath: catalogURL.path)
+      let modified = attrs?[.modificationDate] as? Date
+      let size = attrs?[.size] as? Int
+      let baseItems: [VegaCarCatalogItem]
+      if let modified = modified, modified == cachedModifiedDate, size == cachedFileSize {
+        baseItems = cachedItems
+      } else if let data = try? Data(contentsOf: catalogURL),
+                let snapshot = try? JSONDecoder().decode(VegaCarCatalogSnapshot.self, from: data) {
+        let valid = filterValidItems(snapshot.items)
+        cachedItems = valid
+        cachedModifiedDate = modified
+        cachedFileSize = size
+        baseItems = valid
+      } else {
         return []
       }
-      let valid = filterValidItems(snapshot.items)
-      cachedItems = valid
-      cachedModifiedDate = modified
-      return valid
+      return overlayProgressLocked(baseItems)
+    }
+  }
+
+  public func applyingLatestProgress(to item: VegaCarCatalogItem) -> VegaCarCatalogItem {
+    return queue.sync {
+      let progressById = readProgressByIdLocked()
+      guard let entry = progressById[item.id] else {
+        return item
+      }
+      return applyProgress(entry, to: item)
     }
   }
 
   public func parseSingleItem(json: String) -> VegaCarCatalogItem? {
     guard let data = json.data(using: .utf8),
           let item = try? JSONDecoder().decode(VegaCarCatalogItem.self, from: data),
-          Self.normalizePlayableURL(item.uri) != nil,
+          Self.isDirectlyPlayable(uri: item.uri, mimeType: item.mimeType),
           !item.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
           !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       return nil
@@ -211,6 +249,58 @@ public final class VegaCarPlayStore {
     return list
   }
 
+  private func readProgressByIdLocked() -> [String: VegaCarProgressEntry] {
+    var map: [String: VegaCarProgressEntry] = [:]
+    for entry in readProgressLocked() {
+      map[entry.itemId] = entry
+    }
+    return map
+  }
+
+  private func overlayProgressLocked(_ items: [VegaCarCatalogItem]) -> [VegaCarCatalogItem] {
+    let progressById = readProgressByIdLocked()
+    guard !progressById.isEmpty else {
+      return items
+    }
+    return items.map { item in
+      guard let entry = progressById[item.id] else {
+        return item
+      }
+      return applyProgress(entry, to: item)
+    }
+  }
+
+  private func applyProgress(_ entry: VegaCarProgressEntry, to item: VegaCarCatalogItem) -> VegaCarCatalogItem {
+    guard Self.normalizePlayableURL(entry.uri) == Self.normalizePlayableURL(item.uri),
+          entry.updatedAt >= item.updatedAt else {
+      return item
+    }
+    let durationMs = entry.durationMs > 0 ? entry.durationMs : item.durationMs
+    let positionMs = durationMs > 0
+      ? max(0, min(entry.positionMs, durationMs))
+      : max(0, entry.positionMs)
+    return VegaCarCatalogItem(
+      id: item.id,
+      groupId: item.groupId,
+      groupTitle: item.groupTitle,
+      title: item.title,
+      subtitle: item.subtitle,
+      uri: item.uri,
+      mimeType: item.mimeType,
+      headers: item.headers,
+      poster: item.poster,
+      type: item.type,
+      source: item.source,
+      positionMs: positionMs,
+      durationMs: durationMs,
+      updatedAt: entry.updatedAt,
+      providerValue: item.providerValue,
+      infoUrl: item.infoUrl,
+      episodeIdentity: item.episodeIdentity,
+      localTitleId: item.localTitleId
+    )
+  }
+
   private func filterValidItems(_ items: [VegaCarCatalogItem]) -> [VegaCarCatalogItem] {
     var seen = Set<String>()
     var out: [VegaCarCatalogItem] = []
@@ -220,7 +310,7 @@ public final class VegaCarPlayStore {
       guard !item.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             ["download", "local", "continueWatching"].contains(item.source),
-            Self.normalizePlayableURL(item.uri) != nil,
+            Self.isDirectlyPlayable(uri: item.uri, mimeType: item.mimeType),
             seen.insert(item.id).inserted else {
         continue
       }

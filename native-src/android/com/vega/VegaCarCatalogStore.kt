@@ -114,6 +114,7 @@ object VegaCarCatalogStore {
 
     fun getCatalogItems(context: Context): List<CatalogItem> {
         val file = catalogFile(context)
+        val pFile = progressFile(context)
         synchronized(lock) {
             if (!file.exists()) {
                 cachedItems = emptyList()
@@ -123,19 +124,21 @@ object VegaCarCatalogStore {
             }
             val modified = file.lastModified()
             val length = file.length()
-            if (modified == cachedModifiedMs && length == cachedLength) {
-                return cachedItems
+            val baseItems = if (modified == cachedModifiedMs && length == cachedLength) {
+                cachedItems
+            } else {
+                val parsed = try {
+                    parseCatalogItems(file.readText(Charsets.UTF_8))
+                } catch (error: Exception) {
+                    VegaLog.w(TAG, "Failed to read car catalog: ${error.message}")
+                    emptyList()
+                }
+                cachedItems = parsed
+                cachedModifiedMs = modified
+                cachedLength = length
+                parsed
             }
-            val parsed = try {
-                parseCatalogItems(file.readText(Charsets.UTF_8))
-            } catch (error: Exception) {
-                VegaLog.w(TAG, "Failed to read car catalog: ${error.message}")
-                emptyList()
-            }
-            cachedItems = parsed
-            cachedModifiedMs = modified
-            cachedLength = length
-            return parsed
+            return overlayProgressLocked(pFile, baseItems)
         }
     }
 
@@ -197,6 +200,32 @@ object VegaCarCatalogStore {
             }
             file.delete()
             return raw
+        }
+    }
+
+    private fun overlayProgressLocked(file: File, items: List<CatalogItem>): List<CatalogItem> {
+        val entries = readProgressMapLocked(file)
+        if (entries.isEmpty()) return items
+        val progressById = HashMap<String, ProgressEntry>(entries.size)
+        for (entry in entries) {
+            progressById[entry.itemId] = entry
+        }
+        return items.map { item ->
+            val progress = progressById[item.id] ?: return@map item
+            if (progress.uri != item.uri || progress.updatedAt < item.updatedAt) {
+                return@map item
+            }
+            val durationMs = if (progress.durationMs > 0L) progress.durationMs else item.durationMs
+            val positionMs = if (durationMs > 0L) {
+                progress.positionMs.coerceIn(0L, durationMs)
+            } else {
+                progress.positionMs.coerceAtLeast(0L)
+            }
+            item.copy(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                updatedAt = progress.updatedAt,
+            )
         }
     }
 

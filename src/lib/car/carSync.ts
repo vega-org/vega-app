@@ -1,3 +1,4 @@
+import {Platform} from 'react-native';
 import {isAdultProvider} from '../providers/adultProvider';
 import {settingsStorage, watchProgressStorage} from '../storage';
 import {isTV} from '../tv';
@@ -12,6 +13,7 @@ import {
 } from './carBridge';
 import {
   buildCarCatalog,
+  type CarProgressUpdate,
   parseCarProgressUpdates,
   reconcileCarProgress,
 } from './carCatalog';
@@ -20,6 +22,19 @@ let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 let lastCatalogSignature = '';
 let inFlightSync = false;
 let syncRequestedAgain = false;
+let inFlightDrain: Promise<number> | null = null;
+const progressAppliedListeners = new Set<
+  (updates: CarProgressUpdate[]) => void
+>();
+
+export function subscribeCarProgressApplied(
+  listener: (updates: CarProgressUpdate[]) => void,
+): () => void {
+  progressAppliedListeners.add(listener);
+  return () => {
+    progressAppliedListeners.delete(listener);
+  };
+}
 
 function isEnabledOnPlatform(): boolean {
   return supportsCarPlayback && !isTV;
@@ -50,6 +65,7 @@ export async function syncCarCatalogNow(force = false): Promise<void> {
       readProgress: key => watchProgressStorage.getProgress(key),
       isAdultProvider,
       hideAdult: settingsStorage.hideAdultFromContinueWatching(),
+      excludeCompatibilityFormats: Platform.OS === 'ios',
     });
     const signature = JSON.stringify(snapshot.items);
     if (!force && signature === lastCatalogSignature) {
@@ -85,26 +101,46 @@ export async function drainCarProgressUpdates(): Promise<number> {
   if (!isEnabledOnPlatform() || !areCatalogStoresHydrated()) {
     return 0;
   }
-  try {
-    const raw = await drainNativeCarProgress();
-    const updates = parseCarProgressUpdates(raw);
-    if (updates.length === 0) {
-      return 0;
-    }
-    const continueStore = useContinueWatchingStore.getState();
-    const localStore = useLocalContentStore.getState();
-    return reconcileCarProgress(updates, {
-      continueWatching: continueStore.items,
-      localTitles: localStore.titles,
-      updateContinueWatchingProgress: continueStore.updateProgress,
-      saveLocalPlayback: localStore.savePlayback,
-      setStoredProgress: (key, position, duration) =>
-        watchProgressStorage.setProgress(key, position, duration),
-    });
-  } catch (error) {
-    console.warn('[CarPlayback] Failed to drain car progress:', error);
-    return 0;
+  if (inFlightDrain) {
+    return inFlightDrain;
   }
+  inFlightDrain = (async () => {
+    try {
+      const raw = await drainNativeCarProgress();
+      const updates = parseCarProgressUpdates(raw);
+      if (updates.length === 0) {
+        return 0;
+      }
+      const continueStore = useContinueWatchingStore.getState();
+      const localStore = useLocalContentStore.getState();
+      const appliedUpdates: CarProgressUpdate[] = [];
+      const applied = reconcileCarProgress(updates, {
+        continueWatching: continueStore.items,
+        localTitles: localStore.titles,
+        downloads: useDownloadsStore.getState().downloads,
+        updateContinueWatchingProgress: continueStore.updateProgress,
+        upsertContinueWatchingItem: continueStore.upsertItem,
+        saveLocalPlayback: localStore.savePlayback,
+        setStoredProgress: (key, position, duration) =>
+          watchProgressStorage.setProgress(key, position, duration),
+        onApplied: update => appliedUpdates.push(update),
+      });
+      if (appliedUpdates.length > 0) {
+        progressAppliedListeners.forEach(listener => {
+          try {
+            listener(appliedUpdates);
+          } catch {}
+        });
+      }
+      return applied;
+    } catch (error) {
+      console.warn('[CarPlayback] Failed to drain car progress:', error);
+      return 0;
+    } finally {
+      inFlightDrain = null;
+    }
+  })();
+  return inFlightDrain;
 }
 
 export function syncCarAudioPreference(): void {

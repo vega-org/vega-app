@@ -49,19 +49,29 @@ public final class VegaCarPlayPlayer {
     }
   }
 
-  public func play(item: VegaCarCatalogItem, siblings: [VegaCarCatalogItem]? = nil) {
+  public func play(item: VegaCarCatalogItem, siblings: [VegaCarCatalogItem]? = nil, useLatestProgress: Bool = true) {
     DispatchQueue.main.async { [weak self] in
       guard let self = self else { return }
+      guard VegaCarPlayStore.isDirectlyPlayable(uri: item.uri, mimeType: item.mimeType) else { return }
       self.persistCurrentProgress()
-      let resolvedQueue: [VegaCarCatalogItem]
+      let resolvedItem = useLatestProgress
+        ? VegaCarPlayStore.shared.applyingLatestProgress(to: item)
+        : item
+      var resolvedQueue: [VegaCarCatalogItem]
       if let siblings = siblings, siblings.count > 1 {
-        resolvedQueue = siblings
+        resolvedQueue = useLatestProgress
+          ? siblings.map { VegaCarPlayStore.shared.applyingLatestProgress(to: $0) }
+          : siblings
       } else {
-        resolvedQueue = self.expandSeriesQueue(for: item)
+        resolvedQueue = self.expandSeriesQueue(for: resolvedItem)
+      }
+      let index = resolvedQueue.firstIndex(where: { $0.id == resolvedItem.id }) ?? 0
+      if resolvedQueue.indices.contains(index) {
+        resolvedQueue[index] = resolvedItem
       }
       self.queue = resolvedQueue
-      self.currentIndex = resolvedQueue.firstIndex(where: { $0.id == item.id }) ?? 0
-      self.startCurrentItem(seekToMs: max(0, item.positionMs))
+      self.currentIndex = index
+      self.startCurrentItem(seekToMs: max(0, resolvedItem.positionMs))
     }
   }
 
@@ -69,10 +79,10 @@ public final class VegaCarPlayPlayer {
   public func handoffActivePlayback(item: VegaCarCatalogItem) -> Bool {
     guard VegaCarPlayStore.shared.isContinueAudioWhileDrivingEnabled,
           isCarPlayConnected,
-          VegaCarPlayStore.normalizePlayableURL(item.uri) != nil else {
+          VegaCarPlayStore.isDirectlyPlayable(uri: item.uri, mimeType: item.mimeType) else {
       return false
     }
-    play(item: item)
+    play(item: item, useLatestProgress: false)
     return true
   }
 
@@ -91,7 +101,10 @@ public final class VegaCarPlayPlayer {
   private func startCurrentItem(seekToMs: Double) {
     guard currentIndex >= 0, currentIndex < queue.count else { return }
     let item = queue[currentIndex]
-    guard let url = VegaCarPlayStore.normalizePlayableURL(item.uri) else { return }
+    guard VegaCarPlayStore.isDirectlyPlayable(uri: item.uri, mimeType: item.mimeType),
+          let url = VegaFileAccess.shared.resolvePlayableURL(item.uri) else {
+      return
+    }
 
     configureAudioSession()
     configureRemoteCommandsIfNeeded()
@@ -161,7 +174,9 @@ public final class VegaCarPlayPlayer {
     }
     if currentIndex + 1 < queue.count {
       currentIndex += 1
-      startCurrentItem(seekToMs: max(0, queue[currentIndex].positionMs))
+      let next = VegaCarPlayStore.shared.applyingLatestProgress(to: queue[currentIndex])
+      queue[currentIndex] = next
+      startCurrentItem(seekToMs: max(0, next.positionMs))
     } else {
       player?.pause()
       updateNowPlayingInfo()
@@ -301,7 +316,9 @@ public final class VegaCarPlayPlayer {
       guard let self = self, self.currentIndex + 1 < self.queue.count else { return .noSuchContent }
       self.persistCurrentProgress()
       self.currentIndex += 1
-      self.startCurrentItem(seekToMs: max(0, self.queue[self.currentIndex].positionMs))
+      let next = VegaCarPlayStore.shared.applyingLatestProgress(to: self.queue[self.currentIndex])
+      self.queue[self.currentIndex] = next
+      self.startCurrentItem(seekToMs: max(0, next.positionMs))
       return .success
     }
 
@@ -314,7 +331,9 @@ public final class VegaCarPlayPlayer {
         self.updateNowPlayingInfo()
       } else {
         self.currentIndex -= 1
-        self.startCurrentItem(seekToMs: max(0, self.queue[self.currentIndex].positionMs))
+        let previous = VegaCarPlayStore.shared.applyingLatestProgress(to: self.queue[self.currentIndex])
+        self.queue[self.currentIndex] = previous
+        self.startCurrentItem(seekToMs: max(0, previous.positionMs))
       }
       return .success
     }
@@ -338,7 +357,7 @@ public final class VegaCarPlayPlayer {
     currentArtworkURL = poster
     currentArtwork = nil
     artworkTask?.cancel()
-    guard let url = VegaCarPlayStore.normalizePlayableURL(poster) else { return }
+    guard let url = VegaFileAccess.shared.resolvePlayableURL(poster) else { return }
     if url.isFileURL {
       if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
         currentArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }

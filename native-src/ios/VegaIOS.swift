@@ -11,25 +11,11 @@ final class VegaIOS: NSObject, UIDocumentPickerDelegate {
   private var pickerReject: RCTPromiseRejectBlock?
   private var exporting = false
   private var exportURL: URL?
-  private var scopes: [String: URL] = [:]
   private var toast: UILabel?
-  private let bookmarkKey = "vega.ios.folderBookmarks"
   @objc static func requiresMainQueueSetup() -> Bool { true }
-  override init() { super.init(); restoreBookmarks() }
-  deinit { for url in scopes.values { url.stopAccessingSecurityScopedResource() } }
-
-  private func restoreBookmarks() {
-    let saved = UserDefaults.standard.dictionary(forKey: bookmarkKey) as? [String: Data] ?? [:]
-    for (path, data) in saved {
-      var stale = false
-      if let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale), url.startAccessingSecurityScopedResource() {
-        scopes[path] = url
-        if stale, let refreshed = try? url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) {
-          var next = UserDefaults.standard.dictionary(forKey: bookmarkKey) as? [String: Data] ?? [:]
-          next[path] = refreshed; UserDefaults.standard.set(next, forKey: bookmarkKey)
-        }
-      }
-    }
+  override init() {
+    super.init()
+    VegaFileAccess.shared.restoreBookmarksIfNeeded()
   }
   static func presenter() -> UIViewController? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -61,17 +47,7 @@ final class VegaIOS: NSObject, UIDocumentPickerDelegate {
   }
   @objc func restoreAccess(_ path: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
     DispatchQueue.main.async {
-      let raw = path.hasPrefix("file://") ? URL(string: path)?.path ?? path : path
-      if let entry = self.scopes.sorted(by: { $0.key.count > $1.key.count }).first(where: { raw == $0.key || raw.hasPrefix($0.key + "/") }) {
-        resolve(entry.value.path + raw.dropFirst(entry.key.count)); return
-      }
-      // App-container paths are re-rooted when iOS moves the sandbox after an update/restore.
-      for directory in ["Documents", "Library"] {
-        if let range = raw.range(of: "/" + directory + "/"), raw.contains("/Containers/Data/Application/") {
-          resolve(NSHomeDirectory() + raw[range.lowerBound...]); return
-        }
-      }
-      resolve(raw)
+      resolve(VegaFileAccess.shared.resolvePath(path))
     }
   }
   @objc func exportText(_ name: String, text: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
@@ -95,13 +71,7 @@ final class VegaIOS: NSObject, UIDocumentPickerDelegate {
     let ownFile = url.standardizedFileURL.path.hasPrefix(NSHomeDirectory() + "/") && FileManager.default.isReadableFile(atPath: url.path)
     guard granted || ownFile else { pickerReject?("FILE_ACCESS", "Cannot access this item. Select it again in Files.", nil); finishPicker(nil); return }
     do {
-      let data = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
-      var saved = UserDefaults.standard.dictionary(forKey: bookmarkKey) as? [String: Data] ?? [:]
-      saved[url.path] = data; UserDefaults.standard.set(saved, forKey: bookmarkKey)
-      if granted {
-        if let prior = scopes[url.path] { prior.stopAccessingSecurityScopedResource() }
-        scopes[url.path] = url
-      }
+      try VegaFileAccess.shared.saveBookmark(for: url, startScopeAlreadyGranted: granted)
       finishPicker(["path": url.path, "uri": url.absoluteString, "name": url.lastPathComponent])
     } catch {
       if granted { url.stopAccessingSecurityScopedResource() }

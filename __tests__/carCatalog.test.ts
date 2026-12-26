@@ -280,4 +280,248 @@ describe('carCatalog', () => {
     );
     expect(setStored).toHaveBeenCalledTimes(2);
   });
+
+  test('buildCarCatalog omits compatibility-only formats when excludeCompatibilityFormats is enabled', () => {
+    const snapshot = buildCarCatalog({
+      downloads: {
+        mp4: makeDownload({
+          id: 'dl-mp4',
+          filePath: '/storage/emulated/0/Download/ep1.mp4',
+          videoType: 'mp4',
+        }),
+        mkvByExt: makeDownload({
+          id: 'dl-mkv-ext',
+          filePath: '/storage/emulated/0/Download/ep2.mkv',
+        }),
+        mkvByType: makeDownload({
+          id: 'dl-mkv-type',
+          filePath: '/storage/emulated/0/Download/ep3',
+          videoType: 'video/x-matroska',
+        }),
+        dash: makeDownload({
+          id: 'dl-dash',
+          filePath: '/storage/emulated/0/Download/ep4.mpd',
+          videoType: 'mpd',
+        }),
+      },
+      localTitles: [
+        makeLocalTitle({
+          episodes: [
+            {
+              uri: 'file:///docs/s01e01.mkv',
+              name: 'S01E01.mkv',
+              folder: 'Season 1',
+              season: 1,
+              episode: 1,
+            },
+            {
+              uri: 'file:///docs/s01e02.mp4',
+              name: 'S01E02.mp4',
+              folder: 'Season 1',
+              season: 1,
+              episode: 2,
+            },
+          ],
+        }),
+      ],
+      continueWatching: [
+        makeCw({
+          id: 'cw-hls',
+          infoUrl: 'show-hls',
+          episode: {title: 'HLS', link: 'https://cdn.example/ep1.m3u8'},
+        }),
+        makeCw({
+          id: 'cw-webm',
+          infoUrl: 'show-webm',
+          episode: {title: 'WebM', link: 'https://cdn.example/ep2.webm'},
+        }),
+      ],
+      readProgress: () => null,
+      excludeCompatibilityFormats: true,
+      now: 1000,
+    });
+
+    expect(snapshot.items.map(i => i.id)).toEqual([
+      'dl:dl-mp4',
+      'local:local-show:file:///docs/s01e02.mp4',
+      'cw:cw-hls:https://cdn.example/ep1.m3u8',
+    ]);
+  });
+
+  test('reconcileCarProgress compares local resume recency across episode changes', () => {
+    const updateCW = jest.fn();
+    const saveLocal = jest.fn();
+    const setStored = jest.fn();
+    const onApplied = jest.fn();
+
+    const localTitle = makeLocalTitle({
+      episodes: [
+        {
+          uri: 'content://tree/show/s01e01.mkv',
+          name: 'S01E01.mkv',
+          folder: 'Season 1',
+          season: 1,
+          episode: 1,
+        },
+        {
+          uri: 'content://tree/show/s01e02.mkv',
+          name: 'S01E02.mkv',
+          folder: 'Season 1',
+          season: 1,
+          episode: 2,
+        },
+      ],
+      playback: {
+        episodeUri: 'content://tree/show/s01e02.mkv',
+        position: 90,
+        duration: 600,
+        updatedAt: 5000,
+      },
+    });
+
+    const applied = reconcileCarProgress(
+      [
+        {
+          itemId: 'local:local-show:content://tree/show/s01e01.mkv',
+          source: 'local',
+          uri: 'content://tree/show/s01e01.mkv',
+          localTitleId: 'local-show',
+          positionMs: 120000,
+          durationMs: 600000,
+          updatedAt: 2000,
+        },
+        {
+          itemId: 'local:local-show:content://tree/show/s01e02.mkv',
+          source: 'local',
+          uri: 'content://tree/show/s01e02.mkv',
+          localTitleId: 'local-show',
+          positionMs: 300000,
+          durationMs: 600000,
+          updatedAt: 7000,
+        },
+        {
+          itemId: 'local:local-show:content://tree/show/s01e01.mkv',
+          source: 'local',
+          uri: 'content://tree/show/s01e01.mkv',
+          localTitleId: 'local-show',
+          positionMs: 400000,
+          durationMs: 600000,
+          updatedAt: 6000,
+        },
+      ],
+      {
+        continueWatching: [],
+        localTitles: [localTitle],
+        updateContinueWatchingProgress: updateCW,
+        saveLocalPlayback: saveLocal,
+        setStoredProgress: setStored,
+        onApplied,
+      },
+    );
+
+    expect(applied).toBe(1);
+    expect(saveLocal).toHaveBeenCalledTimes(1);
+    expect(saveLocal).toHaveBeenCalledWith(
+      'local-show',
+      'content://tree/show/s01e02.mkv',
+      300,
+      600,
+    );
+    expect(setStored).toHaveBeenCalledTimes(1);
+    expect(onApplied).toHaveBeenCalledTimes(1);
+    expect(onApplied).toHaveBeenCalledWith(
+      expect.objectContaining({updatedAt: 7000}),
+    );
+  });
+
+  test('reconcileCarProgress updates show history when car playback changes episodes', () => {
+    const updateCW = jest.fn();
+    const upsertCW = jest.fn();
+    const saveLocal = jest.fn();
+    const setStored = jest.fn();
+    const onApplied = jest.fn();
+
+    const dlEp2 = makeDownload({
+      id: 'dl-2',
+      episodeName: 'Episode 2',
+      seasonTitle: 'Season 2',
+      sourceLink: 'ep-2-src',
+      finalDocumentUri: 'content://downloads/ep2.mp4',
+    });
+
+    const applied = reconcileCarProgress(
+      [
+        {
+          itemId: 'dl:dl-2',
+          source: 'download',
+          uri: 'content://downloads/ep2.mp4',
+          providerValue: 'safe-provider',
+          infoUrl: 'show-1',
+          episodeIdentity: 'ep-2-src',
+          positionMs: 100000,
+          durationMs: 1800000,
+          updatedAt: 400, // older than cw.updatedAt (500) -> ignored
+        },
+        {
+          itemId: 'dl:dl-2',
+          source: 'download',
+          uri: 'content://downloads/ep2.mp4',
+          providerValue: 'safe-provider',
+          infoUrl: 'show-1',
+          episodeIdentity: 'ep-2-src',
+          positionMs: 300000,
+          durationMs: 1800000,
+          updatedAt: 2500,
+        },
+        {
+          itemId: 'dl:dl-2',
+          source: 'download',
+          uri: 'content://downloads/ep2.mp4',
+          providerValue: 'safe-provider',
+          infoUrl: 'show-1',
+          episodeIdentity: 'ep-2-src',
+          positionMs: 420000,
+          durationMs: 1800000,
+          updatedAt: 3000,
+        },
+      ],
+      {
+        continueWatching: [makeCw({updatedAt: 500})],
+        localTitles: [],
+        downloads: {'dl-2': dlEp2},
+        updateContinueWatchingProgress: updateCW,
+        upsertContinueWatchingItem: upsertCW,
+        saveLocalPlayback: saveLocal,
+        setStoredProgress: setStored,
+        onApplied,
+      },
+    );
+
+    expect(applied).toBe(2);
+    expect(upsertCW).toHaveBeenCalledTimes(1);
+    expect(upsertCW).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'cw-1',
+        episodeTitle: 'Episode 2',
+        seasonTitle: 'Season 2',
+        episode: {
+          title: 'Episode 2',
+          link: 'content://downloads/ep2.mp4',
+          sourceLink: 'ep-2-src',
+        },
+        position: 300,
+        duration: 1800,
+        updatedAt: 2500,
+      }),
+    );
+    expect(updateCW).toHaveBeenCalledTimes(1);
+    expect(updateCW).toHaveBeenCalledWith(
+      'cw-1',
+      420,
+      1800,
+      expect.objectContaining({sourceLink: 'ep-2-src'}),
+    );
+    expect(setStored).toHaveBeenCalledTimes(2);
+    expect(onApplied).toHaveBeenCalledTimes(2);
+  });
 });

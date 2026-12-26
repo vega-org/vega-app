@@ -1,6 +1,9 @@
 import {isSubtitleDownloadItem} from '../downloadId';
 import {sortDownloadedEpisodes} from '../downloadLibrary';
 import {getEpisodeLabel, type LocalTitle} from '../localContent/model';
+import {matchesHistoryTitle} from '../player/historyTitles';
+import {needsContainerCompatibility} from '../player/iosPlaybackRoute';
+import type {EpisodeLink} from '../providers/types';
 import {getEpisodeIdentity} from '../utils/episodeIdentity';
 import type {ContinueWatchingItem} from '../zustand/continueWatchingStore';
 import type {DownloadItem} from '../zustand/downloadsStore';
@@ -56,18 +59,21 @@ export interface CarCatalogInputs {
   ) => {position: number; duration: number} | null | undefined;
   isAdultProvider?: (providerValue?: string | null) => boolean;
   hideAdult?: boolean;
+  excludeCompatibilityFormats?: boolean;
   now?: number;
 }
 
 export interface CarProgressReconcileDeps {
   continueWatching: ContinueWatchingItem[];
   localTitles: LocalTitle[];
+  downloads?: Record<string, DownloadItem>;
   updateContinueWatchingProgress: (
     id: string,
     position: number,
     duration: number,
     episode?: ContinueWatchingItem['episode'],
   ) => void;
+  upsertContinueWatchingItem?: (item: ContinueWatchingItem) => void;
   saveLocalPlayback: (
     id: string,
     uri: string,
@@ -75,6 +81,7 @@ export interface CarProgressReconcileDeps {
     duration: number,
   ) => void;
   setStoredProgress: (key: string, position: number, duration: number) => void;
+  onApplied?: (update: CarProgressUpdate) => void;
 }
 
 const MAX_CATALOG_ITEMS = 500;
@@ -190,6 +197,7 @@ function buildContinueWatchingLookup(
 
 export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
   const hideAdult = inputs.hideAdult ?? true;
+  const excludeCompatibility = inputs.excludeCompatibilityFormats ?? false;
   const isAdult = inputs.isAdultProvider ?? (() => false);
   const items: CarCatalogItem[] = [];
   const seenIds = new Set<string>();
@@ -222,7 +230,11 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
 
   for (const item of completedDownloads) {
     const uri = normalizePlayableUri(item.finalDocumentUri || item.filePath);
-    if (!uri) {
+    if (
+      !uri ||
+      (excludeCompatibility &&
+        needsContainerCompatibility({uri, type: item.videoType}))
+    ) {
       continue;
     }
     const episodeIdentity = item.sourceLink || item.id || item.filePath;
@@ -283,7 +295,7 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
         : 'series';
     for (const episode of title.episodes) {
       const uri = normalizePlayableUri(episode.uri);
-      if (!uri) {
+      if (!uri || (excludeCompatibility && needsContainerCompatibility({uri}))) {
         continue;
       }
       const saved =
@@ -333,7 +345,11 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
       continue;
     }
     const uri = normalizePlayableUri(cw.episode.link);
-    if (!uri || !isDirectMediaUri(uri)) {
+    if (
+      !uri ||
+      !isDirectMediaUri(uri) ||
+      (excludeCompatibility && needsContainerCompatibility({uri}))
+    ) {
       continue;
     }
     const durationMs = toMs(cw.duration);
@@ -463,11 +479,39 @@ export function parseCarProgressUpdates(raw: string): CarProgressUpdate[] {
   }
 }
 
+function findMatchingDownload(
+  update: CarProgressUpdate,
+  identity: string,
+  downloads?: Record<string, DownloadItem>,
+): DownloadItem | undefined {
+  if (!downloads) {
+    return undefined;
+  }
+  if (update.itemId.startsWith('dl:')) {
+    const byId = downloads[update.itemId.slice(3)];
+    if (byId) {
+      return byId;
+    }
+  }
+  return Object.values(downloads).find(item => {
+    const dlIdentity = item.sourceLink || item.id || item.filePath;
+    return (
+      dlIdentity === identity &&
+      (!update.providerValue || item.provider === update.providerValue) &&
+      (!update.infoUrl || item.infoUrl === update.infoUrl)
+    );
+  });
+}
+
 export function reconcileCarProgress(
   updates: CarProgressUpdate[],
   deps: CarProgressReconcileDeps,
 ): number {
   let applied = 0;
+  const localLatestUpdatedAt = new Map<string, number>();
+  const cwEntries = [...deps.continueWatching];
+  const cwLatestUpdatedAt = new Map<string, number>();
+
   for (const update of updates) {
     const position = Math.max(0, Math.min(update.positionMs, update.durationMs)) / 1000;
     const duration = update.durationMs / 1000;
@@ -477,15 +521,17 @@ export function reconcileCarProgress(
       if (!title || !title.episodes.some(ep => ep.uri === update.uri)) {
         continue;
       }
+      // Compare against the title's latest playback timestamp regardless of URI
+      // so an older update for episode A never regresses a newer resume on episode B.
       const existingUpdatedAt =
-        title.playback?.episodeUri === update.uri
-          ? title.playback.updatedAt || 0
-          : 0;
+        localLatestUpdatedAt.get(title.id) ?? (title.playback?.updatedAt || 0);
       if (update.updatedAt <= existingUpdatedAt) {
         continue;
       }
       deps.saveLocalPlayback(title.id, update.uri, position, duration);
       deps.setStoredProgress(update.uri, position, duration);
+      localLatestUpdatedAt.set(title.id, update.updatedAt);
+      deps.onApplied?.(update);
       applied++;
       continue;
     }
@@ -494,14 +540,17 @@ export function reconcileCarProgress(
     if (!identity) {
       continue;
     }
-    const existing = deps.continueWatching.find(
+    const exactIndex = cwEntries.findIndex(
       item =>
         getEpisodeIdentity(item.episode) === identity &&
         (!update.infoUrl || item.infoUrl === update.infoUrl) &&
         (!update.providerValue || item.providerValue === update.providerValue),
     );
-    if (existing) {
-      if (update.updatedAt <= (existing.updatedAt || 0)) {
+    if (exactIndex >= 0) {
+      const existing = cwEntries[exactIndex];
+      const existingUpdatedAt =
+        cwLatestUpdatedAt.get(existing.id) ?? (existing.updatedAt || 0);
+      if (update.updatedAt <= existingUpdatedAt) {
         continue;
       }
       deps.updateContinueWatchingProgress(
@@ -511,9 +560,76 @@ export function reconcileCarProgress(
         existing.episode,
       );
       deps.setStoredProgress(identity, position, duration);
+      cwLatestUpdatedAt.set(existing.id, update.updatedAt);
+      cwEntries[exactIndex] = {
+        ...existing,
+        position,
+        duration,
+        updatedAt: update.updatedAt,
+      };
+      deps.onApplied?.(update);
       applied++;
-    } else if (update.source === 'download') {
+      continue;
+    }
+
+    const showIndex =
+      update.providerValue && update.infoUrl
+        ? cwEntries.findIndex(item =>
+            matchesHistoryTitle(
+              item,
+              update.providerValue!,
+              update.infoUrl!,
+              identity,
+            ),
+          )
+        : -1;
+    if (showIndex >= 0) {
+      const showMatch = cwEntries[showIndex];
+      const existingUpdatedAt =
+        cwLatestUpdatedAt.get(showMatch.id) ?? (showMatch.updatedAt || 0);
+      if (update.updatedAt <= existingUpdatedAt) {
+        continue;
+      }
+      if (deps.upsertContinueWatchingItem) {
+        const dl = findMatchingDownload(update, identity, deps.downloads);
+        const nextEpisode: EpisodeLink = dl
+          ? {
+              title: dl.episodeName || dl.title || showMatch.title,
+              link: dl.finalDocumentUri || dl.filePath || update.uri,
+              ...(dl.sourceLink ? {sourceLink: dl.sourceLink} : {}),
+              ...(!dl.sourceLink && dl.id === identity ? {id: dl.id} : {}),
+            }
+          : {
+              title: showMatch.title,
+              link: update.uri,
+              ...(identity !== update.uri ? {sourceLink: identity} : {}),
+            };
+        const updatedItem: ContinueWatchingItem = {
+          ...showMatch,
+          episode: nextEpisode,
+          episodeTitle: nextEpisode.title || showMatch.episodeTitle,
+          seasonTitle: dl?.seasonTitle || showMatch.seasonTitle,
+          position,
+          duration,
+          updatedAt: update.updatedAt,
+        };
+        deps.upsertContinueWatchingItem(updatedItem);
+        deps.setStoredProgress(identity, position, duration);
+        cwLatestUpdatedAt.set(showMatch.id, update.updatedAt);
+        cwEntries[showIndex] = updatedItem;
+        deps.onApplied?.(update);
+        applied++;
+      } else if (update.source === 'download') {
+        deps.setStoredProgress(identity, position, duration);
+        deps.onApplied?.(update);
+        applied++;
+      }
+      continue;
+    }
+
+    if (update.source === 'download') {
       deps.setStoredProgress(identity, position, duration);
+      deps.onApplied?.(update);
       applied++;
     }
   }
