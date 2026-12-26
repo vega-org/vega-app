@@ -26,6 +26,13 @@ const proxyApiUrl =
   '';
 
 module.exports = () => {
+  // Always embed the choice, including an empty URL for local builds.
+  const accountApiUrl = (
+    process.env.EXPO_PUBLIC_ACCOUNT_API_URL || process.env.ACCOUNT_API_URL || ''
+  ).trim().replace(/\/+$/, '');
+  const accountWebUrl = (
+    process.env.EXPO_PUBLIC_ACCOUNT_WEB_URL || process.env.ACCOUNT_WEB_URL || ''
+  ).trim().replace(/\/+$/, '');
   const {isPlayStore: IS_PLAYSTORE, channel: DISTRIBUTION_CHANNEL} =
     resolveDistributionChannel();
   const IS_TV = process.env.EXPO_TV === '1' || process.env.APP_VARIANT === 'tv';
@@ -40,7 +47,9 @@ module.exports = () => {
       [
         'expo-camera',
         {
-          cameraPermission: 'Allow Vega to scan receiver QR codes.',
+          cameraPermission: accountApiUrl
+            ? 'Allow Vega to scan QR codes for device sign-in and remote playback.'
+            : 'Allow Vega to scan receiver QR codes.',
           recordAudioAndroid: false,
         },
       ],
@@ -234,6 +243,8 @@ module.exports = () => {
       },
       platforms: ['ios', 'android'],
       extra: {
+        vegaAccountApiUrl: accountApiUrl,
+        vegaAccountWebUrl: accountApiUrl ? accountWebUrl : '',
         vegaCastServiceUrl:
           process.env.VEGA_CAST_SERVICE_URL ||
           'https://cast.vega-app.in/vega-cast/v1',

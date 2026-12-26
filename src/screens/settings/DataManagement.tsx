@@ -36,6 +36,9 @@ import {
 } from '../../lib/storage';
 import {clearMappings} from '../../lib/tracking/mappings';
 import {clearTrackingStorage} from '../../lib/tracking/storage';
+import {clearAccountAuthStorage} from '../../lib/account/secureStore';
+import {accountSyncEngine} from '../../lib/account/syncEngine';
+import useSyncStateStore from '../../lib/account/syncStateStore';
 import {
   clearSyncedWatchProgress,
   syncFromSharedFolder,
@@ -50,6 +53,11 @@ export default function DataManagement({navigation}: Props) {
   const colors = useM3Colors();
   const [backupOptionsVisible, setBackupOptionsVisible] = useState(false);
   const [syncEnabled, setSyncEnabled] = useState(() => settingsStorage.isSyncEnabled());
+  const profileScope = useSyncStateStore(s => s.profileScope);
+  const downloadsOnly = profileScope !== 'guest';
+  useEffect(() => {
+    setSyncEnabled(settingsStorage.isSyncEnabled());
+  }, [profileScope]);
   const [legacyMigrationAvailable, setLegacyMigrationAvailable] = useState(false);
 
   useEffect(() => {
@@ -96,8 +104,9 @@ export default function DataManagement({navigation}: Props) {
   const confirmClearWatchProgress = useCallback(() => {
     showAppDialog({
       title: 'Clear watch progress?',
-      message:
-        'This clears saved episode and video playback positions on this device and, when sync is on, on other devices running the latest version. Watchlist, downloads, providers, and Continue watching will not be cleared.',
+      message: downloadsOnly
+        ? 'Clear saved playback positions for this profile on this device? Shared downloads and Continue watching will stay unchanged.'
+        : 'This clears saved episode and video playback positions on this device and, when folder sync is on, on other devices running the latest version. Watchlist, downloads, providers, and Continue watching will not be cleared.',
       actions: [
         {label: 'Cancel'},
         {
@@ -110,7 +119,7 @@ export default function DataManagement({navigation}: Props) {
         },
       ],
     });
-  }, []);
+  }, [downloadsOnly]);
 
   const clearCacheHandler = useCallback(async () => {
     if (settingsStorage.isHapticFeedbackEnabled()) {
@@ -163,6 +172,8 @@ export default function DataManagement({navigation}: Props) {
     clearMappings();
     clearAllMMKVStorage();
     clearTrackingStorage();
+    clearAccountAuthStorage();
+    accountSyncEngine.resetAfterLocalErase();
     await clearMigrationSnapshot().catch(() => {});
     await reloadApp('All MMKV storage erased');
   }, [reloadApp]);
@@ -274,14 +285,24 @@ export default function DataManagement({navigation}: Props) {
           Backups, cache, watch progress, and sync
         </AppText>
 
-        <SettingsSection title="Sync">
+        <SettingsSection title="Shared download folder">
           <SettingsSwitchRow
-            title="Sync"
-            description="Sync watch history, watchlist, and downloads across devices via the download folder"
+            title="Folder sync"
+            description={downloadsOnly
+              ? 'Sync completed downloads and their removals through the shared folder'
+              : 'Sync downloads, watch history, playback progress and library through the shared folder'}
             value={syncEnabled}
             divider={false}
             onValueChange={handleSyncToggle}
           />
+          {downloadsOnly && (
+            <View style={{paddingHorizontal: 16, paddingBottom: 12}}>
+              <AppText role="bodySmall" style={{color: colors.onSurfaceVariant}}>
+                While signed in, only downloads use folder sync. Your library, history and progress
+                follow Account &amp; Sync settings. Syncthing transfers the files separately.
+              </AppText>
+            </View>
+          )}
         </SettingsSection>
 
         <SettingsSection title="Watch Progress">

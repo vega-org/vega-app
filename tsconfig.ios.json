@@ -8,5 +8,5 @@
     "types": ["node", "react"]
   },
   "include": ["src/App.tsx", "index.js", "nativewind-env.d.ts"],
-  "exclude": ["node_modules", "android", "ios", "__tests__", "scripts"]
+  "exclude": ["node_modules", "android", "ios", "__tests__", "scripts", "backend"]
 }

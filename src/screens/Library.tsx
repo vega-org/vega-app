@@ -57,6 +57,8 @@ import {
   type LibraryCollection,
   type WatchListItem,
 } from '../lib/storage';
+import {findTitleIdByProviderLink} from '../lib/account/mediaRegistry';
+import usePersonalTrackingStore from '../lib/account/personalTrackingStore';
 import {syncFromSharedFolderIfDue} from '../lib/sync/syncService';
 import {showAppDialog} from '../lib/zustand/appDialogStore';
 import useWatchListStore from '../lib/zustand/watchListStore';
@@ -118,6 +120,10 @@ const Library = () => {
   const localTitles = useLocalContentStore(state => state.titles);
   const watchList = useMemo(() => [...remoteWatchList, ...localTitles.filter(title => title.inLibrary !== false).map(localLibraryItem)], [remoteWatchList, localTitles]);
   const collections = useWatchListStore(state => state.collections);
+  const personalStatuses = usePersonalTrackingStore(state => state.statuses);
+  const personalRatings = usePersonalTrackingStore(state => state.ratings);
+  const [personalFilter, setPersonalFilter] = useState<'all' | 'watching' | 'watched' | 'rated'>('all');
+  const hasPersonalFilters = false;
   const removeItem = useWatchListStore(state => state.removeItem);
   const removeFromCollection = useWatchListStore(
     state => state.removeFromCollection,
@@ -247,14 +253,26 @@ const Library = () => {
       searchTokens.length > 0
         ? items.filter(item => matchesLibraryQuery(item.title, searchTokens))
         : items;
-    const sorted = [...matched].reverse();
+    const statusFiltered =
+      personalFilter === 'all'
+        ? matched
+        : matched.filter(item => {
+            const titleId = item.link.startsWith('vega:')
+              ? item.link.slice(5)
+              : findTitleIdByProviderLink(item.provider, item.link);
+            if (!titleId) return false;
+            if (personalFilter === 'watching') return personalStatuses[titleId]?.state === 'watching';
+            if (personalFilter === 'watched') return personalStatuses[titleId]?.state === 'watched';
+            return (personalRatings[titleId]?.score ?? null) !== null;
+          });
+    const sorted = [...statusFiltered].reverse();
     if (activeLocalSort === 'recent') return sorted;
 
     const direction = activeLocalSort === 'title-asc' ? 1 : -1;
     return sorted.sort(
       (a, b) => direction * titleCollator.compare(a.title, b.title),
     );
-  }, [watchList, localTitles, isLocalImports, activeCollection, existingIds, activeLocalSort, searchTokens]);
+  }, [watchList, localTitles, isLocalImports, activeCollection, existingIds, activeLocalSort, searchTokens, personalFilter, personalStatuses, personalRatings]);
 
   useEffect(() => {
     if (activeSource.type !== 'local' || visibleItems.length === 0) {
@@ -1055,6 +1073,47 @@ const Library = () => {
               </View>
             ) : null}
             {activeSource.type === 'local' ? renderChips() : null}
+            {activeSource.type === 'local' && hasPersonalFilters ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{gap: 8, paddingBottom: 10, paddingHorizontal: 6}}>
+                {(
+                  [
+                    {id: 'all', label: 'All status'},
+                    {id: 'watching', label: 'Watching'},
+                    {id: 'watched', label: 'Watched'},
+                    {id: 'rated', label: 'Rated'},
+                  ] as const
+                ).map(chip => {
+                  const selected = personalFilter === chip.id;
+                  return (
+                    <TVFocusable
+                      key={chip.id}
+                      borderRadius={16}
+                      onPress={() => setPersonalFilter(chip.id)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 16,
+                        backgroundColor: selected
+                          ? colors.secondaryContainer
+                          : colors.surfaceContainerHigh,
+                      }}>
+                      <AppText
+                        role="labelMedium"
+                        style={{
+                          color: selected
+                            ? colors.onSecondaryContainer
+                            : colors.onSurfaceVariant,
+                        }}>
+                        {chip.label}
+                      </AppText>
+                    </TVFocusable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
           </>
         ) : null}
 

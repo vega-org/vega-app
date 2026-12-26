@@ -21,9 +21,17 @@ const brandColors: Record<string, string> = {
   anilist: '#02A9FF',
   myanimelist: '#355EC9',
   tmdb: '#01B4E4',
+  vega: '#FF8F70',
 };
 
+const vegaStarPath =
+  'M12 2.4l2.7 5.75 6.3.78-4.65 4.35 1.22 6.22L12 16.45 6.43 19.5l1.22-6.22L3 8.93l6.3-.78L12 2.4z';
+
 export function TrackerLogo({id, size = 24}: {id: string; size?: number}) {
+  if (id === 'vega') return <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Path d={malBadgePath} fill={brandColors.vega} />
+    <Path d={vegaStarPath} fill="#240900" transform="translate(3.2 3.2) scale(0.73)" />
+  </Svg>;
   if (id === 'combined-anime') return <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
     <TrackerLogo id="myanimelist" size={size}/><TrackerLogo id="anilist" size={size}/>
   </View>;

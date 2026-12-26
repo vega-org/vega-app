@@ -1,4 +1,5 @@
 import {MMKVLoader} from 'react-native-mmkv-storage';
+import {accountBackendEnabled} from '../account/config';
 import type {StateStorage} from 'zustand/middleware';
 import {
   REMOTE_DEFAULTS_VALUES_KEY,
@@ -40,7 +41,12 @@ export class StorageService implements IStorageService {
   private clearedAt = 0;
   private readonly keyRevisions = new Map<string, number>();
 
+  protected storageKey(key: string): string {
+    return key;
+  }
+
   getRevision(key: string): number {
+    key = this.storageKey(key);
     return this.keyRevisions.get(key) ?? this.clearedAt;
   }
 
@@ -64,6 +70,7 @@ export class StorageService implements IStorageService {
 
   // String operations
   getString(key: string): string | undefined {
+    key = this.storageKey(key);
     const value = this.storage.getString(key);
     if (value != null) {
       return value;
@@ -78,12 +85,14 @@ export class StorageService implements IStorageService {
   }
 
   setString(key: string, value: string): void {
+    key = this.storageKey(key);
     this.storage.setString(key, value);
     this.didWrite(key);
   }
 
   // Boolean operations
   getBool(key: string, defaultValue?: boolean): boolean {
+    key = this.storageKey(key);
     const value = this.storage.getBool(key);
     if (value != null) {
       return value;
@@ -98,12 +107,14 @@ export class StorageService implements IStorageService {
   }
 
   setBool(key: string, value: boolean): void {
+    key = this.storageKey(key);
     this.storage.setBool(key, value);
     this.didWrite(key);
   }
 
   // Number operations
   getNumber(key: string): number | undefined {
+    key = this.storageKey(key);
     // Use getInt or getFloat equivalent methods which exist in MMKV
     const value = this.storage.getInt(key);
     if (value != null) {
@@ -119,6 +130,7 @@ export class StorageService implements IStorageService {
   }
 
   setNumber(key: string, value: number): void {
+    key = this.storageKey(key);
     // Use setInt for number values
     this.storage.setInt(key, value);
     this.didWrite(key);
@@ -126,6 +138,7 @@ export class StorageService implements IStorageService {
 
   // Object operations
   getObject<T>(key: string): T | undefined {
+    key = this.storageKey(key);
     const json = this.storage.getString(key);
     if (!json) {
       return undefined;
@@ -153,12 +166,14 @@ export class StorageService implements IStorageService {
 
   // Delete operations
   delete(key: string): void {
+    key = this.storageKey(key);
     this.storage.removeItem(key);
     this.didWrite(key);
   }
 
   // Check if key exists
   contains(key: string): boolean {
+    key = this.storageKey(key);
     // Check if key exists by attempting to get the value
     return (
       this.storage.getString(key) !== undefined ||
@@ -169,6 +184,7 @@ export class StorageService implements IStorageService {
 
   // Check if a key was saved, whatever its type
   hasKey(key: string): boolean {
+    key = this.storageKey(key);
     return this.storage.indexer.hasKey(key);
   }
 
@@ -197,9 +213,53 @@ export class StorageService implements IStorageService {
 }
 
 // Create and export default instances
-export const mainStorage: IStorageService = new StorageService(undefined, {
-  defaultOverrides: true,
-});
+// Only user collections and their sync bookkeeping change namespace.
+// Guest data keeps its original keys. Extensions stay on the device.
+const profileKeys = new Set([
+  'watchlist', 'library-collections', 'library-default-collection-added',
+  'library-active-source', 'library-imported-lists', 'library-external-attachments',
+  'continue-watching-storage', 'followed-shows', 'followed-shows-auto-download',
+  'followed-shows-last-checked-at', 'followed-shows-last-background-check-at',
+  'feed-catalogs-v1', 'feed-defaults-seeded-v1', 'feed-settings-v1',
+  // Downloads, device identity and download deletions belong to the shared folder.
+  'vega-sync-history', 'vega-sync-progress-cleared-at', 'syncEnabled',
+]);
+
+const activeProfileKey = 'vega-active-data-profile';
+class MainStorage extends StorageService {
+  // Keep the saved account selection untouched for a later account-enabled build.
+  profile = accountBackendEnabled ? super.getString(activeProfileKey) || 'guest' : 'guest';
+
+  protected storageKey(key: string): string {
+    return this.profile && this.profile !== 'guest' && profileKeys.has(key)
+      ? 'vega-data:' + this.profile + ':' + key
+      : key;
+  }
+
+  clearAll(): void {
+    this.profile = 'guest';
+    super.clearAll();
+  }
+}
+
+const profileStorage = new MainStorage(undefined, {defaultOverrides: true});
+export const mainStorage: IStorageService = profileStorage;
+export const getDataProfile = () => profileStorage.profile;
+export function selectDataProfile(scope: string): void {
+  profileStorage.profile = scope;
+  mainStorage.setString(activeProfileKey, scope);
+}
+
+// Guest snapshots are read synchronously without changing the persisted profile.
+export function readGuestData<T>(read: () => T): T {
+  const previous = profileStorage.profile;
+  profileStorage.profile = 'guest';
+  try {
+    return read();
+  } finally {
+    profileStorage.profile = previous;
+  }
+}
 export const cacheStorage: IStorageService = new StorageService('cache');
 export const providerKvStorage: IStorageService = new StorageService(
   'provider_kv',

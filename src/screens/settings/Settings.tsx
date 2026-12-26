@@ -187,7 +187,9 @@ import {
 } from '../../lib/navigation/navigationTabs';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
+import {accountBackendEnabled} from '../../lib/account/config';
 import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStorage';
+import AccountSettingsCard from './components/AccountSettingsCard';
 import GitHubStarButton from './components/GitHubStarButton';
 import DnsPreference from './components/DnsPreference';
 import {isDiscordPresenceSupported} from '../../lib/discord/discordPresence';
@@ -271,6 +273,10 @@ const Settings = ({navigation}: Props) => {
       getHiddenNavigationTabsInOrder(navigationTabOrder, hiddenNavigationTabs),
     [navigationTabOrder, hiddenNavigationTabs],
   );
+
+  const openAccountSync = useCallback(() => {
+    navigation.navigate('AccountSync');
+  }, [navigation]);
 
   const handleProviderSelect = useCallback(
     (item: ProviderExtension) => {
@@ -521,6 +527,10 @@ const Settings = ({navigation}: Props) => {
               </>
             ) : (
               <>
+                {accountBackendEnabled && (
+                  <AccountSettingsCard onPress={openAccountSync} />
+                )}
+
                 <View className="mb-6">
                   <AppText
                     role="labelLarge"
@@ -589,7 +599,7 @@ const Settings = ({navigation}: Props) => {
                   </SettingsSection>
                 )}
 
-                <SettingsSection title="Accounts">
+                <SettingsSection title="Tracking">
                   <SettingsRow
                     title="Social & Tracking"
                     description={discordSupported ? "Trakt, MyAnimeList, AniList and Discord Rich Presence" : "Trakt, MyAnimeList and AniList"}

@@ -1,6 +1,6 @@
 jest.mock('../src/lib/externalApps', () => ({usesExternalApp: () => false, openExternalApp: jest.fn().mockResolvedValue(null)}));
 jest.mock('../src/lib/torrentOwnership', () => ({releaseTorrent: jest.fn().mockResolvedValue(undefined)}));
-jest.mock('../src/lib/storage/StorageService', () => ({createZustandStorage: () => ({getItem: () => null, setItem: jest.fn(), removeItem: jest.fn()})}));
+jest.mock('../src/lib/storage/StorageService', () => ({mainStorage: {getObject: jest.fn(), setObject: jest.fn()}, createZustandStorage: () => ({getItem: () => null, setItem: jest.fn(), removeItem: jest.fn()})}));
 import React from 'react';
 import {View} from 'react-native';
 jest.mock('../src/lib/quickDownload', () => ({queueQuickDownload: jest.fn()}));

@@ -1,6 +1,6 @@
 import {episodeId, linkIdentity, type LinkIdentity} from '../utils/providerLinks';
 import {MMKVLoader} from 'react-native-mmkv-storage';
-import {cacheStorage, mainStorage, registerStorageClearHook} from './StorageService';
+import {cacheStorage, getDataProfile, mainStorage, registerStorageClearHook} from './StorageService';
 
 export interface WatchProgress {
   position: number;
@@ -35,6 +35,22 @@ export const isWatchProgressValue = (
 
 export class WatchProgressStorage {
   private instance: ReturnType<MMKVLoader['initialize']> | undefined;
+  private scope = getDataProfile?.() || 'guest';
+
+  private scopedKey(key: string): string {
+    return this.scope === 'guest' ? key : 'vega-progress:' + this.scope + ':' + key;
+  }
+
+  switchProfile(scope: string): void {
+    if (scope === this.scope) return;
+    this.scope = scope;
+    this.knownKeys.clear();
+    this.episodeIndex = undefined;
+    if (this.instance) this.loadKnownKeys();
+    this.revision++;
+    this.notifyListeners();
+  }
+
   private revision = 0;
   private listeners = new Set<() => void>();
   private knownKeys = new Set<string>();
@@ -69,7 +85,7 @@ export class WatchProgressStorage {
   }
 
   private loadKnownKeys(): void {
-    const raw = this.storage.getString('__keys__');
+    const raw = this.storage.getString(this.scopedKey('__keys__'));
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
@@ -87,7 +103,7 @@ export class WatchProgressStorage {
   private persistKnownKeys(): void {
     try {
       this.storage.setString(
-        '__keys__',
+        this.scopedKey('__keys__'),
         JSON.stringify(Array.from(this.knownKeys)),
       );
     } catch {}
@@ -96,7 +112,7 @@ export class WatchProgressStorage {
   getProgress(key: string, provider?: string): WatchProgress | null {
     if (key === '__keys__') return null;
     if (!key) return null;
-    const raw = this.storage.getString(this.resolveKey(key, provider));
+    const raw = this.storage.getString(this.scopedKey(this.resolveKey(key, provider)));
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw);
@@ -119,10 +135,10 @@ export class WatchProgressStorage {
     const store = this.storage;
     const serialized = JSON.stringify({position, duration});
     const isKnown = this.knownKeys.has(key);
-    if (isKnown && store.getString(key) === serialized) {
+    if (isKnown && store.getString(this.scopedKey(key)) === serialized) {
       return;
     }
-    store.setString(key, serialized);
+    store.setString(this.scopedKey(key), serialized);
     if (!isKnown) {
       this.knownKeys.add(key);
       this.episodeIndex = undefined;
@@ -135,15 +151,22 @@ export class WatchProgressStorage {
   removeProgress(key: string): void {
     if (!key) return;
     this.episodeIndex = undefined;
-    this.storage.removeItem(key);
+    this.storage.removeItem(this.scopedKey(key));
     this.knownKeys.delete(key);
     this.persistKnownKeys();
     this.revision++;
     this.notifyListeners();
   }
 
-  clearAllProgress(): void {
-    this.storage.clearStore();
+  clearAllProgress(allProfiles = false): void {
+    const store = this.storage;
+    if (allProfiles) {
+      store.clearStore();
+      this.scope = 'guest';
+    } else {
+      for (const key of this.knownKeys) store.removeItem(this.scopedKey(key));
+      store.removeItem(this.scopedKey('__keys__'));
+    }
     this.knownKeys.clear();
     this.episodeIndex = undefined;
     this.revision++;
@@ -151,6 +174,7 @@ export class WatchProgressStorage {
   }
 
   getAllProgress(): Record<string, WatchProgress> {
+    void this.storage;
     const result: Record<string, WatchProgress> = {};
     for (const key of Array.from(this.knownKeys)) {
       if (key === '__keys__') continue;
@@ -172,10 +196,10 @@ export class WatchProgressStorage {
       if (!key || key === '__keys__') continue;
       const serialized = JSON.stringify(progress);
       const isKnown = this.knownKeys.has(key);
-      if (isKnown && store.getString(key) === serialized) {
+      if (isKnown && store.getString(this.scopedKey(key)) === serialized) {
         continue;
       }
-      store.setString(key, serialized);
+      store.setString(this.scopedKey(key), serialized);
       if (!isKnown) {
         this.knownKeys.add(key);
         this.episodeIndex = undefined;
@@ -220,7 +244,13 @@ export class WatchProgressStorage {
   async getKeys(): Promise<string[]> {
     if (this.storage?.indexer?.getKeys) {
       try {
-        const keys = await this.storage.indexer.getKeys();
+        const scope = this.scope;
+        const raw = await this.storage.indexer.getKeys();
+        if (scope !== this.scope) return [];
+        const prefix = this.scopedKey('');
+        const keys = Array.isArray(raw) ? raw.filter(k =>
+          prefix ? k.startsWith(prefix) : !k.startsWith('vega-progress:'),
+        ).map(k => k.slice(prefix.length)) : null;
         if (Array.isArray(keys)) {
           for (const k of keys) {
             if (k !== '__keys__') {
@@ -242,7 +272,7 @@ export class WatchProgressStorage {
 export const watchProgressStorage = new WatchProgressStorage();
 
 registerStorageClearHook(() => {
-  watchProgressStorage.clearAllProgress();
+  watchProgressStorage.clearAllProgress(true);
 });
 
 export const migrateWatchProgressFromCacheStorage = async (): Promise<boolean> => {

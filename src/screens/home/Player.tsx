@@ -87,7 +87,7 @@ import {
   resolveTorrentStream,
 } from '../../lib/torrentStream';
 import {ensureTorrentEnabled} from '../../lib/zustand/torrentConsentStore';
-import {syncFromSharedFolder} from '../../lib/sync/syncService';
+import {isDownloadOnlyFolderSync, syncFromSharedFolder} from '../../lib/sync/syncService';
 import {
   M3HostThemeContext,
   M3PaletteContext,
@@ -171,6 +171,13 @@ import PlayerErrorOverlay from '../../components/player/PlayerErrorOverlay';
 import PlaybackDetailsModal from '../../components/player/PlaybackDetailsModal';
 import {openExternalApp} from '../../lib/externalApps';
 import {usePlaybackTracking} from '../../components/tracking/usePlaybackTracking';
+import {
+  createVegaEpisodeId,
+  resolveOrCreateTitle,
+  upsertLocalEpisode,
+} from '../../lib/account/mediaRegistry';
+import usePersonalTrackingStore from '../../lib/account/personalTrackingStore';
+import {accountSyncEngine} from '../../lib/account/syncEngine';
 import {isAdultProvider} from '../../lib/providers/adultProvider';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Player'>;
@@ -617,7 +624,12 @@ const Player = ({route}: Props): React.JSX.Element => {
   const [syncReady, setSyncReady] = useState(false);
 
   useEffect(() => {
-    if (route.params.localContent || !settingsStorage.isSyncEnabled()) {
+    // A download scan cannot supply account playback positions.
+    if (
+      route.params.localContent ||
+      !settingsStorage.isSyncEnabled() ||
+      isDownloadOnlyFolderSync()
+    ) {
       setSyncReady(true);
       return;
     }
@@ -941,11 +953,85 @@ const Player = ({route}: Props): React.JSX.Element => {
     () => isAdultProvider(route.params.providerValue),
     [route.params.providerValue],
   );
+  const incognitoMode = usePersonalTrackingStore(s => s.incognitoMode);
+  const suppressTracking = isAdultContent || incognitoMode;
+  const playbackSyncRef = useRef<ReturnType<typeof accountSyncEngine.createPlaybackSession> | null>(null);
+  const lastActiveTickRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (
       route.params.localContent ||
-      isAdultContent ||
+      suppressTracking ||
+      !route.params.infoUrl ||
+      !route.params.primaryTitle ||
+      !route.params.providerValue
+    ) {
+      playbackSyncRef.current = null;
+      return;
+    }
+    const mediaTitle = resolveOrCreateTitle({
+      providerValue: route.params.providerValue,
+      link: route.params.infoUrl,
+      kind: route.params.type === 'series' ? 'series' : 'movie',
+      title: route.params.primaryTitle,
+      poster: route.params.poster?.poster,
+      imdbId: route.params.imdbId ?? null,
+      tmdbId: route.params.tmdbId ?? null,
+    });
+    const epId =
+      route.params.type === 'series' && activeEpisode
+        ? createVegaEpisodeId(
+            mediaTitle.id,
+            undefined,
+            undefined,
+            activeEpisode.id || activeEpisode.title,
+          )
+        : null;
+    if (epId) {
+      upsertLocalEpisode({
+        id: epId,
+        seriesId: mediaTitle.id,
+        label: activeEpisode?.title || null,
+      });
+    }
+    const session = accountSyncEngine.createPlaybackSession({
+      titleId: mediaTitle.id,
+      episodeId: epId,
+      title: route.params.primaryTitle,
+      poster: route.params.poster?.poster,
+      kind: mediaTitle.kind,
+      providerRef: route.params.providerValue,
+      infoUrl: route.params.infoUrl,
+      seasonTitle: route.params.secondaryTitle,
+      seasonNumber: activeEpisode?.seasonNumber,
+      episodeNumber: activeEpisode?.episodeNumber,
+      episodeName: activeEpisode?.title,
+    });
+    session.start();
+    playbackSyncRef.current = session;
+    lastActiveTickRef.current = null;
+    return () => {
+      session.flushSegment();
+      playbackSyncRef.current = null;
+      lastActiveTickRef.current = null;
+    };
+  }, [
+    activeEpisode,
+    route.params.imdbId,
+    route.params.infoUrl,
+    route.params.localContent,
+    route.params.poster?.poster,
+    route.params.primaryTitle,
+    route.params.providerValue,
+    route.params.tmdbId,
+    route.params.type,
+    suppressTracking,
+  ]);
+
+  useEffect(() => {
+    if (
+      route.params.localContent ||
+      suppressTracking ||
       !syncReady ||
       !continueWatchingId ||
       !route.params.infoUrl ||
@@ -982,7 +1068,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   }, [
     activeEpisode,
     continueWatchingId,
-    isAdultContent,
+    suppressTracking,
     route.params.infoUrl,
     route.params.localContent,
     route.params.poster?.background,
@@ -1006,13 +1092,14 @@ const Player = ({route}: Props): React.JSX.Element => {
         if (id && activeEpisode?.link) useLocalContentStore.getState().savePlayback(id, activeEpisode.link, position, duration);
         return;
       }
-      if (!route.params.localContent && !isAdultContent && continueWatchingId) {
+      if (!route.params.localContent && !suppressTracking && continueWatchingId) {
         updateContinueWatchingProgress(
           continueWatchingId,
           position,
           duration,
           activeEpisode,
         );
+        playbackSyncRef.current?.checkpoint(position, duration, isWatched(position, duration));
         // Up next: once watched, the entry moves on to the next episode.
         if (activeEpisode && isWatched(position, duration)) {
           const next = getNextEpisode(route.params.episodeList, activeEpisode);
@@ -1033,7 +1120,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       activeEpisode,
       continueWatchingId,
       finishContinueWatchingEpisode,
-      isAdultContent,
+      suppressTracking,
       route.params.episodeList,
       route.params.localContent,
       route.params.infoUrl,
@@ -1187,7 +1274,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       activeEpisode,
       provider: route.params.providerValue,
       onProgressSaved: saveContinueWatchingProgress,
-      disabled: isAdultContent,
+      disabled: suppressTracking,
     });
 
   const [isPaused, setIsPaused] = useState(false);
@@ -1208,6 +1295,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       const durationSeconds =
         override?.duration ??
         (hasPlaybackDuration ? windowState.duration || current.duration : current.duration);
+      if (suppressTracking) return;
       void setWatchingPresence({
         providerValue: route.params.providerValue,
         title: route.params.primaryTitle,
@@ -1239,6 +1327,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       playbackWindow.isLive,
       playbackRate,
       isPaused,
+      suppressTracking,
       videoPositionRef,
     ],
   );
@@ -1260,7 +1349,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     };
   }, [navigation]);
   const {session: trackingSession, progress: trackProgress, leave: leaveEpisode, dialog: trackingDialog} =
-    usePlaybackTracking(route.params, activeEpisode, isAdultContent || !!route.params.externalVideo, () => {
+    usePlaybackTracking(route.params, activeEpisode, suppressTracking || !!route.params.externalVideo, () => {
       setAutoNextVisible(false);
       if (isRemoteActiveRef.current) remotePlaybackManager.pause().catch(() => {});
       else if (isTV) setIsPaused(true);
@@ -1402,7 +1491,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       setPlaybackWindow(previous => previous.isLive === next.isLive && previous.canSeek === next.canSeek && previous.duration === next.duration && previous.liveEdge === next.liveEdge ? previous : next);
       if (next.isLive) {
         // Live window positions are not resumable episode progress.
-        if (!isPaused && !route.params.localContent && !isAdultContent && continueWatchingId && activeEpisode) {
+        if (!isPaused && !route.params.localContent && !suppressTracking && continueWatchingId && activeEpisode) {
           recordLivePlayback(continueWatchingId, activeEpisode);
         }
         videoPositionRef.current = {position: e.currentTime, duration: next.duration};
@@ -1413,6 +1502,19 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
       handleProgress(e);
       trackProgress(e.currentTime, e.seekableDuration);
+      if (!isPaused && !suppressTracking && playbackSyncRef.current) {
+        const now = Date.now();
+        const prev = lastActiveTickRef.current;
+        if (prev !== null) {
+          const delta = now - prev;
+          if (delta > 0 && delta <= 5000) {
+            playbackSyncRef.current.recordElapsed(delta);
+          }
+        }
+        lastActiveTickRef.current = now;
+      } else {
+        lastActiveTickRef.current = null;
+      }
       checkSleepTimer();
       prefetchNextEpisode(e.currentTime, e.seekableDuration);
       clock.set(e.currentTime);
@@ -1427,12 +1529,23 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
     },
     [clock, handleProgress, trackProgress, videoPositionRef, checkSleepTimer, prefetchNextEpisode, isPaused,
-      route.params.localContent, isAdultContent, continueWatchingId, activeEpisode, recordLivePlayback],
+      route.params.localContent, suppressTracking, continueWatchingId, activeEpisode, recordLivePlayback],
   );
 
   useEffect(() => {
+    if (isPaused) {
+      lastActiveTickRef.current = null;
+      playbackSyncRef.current?.flushSegment();
+    }
+  }, [isPaused]);
+
+  useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') flushProgress();
+      if (state !== 'active') {
+        flushProgress();
+        lastActiveTickRef.current = null;
+        playbackSyncRef.current?.flushSegment();
+      }
     });
     return () => subscription.remove();
   }, [flushProgress]);

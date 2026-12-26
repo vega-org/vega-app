@@ -133,6 +133,8 @@ jobs:
       ANILIST_CLIENT_ID: ${{ secrets.ANILIST_CLIENT_ID }}
       TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
       PROXY_API_URL: ${{ secrets.PROXY_API_URL }}
+      ACCOUNT_API_URL: ${{ vars.ACCOUNT_API_URL }}
+      ACCOUNT_WEB_URL: ${{ vars.ACCOUNT_WEB_URL }}
 
     steps:
       - name: Checkout specific branch

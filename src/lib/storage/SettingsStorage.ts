@@ -1,6 +1,6 @@
 import {Platform} from 'react-native';
 import {normalizePlayerControlStyle, PlayerControlStyle} from '../player/controlStyle';
-import {mainStorage} from './StorageService';
+import {getDataProfile, mainStorage, readGuestData} from './StorageService';
 import {SettingsKeys} from './settingsKeys';
 import {normalizePlayerControlLayout, PlayerControlLayout, PlayerControlId, PLAYER_CONTROL_IDS} from '../player/controlLayout';
 import {
@@ -179,7 +179,13 @@ export class SettingsStorage {
   }
 
   isSyncEnabled(): boolean {
-    return mainStorage.getBool(SettingsKeys.SYNC_ENABLED, true);
+    // Continue syncing downloads after login, respecting both a device opt-out
+    // and an explicit override saved for this account.
+    const hasProfile = (getDataProfile?.() ?? 'guest') !== 'guest';
+    const fallback = hasProfile
+      ? readGuestData(() => mainStorage.getBool(SettingsKeys.SYNC_ENABLED, true))
+      : true;
+    return mainStorage.getBool(SettingsKeys.SYNC_ENABLED, fallback);
   }
 
   setSyncEnabled(enabled: boolean): void {
@@ -324,6 +330,14 @@ export class SettingsStorage {
 
   setShowTabBarLabels(show: boolean): void {
     mainStorage.setBool(SettingsKeys.SHOW_TAB_BAR_LABELS, show);
+  }
+
+  showProfileInSettingsTab(): boolean {
+    return mainStorage.getBool(SettingsKeys.SHOW_PROFILE_IN_SETTINGS_TAB, false);
+  }
+
+  setShowProfileInSettingsTab(show: boolean): void {
+    mainStorage.setBool(SettingsKeys.SHOW_PROFILE_IN_SETTINGS_TAB, show);
   }
 
   isGlassTabBarEnabled(): boolean {

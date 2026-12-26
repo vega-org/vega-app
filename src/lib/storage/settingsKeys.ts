@@ -7,6 +7,7 @@ export enum SettingsKeys {
   AMBIENT_FLUID_MODE = 'ambientFluidMode',
   AMBIENT_FLUID_INFO_ONLY = 'ambientFluidInfoOnly',
   SHOW_TAB_BAR_LABELS = 'showTabBarLabels',
+  SHOW_PROFILE_IN_SETTINGS_TAB = 'showProfileInSettingsTab',
   GLASS_TAB_BAR = 'glassTabBar',
   HIDE_GLASS_TAB_BAR_IN_SUBPAGES = 'hideGlassTabBarInSubpages',
   HIDE_DOWNLOADS_TAB = 'hideDownloadsTab',

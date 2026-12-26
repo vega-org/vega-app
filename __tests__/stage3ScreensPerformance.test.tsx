@@ -422,6 +422,10 @@ it('skips RefreshControl, StatusBarScrim, onScroll, and hidden modals on Info (T
       getCachedAmbientPalette: () => null,
     }));
 
+    jest.doMock('../src/components/account/PersonalTrackingSheet', () => mockModal('PersonalTrackingSheet'));
+    jest.doMock('../src/lib/account/mediaRegistry', () => ({findTitleIdByProviderLink: () => undefined}));
+    jest.doMock('../src/lib/account/personalTrackingStore', () => () => null);
+    jest.doMock('../src/lib/account/syncStateStore', () => () => undefined);
     const Info = require('../src/screens/home/Info').default;
     let tree!: any;
     rtr.act(() => {

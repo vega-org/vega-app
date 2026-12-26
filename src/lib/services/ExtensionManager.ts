@@ -18,13 +18,11 @@ import {
   ProviderModule,
   ProviderSource,
 } from '../storage/extensionStorage';
-import {mainStorage} from '../storage/StorageService';
 import {
   getSourceAuthHeaders,
   sourceTokenStorage,
 } from '../storage/sourceTokenStorage';
 import {
-  createProviderSource,
   getProviderFilesUrl,
   isValidProviderPath,
 } from '../utils/helpers';
@@ -77,7 +75,6 @@ const isNewerInstalledVersion = (installed: string, requested: string): boolean 
 
 export class ExtensionManager {
   private static instance: ExtensionManager;
-  private readonly legacyCustomProviderBaseUrlKey = 'customProviderBaseUrl';
 
   private testMode = false;
   private baseUrlTestMode = '';
@@ -102,46 +99,6 @@ export class ExtensionManager {
     }
 
     return extensionStorage.getProviderSource();
-  }
-
-  private migrateLegacyCustomProviderSource(): void {
-    if (extensionStorage.getProviderSources().length > 0) {
-      return;
-    }
-
-    const legacyValue =
-      mainStorage.getString(this.legacyCustomProviderBaseUrlKey)?.trim() || '';
-    if (!legacyValue) {
-      return;
-    }
-
-    try {
-      const source = createProviderSource(legacyValue);
-      extensionStorage.addProviderSources(source.author, source.url);
-      extensionStorage.setDefaultProviderSource(source.author);
-
-      const installedProviders = extensionStorage.getInstalledProviders();
-      const migratedInstalledProviders = installedProviders.map(provider => {
-        if (provider.source?.author && provider.source?.url) {
-          return provider;
-        }
-
-        return {
-          ...provider,
-          source: {
-            author: source.author,
-            url: source.url,
-          },
-        };
-      });
-
-      extensionStorage.setInstalledProviders(migratedInstalledProviders);
-      console.log('Migrated customProviderBaseUrl to provider source');
-    } catch (error) {
-      console.warn('Failed to migrate customProviderBaseUrl:', error);
-    } finally {
-      mainStorage.delete(this.legacyCustomProviderBaseUrlKey);
-    }
   }
 
   // Test mode configuration
@@ -607,8 +564,6 @@ export class ExtensionManager {
    */
   async initialize(): Promise<void> {
     try {
-      this.migrateLegacyCustomProviderSource();
-
       // Load providers from cache
       const selectedSources =
         extensionStorage.getSelectedProviderSources?.() ??

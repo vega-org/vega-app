@@ -1,8 +1,16 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
 const mockSetProgress = jest.fn();
-const mockGetProgress = jest.fn(() => null);
+const mockGetProgress = jest.fn((..._args: unknown[]) => null);
 const mockSync = jest.fn();
+const mockRecordMark = jest.fn();
+jest.mock('../src/lib/account/mediaRegistry', () => ({
+  resolveOrCreateTitle: () => ({id: 'vg_series'}),
+  createVegaEpisodeId: (_id: string, _season: unknown, _ep: unknown, label: string) => label,
+}));
+jest.mock('../src/lib/account/personalTrackingStore', () => ({
+  getState: () => ({incognitoMode: false, recordMark: mockRecordMark}),
+}));
 const mockMarkContinueWatching = jest.fn();
 
 jest.mock('../src/lib/storage', () => ({
@@ -75,6 +83,14 @@ describe('episodesUpTo', () => {
 });
 
 describe('markEpisodesWatched', () => {
+  it('records a distinct account mark for each selected episode', () => {
+    mockRecordMark.mockClear();
+    markEpisodesWatched(episodes.slice(0, 2), true, {sync});
+    expect(mockRecordMark).toHaveBeenCalledTimes(2);
+    expect(mockRecordMark).toHaveBeenLastCalledWith(expect.objectContaining({
+      titleId: 'vg_series', episodeId: 'Episode 2', action: 'watched',
+    }));
+  });
   beforeEach(() => {
     mockSetProgress.mockClear();
     mockGetProgress.mockClear();

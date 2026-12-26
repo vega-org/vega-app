@@ -5,8 +5,10 @@ module.exports = {
     platforms: ['android', 'ios', 'native'],
   },
   setupFilesAfterEnv: ['<rootDir>/__mocks__/toastAndroidSetup.js'],
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/backend/'],
+  modulePathIgnorePatterns: ['<rootDir>/backend/'],
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community|-tvos)?)/)',
+    'node_modules/(?!((jest-)?react-native|@react-native(-community|-tvos)?|@dicebear)/)',
   ],
   moduleNameMapper: {
     '^expo-updates$': '<rootDir>/__mocks__/expo-updates.js',

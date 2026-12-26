@@ -659,6 +659,8 @@ describe('navigation tabs customization', () => {
 
     const renderedText = textOf(tree!.root);
     expect(renderedText).toContain('Navigation');
+    expect(renderedText).not.toContain('Account & Sync');
+    expect(renderedText).toContain('Social & Tracking');
     expect(renderedText.indexOf('Feed')).toBeLessThan(
       renderedText.indexOf('Downloads'),
     );

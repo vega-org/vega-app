@@ -7,7 +7,7 @@ import {
   type LibraryCollection,
   type WatchListItem,
 } from '../storage/WatchListStorage';
-import {mainStorage} from '../storage/StorageService';
+import {getDataProfile, mainStorage} from '../storage/StorageService';
 import useDownloadsStore, {type DownloadItem} from '../zustand/downloadsStore';
 import {
   createDownloadDirectoryName,
@@ -37,6 +37,7 @@ import {
   type SyncedWatchListItem,
   type VegaSyncManifest,
 } from './manifest';
+import {isApplyingCloudSync, registerFolderSyncRebaseHook} from '../account/folderSyncBridge';
 import {
   isSupportedSyncLocation,
   readMobileSyncManifests,
@@ -59,6 +60,26 @@ const HISTORY_KEY = 'vega-sync-history';
 const PROGRESS_CLEARED_KEY = 'vega-sync-progress-cleared-at';
 const PUBLISH_DELAY_MS = 1000;
 const FOCUS_SYNC_COOLDOWN_MS = 60 * 1000;
+
+// The active storage profile is selected synchronously, before account bootstrap.
+// Never give the shared folder access to account data, even during setup or pause.
+const folderProfile = () => getDataProfile?.() ?? 'guest';
+export const isDownloadOnlyFolderSync = () => folderProfile() !== 'guest';
+let profileGeneration = 0;
+
+// A round trip through another profile also invalidates work from the first visit.
+const captureFolderSession = () => {
+  const profile = folderProfile();
+  const generation = profileGeneration;
+  return () => generation === profileGeneration && profile === folderProfile() && isSyncActive();
+};
+
+const downloadTombstones = (records: Record<string, SyncTombstone>) =>
+  Object.fromEntries(
+    Object.values(records)
+      .filter(record => record?.kind === 'download')
+      .map(record => [getTombstoneKey('download', record.id), record]),
+  );
 
 const getProgressClearedAt = () =>
   mainStorage.getNumber(PROGRESS_CLEARED_KEY) || 0;
@@ -252,13 +273,27 @@ const mergeContinueWatchingIntoHistory = (items: ContinueWatchingItem[]) => {
 };
 
 const buildManifest = (): VegaSyncManifest => {
-  const revision = (mainStorage.getNumber(REVISION_KEY) || 0) + 1;
-  mainStorage.setNumber(REVISION_KEY, revision);
+  const onlyDownloads = isDownloadOnlyFolderSync();
+  const revisionKey = onlyDownloads ? REVISION_KEY + '-downloads' : REVISION_KEY;
+  const revision = (mainStorage.getNumber(revisionKey) || 0) + 1;
+  mainStorage.setNumber(revisionKey, revision);
   const downloads = Object.fromEntries(
     Object.values(useDownloadsStore.getState().downloads)
       .filter(item => item.status === 'completed')
       .map(item => [item.id, toSyncedDownload(item)]),
   );
+  if (onlyDownloads) {
+    // A separate, device-wide snapshot preserves the existing guest file.
+    // No account or profile identifier is exposed to other folder members.
+    return {
+      schemaVersion: VEGA_SYNC_SCHEMA_VERSION,
+      deviceId: getDeviceId() + '-downloads',
+      revision,
+      generatedAt: Date.now(),
+      downloads,
+      tombstones: downloadTombstones(getTombstones()),
+    };
+  }
   const watchlist = Object.fromEntries(
     watchListStorage
       .getWatchList()
@@ -287,14 +322,13 @@ const buildManifest = (): VegaSyncManifest => {
 };
 
 /**
- * Clears watch progress here and, through the published clear time, on every
- * synced device. History recorded before the clear no longer restores
- * progress; Continue watching is left as it is.
+ * Only guest profiles share clear times through the folder. Account progress
+ * stays isolated even when downloads are shared.
  */
 export const clearSyncedWatchProgress = () => {
-  const clearedAt = Date.now();
-  mainStorage.setNumber(PROGRESS_CLEARED_KEY, clearedAt);
   watchProgressStorage.clearAllProgress();
+  if (isDownloadOnlyFolderSync()) return;
+  mainStorage.setNumber(PROGRESS_CLEARED_KEY, Date.now());
   if (isSyncActive()) {
     schedulePublish();
   }
@@ -414,11 +448,12 @@ export const publishSyncManifest = (): Promise<void> => {
   if (!isSyncActive()) {
     return Promise.resolve();
   }
+  const isCurrent = captureFolderSession();
   const publish = publishQueue.then(async () => {
-    if (!isSyncActive()) return;
+    if (!isCurrent()) return;
     const location = settingsStorage.getDownloadLocationConfig();
     if (!canSyncToLocation(location)) return;
-    await writeMobileSyncManifest(location, buildManifest());
+    await writeMobileSyncManifest(location, buildManifest(), undefined, isCurrent);
   });
   publishQueue = publish.catch(() => undefined);
   return publish;
@@ -431,8 +466,10 @@ const schedulePublish = () => {
   if (applyingRemoteState || publishTimer) {
     return;
   }
+  const isCurrent = captureFolderSession();
   publishTimer = setTimeout(() => {
     publishTimer = undefined;
+    if (!isCurrent()) return;
     publishSyncManifest().catch(error =>
       console.warn('[VegaSync] Failed to publish manifest:', error),
     );
@@ -466,6 +503,9 @@ export const setSyncedEpisodeProgress = ({
   if (!id) {
     return;
   }
+  const storageKey = watchProgressStorage?.resolveKey?.(episode.link, provider) ?? episode.link;
+  watchProgressStorage?.setProgress?.(storageKey, position, duration);
+  if (isDownloadOnlyFolderSync()) return;
   const updatedAt = Date.now();
   const history = getLocalHistory();
   history[id] = {
@@ -487,8 +527,6 @@ export const setSyncedEpisodeProgress = ({
     updatedAt,
   };
   saveLocalHistory(history);
-  const storageKey = watchProgressStorage?.resolveKey?.(episode.link, provider) ?? episode.link;
-  watchProgressStorage?.setProgress?.(storageKey, position, duration);
   if (isSyncActive()) {
     schedulePublish();
   }
@@ -626,7 +664,7 @@ const applyTombstones = (tombstones: Record<string, SyncTombstone>) => {
   const store = useDownloadsStore.getState();
   const currentHistory = useContinueWatchingStore.getState().items;
   let history = currentHistory;
-  const localHistory = getLocalHistory();
+  const localHistory = isDownloadOnlyFolderSync() ? undefined : getLocalHistory();
   for (const tombstone of Object.values(tombstones)) {
     if (tombstone.kind === 'download') {
       for (const item of Object.values(store.downloads)) {
@@ -645,7 +683,7 @@ const applyTombstones = (tombstones: Record<string, SyncTombstone>) => {
           store.removeDownload(item.id);
         }
       }
-    } else if (tombstone.kind === 'history') {
+    } else if (localHistory && tombstone.kind === 'history') {
       const syncedItem = localHistory[tombstone.id];
       if (syncedItem && tombstone.deletedAt >= syncedItem.updatedAt) {
         delete localHistory[tombstone.id];
@@ -657,7 +695,7 @@ const applyTombstones = (tombstones: Record<string, SyncTombstone>) => {
       );
     }
   }
-  saveLocalHistory(localHistory);
+  if (localHistory) saveLocalHistory(localHistory);
   // The filter only removes items, so an unchanged length means no change.
   if (history.length !== currentHistory.length) {
     useContinueWatchingStore.setState({items: history});
@@ -676,23 +714,36 @@ const runSharedFolderSync = async (): Promise<void> => {
   if (!canSyncToLocation(location)) {
     return;
   }
-  const manifests = await readMobileSyncManifests(location);
+  const isCurrent = captureFolderSession();
+  const snapshots = await readMobileSyncManifests(location);
+  if (!isCurrent()) return;
+  const onlyDownloads = isDownloadOnlyFolderSync();
+  const manifests = onlyDownloads
+    ? snapshots.map(({schemaVersion, deviceId, revision, generatedAt, downloads, tombstones}) => ({
+        schemaVersion, deviceId, revision, generatedAt, downloads,
+        tombstones: downloadTombstones(tombstones),
+      }))
+    : snapshots;
   const filePaths = await resolveRemoteDownloadPaths(
     mergeSyncManifests(manifests).downloads,
   );
+  if (!isCurrent()) return;
   // Snapshot local state only after all awaits, so edits made while the
   // folder was read are merged instead of overwritten.
   const localManifest = buildManifest();
   const merged = mergeSyncManifests([...manifests, localManifest]);
   applyingRemoteState = true;
   try {
-    saveTombstones(merged.tombstones);
+    // Preserve guest deletion markers when only download records were merged.
+    saveTombstones(onlyDownloads ? {...getTombstones(), ...merged.tombstones} : merged.tombstones);
     applyTombstones(merged.tombstones);
     applyRemoteDownloads(merged.downloads, filePaths);
-    applyRemoteProgressClear(merged.progressClearedAt);
-    applyRemoteHistory(merged.history);
-    applyRemoteCollections(merged.collections);
-    applyRemoteWatchList(merged.watchlist);
+    if (!onlyDownloads) {
+      applyRemoteProgressClear(merged.progressClearedAt);
+      applyRemoteHistory(merged.history);
+      applyRemoteCollections(merged.collections);
+      applyRemoteWatchList(merged.watchlist);
+    }
   } finally {
     applyingRemoteState = false;
   }
@@ -701,7 +752,7 @@ const runSharedFolderSync = async (): Promise<void> => {
   previousWatchList = watchListStorage.getWatchList();
   previousCollections = watchListStorage.getCollections();
   await publishSyncManifest();
-  lastSharedFolderSyncAt = Date.now();
+  if (isCurrent()) lastSharedFolderSyncAt = Date.now();
 };
 
 export const syncFromSharedFolder = (): Promise<void> => {
@@ -709,9 +760,10 @@ export const syncFromSharedFolder = (): Promise<void> => {
     return Promise.resolve();
   }
   if (!syncRequest) {
-    syncRequest = runSharedFolderSync().finally(() => {
-      syncRequest = undefined;
+    const request = runSharedFolderSync().finally(() => {
+      if (syncRequest === request) syncRequest = undefined;
     });
+    syncRequest = request;
   }
   return syncRequest;
 };
@@ -736,7 +788,7 @@ export const initializeSyncService = async (): Promise<void> => {
     initialized = true;
     previousDownloads = useDownloadsStore.getState().downloads;
     previousHistory = useContinueWatchingStore.getState().items;
-    mergeContinueWatchingIntoHistory(previousHistory);
+    if (!isDownloadOnlyFolderSync()) mergeContinueWatchingIntoHistory(previousHistory);
     previousWatchList = watchListStorage.getWatchList();
     previousCollections = watchListStorage.getCollections();
     useDownloadsStore.subscribe(state => {
@@ -763,7 +815,7 @@ export const initializeSyncService = async (): Promise<void> => {
       }
     });
     useContinueWatchingStore.subscribe(state => {
-      if (applyingRemoteState) {
+      if (isDownloadOnlyFolderSync() || applyingRemoteState || isApplyingCloudSync()) {
         previousHistory = state.items;
         return;
       }
@@ -799,7 +851,7 @@ export const initializeSyncService = async (): Promise<void> => {
       }
     });
     useWatchListStore.subscribe(state => {
-      if (applyingRemoteState) {
+      if (isDownloadOnlyFolderSync() || applyingRemoteState || isApplyingCloudSync()) {
         previousWatchList = watchListStorage.getWatchList();
         previousCollections = state.collections;
         return;
@@ -823,6 +875,24 @@ export const initializeSyncService = async (): Promise<void> => {
       if (isSyncActive()) {
         schedulePublish();
       }
+    });
+    let activeProfile = folderProfile();
+    registerFolderSyncRebaseHook(() => {
+      previousDownloads = useDownloadsStore.getState().downloads;
+      previousHistory = useContinueWatchingStore.getState().items;
+      previousWatchList = watchListStorage.getWatchList();
+      previousCollections = useWatchListStore.getState().collections;
+      if (activeProfile === folderProfile()) return;
+      activeProfile = folderProfile();
+      profileGeneration++;
+      if (publishTimer) clearTimeout(publishTimer);
+      publishTimer = undefined;
+      syncRequest = undefined;
+      lastSharedFolderSyncAt = 0;
+      // A pending download edit still needs publishing under the new profile.
+      syncFromSharedFolder().catch(error =>
+        console.warn('[VegaSync] Folder sync after profile change failed:', error),
+      );
     });
   }
   if (isSyncActive()) {

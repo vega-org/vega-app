@@ -300,7 +300,10 @@ describe('External DB lists UI in Library and Info menus', () => {
         } as any,
       ],
     });
-    client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+    // afterEach clears the client, so mutations need no five-minute GC timer.
+    client = new QueryClient({
+      defaultOptions: {queries: {retry: false, gcTime: 0}, mutations: {gcTime: Infinity}},
+    });
   });
 
   afterEach(() => {

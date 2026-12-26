@@ -87,6 +87,8 @@ import {libraryDestinations, trackers} from '../../lib/tracking/registry';
 import {connectedOrAll, trackingChoices, type TrackerChoice} from '../../lib/tracking/combined';
 import type {Content} from '../../lib/tracking/types';
 import {isAdultProvider} from '../../lib/providers/adultProvider';
+import {findTitleIdByProviderLink} from '../../lib/account/mediaRegistry';
+import useSyncStateStore from '../../lib/account/syncStateStore';
 import ProviderMetadataDialog from '../../components/metadata/ProviderMetadataDialog';
 import LocalMetadataDialog from '../../components/metadata/LocalMetadataDialog';
 import InfoSkeleton from './components/InfoSkeleton';
@@ -137,6 +139,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   );
   const [collectionPickerVisible, setCollectionPickerVisible] = useState(false);
   const [followDialogVisible, setFollowDialogVisible] = useState(false);
+  const existingPersonalTitleId = findTitleIdByProviderLink(providerValue, route.params.link);
+  const handoffCheckpoint = useSyncStateStore(s =>
+    existingPersonalTitleId ? s.handoffCheckpoints[existingPersonalTitleId] : undefined,
+  );
+  const handoffLabel = handoffCheckpoint
+    ? `Resume from ${handoffCheckpoint.deviceName}`
+    : undefined;
   const [activeSeasonIndex, setActiveSeasonIndex] = useState(0);
   const [activeSeasonEpisodes, setActiveSeasonEpisodes] = useState<
     EpisodeLink[]
@@ -499,13 +508,20 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     setItemCollections,
   ]);
 
-  const visibleTrackers = trackingChoices(connectedOrAll(trackers.filter(t => trackingContent && visibleFor(t, trackingContent))));
+  const visibleTrackers = trackingChoices(
+    connectedOrAll(trackers.filter(t => trackingContent && visibleFor(t, trackingContent))),
+  );
   const isTracked = useMemo(
     () =>
       Boolean(
         trackingRevision >= 0 &&
           trackingContent &&
-          trackers.some(t => visibleFor(t, trackingContent) && automaticEnabled(t) && titleEnabled(t, trackingContent)),
+          trackers.some(
+            t =>
+              visibleFor(t, trackingContent) &&
+              automaticEnabled(t) &&
+              titleEnabled(t, trackingContent),
+          ),
       ),
     [trackingContent, trackingRevision],
   );
@@ -595,6 +611,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           onSearchTitle={searchTitle}
           onToggleLibrary={toggleLibrary}
           onToggleSynopsis={handleToggleSynopsis}
+          handoffLabel={handoffLabel}
           providerName={contentProviderName}
           rating={meta?.imdbRating || info?.rating}
           readMore={readMore}
@@ -658,6 +675,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       handleOpenMetadataMenu,
       handleOpenStory,
       handleOpenTrack,
+      handoffLabel,
       handleOpenWeb,
       handleToggleSynopsis,
       hasStory,
@@ -888,7 +906,15 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           )}
           {tracking === 'choose' ? (
             <Panel title="Tracking" onClose={() => setTracking(undefined)}>
-              {visibleTrackers.map(service => <TrackingButton leading={<TrackerLogo id={service.id}/>} preferredFocus={service.id === "trakt"} key={service.id} label={service.shortName ?? service.name} onPress={() => setTracking(service)}/>)}
+              {visibleTrackers.map(service => (
+                <TrackingButton
+                  leading={<TrackerLogo id={service.id} />}
+                  preferredFocus={service.id === 'trakt'}
+                  key={service.id}
+                  label={service.shortName ?? service.name}
+                  onPress={() => setTracking(service)}
+                />
+              ))}
             </Panel>
           ) : tracking && trackingContent ? (
             <TrackingDialog

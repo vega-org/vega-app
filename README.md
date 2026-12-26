@@ -49,7 +49,7 @@ ___
 
 ## Stack
 <p align="left">
-     
+
 [![React-Native](https://custom-icon-badges.demolab.com/badge/-React_Native-287aad?style=for-the-badge&logo=react&logoColor=white)](https://reactnative.dev/)
 [![TypeScript](https://custom-icon-badges.demolab.com/badge/Typescript-3078C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![NativeWind](https://custom-icon-badges.demolab.com/badge/Native_Wind-0CA6E9?style=for-the-badge&logo=tailwind&logoColor=white)](https://www.nativewind.dev/)
@@ -87,6 +87,32 @@ Dev
      ```
 Build apk/aab
 https://reactnative.dev/docs/signed-apk-android
+
+### Optional Vega accounts and cloud sync
+
+Android, TV and iOS builds work without deploying the account backend. Leave the
+account API URL unset to use the local library, history and playback progress.
+Shared folder sync and third-party tracking work independently. A local build
+keeps saved account profiles and credentials on the device without opening them.
+
+To enable accounts, set `ACCOUNT_API_URL` to your HTTPS API base URL in `.env`
+before building. Set `ACCOUNT_WEB_URL` for the sign-in site if your server does
+not advertise it. The `EXPO_PUBLIC_ACCOUNT_API_URL` and `EXPO_PUBLIC_ACCOUNT_WEB_URL`
+aliases take precedence. GitHub Actions reads `ACCOUNT_API_URL` and `ACCOUNT_WEB_URL`
+from repository variables. These values are public. Changing them requires a
+new native build.
+
+### Sharing downloads with Syncthing
+
+Enable **Settings → Data management → Folder sync** and share the download folder,
+including `.vega-sync`, with Syncthing. Syncthing transfers the files. Vega uses
+the folder to match completed downloads and subtitles and track removals.
+
+While signed in, Vega shares only download records through the folder. Library,
+history and progress follow the account settings. Pausing cloud sync or disabling
+a category keeps those changes local. Signing out resumes the guest profile's
+folder settings and leaves account data separate. Each account inherits the guest
+folder toggle until you change it for that account.
 
 ## iOS / iPhone Support
 - Targets **iOS 26+** and shares Vega's React Native screens and provider system with Android.

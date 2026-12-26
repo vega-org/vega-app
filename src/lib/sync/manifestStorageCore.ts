@@ -134,10 +134,9 @@ export const createMobileManifestStorage = <TLocation>(
     location: TLocation,
     manifest: VegaSyncManifest,
     canOverwrite?: CanOverwriteSyncManifest,
+    isCurrent: () => boolean = isSyncActive,
   ): Promise<boolean> => {
-    if (!isSyncActive()) {
-      return false;
-    }
+    if (!isCurrent()) return false;
     const directory = await getSyncDirectory(location, true);
     if (!directory) {
       throw new Error('Unable to create Vega sync directory');
@@ -159,9 +158,10 @@ export const createMobileManifestStorage = <TLocation>(
       }
     }
     const content = await encodeSyncSnapshot(manifest);
-    if (!isSyncActive()) return false;
+    if (!isCurrent()) return false;
     const fileUri =
       existing || (await driver.createDocument(directory, fileName, false));
+    if (!isCurrent()) return false;
     await driver.writeSnapshot(fileUri, content);
     const written = await driver.readFile(fileUri, true);
     if (written !== content) {
@@ -174,17 +174,19 @@ export const createMobileManifestStorage = <TLocation>(
    * Writes the manifest of this device. Resolves false, without writing, when
    * canOverwrite rejects the manifest already stored under the same device id.
    * The check runs inside the write queue, after earlier writes finished.
+   * Recheck the originating folder session after asynchronous snapshot encoding.
    */
   const writeMobileSyncManifest = (
     location: TLocation,
     manifest: VegaSyncManifest,
     canOverwrite?: CanOverwriteSyncManifest,
+    isCurrent: () => boolean = isSyncActive,
   ): Promise<boolean> => {
     if (!isSyncActive()) {
       return Promise.resolve(false);
     }
     const write = manifestWriteQueue.then(() =>
-      writeMobileSyncManifestNow(location, manifest, canOverwrite),
+      writeMobileSyncManifestNow(location, manifest, canOverwrite, isCurrent),
     );
     manifestWriteQueue = write.then(
       () => undefined,

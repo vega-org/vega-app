@@ -53,7 +53,12 @@ jest.mock('../src/lib/storage/StorageService', () => {
       setArray: set,
     };
   };
-  return {mainStorage: makeStorage(), cacheStorage: makeStorage()};
+  const mainStorage = makeStorage();
+  return {
+    mainStorage,
+    cacheStorage: makeStorage(),
+    getDataProfile: () => mainStorage.getString('vega-active-data-profile') || 'guest',
+  };
 });
 
 jest.mock('../src/lib/storage/WatchListStorage', () => {
@@ -79,10 +84,13 @@ jest.mock('../src/lib/downloadLocation', () => ({
   isSafDownloadLocation: () => true,
 }));
 
-jest.mock('../src/lib/zustand/downloadsStore', () => ({
-  __esModule: true,
-  default: {getState: () => ({downloads: {}})},
-}));
+jest.mock('../src/lib/zustand/downloadsStore', () => {
+  const {mainStorage} = require('../src/lib/storage/StorageService');
+  return {
+    __esModule: true,
+    default: {getState: () => ({downloads: mainStorage.getObject('downloads') || {}})},
+  };
+});
 
 jest.mock('../src/lib/zustand/continueWatchingStore', () => ({
   __esModule: true,
@@ -165,6 +173,46 @@ describe('stable sync device identity', () => {
     expect(snapshots.map(file => file.deviceId).sort()).toEqual(['hardware-a', 'hardware-b']);
     expect(Object.keys(snapshots.find(file => file.deviceId === 'hardware-a')!.watchlist!)).toEqual(['a-new']);
     expect(Object.keys(snapshots.find(file => file.deviceId === 'hardware-b')!.watchlist!)).toEqual(['b']);
+  });
+
+  it('keeps the guest SQLite file intact while accounts share one downloads snapshot', async () => {
+    const phone = installApp('hardware-a');
+    phone.setWatchList(['guest-title']);
+    await phone.publish();
+    const [guestFile, guestSnapshot] = [...mockFiles.entries()][0];
+    const video = {
+      id: 'video', title: 'Film', type: 'movie', status: 'completed',
+      filePath: 'content://tree/Film.mp4', updatedAt: 2, totalBytes: 123,
+    };
+    phone.storage.values.set('downloads', {
+      video,
+      video_subtitle_en: {...video, id: 'video_subtitle_en', filePath: 'content://tree/Film.en.srt'},
+      partial: {...video, id: 'partial', status: 'downloading'},
+    });
+    for (const account of ['alice', 'bob']) {
+      phone.storage.values.set('vega-active-data-profile', account);
+      phone.setWatchList([account + '-private-title']);
+      await phone.publish();
+    }
+    expect(mockFiles.get(guestFile)).toBe(guestSnapshot);
+    const snapshots = await manifests();
+    expect(snapshots).toHaveLength(2);
+    const shared = snapshots.find(snapshot => snapshot.deviceId === 'hardware-a-downloads')!;
+    expect(shared).toMatchObject({
+      revision: 2, watchlist: {}, history: {}, collections: {}, tombstones: {},
+      downloads: {
+        video: {relativePath: 'Film.mp4', isSubtitle: false},
+        video_subtitle_en: {relativePath: 'Film.en.srt', isSubtitle: true},
+      },
+    });
+    expect(Object.keys(shared.downloads).sort()).toEqual(['video', 'video_subtitle_en']);
+    expect(JSON.stringify(snapshots)).not.toContain('private-title');
+    phone.storage.values.set('vega-active-data-profile', 'guest');
+    phone.setWatchList(['guest-update']);
+    await phone.publish();
+    const guest = (await manifests()).find(snapshot => snapshot.deviceId === 'hardware-a')!;
+    expect(guest.revision).toBe(2);
+    expect(Object.keys(guest.watchlist!)).toEqual(['guest-update']);
   });
 
   it('does not create a device when Syncthing restores an older revision', async () => {

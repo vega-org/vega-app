@@ -34,6 +34,10 @@ const mockRace = jest.fn((pan: unknown, tap: unknown) => ({
 
 jest.mock('expo-blur', () => ({BlurView: 'BlurView'}));
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
+jest.mock('../src/components/account/ProfileAvatar', () => ({
+  __esModule: true,
+  default: 'ProfileAvatar',
+}));
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
 jest.mock('react-native-haptic-feedback', () => ({
   __esModule: true,
@@ -997,5 +1001,123 @@ it('syncs sibling TabBarOverlayOutlet from TabBarOverlayPublisher without remoun
 
   expect(findGlassTabBar(tree).props.selectedIndex).toBe(4);
   expect(tree.root.findByType(BlurView)).toBe(initialBlurView);
+  act(() => tree.unmount());
+});
+
+it('renders static ProfileAvatar instead of AnimatedTabIcon on GlassTabItem when profileIcon is provided', () => {
+  const sampleIcon = {
+    iconType: 'preset' as const,
+    presetId: 'cats:luna',
+    url: null,
+    gravatarUrl: null,
+    fallbackPresetId: 'thumbs:orbit',
+  };
+  const items: GlassTabItem[] = [
+    {key: 'home', label: 'Home', icon: 'home', profileIcon: null},
+    {key: 'settings', label: 'Settings', icon: 'settings', profileIcon: sampleIcon},
+  ];
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(
+      <GlassTabBar
+        items={items}
+        selectedIndex={1}
+        showLabels
+        onSelect={jest.fn(() => true)}
+      />,
+    );
+  });
+
+  const avatars = tree.root.findAllByType('ProfileAvatar' as any);
+  expect(avatars).toHaveLength(1);
+  expect(avatars[0].props.icon).toEqual(sampleIcon);
+  expect(avatars[0].props.animate).toBe(false);
+  expect(avatars[0].props.size).toBe(22);
+
+  act(() => tree.unmount());
+});
+
+it('defaults showProfileInSettingsTab to false and toggles via navigationPreferencesStore', () => {
+  expect(useNavigationPreferencesStore.getState().showProfileInSettingsTab).toBe(false);
+  act(() => {
+    useNavigationPreferencesStore.getState().setShowProfileInSettingsTab(true);
+  });
+  expect(useNavigationPreferencesStore.getState().showProfileInSettingsTab).toBe(true);
+  act(() => {
+    useNavigationPreferencesStore.getState().setShowProfileInSettingsTab(false);
+  });
+  expect(useNavigationPreferencesStore.getState().showProfileInSettingsTab).toBe(false);
+});
+
+it('keeps GlassTabBar items array reference stable across tab switches with fresh descriptors', () => {
+  const firstProps = makeBottomTabProps(FIVE_ROUTES, 0);
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(<StreamingTabBar {...firstProps} />);
+  });
+  const initialItems = findGlassTabBar(tree).props.items;
+
+  const secondProps = makeBottomTabProps(FIVE_ROUTES, 2);
+  act(() => {
+    tree.update(<StreamingTabBar {...secondProps} />);
+  });
+  expect(findGlassTabBar(tree).props.items).toBe(initialItems);
+  expect(findGlassTabBar(tree).props.selectedIndex).toBe(2);
+
+  act(() => tree.unmount());
+});
+
+it('does not re-render memoized ProfileAvatar inside TabProfileAvatar when ringColor changes', () => {
+  const sampleIcon = {
+    iconType: 'preset' as const,
+    presetId: 'cats:luna',
+    url: null,
+    gravatarUrl: null,
+    fallbackPresetId: 'thumbs:orbit',
+  };
+  const {TabProfileAvatar} = require('../src/components/navigation/TabProfileAvatar');
+  const avatarModule = require('../src/components/account/ProfileAvatar');
+  const originalDefault = avatarModule.default;
+  const renderCount = jest.fn();
+  avatarModule.default = React.memo(function MockProfileAvatar() {
+    renderCount();
+    return null;
+  });
+
+  let isolatedTabProfileAvatar: typeof TabProfileAvatar;
+  jest.isolateModules(() => {
+    isolatedTabProfileAvatar = require('../src/components/navigation/TabProfileAvatar').TabProfileAvatar;
+  });
+
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(
+      <View>
+        {React.createElement(isolatedTabProfileAvatar, {
+          icon: sampleIcon,
+          size: 22,
+          ringColor: 'transparent',
+          compactLayout: true,
+        })}
+      </View>,
+    );
+  });
+  expect(renderCount).toHaveBeenCalledTimes(1);
+
+  act(() => {
+    tree.update(
+      <View>
+        {React.createElement(isolatedTabProfileAvatar, {
+          icon: sampleIcon,
+          size: 22,
+          ringColor: '#FFFFFF',
+          compactLayout: true,
+        })}
+      </View>,
+    );
+  });
+  expect(renderCount).toHaveBeenCalledTimes(1);
+
+  avatarModule.default = originalDefault;
   act(() => tree.unmount());
 });

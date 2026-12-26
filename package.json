@@ -25,6 +25,8 @@
     "ios:unsigned": "bash scripts/ios/build-unsigned.sh"
   },
   "dependencies": {
+    "@dicebear/core": "^11.2.1",
+    "@dicebear/styles": "^11.2.1",
     "@dr.pogodin/react-native-fs": "^2.34.0",
     "@expo/metro-runtime": "~57.0.8",
     "@expo/ui": "~57.0.9",

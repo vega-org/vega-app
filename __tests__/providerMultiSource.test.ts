@@ -276,6 +276,17 @@ describe('provider source helpers & manifest parsing', () => {
     ]);
   });
 
+  it('leaves legacy URLs stored without adding a source or changing installed providers at startup', async () => {
+    mockValues.set('customProviderBaseUrl', 'https://legacy.example.com');
+    const installed = [manifestItem('existing')];
+    mockValues.set(ExtensionKeys.INSTALLED_PROVIDERS, installed);
+    await extensionManager.initialize();
+    expect(extensionStorage.getProviderSources()).toEqual([]);
+    expect(mockValues.get('customProviderBaseUrl')).toBe('https://legacy.example.com');
+    expect(mockValues.get(ExtensionKeys.INSTALLED_PROVIDERS)).toEqual(installed);
+    expect(mockAxiosGet).not.toHaveBeenCalled();
+  });
+
   it('initializes and checks updates across all selected sources', async () => {
     extensionStorage.addProviderSources('source-a', 'https://a.test');
     extensionStorage.addProviderSources('source-b', 'https://b.test');

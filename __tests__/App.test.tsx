@@ -1,6 +1,7 @@
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import App from '../src/App';
+import {accountSyncEngine} from '../src/lib/account/syncEngine';
 import {updateProvidersService} from '../src/lib/services/UpdateProviders';
 import {checkAndEnforceMandatoryUpdate} from '../src/lib/services/mandatoryUpdate';
 
@@ -103,6 +104,10 @@ jest.mock('../src/lib/services/remoteDefaults', () => ({}));
 jest.mock('../src/lib/services/otaUpdateService', () => ({}));
 jest.mock('../src/lib/remote/vegaCastService', () => ({}));
 jest.mock('../src/lib/downloadReconciliation', () => ({}));
+jest.mock('../src/lib/tracking/customLists', () => ({preloadCustomLists: jest.fn()}));
+jest.mock('../src/lib/account/syncEngine', () => ({
+  accountSyncEngine: {bootstrap: jest.fn(async () => {}), onAppForeground: jest.fn(), onAppBackground: jest.fn()},
+}));
 jest.mock('../src/lib/sync/syncService', () => ({}));
 
 it('mounts the root routes, starts update checks and cleans up on unmount', async () => {
@@ -112,9 +117,10 @@ it('mounts the root routes, starts update checks and cleans up on unmount', asyn
     await act(async () => {tree = renderer.create(<App />);});
     const routes = tree.root.findAllByType('Screen' as any);
     expect(routes.map(route => route.props.name)).toEqual(['TabStack', 'Player']);
+    expect(accountSyncEngine.bootstrap).not.toHaveBeenCalled();
     expect(updateProvidersService.startAutomaticUpdateCheck).toHaveBeenCalledTimes(1);
     expect(checkAndEnforceMandatoryUpdate).toHaveBeenCalledTimes(1);
-    const {signal} = jest.mocked(checkAndEnforceMandatoryUpdate).mock.calls[0][0];
+    const signal = jest.mocked(checkAndEnforceMandatoryUpdate).mock.calls[0][0]?.signal;
     expect(signal?.aborted).toBe(false);
     act(() => tree.unmount());
     expect(signal?.aborted).toBe(true);

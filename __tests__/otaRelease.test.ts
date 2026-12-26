@@ -261,6 +261,22 @@ describe('OTA release helpers', () => {
     expect(detailsMd).toContain(`\`${fullHash}\``);
   });
 
+  it('keeps account endpoints pinned to the binary across OTA updates', () => {
+    const Constants = require('expo-constants').default;
+    const {requireOptionalNativeModule} = require('expo-modules-core');
+    Constants.expoConfig = {extra: {
+      vegaAccountApiUrl: 'https://ota.example.org',
+      vegaAccountWebUrl: 'https://login.ota.example.org',
+    }};
+    for (const manifest of [{}, {extra: {}}, {extra: {vegaAccountApiUrl: ''}}]) {
+      requireOptionalNativeModule.mockReturnValue({manifest});
+      expect(getEmbeddedAppExtra()).toMatchObject({vegaAccountApiUrl: '', vegaAccountWebUrl: ''});
+    }
+    const configured = {vegaAccountApiUrl: 'https://api.example.org', vegaAccountWebUrl: 'https://login.example.org'};
+    requireOptionalNativeModule.mockReturnValue({manifest: JSON.stringify({extra: configured})});
+    expect(getEmbeddedAppExtra()).toMatchObject(configured);
+  });
+
   it('preserves native build config across minimal OTA expoClient manifests', () => {
     const Constants = require('expo-constants').default;
     const {requireOptionalNativeModule} = require('expo-modules-core');

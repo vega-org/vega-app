@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {accountBackendEnabled} from '../../lib/account/config';
+import type {ProfileIconDisplay} from '../../lib/account/types';
 import {settingsStorage} from '../../lib/storage';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import {useTabVisibilityStore} from '../../lib/zustand/tabVisibilityStore';
@@ -17,10 +19,45 @@ import AppText from '../ui/Text';
 import {AnimatedTabIcon, type AnimatedTabIconName} from './AnimatedTabIcon';
 import {isTabRouteOnSubpage, TAB_ROOT_SCREENS} from './FloatingTabBarInsetContext';
 import {GlassTabBar, type GlassTabItem} from './GlassTabBar';
+import {TabProfileAvatar} from './TabProfileAvatar';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {isTV} from '../../lib/tv/constants';
 import {isLowMemoryTV} from '../../lib/tv/performance';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
+
+const useAccountSyncStateStore = accountBackendEnabled
+  ? (require('../../lib/account/syncStateStore') as typeof import('../../lib/account/syncStateStore')).default
+  : undefined;
+
+function sameProfileIcon(
+  a?: ProfileIconDisplay | null,
+  b?: ProfileIconDisplay | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.iconType === b.iconType &&
+    a.presetId === b.presetId &&
+    a.url === b.url &&
+    a.gravatarUrl === b.gravatarUrl &&
+    a.fallbackPresetId === b.fallbackPresetId
+  );
+}
+
+function useSettingsTabProfileIcon(enabled: boolean): ProfileIconDisplay | null {
+  const stableRef = React.useRef<ProfileIconDisplay | null>(null);
+  if (!useAccountSyncStateStore) {
+    return null;
+  }
+  const raw = useAccountSyncStateStore(s =>
+    enabled && s.signedIn ? (s.primaryProfile?.icon ?? null) : null,
+  );
+  if (sameProfileIcon(stableRef.current, raw)) {
+    return stableRef.current;
+  }
+  stableRef.current = raw;
+  return raw;
+}
 
 const TV_STATIC_ICONS: Record<
   AnimatedTabIconName,
@@ -46,11 +83,13 @@ const TAB_ICONS: Record<string, AnimatedTabIconName> = {
 interface TabButtonProps {
   routeKey: string;
   routeName: string;
+  index: number;
   isFocused: boolean;
   isFirst: boolean;
   isLast: boolean;
   label: string;
   icon: AnimatedTabIconName;
+  profileIcon?: ProfileIconDisplay | null;
   accessibilityLabel?: string;
   isNavigationRail: boolean;
   showLabels: boolean;
@@ -59,8 +98,8 @@ interface TabButtonProps {
   activeTabRef?: React.MutableRefObject<View | null>;
   onFocus?: () => void;
   onBlur?: () => void;
-  onPress: () => void;
-  onLongPress: () => void;
+  onSelectIndex: (index: number) => boolean;
+  onLongPressRoute: (routeKey: string) => void;
 }
 
 import {TVFocusable} from '../tv';
@@ -72,11 +111,13 @@ import useTVNavigationStore, {
 
 const StreamingTabButton = React.memo(({
   routeKey,
+  index,
   isFocused,
   isFirst,
   isLast,
   label,
   icon,
+  profileIcon,
   accessibilityLabel,
   isNavigationRail,
   showLabels,
@@ -85,10 +126,16 @@ const StreamingTabButton = React.memo(({
   activeTabRef,
   onFocus,
   onBlur,
-  onPress,
-  onLongPress,
+  onSelectIndex,
+  onLongPressRoute,
 }: TabButtonProps) => {
   const focusBorderColor = useTVFocusBorderColor();
+  const handlePress = React.useCallback(() => {
+    onSelectIndex(index);
+  }, [index, onSelectIndex]);
+  const handleLongPress = React.useCallback(() => {
+    onLongPressRoute(routeKey);
+  }, [onLongPressRoute, routeKey]);
   const tabRef = React.useRef<View | null>(null);
   const [tabHandle, setTabHandle] = useState<number | null>(null);
   const setTabNodeRef = React.useCallback(
@@ -122,8 +169,8 @@ const StreamingTabButton = React.memo(({
         accessibilityLabel={accessibilityLabel || label}
         onFocus={onFocus}
         onBlur={onBlur}
-        onPress={onPress}
-        onLongPress={onLongPress}
+        onPress={handlePress}
+        onLongPress={handleLongPress}
         focusScale={1.08}
         showFocusBorder={false}
         style={{
@@ -152,7 +199,19 @@ const StreamingTabButton = React.memo(({
                 overflow: 'hidden',
                 width: 62,
               }}>
-              {isLowMemoryTV ? (
+              {profileIcon ? (
+                <TabProfileAvatar
+                  icon={profileIcon}
+                  size={24}
+                  ringColor={
+                    isFocused
+                      ? colors.onSecondaryContainer
+                      : focused
+                        ? colors.onSurface
+                        : 'transparent'
+                  }
+                />
+              ) : isLowMemoryTV ? (
                 <MaterialCommunityIcons
                   name={
                     (isFocused
@@ -214,8 +273,8 @@ const StreamingTabButton = React.memo(({
       accessibilityState={isFocused ? {selected: true} : {}}
       accessibilityLabel={accessibilityLabel || label}
       activeOpacity={0.85}
-      onLongPress={onLongPress}
-      onPress={onPress}
+      onLongPress={handleLongPress}
+      onPress={handlePress}
       style={{
         alignItems: 'center',
         flex: isNavigationRail ? undefined : 1,
@@ -241,14 +300,22 @@ const StreamingTabButton = React.memo(({
           overflow: 'hidden',
           width: 58,
         }}>
-        <AnimatedTabIcon
-          name={icon}
-          active={isFocused}
-          color={
-            isFocused ? colors.onSecondaryContainer : colors.onSurfaceVariant
-          }
-          size={24}
-        />
+        {profileIcon ? (
+          <TabProfileAvatar
+            icon={profileIcon}
+            size={24}
+            ringColor={isFocused ? colors.onSecondaryContainer : 'transparent'}
+          />
+        ) : (
+          <AnimatedTabIcon
+            name={icon}
+            active={isFocused}
+            color={
+              isFocused ? colors.onSecondaryContainer : colors.onSurfaceVariant
+            }
+            size={24}
+          />
+        )}
       </View>
       {showLabels ? (
         <AppText
@@ -299,6 +366,10 @@ const StreamingTabBar = ({
   const showLabels = useNavigationPreferencesStore(
     state => state.showTabBarLabels,
   );
+  const showProfileInSettingsTab = useNavigationPreferencesStore(
+    state => Boolean(state.showProfileInSettingsTab),
+  );
+  const settingsProfileIcon = useSettingsTabProfileIcon(showProfileInSettingsTab);
   const glass = glassEnabled && !isNavigationRail;
   const bottomBarPadding = Math.max(insets.bottom, 8);
   const activeTabKey = state.routes[state.index]?.key ?? null;
@@ -392,19 +463,40 @@ const StreamingTabBar = ({
     [],
   );
 
-  const glassItems: GlassTabItem[] = React.useMemo(
-    () =>
-      state.routes.map(route => {
-        const descriptor = descriptors[route.key];
-        return {
-          key: route.key,
-          label: getTabLabel(descriptors, route.key, route.name),
-          icon: TAB_ICONS[route.name] ?? 'home',
-          accessibilityLabel: descriptor?.options.tabBarAccessibilityLabel,
-        };
-      }),
-    [descriptors, state.routes],
-  );
+  const handleTabLongPress = React.useCallback((routeKey: string) => {
+    navigationRef.current.emit({type: 'tabLongPress', target: routeKey});
+  }, []);
+
+  const prevGlassItemsRef = React.useRef<GlassTabItem[]>([]);
+  const glassItems: GlassTabItem[] = React.useMemo(() => {
+    const prev = prevGlassItemsRef.current;
+    let changed = prev.length !== state.routes.length;
+    const next = state.routes.map((route, idx) => {
+      const descriptor = descriptors[route.key];
+      const label = getTabLabel(descriptors, route.key, route.name);
+      const icon = TAB_ICONS[route.name] ?? 'home';
+      const profileIcon = route.name === 'SettingsStack' ? settingsProfileIcon : null;
+      const accessibilityLabel = descriptor?.options.tabBarAccessibilityLabel;
+      const old = prev[idx];
+      if (
+        old &&
+        old.key === route.key &&
+        old.label === label &&
+        old.icon === icon &&
+        sameProfileIcon(old.profileIcon ?? null, profileIcon) &&
+        old.accessibilityLabel === accessibilityLabel
+      ) {
+        return old;
+      }
+      changed = true;
+      return {key: route.key, label, icon, profileIcon, accessibilityLabel};
+    });
+    if (!changed) {
+      return prev;
+    }
+    prevGlassItemsRef.current = next;
+    return next;
+  }, [descriptors, settingsProfileIcon, state.routes]);
 
   if (glass) {
     const activeRoute = state.routes[state.index];
@@ -436,11 +528,13 @@ const StreamingTabBar = ({
         key={route.key}
         routeKey={route.key}
         routeName={route.name}
+        index={index}
         isFocused={state.index === index}
         isFirst={index === 0}
         isLast={index === state.routes.length - 1}
         label={getTabLabel(descriptors, route.key, route.name)}
         icon={TAB_ICONS[route.name] ?? 'home'}
+        profileIcon={route.name === 'SettingsStack' ? settingsProfileIcon : null}
         accessibilityLabel={descriptor.options.tabBarAccessibilityLabel}
         isNavigationRail={isNavigationRail}
         showLabels={showLabels}
@@ -449,10 +543,8 @@ const StreamingTabBar = ({
         activeTabRef={state.index === index ? activeTabRef : undefined}
         onFocus={isTV ? handleRailFocus : undefined}
         onBlur={isTV ? handleRailBlur : undefined}
-        onPress={() => activateTab(index)}
-        onLongPress={() =>
-          navigation.emit({type: 'tabLongPress', target: route.key})
-        }
+        onSelectIndex={activateTab}
+        onLongPressRoute={handleTabLongPress}
       />
     );
   });

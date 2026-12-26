@@ -5,8 +5,10 @@ import Animated, {
   useAnimatedStyle,
 } from 'react-native-reanimated';
 import AppText from '../ui/Text';
+import type {ProfileIconDisplay} from '../../lib/account/types';
 import {AnimatedTabIcon, type AnimatedTabIconName} from './AnimatedTabIcon';
 import {GLASS_BAR_PADDING} from './FloatingTabBarInsetContext';
+import {TabProfileAvatar} from './TabProfileAvatar';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isLightHex} from '../../theme/seeds';
 
@@ -14,6 +16,7 @@ export interface GlassTabItem {
   key: string;
   label: string;
   icon: AnimatedTabIconName;
+  profileIcon?: ProfileIconDisplay | null;
   accessibilityLabel?: string;
 }
 
@@ -65,12 +68,21 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
         showLabels && compactText && styles.tabItemCompact,
       ]}>
       <Animated.View style={[styles.itemContent, contentOpacityStyle]}>
-        <AnimatedTabIcon
-          name={item.icon}
-          active={isFocused}
-          color={itemColor}
-          size={22}
-        />
+        {item.profileIcon ? (
+          <TabProfileAvatar
+            icon={item.profileIcon}
+            size={22}
+            ringColor={isFocused ? itemColor : 'transparent'}
+            compactLayout
+          />
+        ) : (
+          <AnimatedTabIcon
+            name={item.icon}
+            active={isFocused}
+            color={itemColor}
+            size={22}
+          />
+        )}
         {showLabels ? (
           <AppText
             role={isFocused ? 'labelMediumEmphasized' : 'labelMedium'}

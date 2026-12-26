@@ -26,6 +26,8 @@ type Props = {
   ratingOnly?: Suggestion;
   availableTrackers?: readonly Tracker[];
   onSelectTracker?: (tracker: TrackerChoice) => void;
+  onSelectVega?: () => void;
+  vegaLabel?: string;
 };
 
 type MatchedProps = Props & {
@@ -503,10 +505,20 @@ export function TrackingDialog(props: Omit<Props, 'tracker'> & {tracker: Tracker
   const current = props.onSelectTracker ? props.tracker : selected;
   const switchTracker = props.onSelectTracker ?? setSelected;
   const choices = trackingChoices(props.availableTrackers ?? connectedOrAll(registeredTrackers));
-  const openSwitcher = !props.confirmation && !props.ratingOnly && choices.length > 1 ? () => setSwitching(true) : undefined;
+  const openSwitcher = !props.confirmation && !props.ratingOnly && (choices.length + (props.onSelectVega ? 1 : 0)) > 1 ? () => setSwitching(true) : undefined;
   if (switching) {
     return (
       <Panel title="Switch tracker" closeLabel="Back" onClose={() => setSwitching(false)}>
+        {props.onSelectVega ? (
+          <Button
+            leading={<TrackerLogo id="vega" size={22} />}
+            label={props.vegaLabel || 'Vega'}
+            onPress={() => {
+              setSwitching(false);
+              props.onSelectVega?.();
+            }}
+          />
+        ) : null}
         {choices.map(service => (
           <Button
             key={service.id}

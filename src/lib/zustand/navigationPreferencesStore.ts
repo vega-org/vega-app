@@ -15,6 +15,8 @@ interface NavigationPreferencesState {
   setHideGlassTabBarInSubpages: (hide: boolean) => void;
   showTabBarLabels: boolean;
   setShowTabBarLabels: (show: boolean) => void;
+  showProfileInSettingsTab: boolean;
+  setShowProfileInSettingsTab: (show: boolean) => void;
   navigationTabOrder: NavigationTabId[];
   setNavigationTabOrder: (order: readonly NavigationTabId[]) => void;
   hiddenNavigationTabs: HideableNavigationTabId[];
@@ -61,6 +63,10 @@ const readNavigationPreferences = () => {
       typeof settingsStorage.showTabBarLabels === 'function'
         ? settingsStorage.showTabBarLabels()
         : false,
+    showProfileInSettingsTab:
+      typeof settingsStorage.showProfileInSettingsTab === 'function'
+        ? settingsStorage.showProfileInSettingsTab()
+        : false,
     navigationTabOrder,
     hiddenNavigationTabs,
     hideDownloadsTab: hiddenNavigationTabs.includes('DownloadsStack'),
@@ -106,6 +112,12 @@ const useNavigationPreferencesStore = create<NavigationPreferencesState>(
         settingsStorage.setShowTabBarLabels(show);
       }
       set({showTabBarLabels: show});
+    },
+    setShowProfileInSettingsTab: show => {
+      if (typeof settingsStorage.setShowProfileInSettingsTab === 'function') {
+        settingsStorage.setShowProfileInSettingsTab(show);
+      }
+      set({showProfileInSettingsTab: show});
     },
     setNavigationTabOrder: order => {
       const normalized = normalizeNavigationTabOrder(order);

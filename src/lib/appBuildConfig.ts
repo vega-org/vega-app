@@ -13,6 +13,8 @@ export interface AppBuildExtra {
   anilistClientId?: string;
   traktClientId?: string;
   proxyApiUrl?: string;
+  vegaAccountApiUrl?: string;
+  vegaAccountWebUrl?: string;
   vegaCastServiceUrl?: string;
   vegaCastIceServers?: unknown[];
   buildCommitSha?: string;
@@ -114,12 +116,18 @@ export function getEmbeddedAppConfig(): EmbeddedAppConfig | undefined {
 
 export function getEmbeddedAppExtra(): AppBuildExtra {
   const runtimeExtra = (Constants?.expoConfig?.extra ?? {}) as AppBuildExtra;
-  const embeddedExtra = getEmbeddedAppConfig()?.extra;
-  if (!embeddedExtra || typeof embeddedExtra !== 'object') {
-    return runtimeExtra;
-  }
-
-  const merged: AppBuildExtra = {...runtimeExtra};
+  const embedded = getEmbeddedAppConfig();
+  const embeddedExtra = embedded?.extra ?? {};
+  // Only development clients without an embedded manifest use Metro's URLs.
+  // An OTA must not enable accounts on older binaries missing these keys.
+  const accountConfig = !embedded && typeof __DEV__ !== 'undefined' && __DEV__
+    ? runtimeExtra
+    : embeddedExtra;
+  const merged: AppBuildExtra = {
+    ...runtimeExtra,
+    vegaAccountApiUrl: accountConfig.vegaAccountApiUrl ?? '',
+    vegaAccountWebUrl: accountConfig.vegaAccountWebUrl ?? '',
+  };
   for (const key of BUILD_INVARIANT_EXTRA_KEYS) {
     const embeddedValue = embeddedExtra[key];
     if (embeddedValue !== undefined) {

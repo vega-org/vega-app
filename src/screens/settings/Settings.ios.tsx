@@ -28,6 +28,7 @@ import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStor
 import {ProviderExtension, settingsStorage} from '../../lib/storage';
 import useContentStore from '../../lib/zustand/contentStore';
 import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
+import {accountBackendEnabled} from '../../lib/account/config';
 import {
   getHiddenNavigationTabsInOrder,
   isNavigationTabHidden,
@@ -37,6 +38,7 @@ import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferenc
 import useThemeStore from '../../lib/zustand/themeStore';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {SettingsStackParamList, TabStackParamList} from '../../App';
+import AccountSettingsCard from './components/AccountSettingsCard';
 import DnsPreference from './components/DnsPreference';
 import GitHubStarButton from './components/GitHubStarButton';
 import {searchSettings} from './settingsSearch';
@@ -241,6 +243,10 @@ const Settings = ({navigation}: Props) => {
             </>
           ) : (
             <>
+              {accountBackendEnabled && (
+                <AccountSettingsCard onPress={() => navigation.navigate('AccountSync')} />
+              )}
+
               {/* Content Provider at the top only, with Manage action in header */}
               <View style={{marginBottom: 22}}>
                 <View

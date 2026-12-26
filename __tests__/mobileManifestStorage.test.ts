@@ -107,6 +107,20 @@ beforeEach(() => {
 });
 
 describe('sync document storage', () => {
+  it('cancels a pending write if the profile changed during folder access', async () => {
+    await writeMobileSyncManifest(location, manifest());
+    const original = [...mockFiles.values()];
+    let current = true;
+    mockList.mockImplementationOnce(async uri => {
+      current = false;
+      return mockEntries.get(uri)!;
+    });
+    await expect(writeMobileSyncManifest(location, manifest(2), undefined, () => current))
+      .resolves.toBe(false);
+    expect([...mockFiles.values()]).toEqual(original);
+    expect(mockNative.writeSnapshot).toHaveBeenCalledTimes(1);
+  });
+
   it('reads a manifest selected through Android Downloads document ids', async () => {
     const directory = await mockCreate(location.uri, '.vega-sync', true);
     const uri = 'content://com.android.providers.downloads.documents/tree/msd%3A5046/document/msf%3A5048';

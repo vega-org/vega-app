@@ -74,6 +74,16 @@ const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
     [blurTarget],
   );
 
+  const resolvedColors = useMemo(
+    () =>
+      gradientColors
+        ? [...gradientColors]
+        : isLight
+          ? LIGHT_GLASS_GRADIENT_COLORS
+          : DARK_GLASS_GRADIENT_COLORS,
+    [gradientColors, isLight],
+  );
+
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {blurActive && (Platform.OS === 'ios' || blurTarget) && (
@@ -87,13 +97,7 @@ const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
         />
       )}
       <LinearGradient
-        colors={
-          gradientColors
-            ? [...gradientColors]
-            : isLight
-              ? LIGHT_GLASS_GRADIENT_COLORS
-              : DARK_GLASS_GRADIENT_COLORS
-        }
+        colors={resolvedColors}
         style={StyleSheet.absoluteFill}
       />
     </View>

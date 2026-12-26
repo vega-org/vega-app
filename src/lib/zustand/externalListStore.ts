@@ -54,7 +54,7 @@ interface ExternalListStore {
   importedLists: ImportedListConfig[];
   attachments: Record<string, ExternalItemAttachment>;
   setActiveSource: (source: LibrarySourceSelection) => void;
-  addImportedList: (draft: Omit<ImportedListConfig, 'id' | 'createdAt'>) => ImportedListConfig;
+  addImportedList: (draft: Omit<ImportedListConfig, 'id' | 'createdAt'>, syncedId?: string) => ImportedListConfig;
   removeImportedList: (id: string) => void;
   attachItem: (
     itemKey: string,
@@ -75,15 +75,16 @@ const useExternalListStore = create<ExternalListStore>()((set, get) => ({
     set({activeSource: source});
   },
 
-  addImportedList: draft => {
+  addImportedList: (draft, syncedId) => {
     const targetKey = importedTargetKey(draft.service, draft.target);
     const current = get().importedLists;
     const existing = current.find(
-      item => importedTargetKey(item.service, item.target) === targetKey,
+      item => syncedId ? item.id === syncedId : importedTargetKey(item.service, item.target) === targetKey,
     );
     if (existing) {
       const updated: ImportedListConfig = {
         ...existing,
+        service: draft.service,
         name: draft.name,
         subtitle: draft.subtitle,
         target: draft.target,
@@ -96,7 +97,7 @@ const useExternalListStore = create<ExternalListStore>()((set, get) => ({
 
     const created: ImportedListConfig = {
       ...draft,
-      id: createImportedListId(),
+      id: syncedId ?? createImportedListId(),
       createdAt: Date.now(),
     };
     const next = [...current, created];

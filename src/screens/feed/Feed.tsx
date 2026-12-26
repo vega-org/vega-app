@@ -26,6 +26,7 @@ import CatalogEditorModal from '../../components/feed/CatalogEditorModal';
 import FeedCatalogRow from '../../components/feed/FeedCatalogRow';
 import FeedEmptyState from '../../components/feed/FeedEmptyState';
 import FeedHero from '../../components/feed/FeedHero';
+import FeedSetupBanner from '../../components/feed/FeedSetupBanner';
 import {
   chunkSearchItems,
   FeedTmdbSearchGridRow,
@@ -50,6 +51,12 @@ import type {
   FeedCatalogDraft,
   FeedItem,
 } from '../../lib/feed/feedTypes';
+import {accountBackendEnabled} from '../../lib/account/config';
+import {resolveLocalFeedDependencies} from '../../lib/account/categoryAdapters';
+import usePersonalTrackingStore from '../../lib/account/personalTrackingStore';
+import {trackers} from '../../lib/tracking/registry';
+import useExternalListStore from '../../lib/zustand/externalListStore';
+import useWatchListStore from '../../lib/zustand/watchListStore';
 import {useFeedPersonalTrackingSync} from '../../lib/feed/useFeedCatalog';
 import {navigateToSettingsScreen} from '../../lib/navigation/navigationTabs';
 import {settingsStorage} from '../../lib/storage';
@@ -104,6 +111,45 @@ const Feed = () => {
     [catalogs, hideAdult, installedProviders],
   );
   const trackingRev = useFeedPersonalTrackingSync();
+  const importedLists = useExternalListStore(state => state.importedLists);
+  const collections = useWatchListStore(state => state.collections);
+  const customLists = usePersonalTrackingStore(state => state.customLists);
+
+  const resolvedCatalogs = useMemo(() => {
+    const connectedAccounts: Partial<Record<'trakt' | 'anilist' | 'myanimelist', string>> = {};
+    for (const tracker of trackers) {
+      const account = tracker.account();
+      if (
+        account &&
+        (tracker.id === 'trakt' ||
+          tracker.id === 'anilist' ||
+          tracker.id === 'myanimelist')
+      ) {
+        connectedAccounts[tracker.id] = account;
+      }
+    }
+    return resolveLocalFeedDependencies(visibleCatalogs, {
+      maxCatalogVersion: 1,
+      installedProviders: installedProviders.map(p => ({
+        sourceRef: p.source?.author || '',
+        providerValue: p.value,
+        enabled: !p.disabled,
+      })),
+      connectedAccounts,
+      collectionIds: collections.map(c => c.id),
+      importedListIds: importedLists.map(l => l.id),
+      customListIds: Object.keys(customLists),
+    });
+  }, [visibleCatalogs, installedProviders, collections, importedLists, customLists, trackingRev]);
+
+  const readyCatalogs = useMemo(
+    () => resolvedCatalogs.filter(r => r.status === 'ready').map(r => r.catalog),
+    [resolvedCatalogs],
+  );
+  const blockedCatalogs = useMemo(
+    () => resolvedCatalogs.filter(r => r.status !== 'ready'),
+    [resolvedCatalogs],
+  );
 
   const [activatedIds, setActivatedIds] = useState<Set<string>>(() => new Set());
   const [refreshing, setRefreshing] = useState(false);
@@ -207,7 +253,7 @@ const Feed = () => {
 
   const {items: heroItems, loading: loadingHeroPool} = useFeedHeroItems(
     heroOverlayMode,
-    visibleCatalogs,
+    readyCatalogs,
     trackingRev,
     heroRefreshCount,
   );
@@ -275,6 +321,10 @@ const Feed = () => {
     navigateToSettingsScreen(navigation, 'Extensions');
   }, [navigation]);
 
+  const openAccountSync = useCallback(() => {
+    navigateToSettingsScreen(navigation, 'AccountSync');
+  }, [navigation]);
+
   const openCatalog = useCallback(
     (catalog: FeedCatalog) => {
       navigation.navigate('FeedCatalog', {catalogId: catalog.id});
@@ -302,12 +352,12 @@ const Feed = () => {
         items,
       }));
     }
-    return visibleCatalogs.map((catalog, index) => ({
+    return readyCatalogs.map((catalog, index) => ({
       kind: 'catalog',
       catalog,
       index,
     }));
-  }, [isSearching, searchCols, tmdbSearch.items, visibleCatalogs]);
+  }, [isSearching, searchCols, tmdbSearch.items, readyCatalogs]);
 
   const renderRow = useCallback(
     ({item}: {item: FeedListRow}) => {
@@ -529,6 +579,16 @@ const Feed = () => {
         />
       )}
       {headerBar}
+      {!isSearching && blockedCatalogs.length > 0 ? (
+        <FeedSetupBanner
+          blockedCatalogs={blockedCatalogs}
+          horizontalInset={headerHorizontal}
+          onOpenExtensions={openExtensions}
+          onOpenSocialTracking={openSocialTracking}
+          onOpenAccountSync={accountBackendEnabled ? openAccountSync : undefined}
+          onManageFeed={() => setManageVisible(true)}
+        />
+      ) : null}
     </View>
   );
 

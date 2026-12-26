@@ -57,6 +57,7 @@ interface ContentOverviewProps {
   onSearchTitle?: () => void;
   onToggleLibrary: () => void;
   onToggleSynopsis: () => void;
+  handoffLabel?: string;
   providerName: string;
   rating?: string;
   readMore: boolean;
@@ -209,6 +210,7 @@ const ContentOverview = ({
   onSearchTitle,
   onToggleLibrary,
   onToggleSynopsis,
+  handoffLabel,
   providerName,
   rating,
   readMore,
@@ -499,6 +501,20 @@ const ContentOverview = ({
             onPress={onToggleLibrary}
           />
         </TVFocusGuide>
+        {handoffLabel ? (
+          <View
+            style={{
+              marginTop: 10,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 12,
+              backgroundColor: colors.surfaceContainerHigh,
+            }}>
+            <AppText role="bodySmall" style={{color: colors.primary}}>
+              {handoffLabel}
+            </AppText>
+          </View>
+        ) : null}
       </View>
     </View>
   );

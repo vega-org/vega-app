@@ -11,6 +11,13 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {isTV} from '../../lib/tv/constants';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import type {Info} from '../../lib/providers/types';
+import {
+  attachManualImdbMatch,
+  findTitleIdByProviderLink,
+  getManualImdbAlias,
+  removeManualImdbMatch,
+} from '../../lib/account/mediaRegistry';
+import {showAppDialog} from '../../lib/zustand/appDialogStore';
 import useMetadataOverrideStore, {
   metadataOverrideKey,
 } from '../../lib/zustand/metadataOverrideStore';
@@ -95,6 +102,8 @@ export default function ProviderMetadataDialog({
   const metadata = useMetadataOverrideStore(
     state => state.overrides[metadataOverrideKey(provider, link)],
   );
+  const resolvedTitleId = visible ? findTitleIdByProviderLink(provider, link) : undefined;
+  const hasManualImdbMatch = Boolean(resolvedTitleId && getManualImdbAlias(resolvedTitleId));
   const [episodeMetadata, setEpisodeMetadata] = useState(false);
   useEffect(() => {
     if (visible) setEpisodeMetadata(metadata?.useEpisodeMetadata === true);
@@ -170,6 +179,59 @@ export default function ProviderMetadataDialog({
                   ...value,
                   ...(episodeMetadata ? {useEpisodeMetadata: true} : {}),
                 });
+              if (value.imdbId) {
+                const matchParams = {
+                  providerValue: provider,
+                  link,
+                  imdbId: value.imdbId,
+                  kind: (value.type === 'series' ? 'series' : 'movie') as 'movie' | 'series',
+                  title: value.title || info.title,
+                  releaseYear: value.year ? Number(value.year) || null : null,
+                  poster: value.poster || info.poster,
+                };
+                const res = attachManualImdbMatch(matchParams);
+                const useSyncStateStore = (
+                  require('../../lib/account/syncStateStore') as typeof import('../../lib/account/syncStateStore')
+                ).default;
+                if (res.ok) {
+                  if (useSyncStateStore.getState().signedIn) {
+                    const {accountSyncEngine} =
+                      require('../../lib/account/syncEngine') as typeof import('../../lib/account/syncEngine');
+                    accountSyncEngine.enqueueManualImdbAttachment(res.title.id, value.imdbId);
+                  }
+                } else if (res.conflict) {
+                  showAppDialog({
+                    title: 'IMDb title already exists',
+                    message:
+                      'Another Vega title already uses this IMDb ID. Merge their identity so your status, ratings, and history stay together?',
+                    actions: [
+                      {label: 'Keep separate'},
+                      {
+                        label: 'Merge titles',
+                        onPress: () => {
+                          const merged = attachManualImdbMatch({
+                            ...matchParams,
+                            allowMerge: true,
+                          });
+                          if (merged.ok) {
+                            const useSyncStateStore = (
+                              require('../../lib/account/syncStateStore') as typeof import('../../lib/account/syncStateStore')
+                            ).default;
+                            if (useSyncStateStore.getState().signedIn) {
+                              const {accountSyncEngine} =
+                                require('../../lib/account/syncEngine') as typeof import('../../lib/account/syncEngine');
+                              accountSyncEngine.enqueueManualImdbAttachment(
+                                merged.title.id,
+                                value.imdbId,
+                              );
+                            }
+                          }
+                        },
+                      },
+                    ],
+                  });
+                }
+              }
               close();
             }}
           />
@@ -234,6 +296,25 @@ export default function ProviderMetadataDialog({
                   useMetadataOverrideStore
                     .getState()
                     .setMetadata(provider, link);
+                  close();
+                }}
+              />
+            )}
+            {hasManualImdbMatch && resolvedTitleId && (
+              <MenuActionRow
+                icon="close-circle-outline"
+                label="Remove IMDb match"
+                textColor={colors.onSurface}
+                onPress={() => {
+                  removeManualImdbMatch(resolvedTitleId);
+                  const useSyncStateStore = (
+                    require('../../lib/account/syncStateStore') as typeof import('../../lib/account/syncStateStore')
+                  ).default;
+                  if (useSyncStateStore.getState().signedIn) {
+                    const {accountSyncEngine} =
+                      require('../../lib/account/syncEngine') as typeof import('../../lib/account/syncEngine');
+                    accountSyncEngine.enqueueManualImdbRemoval(resolvedTitleId);
+                  }
                   close();
                 }}
               />

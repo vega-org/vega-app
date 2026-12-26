@@ -1,3 +1,5 @@
+import {createVegaEpisodeId, resolveOrCreateTitle} from '../account/mediaRegistry';
+import usePersonalTrackingStore from '../account/personalTrackingStore';
 import {EpisodeLink} from '../providers/types';
 import {shouldExcludeAdultHistory} from '../providers/adultProvider';
 import {watchProgressStorage} from '../storage';
@@ -198,7 +200,11 @@ export function markEpisodesWatched<T extends EpisodeLink>(
     seasonEpisodes?: EpisodeLink[];
   },
 ): void {
-  if (episodes.length === 0 || shouldExcludeAdultHistory(options.sync.provider)) {
+  if (
+    episodes.length === 0 ||
+    shouldExcludeAdultHistory(options.sync.provider) ||
+    usePersonalTrackingStore.getState().incognitoMode
+  ) {
     return;
   }
   const position = watched ? 1 : 0;
@@ -224,5 +230,28 @@ export function markEpisodesWatched<T extends EpisodeLink>(
     markedEpisodes: episodes,
     watched,
     readProgress: link => watchProgressStorage.getProgress?.(link, options.sync.provider),
+  });
+  const title = resolveOrCreateTitle({
+    providerValue: options.sync.provider,
+    link: options.sync.infoUrl,
+    kind: options.sync.type === 'series' ? 'series' : 'movie',
+    title: options.sync.title,
+    poster: options.sync.poster,
+  });
+  const now = Date.now();
+  const action: 'watched' | 'unwatched' = watched ? 'watched' : 'unwatched';
+  const personal = usePersonalTrackingStore.getState();
+  episodes.forEach((episode, idx) => {
+    const epId =
+      options.sync.type === 'series'
+        ? createVegaEpisodeId(title.id, undefined, undefined, episode.id || episode.title)
+        : null;
+    personal.recordMark({
+      id: `mk_${now.toString(36)}_${idx}_${epId || title.id}`,
+      titleId: title.id,
+      episodeId: epId,
+      atMs: now,
+      action,
+    });
   });
 }

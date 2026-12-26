@@ -1,3 +1,4 @@
+import {accountBackendEnabled} from '../../lib/account/config';
 import type {SettingsStackParamList} from '../../App';
 
 type SearchEntry = {
@@ -9,6 +10,7 @@ type SearchEntry = {
   standalone?: boolean;
   phoneOnly?: boolean;
   androidOnly?: boolean;
+  accountOnly?: boolean;
 };
 
 const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
@@ -31,6 +33,24 @@ const entries: SearchEntry[] = [
   {label: 'Route torrents via WARP', page: 'Network', route: 'Settings', keywords: 'warp torrent p2p socks5 vpn proxy network', androidOnly: true},
   {label: 'Torrent WARP kill switch', page: 'Network', route: 'Settings', keywords: 'warp torrent kill switch leak ip vpn p2p block pause network', androidOnly: true},
   {label: 'Provider Manager', page: 'Provider tools', route: 'Extensions', keywords: 'extensions install sources repositories'},
+  ...[
+    'Account & Sync',
+    'Vega Account',
+    'Cloud sync',
+    'Incognito watching',
+    'Profile icon',
+    'QR login',
+    'Approve a device',
+    'Devices & sessions',
+    'Restore providers',
+    'Custom sync server',
+    'Sync diagnostics',
+  ].map((label): SearchEntry => ({
+    label,
+    page: 'Account & Sync',
+    route: 'AccountSync',
+    keywords: 'account login cloud sync gravatar avatar backup incognito qr device',
+  })),
   ...['Combine MAL & AniList', 'Automatic tracking', 'Require per-title opt-in', 'Confirm guessed episodes'].map(
     (label): SearchEntry => ({label, page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking'}),
   ),
@@ -90,6 +110,13 @@ const entries: SearchEntry[] = [
   ...['Tab bar labels', 'Hamburger menu', 'Continue watching'].map(
     (label): SearchEntry => ({label, page: 'Appearance', route: 'Appearance'}),
   ),
+  {
+    label: 'Profile picture on Settings tab',
+    page: 'Appearance',
+    route: 'Appearance',
+    keywords: 'profile picture avatar icon settings tab bar navigation account',
+    accountOnly: true,
+  },
   {label: 'Show hero', page: 'Appearance', route: 'Appearance', keywords: 'feed hero banner metadata featured'},
   {label: 'Show search', page: 'Appearance', route: 'Appearance', keywords: 'feed search bar tmdb'},
   {
@@ -148,7 +175,8 @@ const entries: SearchEntry[] = [
     'Bottom elevation', 'Reset to defaults'].map(
     (label): SearchEntry => ({label, page: 'Subtitle style', route: 'SubTitlesPreferences', keywords: 'captions', androidOnly: true}),
   ),
-  ...['Data management', 'Sync', 'Clear watch progress', 'Clear cache', 'Clear WebView data',
+  {label: 'Folder sync', page: 'Data management', route: 'DataManagement', keywords: 'syncthing shared folder downloads'},
+  ...['Data management', 'Clear watch progress', 'Clear cache', 'Clear WebView data',
     'Export backup', 'Import backup', 'Erase all local data'].map(
     (label): SearchEntry => ({label, page: 'Data management', route: 'DataManagement'}),
   ),
@@ -182,6 +210,8 @@ export function searchSettings(
   return entries
     .filter(
       entry =>
+        (entry.route !== 'AccountSync' || accountBackendEnabled) &&
+        !(entry.accountOnly && !accountBackendEnabled) &&
         !(entry.phoneOnly && platform.isTV) &&
         !(entry.standalone && platform.isPlayStore) &&
         !(entry.androidOnly && platform.isIOS),

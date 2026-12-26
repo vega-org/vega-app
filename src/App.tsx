@@ -110,6 +110,7 @@ import {
   isNavigationTabHidden,
   type NavigationTabId,
 } from './lib/navigation/navigationTabs';
+import {accountBackendEnabled} from './lib/account/config';
 import {
   initializeSyncService,
   publishSyncManifest,
@@ -145,6 +146,7 @@ const NAVIGATION_PREF_KEYS = new Set<string>([
   SettingsKeys.GLASS_TAB_BAR,
   SettingsKeys.HIDE_GLASS_TAB_BAR_IN_SUBPAGES,
   SettingsKeys.SHOW_TAB_BAR_LABELS,
+  SettingsKeys.SHOW_PROFILE_IN_SETTINGS_TAB,
   SettingsKeys.HIDE_DOWNLOADS_TAB,
   SettingsKeys.NAVIGATION_TAB_ORDER,
   SettingsKeys.HIDDEN_NAVIGATION_TABS,
@@ -307,6 +309,7 @@ export type WatchListStackParamList = {
 
 export type SettingsStackParamList = {
   Settings: undefined;
+  AccountSync: SettingsSearchParams;
   Appearance: SettingsSearchParams;
   DisableProviders: undefined;
   About: SettingsSearchParams;
@@ -628,6 +631,11 @@ const getPlayer = (): typeof import('./screens/home/Player').default =>
   require('./screens/home/Player').default;
 const getSettings = (): typeof import('./screens/settings/Settings').default =>
   require('./screens/settings/Settings').default;
+const accountSyncEngine = accountBackendEnabled
+  ? (require('./lib/account/syncEngine') as typeof import('./lib/account/syncEngine')).accountSyncEngine
+  : undefined;
+const getAccountSync = (): typeof import('./screens/settings/AccountSync').default =>
+  require('./screens/settings/AccountSync').default;
 const getLibrary = (): typeof import('./screens/Library').default =>
   require('./screens/Library').default;
 const getLocalContent = (): typeof import('./screens/LocalContent').default =>
@@ -746,6 +754,13 @@ function SettingsStackScreen() {
       screenListeners={navigationWorkListeners}
       screenOptions={menuStackScreenOptions}>
       <SettingsStack.Screen name="Settings" getComponent={getSettings} />
+      {accountBackendEnabled && (
+        <SettingsStack.Screen
+          name="AccountSync"
+          getComponent={getAccountSync}
+          options={subpageOptions}
+        />
+      )}
       <SettingsStack.Screen
         name="Appearance"
         getComponent={getAppearance}
@@ -1049,6 +1064,11 @@ const App = () => {
     );
   }, []);
 
+  // Account isolation must be ready even when the download folder is offline.
+  useEffect(() => {
+    accountSyncEngine?.bootstrap().catch(error => console.error('Account startup failed:', error));
+  }, []);
+
   // Reconcile downloads once the store hydrates, then start shared folder sync.
   useEffect(() => {
     let reconciled = false;
@@ -1092,6 +1112,7 @@ const App = () => {
             console.warn('[VegaSync] Foreground sync failed:', error),
           );
         }
+        accountSyncEngine?.onAppForeground();
       } else {
         void clearDiscordPresence();
         beginUIInteraction('app-background');
@@ -1101,6 +1122,7 @@ const App = () => {
             console.warn('[VegaSync] Background publish failed:', error),
           );
         }
+        accountSyncEngine?.onAppBackground();
         scheduleMigrationSnapshotSync(300);
       }
     });

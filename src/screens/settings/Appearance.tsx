@@ -17,6 +17,7 @@ import {useM3Colors} from '../../theme/M3PaletteContext';
 import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import NavigationTabsModal from '../../components/settings/NavigationTabsModal';
+import {accountBackendEnabled} from '../../lib/account/config';
 import {formatNavigationTabsSummary} from '../../lib/navigation/navigationTabs';
 import {isTV} from '../../lib/tv';
 import useFeedStore from '../../lib/zustand/feedStore';
@@ -45,6 +46,12 @@ const Appearance = ({navigation}: Props) => {
   );
   const setShowTabBarLabels = useNavigationPreferencesStore(
     state => state.setShowTabBarLabels,
+  );
+  const showProfileInSettingsTab = useNavigationPreferencesStore(
+    state => state.showProfileInSettingsTab,
+  );
+  const setShowProfileInSettingsTab = useNavigationPreferencesStore(
+    state => state.setShowProfileInSettingsTab,
   );
   const showHamburgerMenu = useNavigationPreferencesStore(
     state => state.showHamburgerMenu,
@@ -157,6 +164,14 @@ const Appearance = ({navigation}: Props) => {
             value={showTabBarLabels}
             onValueChange={setShowTabBarLabels}
           />
+          {accountBackendEnabled && (
+            <SettingsSwitchRow
+              title="Profile picture on Settings tab"
+              description="Show your Vega profile picture instead of the Settings icon when signed in"
+              value={showProfileInSettingsTab}
+              onValueChange={setShowProfileInSettingsTab}
+            />
+          )}
           <SettingsRow
             title="Navigation tabs"
             description={formatNavigationTabsSummary(

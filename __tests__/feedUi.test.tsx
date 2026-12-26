@@ -415,6 +415,7 @@ jest.mock('../src/lib/feed/feedCatalogApi', () => ({
 }));
 
 import {FlatList, ScrollView} from 'react-native';
+import FeedSetupBanner from '../src/components/feed/FeedSetupBanner';
 import ManageFeedModal from '../src/components/feed/ManageFeedModal';
 import {externalItemKey} from '../src/lib/library/externalListTypes';
 import {__resetTrackingStorageForTests} from '../src/lib/tracking/storage';
@@ -489,6 +490,33 @@ describe('Feed UI flows', () => {
     }
     client.clear();
     shareSpy.mockRestore();
+  });
+
+  it.each([false, true])('recovers missing collections with accounts enabled = %s', enabled => {
+    const manage = jest.fn();
+    const sync = jest.fn();
+    act(() => {
+      tree = renderer.create(
+        <FeedSetupBanner
+          blockedCatalogs={[{
+            catalog: {id: 'saved', name: 'Saved'},
+            position: 0,
+            status: 'collection_missing',
+            recoveryAction: 'enable_library_or_relink',
+          }]}
+          horizontalInset={0}
+          onOpenExtensions={jest.fn()}
+          onOpenSocialTracking={jest.fn()}
+          onOpenAccountSync={enabled ? sync : undefined}
+          onManageFeed={manage}
+        />,
+      );
+    });
+    act(() => tree!.root.findAll(node => typeof node.props.onPress === 'function')[0].props.onPress());
+    const label = enabled ? 'Sync' : 'Manage';
+    act(() => tree!.root.findAllByProps({accessibilityLabel: label})[0].props.onPress());
+    expect(manage).toHaveBeenCalledTimes(enabled ? 0 : 1);
+    expect(sync).toHaveBeenCalledTimes(enabled ? 1 : 0);
   });
 
   it('renders default TMDB rows, isolates row errors, attaches provider cleanly, and shares via long-press menu', async () => {

@@ -53,6 +53,8 @@ import {
   markEpisodesWatched,
   toChronologicalEpisodes,
 } from '../lib/utils/episodeProgress';
+import {createVegaEpisodeId, resolveOrCreateTitle} from '../lib/account/mediaRegistry';
+import usePersonalTrackingStore from '../lib/account/personalTrackingStore';
 import {isAdultProvider} from '../lib/providers/adultProvider';
 import {TVFocusable, TVFocusGuide, TVTouchable} from './tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
@@ -1402,8 +1404,21 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     if (episode) {
       markEpisodes([episode], true, episode);
     } else {
-      if (!isAdultProvider(providerValue)) {
+      if (!isAdultProvider(providerValue) && !usePersonalTrackingStore.getState().incognitoMode) {
         watchProgressStorage.setProgress(stickyMenu.link, 1, 1, providerValue);
+        const t = resolveOrCreateTitle({
+          providerValue,
+          link: routeParams?.link || stickyMenu.link,
+          kind: type === 'series' ? 'series' : 'movie',
+          title: metaTitle || 'Title',
+        });
+        usePersonalTrackingStore.getState().recordMark({
+          id: `mk_${Date.now().toString(36)}_${t.id}`,
+          titleId: t.id,
+          episodeId: type === 'series' ? createVegaEpisodeId(t.id, undefined, undefined, stickyMenu.link) : null,
+          atMs: Date.now(),
+          action: 'watched',
+        });
       }
       setProgressVersion(version => version + 1);
       setStickyMenu({active: false});
@@ -1427,8 +1442,21 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     if (episode) {
       markEpisodes([episode], false, episode);
     } else {
-      if (!isAdultProvider(providerValue)) {
+      if (!isAdultProvider(providerValue) && !usePersonalTrackingStore.getState().incognitoMode) {
         watchProgressStorage.setProgress(stickyMenu.link, 0, 1, providerValue);
+        const t = resolveOrCreateTitle({
+          providerValue,
+          link: routeParams?.link || stickyMenu.link,
+          kind: type === 'series' ? 'series' : 'movie',
+          title: metaTitle || 'Title',
+        });
+        usePersonalTrackingStore.getState().recordMark({
+          id: `mk_${Date.now().toString(36)}_${t.id}`,
+          titleId: t.id,
+          episodeId: type === 'series' ? createVegaEpisodeId(t.id, undefined, undefined, stickyMenu.link) : null,
+          atMs: Date.now(),
+          action: 'unwatched',
+        });
       }
       setProgressVersion(version => version + 1);
       setStickyMenu({active: false});
@@ -1952,10 +1980,30 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   const seasonPlayable: EpisodeLink[] = rangesOnEpisodes
     ? playableEpisodes
     : playableDirectLinks;
-  const lastSeason =
+  const synced = useContinueWatchingStore(state => state.items.find(entry =>
+    entry.episode?.link?.startsWith('vega-sync://') &&
+    matchesHistoryTitle(entry, providerValue, routeParams.link, seriesEpisode)));
+  const seasonNumber = synced?.episode.seasonNumber;
+  const targetSeason = seasonNumber == null ? undefined : LinkList.find(group =>
+    (group.seasonNumber ?? Number(group.title.match(/\b(?:season|s)\s*0*(\d+)\b/i)?.[1])) === seasonNumber);
+  const lastSeason = targetSeason ? (targetSeason.title === activeSeason?.title ? undefined : targetSeason) :
     lastPlayed?.season && lastPlayed.season !== activeSeason?.title
       ? LinkList.find(link => link.title === lastPlayed.season)
       : undefined;
+
+  const matchesResume = useCallback((item: EpisodeLink, link: string) => {
+    if (!synced || link !== synced.episode.link) return sameEpisodeLink(item.link, link, providerValue);
+    if (seasonNumber != null && item.seasonNumber != null && item.seasonNumber !== seasonNumber) return false;
+    const number = item.episodeNumber ?? Number(item.title?.match(/(?:episode\s*|ep?\s*|^)(\d+)\b/i)?.[1]);
+    return synced.episode.episodeNumber != null ? number === synced.episode.episodeNumber :
+      Boolean(item.title && item.title === synced.episode.title);
+  }, [synced, providerValue, seasonNumber]);
+
+  useEffect(() => {
+    if (!synced || lastSeason || !synced.duration) return;
+    const target = chronologicalSeasonItems.find(item => matchesResume(item, synced.episode.link));
+    if (target) watchProgressStorage.setProgress(target.link, synced.position, synced.duration, providerValue);
+  }, [synced, lastSeason, chronologicalSeasonItems, matchesResume, providerValue]);
 
   const resumeTarget = useMemo((): (ResumeTarget & {link?: string}) | null => {
     if (progressVersion < 0) return null;
@@ -1968,11 +2016,11 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       };
     }
     const index = lastPlayed
-      ? chronologicalSeasonItems.findIndex(item => sameEpisodeLink(item.link, lastPlayed.link, providerValue))
+      ? chronologicalSeasonItems.findIndex(item => matchesResume(item, lastPlayed.link))
       : -1;
     if (index >= 0) {
       const item = chronologicalSeasonItems[index];
-      const {position = 0, duration = 0} = readProgress(item.link, providerValue);
+      const {position = 0, duration = 0} = synced ?? readProgress(item.link, providerValue);
       const fraction = duration > 0 ? position / duration : 0;
       if (fraction > 0.85) {
         const next = chronologicalSeasonItems.slice(index + 1).find(candidate => {
@@ -2002,7 +2050,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       };
     }
     return null;
-  }, [lastPlayed, lastSeason, progressVersion, chronologicalSeasonItems, providerValue]);
+  }, [lastPlayed, lastSeason, progressVersion, chronologicalSeasonItems, providerValue, matchesResume, synced]);
 
   const playLink = useCallback(
     (link: string) => {
@@ -2055,10 +2103,10 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
   // After switching season for a resume, play once its episodes arrive.
   useEffect(() => {
     if (!pendingResume || episodeLoading) return;
-    if (lastPlayed?.season && lastPlayed.season !== activeSeason?.title) return;
+    if (lastSeason) return;
     setPendingResume(null);
     const index = chronologicalSeasonItems.findIndex(
-      item => sameEpisodeLink(item.link, pendingResume, providerValue),
+      item => matchesResume(item, pendingResume),
     );
     if (index < 0) {
       Toast.show('Episode not found in this season', Toast.SHORT);
