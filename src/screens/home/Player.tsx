@@ -1467,9 +1467,13 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   useEffect(() => {
     return subscribeCarPausePhonePlayer(() => {
-      if (isRemoteActiveRef.current) return;
-      if (isTV) setIsPaused(true);
-      else playerRef.current?.pause();
+      if (isRemoteActiveRef.current) {
+        remotePlaybackManager.pause().catch(() => {});
+      } else if (isTV) {
+        setIsPaused(true);
+      } else {
+        playerRef.current?.pause();
+      }
     });
   }, []);
 

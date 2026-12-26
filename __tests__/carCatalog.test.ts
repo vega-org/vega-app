@@ -668,4 +668,50 @@ describe('carCatalog', () => {
       expect.objectContaining({sourceLink: 'ep-2-src'}),
     );
   });
+
+  test('buildCarCatalog namespaces downloaded series groupId by provider and infoUrl', () => {
+    const snapshot = buildCarCatalog({
+      downloads: {
+        a1: makeDownload({
+          id: 'a1',
+          provider: 'provider-a',
+          infoUrl: 'show-1',
+          showName: 'Dune',
+          episodeName: 'Ep 1',
+        }),
+        a2: makeDownload({
+          id: 'a2',
+          provider: 'provider-a',
+          infoUrl: 'show-1',
+          showName: 'Dune',
+          episodeName: 'Ep 2',
+        }),
+        b1: makeDownload({
+          id: 'b1',
+          provider: 'provider-b',
+          infoUrl: 'show-1',
+          showName: 'Dune',
+          episodeName: 'Ep 1',
+        }),
+        aOther: makeDownload({
+          id: 'a-other',
+          provider: 'provider-a',
+          infoUrl: 'show-2',
+          showName: 'Dune',
+          episodeName: 'Ep 1',
+        }),
+      },
+      localTitles: [],
+      continueWatching: [],
+      readProgress: () => null,
+      now: 1000,
+    });
+
+    const byId = new Map(snapshot.items.map(item => [item.id, item.groupId]));
+    expect(byId.get('dl:a1')).toBeTruthy();
+    expect(byId.get('dl:a1')).toBe(byId.get('dl:a2'));
+    expect(byId.get('dl:b1')).not.toBe(byId.get('dl:a1'));
+    expect(byId.get('dl:a-other')).not.toBe(byId.get('dl:a1'));
+    expect(byId.get('dl:b1')).not.toBe(byId.get('dl:a-other'));
+  });
 });

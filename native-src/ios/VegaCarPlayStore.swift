@@ -46,11 +46,13 @@ public struct VegaCarProgressEntry: Codable {
 public final class VegaCarPlayStore {
   public static let shared = VegaCarPlayStore()
   public static let catalogDidUpdateNotification = Notification.Name("VegaCarPlayCatalogDidUpdate")
+  public static let progressDidUpdateNotification = Notification.Name("VegaCarPlayProgressDidUpdate")
 
   private let queue = DispatchQueue(label: "org.vega.carplay.store")
   private let maxCatalogItems = 500
   private let maxProgressEntries = 200
   private let maxCatalogBytes = 2 * 1024 * 1024
+  private let watchedFraction = 0.85
   private let prefKeyContinueAudio = "vega.carplay.continueAudioWhileDriving"
 
   private var cachedItems: [VegaCarCatalogItem] = []
@@ -212,6 +214,7 @@ public final class VegaCarPlayStore {
       updatedAt: entry.updatedAt
     )
 
+    var didWrite = false
     queue.sync {
       var list = readProgressLocked()
       list.removeAll { $0.itemId == sanitized.itemId }
@@ -221,7 +224,11 @@ public final class VegaCarPlayStore {
       }
       if let encoded = try? JSONEncoder().encode(list) {
         try? encoded.write(to: progressURL, options: .atomic)
+        didWrite = true
       }
+    }
+    if didWrite {
+      NotificationCenter.default.post(name: Self.progressDidUpdateNotification, object: nil)
     }
   }
 
@@ -276,9 +283,15 @@ public final class VegaCarPlayStore {
       return item
     }
     let durationMs = entry.durationMs > 0 ? entry.durationMs : item.durationMs
-    let positionMs = durationMs > 0
-      ? max(0, min(entry.positionMs, durationMs))
-      : max(0, entry.positionMs)
+    let isCompleted = durationMs > 0 && (entry.positionMs / durationMs) > watchedFraction
+    let positionMs: Double
+    if isCompleted {
+      positionMs = 0
+    } else if durationMs > 0 {
+      positionMs = max(0, min(entry.positionMs, durationMs))
+    } else {
+      positionMs = max(0, entry.positionMs)
+    }
     return VegaCarCatalogItem(
       id: item.id,
       groupId: item.groupId,

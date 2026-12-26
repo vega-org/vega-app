@@ -268,6 +268,13 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
         : 0;
     const groupTitle = item.showName || item.title;
     const groupSlug = slugify(groupTitle);
+    const groupIdentity = item.infoUrl || groupSlug || groupTitle;
+    const groupId =
+      item.type === 'series' && groupIdentity
+        ? [item.provider || '', groupIdentity]
+            .map(part => encodeURIComponent(part))
+            .join('|')
+        : undefined;
     const title = item.episodeName || item.title;
     const subtitle =
       item.seasonTitle && item.showName
@@ -278,7 +285,7 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
 
     pushItem({
       id: `dl:${item.id}`,
-      groupId: item.type === 'series' && groupSlug ? groupSlug : undefined,
+      groupId,
       groupTitle: item.type === 'series' ? groupTitle : undefined,
       title,
       subtitle,

@@ -14,6 +14,7 @@ public final class VegaCarPlaySceneDelegate: UIResponder, CPTemplateApplicationS
   private var interfaceController: CPInterfaceController?
   private var tabBarTemplate: CPTabBarTemplate?
   private var catalogObserver: NSObjectProtocol?
+  private var progressObserver: NSObjectProtocol?
 
   private var continueListTemplate: CPListTemplate?
   private var downloadsListTemplate: CPListTemplate?
@@ -55,6 +56,13 @@ public final class VegaCarPlaySceneDelegate: UIResponder, CPTemplateApplicationS
     ) { [weak self] _ in
       self?.refreshTemplates()
     }
+    progressObserver = NotificationCenter.default.addObserver(
+      forName: VegaCarPlayStore.progressDidUpdateNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      self?.refreshContinueTemplate(with: VegaCarPlayStore.shared.getCatalogItems())
+    }
   }
 
   public func templateApplicationScene(
@@ -64,6 +72,10 @@ public final class VegaCarPlaySceneDelegate: UIResponder, CPTemplateApplicationS
     if let observer = catalogObserver {
       NotificationCenter.default.removeObserver(observer)
       catalogObserver = nil
+    }
+    if let observer = progressObserver {
+      NotificationCenter.default.removeObserver(observer)
+      progressObserver = nil
     }
     VegaCarPlayPlayer.shared.setCarPlayConnected(false)
     self.interfaceController = nil
@@ -75,15 +87,19 @@ public final class VegaCarPlaySceneDelegate: UIResponder, CPTemplateApplicationS
 
   private func refreshTemplates() {
     let items = VegaCarPlayStore.shared.getCatalogItems()
-    let continueItems = items
-      .filter { $0.source == "continueWatching" || $0.positionMs > 0 }
-      .sorted { $0.updatedAt > $1.updatedAt }
     let downloadItems = items.filter { $0.source == "download" }
     let localItems = items.filter { $0.source == "local" }
 
-    continueListTemplate?.updateSections(buildPlayableSections(continueItems, emptyMessage: "No resumable items yet"))
+    refreshContinueTemplate(with: items)
     downloadsListTemplate?.updateSections(buildGroupedSections(downloadItems, emptyMessage: "No completed downloads"))
     localListTemplate?.updateSections(buildGroupedSections(localItems, emptyMessage: "No local files imported"))
+  }
+
+  private func refreshContinueTemplate(with items: [VegaCarCatalogItem]) {
+    let continueItems = items
+      .filter { $0.source == "continueWatching" || $0.positionMs > 0 }
+      .sorted { $0.updatedAt > $1.updatedAt }
+    continueListTemplate?.updateSections(buildPlayableSections(continueItems, emptyMessage: "No resumable items yet"))
   }
 
   private func buildPlayableSections(_ items: [VegaCarCatalogItem], emptyMessage: String) -> [CPListSection] {

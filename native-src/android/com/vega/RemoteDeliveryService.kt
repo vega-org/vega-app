@@ -369,6 +369,9 @@ class RemoteDeliveryService : Service() {
                     if (p != isPlaying) {
                         isPlaying = p
                         playChanged = true
+                        if (isPlaying) {
+                            VegaPlaybackCoordinator.onPlaybackStarted(VegaPlaybackCoordinator.SURFACE_CAST)
+                        }
                     }
                 }
                 if (intent.hasExtra("position")) {

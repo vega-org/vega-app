@@ -22,6 +22,7 @@ object VegaCarCatalogStore {
     private const val MAX_PROGRESS_ENTRIES = 200
     private const val MAX_HEADERS = 32
     private const val MAX_CATALOG_JSON_BYTES = 2 * 1024 * 1024
+    private const val WATCHED_FRACTION = 0.85
 
     private val lock = Any()
 
@@ -216,10 +217,11 @@ object VegaCarCatalogStore {
                 return@map item
             }
             val durationMs = if (progress.durationMs > 0L) progress.durationMs else item.durationMs
-            val positionMs = if (durationMs > 0L) {
-                progress.positionMs.coerceIn(0L, durationMs)
-            } else {
-                progress.positionMs.coerceAtLeast(0L)
+            val isCompleted = durationMs > 0L && progress.positionMs.toDouble() / durationMs.toDouble() > WATCHED_FRACTION
+            val positionMs = when {
+                isCompleted -> 0L
+                durationMs > 0L -> progress.positionMs.coerceIn(0L, durationMs)
+                else -> progress.positionMs.coerceAtLeast(0L)
             }
             item.copy(
                 positionMs = positionMs,
