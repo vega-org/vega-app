@@ -189,6 +189,18 @@ describe('carCatalog', () => {
       }),
     ).toBeNull();
 
+    expect(
+      buildCarHandoffPayload({
+        itemId: 'x',
+        title: 'DRM Stream',
+        uri: 'https://cdn.example/video.mpd',
+        source: 'continueWatching',
+        positionSeconds: 10,
+        durationSeconds: 100,
+        hasDrm: true,
+      }),
+    ).toBeNull();
+
     const payload = buildCarHandoffPayload({
       itemId: 'cw:1',
       title: 'Movie',
@@ -523,5 +535,137 @@ describe('carCatalog', () => {
     );
     expect(setStored).toHaveBeenCalledTimes(2);
     expect(onApplied).toHaveBeenCalledTimes(2);
+  });
+
+  test('buildCarCatalog omits watched continueWatching movies and resets watched resume positions', () => {
+    const snapshot = buildCarCatalog({
+      downloads: {
+        dlDone: makeDownload({
+          id: 'dl-done',
+          sourceLink: 'ep-done',
+          finalDocumentUri: 'content://downloads/done.mp4',
+        }),
+      },
+      localTitles: [
+        makeLocalTitle({
+          playback: {
+            episodeUri: 'content://tree/show/s01e01.mkv',
+            position: 600,
+            duration: 600,
+            updatedAt: 900,
+          },
+        }),
+      ],
+      continueWatching: [
+        makeCw({
+          id: 'cw-movie-done',
+          type: 'movie',
+          infoUrl: 'movie-1',
+          episode: {title: 'Movie', link: 'https://cdn.example/movie.mp4'},
+          position: 5400,
+          duration: 5400,
+          updatedAt: 1000,
+        }),
+        makeCw({
+          id: 'cw-series-done',
+          type: 'series',
+          infoUrl: 'show-2',
+          episode: {title: 'Ep Last', link: 'https://cdn.example/last.mp4'},
+          position: 1800,
+          duration: 1800,
+          updatedAt: 1100,
+        }),
+      ],
+      readProgress: key =>
+        key === 'ep-done' ? {position: 1750, duration: 1800} : null,
+      now: 2000,
+    });
+
+    expect(snapshot.items.map(i => i.id)).toEqual([
+      'dl:dl-done',
+      'local:local-show:content://tree/show/s01e01.mkv',
+      'cw:cw-series-done:https://cdn.example/last.mp4',
+    ]);
+    expect(snapshot.items.map(i => i.positionMs)).toEqual([0, 0, 0]);
+  });
+
+  test('reconcileCarProgress advances completed series episodes via finishContinueWatchingEpisode', () => {
+    const updateCW = jest.fn();
+    const finishCW = jest.fn(() => true);
+    const saveLocal = jest.fn();
+    const setStored = jest.fn();
+
+    const dlEp1 = makeDownload({
+      id: 'dl-1',
+      episodeName: 'Episode 1',
+      seasonTitle: 'Season 1',
+      sourceLink: 'ep-1-src',
+      finalDocumentUri: 'content://downloads/ep1.mp4',
+    });
+    const dlEp2 = makeDownload({
+      id: 'dl-2',
+      episodeName: 'Episode 2',
+      seasonTitle: 'Season 1',
+      sourceLink: 'ep-2-src',
+      finalDocumentUri: 'content://downloads/ep2.mp4',
+    });
+
+    const applied = reconcileCarProgress(
+      [
+        {
+          itemId: 'dl:dl-1',
+          source: 'download',
+          uri: 'content://downloads/ep1.mp4',
+          providerValue: 'safe-provider',
+          infoUrl: 'show-1',
+          episodeIdentity: 'ep-1-src',
+          positionMs: 1800000,
+          durationMs: 1800000,
+          updatedAt: 2000,
+        },
+        {
+          itemId: 'dl:dl-2',
+          source: 'download',
+          uri: 'content://downloads/ep2.mp4',
+          providerValue: 'safe-provider',
+          infoUrl: 'show-1',
+          episodeIdentity: 'ep-2-src',
+          positionMs: 120000,
+          durationMs: 1800000,
+          updatedAt: 2500,
+        },
+      ],
+      {
+        continueWatching: [makeCw({updatedAt: 500})],
+        localTitles: [],
+        downloads: {'dl-1': dlEp1, 'dl-2': dlEp2},
+        updateContinueWatchingProgress: updateCW,
+        finishContinueWatchingEpisode: finishCW,
+        readProgress: key =>
+          key === 'ep-2-src' ? {position: 45, duration: 1800} : null,
+        saveLocalPlayback: saveLocal,
+        setStoredProgress: setStored,
+      },
+    );
+
+    expect(applied).toBe(2);
+    expect(finishCW).toHaveBeenCalledTimes(1);
+    expect(finishCW).toHaveBeenCalledWith(
+      'cw-1',
+      expect.objectContaining({sourceLink: 'ep-1-src'}),
+      expect.objectContaining({
+        title: 'Episode 2',
+        link: 'content://downloads/ep2.mp4',
+        sourceLink: 'ep-2-src',
+      }),
+      {position: 45, duration: 1800},
+    );
+    expect(updateCW).toHaveBeenCalledTimes(2);
+    expect(updateCW).toHaveBeenLastCalledWith(
+      'cw-1',
+      120,
+      1800,
+      expect.objectContaining({sourceLink: 'ep-2-src'}),
+    );
   });
 });

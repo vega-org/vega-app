@@ -120,6 +120,8 @@ export async function drainCarProgressUpdates(): Promise<number> {
         downloads: useDownloadsStore.getState().downloads,
         updateContinueWatchingProgress: continueStore.updateProgress,
         upsertContinueWatchingItem: continueStore.upsertItem,
+        finishContinueWatchingEpisode: continueStore.finishEpisode,
+        readProgress: key => watchProgressStorage.getProgress(key),
         saveLocalPlayback: localStore.savePlayback,
         setStoredProgress: (key, position, duration) =>
           watchProgressStorage.setProgress(key, position, duration),

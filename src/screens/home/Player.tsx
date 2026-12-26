@@ -1582,7 +1582,8 @@ const Player = ({route}: Props): React.JSX.Element => {
             iosPlaybackRouteRef.current.uri === playbackUriRef.current &&
             iosPlaybackRouteRef.current.compatibility === true) ||
             needsContainerCompatibility({uri: streamUri, type: rawMimeType}));
-        if (isIosCompatibilitySession) {
+        const hasDrm = !offlineDownloadUri && Boolean(selectedStream?.drm);
+        if (hasDrm || isIosCompatibilitySession) {
           return;
         }
         const payload = buildCarHandoffPayload({
@@ -1615,6 +1616,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           localTitleId: localId || undefined,
           isLive: playbackWindowRef.current.isLive,
           isAdult: isAdultContent,
+          hasDrm,
         });
         if (payload) {
           handoffPlaybackToCarAudio(payload)
