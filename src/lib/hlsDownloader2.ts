@@ -1,3 +1,4 @@
+import type {DownloadByteRange, DownloadOption, DownloadTrack as ProviderTrack} from './providers/types';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 import axios from 'axios';
 import {DownloadPausedError} from './downloadBackends/types';
@@ -29,7 +30,41 @@ const canFetchNatively =
   typeof nativeFetcher?.cancelFetches === 'function';
 const canFinalizeHls = typeof nativeFetcher?.finalizeHls === 'function';
 
+type ByteRange = DownloadByteRange;
+
+interface HlsKey {
+  uri: string;
+  iv?: string;
+}
+
+const AES_128_KEY_BYTES = 16;
+
+function parseDataKeyBase64(uri: string): string {
+  const match = /^data:[^,]*;base64,(.+)$/i.exec(uri);
+  if (!match) {
+    throw new Error('Unsupported HLS encryption key URI');
+  }
+  const normalized = match[1].replace(/\s+/g, '').replace(/=+$/, '');
+  if (!/^[A-Za-z0-9+/]{21}[AQgw]$/.test(normalized)) {
+    throw new Error('Invalid HLS encryption key');
+  }
+  return `${normalized}==`;
+}
+
+function parseRange(value: string, implicitStart?: number): ByteRange {
+  const match = /^(\d+)(?:@(\d+))?$/.exec(value);
+  const length = Number(match?.[1]);
+  const start = match?.[2] === undefined ? implicitStart : Number(match[2]);
+  if (start === undefined || length <= 0 || !Number.isSafeInteger(start + length)) {
+    throw new Error('Invalid HLS byte range');
+  }
+  return {start, end: start + length - 1};
+}
+
 interface SegmentInfo {
+  range?: ByteRange;
+  initRange?: ByteRange;
+  key?: HlsKey;
   duration: number;
   url: string;
   index: number;
@@ -49,7 +84,7 @@ interface M3U8Data {
 
 /** Reads one attribute from an HLS tag line, quoted or not. */
 const tagAttribute = (line: string, name: string): string | undefined => {
-  const match = line.match(new RegExp(`[:,]${name}=("([^"]*)"|[^,]*)`));
+  const match = line.match(new RegExp(`[:,]\\s*${name}=("([^"]*)"|[^,]*)`));
   return match ? (match[2] ?? match[1]) : undefined;
 };
 
@@ -132,10 +167,29 @@ const normalizeHeaders = (
   return result;
 };
 
+function fromProviderTrack(track: ProviderTrack): M3U8Data {
+  const segments = track.segments.map(({url, duration, range}, index) => ({
+    url,
+    duration,
+    index,
+    initSegmentUrl: track.initUrl,
+    initRange: track.initRange,
+    range,
+    discontinuity: false,
+  }));
+  return {
+    segments,
+    initSegmentUrl: track.initUrl,
+    totalDuration: segments.reduce((sum, segment) => sum + segment.duration, 0),
+    isLive: false,
+  };
+}
+
 const parseM3U8Playlist = async (
   url: string,
   headers: Record<string, string> = {},
   signal?: AbortSignal,
+  option?: DownloadOption,
 ): Promise<M3U8Data> => {
   try {
     console.log('Fetching M3U8 playlist:', url);
@@ -151,12 +205,16 @@ const parseM3U8Playlist = async (
     console.log('M3U8 content preview:', content.substring(0, 300));
     const lines = content.split('\n').map((line: string) => line.trim());
 
+    const baseUrl = response.request?.responseURL || url;
     const segments: SegmentInfo[] = [];
     let initSegmentUrl: string | undefined;
     let totalDuration = 0;
     let isLive = !lines.includes('#EXT-X-ENDLIST');
     const mediaSequence = Number(lines.find(line => line.startsWith('#EXT-X-MEDIA-SEQUENCE:'))?.split(':')[1] || 0);
-    let segmentIndex = 0;
+    let duration: number | undefined;
+    let rangeTag: string | undefined;
+    let initRange: ByteRange | undefined;
+    let currentKey: HlsKey | undefined;
     let discontinuity = false;
 
     // Check if this is a master playlist (contains #EXT-X-STREAM-INF)
@@ -193,7 +251,8 @@ const parseM3U8Playlist = async (
           }
 
           if (playlistUrl) {
-            const resolvedUrl = resolveUrl(playlistUrl, url);
+            const resolvedUrl = resolveUrl(playlistUrl, baseUrl);
+            if (option?.variantLink && resolvedUrl !== resolveUrl(option.variantLink, baseUrl)) continue;
             if (bandwidth > highestBandwidth || !bestQualityUrl) {
               highestBandwidth = bandwidth;
               bestQualityUrl = resolvedUrl;
@@ -211,6 +270,7 @@ const parseM3U8Playlist = async (
           highestBandwidth,
         );
         const video = await parseM3U8Playlist(bestQualityUrl, headers, signal);
+        if (option?.audioLink) return video;
         // Audio in its own playlist is not inside the video segments; without
         // it the saved file is silent. Prefer the default rendition.
         const renditions = bestAudioGroup
@@ -233,15 +293,17 @@ const parseM3U8Playlist = async (
         // A rendition without a URI is carried in the video itself; fetching
         // another one would replace it with the wrong language.
         if (rendition && tagAttribute(rendition, 'URI')) {
-          const audioUrl = resolveUrl(tagAttribute(rendition, 'URI')!, url);
+          const audioUrl = resolveUrl(tagAttribute(rendition, 'URI')!, baseUrl);
           console.log('Found separate audio rendition:', audioUrl);
           // Any audio problem falls back to the video alone, as before.
           try {
             const audio = await parseM3U8Playlist(audioUrl, headers, signal);
+            if (option && !audio.segments.length) throw new Error('Empty HLS audio playlist');
             if (audio.segments.length > 0) {
               video.audio = audio;
             }
           } catch (error) {
+            if (option) throw error;
             console.warn('Audio rendition unavailable, video only:', error);
           }
         }
@@ -251,6 +313,7 @@ const parseM3U8Playlist = async (
       }
     }
 
+    if (option?.variantLink) throw new Error('Selected HLS variant is unavailable');
     // Parse regular playlist with segments
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
@@ -260,45 +323,51 @@ const parseM3U8Playlist = async (
       } else if (line === '#EXT-X-DISCONTINUITY') {
         discontinuity = true;
       } else if (line.startsWith('#EXT-X-KEY:')) {
-        // Segments are joined as raw bytes, so encrypted or byte range
-        // playlists would save a file that cannot be played.
-        const method = line.match(/METHOD=([^,\s]+)/)?.[1];
-        if (method && method !== 'NONE') {
+        const method = tagAttribute(line, 'METHOD');
+        const keyFormat = tagAttribute(line, 'KEYFORMAT');
+        if (!method || method === 'NONE') {
+          currentKey = undefined;
+        } else if (
+          method === 'AES-128' &&
+          (!keyFormat || keyFormat === 'identity')
+        ) {
+          const uri = tagAttribute(line, 'URI');
+          if (!uri) throw new Error('Missing HLS encryption key URL');
+          const resolvedUri = uri.startsWith('data:')
+            ? (parseDataKeyBase64(uri), uri)
+            : resolveUrl(uri, baseUrl);
+          const iv = tagAttribute(line, 'IV');
+          if (iv !== undefined && !/^0x[0-9a-fA-F]{1,32}$/.test(iv)) {
+            throw new Error('Invalid HLS encryption IV');
+          }
+          currentKey = {uri: resolvedUri, iv};
+        } else {
           throw new Error(`Encrypted HLS (${method}) cannot be downloaded`);
         }
-      } else if (line.startsWith('#EXT-X-BYTERANGE')) {
-        throw new Error('HLS byte range playlists cannot be downloaded');
-      } else if (line.includes('#EXT-X-MAP:')) {
-        const uriMatch = line.match(/URI=["']?([^"']+)["']?/);
-        if (uriMatch && uriMatch[1]) {
-          initSegmentUrl = resolveUrl(uriMatch[1], url);
-        }
-      } else if (line.includes('#EXTINF:')) {
-        const durationMatch = line.match(/#EXTINF:([\d.]+)/);
-        const duration = durationMatch ? parseFloat(durationMatch[1]) : 0;
-
-        // Scan subsequent lines for the segment URL
-        let segmentUrl = '';
-        for (let j = i + 1; j < lines.length; j++) {
-          const candidate = lines[j];
-          if (candidate && !candidate.startsWith('#')) {
-            segmentUrl = candidate;
-            break;
-          }
-        }
-
-        if (segmentUrl) {
-          const resolvedSegmentUrl = resolveUrl(segmentUrl, url);
-          segments.push({
-            duration,
-            url: resolvedSegmentUrl,
-            index: segmentIndex++,
-            discontinuity,
-            initSegmentUrl,
-          });
-          totalDuration += duration;
-          discontinuity = false;
-        }
+      } else if (line.startsWith('#EXT-X-BYTERANGE:')) {
+        rangeTag = line.slice('#EXT-X-BYTERANGE:'.length);
+      } else if (line.startsWith('#EXT-X-MAP:')) {
+        const uri = tagAttribute(line, 'URI');
+        if (!uri) throw new Error('Missing HLS initialization URL');
+        initSegmentUrl = resolveUrl(uri, baseUrl);
+        const range = tagAttribute(line, 'BYTERANGE');
+        initRange = range ? parseRange(range, 0) : undefined;
+      } else if (line.startsWith('#EXTINF:')) {
+        duration = parseFloat(line.slice('#EXTINF:'.length)) || 0;
+      } else if (duration !== undefined && line && !line.startsWith('#')) {
+        const segmentUrl = resolveUrl(line, baseUrl);
+        const previous = segments[segments.length - 1];
+        const implicitStart = previous?.url === segmentUrl && previous.range
+          ? previous.range.end + 1 : undefined;
+        const range = rangeTag === undefined ? undefined : parseRange(rangeTag, implicitStart);
+        segments.push({
+          duration, url: segmentUrl, index: segments.length,
+          discontinuity, initSegmentUrl, initRange, range, key: currentKey,
+        });
+        totalDuration += duration;
+        duration = undefined;
+        rangeTag = undefined;
+        discontinuity = false;
       }
     }
 
@@ -324,10 +393,12 @@ const downloadSegment = async (
   segmentUrl: string,
   outputPath: string,
   headers: Record<string, string> = {},
+  range?: ByteRange,
 ): Promise<void> => {
   assertRunning(downloadId);
 
   const reqHeaders = normalizeHeaders(headers);
+  if (range) reqHeaders.Range = 'bytes=' + range.start + '-' + range.end;
   if (canFetchNatively) {
     const {statusCode} = await nativeFetcher!.fetchToFile!(
       downloadId,
@@ -338,6 +409,7 @@ const downloadSegment = async (
     if (statusCode < 200 || statusCode >= 300) {
       throw new SegmentHttpError(statusCode);
     }
+    if (range && statusCode !== 206) throw new Error('Server ignored HLS byte range');
     return;
   }
 
@@ -364,35 +436,62 @@ const downloadSegment = async (
     }
     throw new SegmentHttpError(result.statusCode);
   }
+  if (range && result.statusCode !== 206) throw new Error('Server ignored HLS byte range');
 };
+
+const initKey = (segment: SegmentInfo) =>
+  JSON.stringify([segment.initSegmentUrl, segment.initRange]);
+
+const encryptionKeyId = (key?: HlsKey) =>
+  key ? JSON.stringify([key.uri, key.iv]) : '';
 
 type DownloadTrack = {
   name: string;
   data: M3U8Data;
   paths: string[];
   initPaths: Map<string, string>;
+  keyPaths: Map<string, string>;
 };
 
 // Feed the downloaded segments to the HLS demuxer, preserving their durations,
-// initialization changes and timestamp discontinuities. Raw concatenation loses
-// this information and does not create an MP4 duration or seek index.
+// initialization changes, AES-128 keys and timestamp discontinuities. Raw
+// concatenation loses this information and does not create an MP4 duration or
+// seek index.
 const writeLocalPlaylist = async (track: DownloadTrack, tempDir: string) => {
+  const maxDuration = track.data.segments.reduce(
+    (max, segment) => Math.max(max, segment.duration),
+    0,
+  );
   const lines = [
     '#EXTM3U',
     '#EXT-X-VERSION:7',
     '#EXT-X-PLAYLIST-TYPE:VOD',
-    `#EXT-X-TARGETDURATION:${Math.ceil(track.data.segments.reduce((max, segment) => Math.max(max, segment.duration), 0))}`,
-    '#EXT-X-MEDIA-SEQUENCE:0',
+    `#EXT-X-TARGETDURATION:${Math.max(1, Math.ceil(maxDuration))}`,
+    `#EXT-X-MEDIA-SEQUENCE:${track.data.mediaSequence || 0}`,
   ];
   let previousInit: string | undefined;
+  let previousKey = '';
   for (const segment of track.data.segments) {
     if (segment.discontinuity) lines.push('#EXT-X-DISCONTINUITY');
-    if (segment.initSegmentUrl && segment.initSegmentUrl !== previousInit) {
-      const initPath = track.initPaths.get(segment.initSegmentUrl)!;
+    const nextKey = encryptionKeyId(segment.key);
+    if (nextKey !== previousKey) {
+      if (segment.key) {
+        const keyPath = track.keyPaths.get(segment.key.uri)!;
+        const keyFile = keyPath.substring(keyPath.lastIndexOf('/') + 1);
+        lines.push(
+          `#EXT-X-KEY:METHOD=AES-128,URI="${keyFile}"${segment.key.iv ? `,IV=${segment.key.iv}` : ''}`,
+        );
+      } else {
+        lines.push('#EXT-X-KEY:METHOD=NONE');
+      }
+      previousKey = nextKey;
+    }
+    if (segment.initSegmentUrl && initKey(segment) !== previousInit) {
+      const initPath = track.initPaths.get(initKey(segment))!;
       lines.push(
         `#EXT-X-MAP:URI="${initPath.substring(initPath.lastIndexOf('/') + 1)}"`,
       );
-      previousInit = segment.initSegmentUrl;
+      previousInit = initKey(segment);
     }
     lines.push(`#EXTINF:${segment.duration},`);
     const segmentPath = track.paths[segment.index];
@@ -406,6 +505,7 @@ const writeLocalPlaylist = async (track: DownloadTrack, tempDir: string) => {
 
 export const hlsDownloader2 = async ({
   videoUrl,
+  option,
   downloadId,
   path,
   title,
@@ -419,6 +519,7 @@ export const hlsDownloader2 = async ({
   connections = 4,
 }: {
   videoUrl: string;
+  option?: DownloadOption;
   downloadId: string;
   path: string;
   title: string;
@@ -453,7 +554,16 @@ export const hlsDownloader2 = async ({
     console.log('Parsing M3U8 playlist...');
     const controller = new AbortController();
     playlistRequests.set(downloadId, controller);
-    const m3u8Data = await parseM3U8Playlist(videoUrl, headers, controller.signal);
+    const m3u8Data = option?.tracks
+      ? fromProviderTrack(option.tracks.video)
+      : await parseM3U8Playlist(videoUrl, headers, controller.signal, option);
+    if (option?.tracks?.audio) {
+      m3u8Data.audio = fromProviderTrack(option.tracks.audio);
+    } else if (option?.audioLink) {
+      assertRunning(downloadId);
+      m3u8Data.audio = await parseM3U8Playlist(option.audioLink, headers, controller.signal);
+      if (!m3u8Data.audio.segments.length) throw new Error('Empty HLS audio playlist');
+    }
     playlistRequests.delete(downloadId);
     assertRunning(downloadId);
 
@@ -473,10 +583,10 @@ export const hlsDownloader2 = async ({
     if (!resumable) liveDownloads.add(downloadId);
     onResumable?.(resumable);
 
-    // Download each track separately, retaining initialization changes for
-    // the local HLS playlists used by the finalizer.
+    // Download each track separately, retaining initialization changes and keys
+    // for the local HLS playlists used by the finalizer.
     const tracks: DownloadTrack[] = [
-      {name: 'video', data: m3u8Data, paths: [], initPaths: new Map()},
+      {name: 'video', data: m3u8Data, paths: [], initPaths: new Map(), keyPaths: new Map()},
     ];
     if (audioData) {
       tracks.push({
@@ -484,22 +594,37 @@ export const hlsDownloader2 = async ({
         data: audioData,
         paths: [],
         initPaths: new Map(),
+        keyPaths: new Map(),
       });
     }
-    const jobs: {url: string; path: string}[] = [];
+    const jobs: {url: string; path: string; range?: ByteRange; expectedSize?: number}[] = [];
+    const inlineKeys: {path: string; base64: string}[] = [];
     for (const track of tracks) {
       for (const segment of track.data.segments) {
+        if (segment.key && !track.keyPaths.has(segment.key.uri)) {
+          const keyPath = `${tempDir}/${track.name}_key_${track.keyPaths.size}.key`;
+          track.keyPaths.set(segment.key.uri, keyPath);
+          if (segment.key.uri.startsWith('data:')) {
+            inlineKeys.push({path: keyPath, base64: parseDataKeyBase64(segment.key.uri)});
+          } else {
+            jobs.push({
+              url: segment.key.uri,
+              path: keyPath,
+              expectedSize: AES_128_KEY_BYTES,
+            });
+          }
+        }
         if (
           segment.initSegmentUrl &&
-          !track.initPaths.has(segment.initSegmentUrl)
+          !track.initPaths.has(initKey(segment))
         ) {
           const initPath = `${tempDir}/${track.name}_init_${track.initPaths.size}.mp4`;
-          track.initPaths.set(segment.initSegmentUrl, initPath);
-          jobs.push({url: segment.initSegmentUrl, path: initPath});
+          track.initPaths.set(initKey(segment), initPath);
+          jobs.push({url: segment.initSegmentUrl, path: initPath, range: segment.initRange});
         }
         const segmentPath = `${tempDir}/${track.name}_${segment.index}.ts`;
         track.paths.push(segmentPath);
-        jobs.push({url: segment.url, path: segmentPath});
+        jobs.push({url: segment.url, path: segmentPath, range: segment.range});
       }
     }
 
@@ -518,6 +643,9 @@ export const hlsDownloader2 = async ({
       await RNFS.mkdir(tempDir);
     }
     await writeCheckpoint(checkpointPath, checkpoint);
+    for (const inlineKey of inlineKeys) {
+      await RNFS.writeFile(inlineKey.path, inlineKey.base64, 'base64');
+    }
     assertRunning(downloadId);
     const muxedPath = `${tempDir}/finalized.mp4`;
     const finalized = Boolean(checkpoint.finalizedSize && await fileSize(muxedPath) === checkpoint.finalizedSize);
@@ -528,7 +656,10 @@ export const hlsDownloader2 = async ({
     } catch { /* Missing/cleared cache is safely downloaded again. */ }
     const pendingJobs: typeof jobs = [];
     for (const job of jobs) {
-      if (finalized || (existing.get(job.path) || 0) > 0) completedJobs++;
+      const existingSize = existing.get(job.path) || 0;
+      const expected = job.expectedSize ?? (job.range ? job.range.end - job.range.start + 1 : undefined);
+      const validExisting = expected !== undefined ? existingSize === expected : existingSize > 0;
+      if (finalized || validExisting) completedJobs++;
       else pendingJobs.push(job);
     }
     onProgress?.(completedJobs, jobs.length);
@@ -541,15 +672,18 @@ export const hlsDownloader2 = async ({
     let failed = false;
     let firstError: unknown;
 
-    const downloadWithRetry = async (url: string, segmentPath: string) => {
+    const downloadWithRetry = async ({url, path: segmentPath, range, expectedSize}: typeof jobs[number]) => {
       for (let attempt = 1; ; attempt++) {
         try {
           assertRunning(downloadId);
           if (failed) throw firstError;
           const partial = `${segmentPath}.part`;
-          await downloadSegment(downloadId, url, partial, headers);
+          await downloadSegment(downloadId, url, partial, headers, range);
           assertRunning(downloadId);
-          if (await fileSize(partial) <= 0) throw new Error('Downloaded HLS segment is empty');
+          const size = await fileSize(partial);
+          if (expectedSize !== undefined && size !== expectedSize) throw new Error('Invalid HLS encryption key');
+          if (range && size !== range.end - range.start + 1) throw new Error('Incomplete HLS byte range');
+          if (size <= 0) throw new Error('Downloaded HLS segment is empty');
           // A final segment name is the durable completion marker. Interrupted
           // .part files are never reused, including after a process restart.
           await RNFS.moveFile(partial, segmentPath);
@@ -585,7 +719,7 @@ export const hlsDownloader2 = async ({
           return;
         }
         try {
-          await downloadWithRetry(job.url, job.path);
+          await downloadWithRetry(job);
         } catch (error) {
           if (!failed) firstError = error;
           failed = true;
@@ -631,7 +765,7 @@ export const hlsDownloader2 = async ({
     if (!finalized) try {
       await finalize(audioPlaylist);
     } catch (error) {
-      if (!audioPlaylist || cancelledDownloads.has(downloadId)) {
+      if (option || !audioPlaylist || cancelledDownloads.has(downloadId)) {
         throw error;
       }
       // Keep the video rather than failing the whole download.
@@ -651,6 +785,7 @@ export const hlsDownloader2 = async ({
       ...tracks.flatMap(track => [
         ...track.paths,
         ...Array.from(track.initPaths.values()),
+        ...Array.from(track.keyPaths.values()),
       ]),
       videoPlaylist,
       ...(audioPlaylist ? [audioPlaylist] : []),

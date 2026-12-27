@@ -473,6 +473,17 @@ describe('expired download links', () => {
 });
 
 describe('download link refresh helpers', () => {
+  it('refreshes a selected option by stable ID and rejects missing audio', () => {
+    const selected = {id: '720-es', quality: '720p', audio: 'Spanish', audioLink: 'https://cdn/old'};
+    const record: any = {server: 'CDN', sourceType: 'hls', downloadOption: selected};
+    const stream = {server: 'CDN', type: 'm3u8', link: 'https://cdn/master',
+      downloadOptions: [{...selected, audioLink: 'https://cdn/new'}]};
+    expect(pickRefreshedStream([stream], record)?.downloadOption?.audioLink).toBe('https://cdn/new');
+    expect(pickRefreshedStream([{...stream, downloadOptions: []}], record)).toBeUndefined();
+    expect(pickRefreshedStream([{...stream, downloadOptions: [{...selected, audio: 'German'}]}], record))
+      .toBeUndefined();
+  });
+
   it('does not guess a known quality for an older record without saved quality', () => {
     const record: any = {server: 'HubCloud', sourceType: 'http', videoType: 'mkv', url: 'old'};
     expect(pickRefreshedStream([

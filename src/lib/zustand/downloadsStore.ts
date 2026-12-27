@@ -1,3 +1,4 @@
+import type {DownloadOption} from '../providers/types';
 import {AppState} from 'react-native';
 import {create} from 'zustand';
 import {
@@ -64,6 +65,7 @@ export interface DownloadItem {
   subtitles?: DownloadSubtitle[];
   server?: string;
   quality?: string;
+  downloadOption?: DownloadOption;
   isSubtitle?: boolean;
   videoType?: string | null;
   sourceType: DownloadSourceType;
@@ -112,6 +114,7 @@ export type DownloadMediaInput = Pick<
   | 'provider'
   | 'server'
   | 'quality'
+  | 'downloadOption'
   | 'isSubtitle'
   | 'infoUrl'
   | 'sourceLink'
@@ -494,6 +497,7 @@ export const useDownloadsStore = create<DownloadState>()(
               canPause: false,
               canResume: false,
               headers: undefined,
+              downloadOption: undefined,
             }),
           };
         });

@@ -2,14 +2,14 @@ import {formatDownloadBytes} from '../lib/downloadFormatting';
 import React, {useEffect, useState} from 'react';
 import {Text, TouchableOpacity, View} from 'react-native';
 import {BottomSheetScrollView} from '@gorhom/bottom-sheet';
-import type {Stream} from '../lib/providers/types';
+import type {DownloadStream} from '../lib/downloadOptions';
 import {multipartMinimum, probeDownload, type RangeInfo} from '../lib/downloadRangeProbe';
 import {getDownloadLocationDisplayValue} from '../lib/downloadLocation';
 import {settingsStorage} from '../lib/storage';
 import {useM3Colors} from '../theme/M3PaletteContext';
 
 export default function DownloadPreview({stream, confirm, back}: {
-  stream: Stream; confirm: (connections: number) => void; back: () => void;
+  stream: DownloadStream; confirm: (connections: number) => void; back: () => void;
 }) {
   const colors = useM3Colors();
   const [info, setInfo] = useState<RangeInfo | null>(null);
@@ -28,6 +28,7 @@ export default function DownloadPreview({stream, confirm, back}: {
   const rows = [
     ['Server', stream.server || 'Unknown'],
     ...(stream.quality ? [['Quality', stream.quality]] : []),
+    ...(stream.downloadOption?.audio ? [['Audio', stream.downloadOption.audio]] : []),
     ['File size', info?.size ? formatDownloadBytes(info.size) : direct && !info ? 'Checking…' : 'Unknown'],
     ['Resume support', direct && !info ? 'Checking…' : info?.ranges === undefined ? 'Unknown' : info.ranges ? 'Byte ranges supported' : 'Unavailable'],
     ['Save to', getDownloadLocationDisplayValue(settingsStorage.getDownloadLocationConfig())],

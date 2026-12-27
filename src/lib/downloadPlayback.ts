@@ -49,7 +49,7 @@ export const getDownloadPlayerParams = (
     poster: {poster: item.poster, background: item.background},
     providerValue: item.provider,
     infoUrl: item.infoUrl,
-    initialStream: {
+    initialStream: item.downloadOption?.tracks || item.downloadOption?.audioLink ? undefined : {
       server: item.server ? `${item.server} (Downloading)` : 'Downloading',
       link: item.url,
       // HLS downloads store their mp4 output type.

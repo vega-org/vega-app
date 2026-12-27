@@ -2,6 +2,7 @@ import {openExternalApp as launchDownloadApp, usesExternalApp} from '../lib/exte
 import React, { useEffect, useState } from 'react';
 import {Platform, View, TouchableOpacity, Pressable, UIManager, findNodeHandle} from 'react-native';
 import {Toast} from '../platform/feedback';
+import {downloadOptions, selectDownload, type DownloadStream} from '../lib/downloadOptions';
 import {isTorrentStream} from '../lib/torrentStream';
 import {ensureTorrentEnabled} from '../lib/zustand/torrentConsentStore';
 import { ifExists } from '../lib/file/ifExists';
@@ -127,37 +128,7 @@ const DownloadProgress = ({
   );
 };
 
-type PendingDownload = {
-  downloadConnections?: number;
-  downloadId: string;
-  title: string;
-  showName?: string;
-  episodeName?: string;
-  seasonTitle?: string;
-  episodeIndex?: number;
-  mediaType: 'movie' | 'series';
-  isAnime?: boolean;
-  imdbId?: string;
-  tmdbId?: number | string;
-  seasonNumber?: number;
-  episodeNumber?: number;
-  poster?: string;
-  background?: string;
-  synopsis?: string;
-  provider?: string;
-  server?: string;
-  quality?: string;
-  isSubtitle?: boolean;
-  infoUrl?: string;
-  sourceLink?: string;
-  url: string;
-  fileName: string;
-  fileType: string;
-  headers?: Record<string, string>;
-  subtitles?: Array<{ url: string; language: string; format?: string }>;
-  skip?: SkipInterval[];
-  deleteDownload: () => void;
-};
+type PendingDownload = Parameters<typeof downloadManager>[0];
 
 const DownloadComponent = ({
   link,
@@ -467,7 +438,7 @@ const DownloadComponent = ({
     );
   };
 
-  const downloadSingleVideoStream = async (server: Stream, downloadConnections?: number): Promise<boolean> => {
+  const downloadSingleVideoStream = async (server: DownloadStream, downloadConnections?: number): Promise<boolean> => {
     if (isTorrentStream(server) && !settingsStorage.isTorrentEnabled()) {
       const allowed = await ensureTorrentEnabled('download');
       if (!allowed) return false;
@@ -504,6 +475,7 @@ const DownloadComponent = ({
       provider: providerValue || provider.value,
       server: server.server,
       quality: server.quality,
+      downloadOption: server.downloadOption,
       infoUrl,
       sourceLink: link,
       url: server.link,
@@ -521,7 +493,7 @@ const DownloadComponent = ({
     return true;
   };
 
-  const downloadQuickStream = async (server: Stream, connections?: number) => {
+  const downloadQuickStream = async (server: DownloadStream, connections?: number) => {
     const started = await downloadSingleVideoStream(server, connections);
     if (!started) return;
 
@@ -557,11 +529,12 @@ const DownloadComponent = ({
   };
 
   const selectQuickStream = async (server: Stream) => {
-    if (Platform.OS === 'ios' && !isTV) {
+    const options = downloadOptions(server);
+    if (options.length > 1 || (Platform.OS === 'ios' && !isTV)) {
       setQuickPreview(server);
       setDownloadModal(true);
     } else {
-      await downloadQuickStream(server);
+      await downloadQuickStream(options.length ? selectDownload(server, options[0]) : server);
     }
   };
 
@@ -815,10 +788,11 @@ const DownloadComponent = ({
         isSubDownloaded={isSubDownloaded}
         onDeleteSub={deleteSubtitleDownload}
         subtitleSearchQuery={imdbId || showName || title}
-        onPressVideo={(server: Stream, connections?: number) => {
+        onPressVideo={(server: DownloadStream, connections?: number) => {
           const isQuick =
             quickPreview !== null &&
             (server === quickPreview ||
+              (server.downloadOption && quickPreview.downloadOptions?.includes(server.downloadOption)) ||
               (server.link === quickPreview.link &&
                 server.server === quickPreview.server));
           const action = isQuick

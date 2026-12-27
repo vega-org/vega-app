@@ -12,7 +12,7 @@ import useDownloadsStore, {
   DownloadSourceType,
 } from './zustand/downloadsStore';
 
-import type {SkipInterval} from './providers/types';
+import type {DownloadOption, SkipInterval} from './providers/types';
 
 const getSourceType = (url: string, fileType: string): DownloadSourceType => {
   if (fileType === 'torrent' || isTorrentUrl(url)) {
@@ -44,6 +44,7 @@ export const downloadManager = async ({
   provider,
   server,
   quality,
+  downloadOption,
   isSubtitle,
   infoUrl,
   sourceLink,
@@ -73,6 +74,7 @@ export const downloadManager = async ({
   provider?: string;
   server?: string;
   quality?: string;
+  downloadOption?: DownloadOption;
   isSubtitle?: boolean;
   infoUrl?: string;
   sourceLink?: string;
@@ -84,6 +86,9 @@ export const downloadManager = async ({
   skip?: SkipInterval[];
   deleteDownload: () => void;
 }): Promise<void> => {
+  if (/^(dash|mpd)$/i.test(fileType) || (fileType !== 'm3u8' && /\.mpd(?:[?#]|$)/i.test(url))) {
+    throw new Error('This DASH stream needs a downloadable file or resolved tracks.');
+  }
   const store = useDownloadsStore.getState();
   if (store.downloads[downloadId]?.status === 'completed') {
     return;
@@ -124,6 +129,7 @@ export const downloadManager = async ({
     provider,
     server,
     quality,
+    downloadOption,
     isSubtitle,
     infoUrl,
     sourceLink,
