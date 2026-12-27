@@ -62,6 +62,12 @@ export default function PlayerSettings({navigation}: Props) {
   const [torrentSeedingEnabled, setTorrentSeedingEnabled] = useState<boolean>(() =>
     settingsStorage.isTorrentSeedingEnabled(),
   );
+  const [torrentRouteViaWarp, setTorrentRouteViaWarp] = useState<boolean>(() =>
+    settingsStorage.isTorrentRouteViaWarp(),
+  );
+  const [torrentWarpKillSwitch, setTorrentWarpKillSwitch] = useState<boolean>(() =>
+    settingsStorage.isTorrentWarpKillSwitchEnabled(),
+  );
   useFocusEffect(useCallback(() => {
     setAmbientVideo(settingsStorage.isAmbientVideoEnabled());
     setAmbientIntensity(Math.round(settingsStorage.getAmbientIntensity() * 100));
@@ -69,6 +75,8 @@ export default function PlayerSettings({navigation}: Props) {
     setAmbientResponseMs(settingsStorage.getAmbientResponseMs());
     setTorrentEnabled(settingsStorage.isTorrentEnabled());
     setTorrentSeedingEnabled(settingsStorage.isTorrentSeedingEnabled());
+    setTorrentRouteViaWarp(settingsStorage.isTorrentRouteViaWarp());
+    setTorrentWarpKillSwitch(settingsStorage.isTorrentWarpKillSwitchEnabled());
   }, []));
 
   const [autoPlayNextEpisode, setAutoPlayNextEpisode] = useState<boolean>(() =>
@@ -412,10 +420,38 @@ export default function PlayerSettings({navigation}: Props) {
                     : 'Download only about 1 minute ahead of playback'
                 }
                 value={torrentFullDownload}
-                divider={false}
                 onValueChange={next => {
                   settingsStorage.setTorrentFullDownload(next);
                   setTorrentFullDownload(next);
+                }}
+              />
+              <SettingsSwitchRow
+                title="Route torrents via WARP"
+                description="Send P2P torrent peers, trackers, and DHT through WARP when WARP is active (no port forwarding)"
+                value={torrentRouteViaWarp}
+                onValueChange={next => {
+                  if (!next && torrentWarpKillSwitch) {
+                    settingsStorage.setTorrentWarpKillSwitchEnabled(false);
+                    setTorrentWarpKillSwitch(false);
+                  }
+                  settingsStorage.setTorrentRouteViaWarp(next);
+                  setTorrentRouteViaWarp(next);
+                  torrentManager.syncConfig().catch(() => {});
+                }}
+              />
+              <SettingsSwitchRow
+                title="Torrent WARP kill switch"
+                description="Block or pause P2P torrents whenever Cloudflare WARP is disconnected"
+                value={torrentWarpKillSwitch}
+                divider={false}
+                onValueChange={next => {
+                  if (next && !torrentRouteViaWarp) {
+                    settingsStorage.setTorrentRouteViaWarp(true);
+                    setTorrentRouteViaWarp(true);
+                  }
+                  settingsStorage.setTorrentWarpKillSwitchEnabled(next);
+                  setTorrentWarpKillSwitch(next);
+                  torrentManager.syncConfig().catch(() => {});
                 }}
               />
             </SettingsSection>
