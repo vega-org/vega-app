@@ -1,4 +1,4 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {CollectionPanel, PanelButton} from '../../components/CollectionPanel';
 import {DownloadedMediaGroup} from '../../lib/downloadLibrary';
@@ -44,25 +44,31 @@ export default function StorageManager({
 }) {
   const c = useM3Colors();
   const [watched, setWatched] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const deleting = useRef(false);
+  const [diskRefresh, setDiskRefresh] = useState(0);
   const [freeDiskBytes, setFreeDiskBytes] = useState<number | null>(null);
 
   useEffect(() => {
     let mounted = true;
+    const updateFreeSpace = (bytes: number | null) => {
+      if (mounted) {
+        setFreeDiskBytes(bytes);
+      }
+    };
     try {
       const FileSystem = require('expo-file-system/legacy');
       FileSystem?.getFreeDiskStorageAsync?.()
         .then((bytes: number) => {
-          if (mounted && Number.isFinite(bytes) && bytes >= 0) {
-            setFreeDiskBytes(bytes);
-          }
+          updateFreeSpace(Number.isFinite(bytes) && bytes >= 0 ? bytes : null);
         })
-        .catch(() => {});
-    } catch {}
+        .catch(() => updateFreeSpace(null));
+    } catch {
+      updateFreeSpace(null);
+    }
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [diskRefresh]);
 
   const palette = useMemo(
     () => [c.primary, ...EXTRA_SEGMENT_COLORS],
@@ -130,7 +136,7 @@ export default function StorageManager({
   }, [rows, palette.length]);
 
   const remove = (row: (typeof rows)[number]) => {
-    if (busy) return;
+    if (deleting.current) return;
     showAppDialog({
       title: 'Remove downloads?',
       message:
@@ -139,28 +145,27 @@ export default function StorageManager({
         (watched ? ' watched' : '') +
         (row.items.length === 1 ? ' video from ' : ' videos from ') +
         row.title +
-        ' and their downloaded subtitles? This frees about ' +
-        size(row.bytes) +
-        '.',
+        ' and their downloaded subtitles?',
       actions: [
         {label: 'Cancel', variant: 'default'},
         {
           label: 'Delete',
           variant: 'destructive',
-          onPress: async () => {
-            setBusy(true);
-            try {
-              await deleteDownloadedMediaGroups([row]);
-            } catch {
-              showAppDialog({
-                title: 'Could not remove all downloads',
-                message:
-                  'Some downloaded files could not be deleted. Check storage permissions and try again.',
-                actions: [{label: 'OK'}],
+          onPress: () => {
+            if (deleting.current) return;
+            deleting.current = true;
+            return deleteDownloadedMediaGroups([row])
+              .catch(error => {
+                showAppDialog({
+                  title: 'Could not remove all downloads',
+                  message: error.message,
+                  actions: [{label: 'OK'}],
+                });
+              })
+              .finally(() => {
+                deleting.current = false;
+                setDiskRefresh(value => value + 1);
               });
-            } finally {
-              setBusy(false);
-            }
           },
         },
       ],

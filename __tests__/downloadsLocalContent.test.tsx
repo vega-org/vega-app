@@ -70,7 +70,10 @@ jest.mock(
   () => () => null,
 );
 jest.mock('../src/screens/downloads/utils/deleteDownloadGroups', () => ({
-  deleteDownloadedMediaGroups: jest.fn(),
+  deleteDownloadedMediaGroups: jest.fn(async () => undefined),
+}));
+jest.mock('expo-file-system/legacy', () => ({
+  getFreeDiskStorageAsync: jest.fn(),
 }));
 jest.mock('../src/lib/hooks/useDownloadsMaintenance', () => ({
   useDownloadsMaintenance: jest.fn(),
@@ -183,23 +186,41 @@ it('shows the empty state only without downloads or local content', async () => 
   expect(emptyStates()).toHaveLength(1);
 });
 
-it('limits watched-only storage cleanup to completed videos after confirmation',async()=>{
+it.each([false, true])('refreshes free space after confirmed watched-only cleanup (failed: %s)', async failed => {
   const useAppDialogStore=require('../src/lib/zustand/appDialogStore').default;
   const {deleteDownloadedMediaGroups}=require('../src/screens/downloads/utils/deleteDownloadGroups');
+  const {getFreeDiskStorageAsync} = require('expo-file-system/legacy');
+  getFreeDiskStorageAsync
+    .mockResolvedValueOnce(100 * 1048576)
+    .mockResolvedValueOnce(101 * 1048576);
+  if (failed) {
+    deleteDownloadedMediaGroups.mockRejectedValueOnce(new Error('Permission denied'));
+  }
   mockDownloads=['watched','unwatched'].map(id=>({
     id,title:'Show',showName:'Show',filePath:id,status:'completed',type:'series',downloadedBytes:1048576,
   }));
   await render();
-  const press=(label:string)=>act(()=>{
-    tree.root.findAllByType('TVFocusable' as any).find(x=>x.props.accessibilityLabel===label)!.props.onPress();
-  });
+  const press = (label: string) => {
+    tree.root.findAllByType('TVFocusable' as any)
+      .find(x => x.props.accessibilityLabel === label)!.props.onPress();
+  };
   try {
-    press('Storage manager');
-    press('Watched only');
-    press('Delete watched');
+    await act(async () => press('Storage manager'));
+    const freeSpace = (value: string) => tree.root.findAll(node => {
+      const children = node.props.children;
+      return Array.isArray(children) && children.join('') === value;
+    });
+    expect(freeSpace('100 MB free')).not.toHaveLength(0);
+    act(() => press('Watched only'));
+    act(() => press('Delete watched'));
     expect(deleteDownloadedMediaGroups).not.toHaveBeenCalled();
     const actions=useAppDialogStore.getState().dialog?.actions as {onPress?:()=>Promise<void>}[];
     await act(async()=>{await actions[1].onPress?.();});
     expect(deleteDownloadedMediaGroups).toHaveBeenCalledWith([expect.objectContaining({items:[mockDownloads[0]]})]);
+    expect(getFreeDiskStorageAsync).toHaveBeenCalledTimes(2);
+    expect(freeSpace('101 MB free')).not.toHaveLength(0);
+    if (failed) {
+      expect(useAppDialogStore.getState().dialog?.title).toBe('Could not remove all downloads');
+    }
   } finally {useAppDialogStore.getState().dismissDialog();}
 });
