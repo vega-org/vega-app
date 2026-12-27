@@ -1183,6 +1183,7 @@ const AnimatedVideoPlayer = (
                     !hideAllControlls && !disablePlayPause && !disableSeekButtons
                   }
                   disableGesture={disableGesture}
+                  horizontalSeek={!disableGesture && timeline.canSeek}
                   baseRate={rate}
                   setPlayback={setPlaybackRate}
                   clearControlTimeout={clearControlTimeout}

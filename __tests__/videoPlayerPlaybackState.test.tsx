@@ -265,6 +265,17 @@ describe('VideoPlayer playback state sync', () => {
     return {tree, video, gestures, load};
   };
 
+  it.each([false, true])('enables horizontal seek on seekable video when gestures are enabled (disabled: %s)', disableGesture => {
+    const {tree, gestures, load} = mountPlayer({disableGesture});
+    try {
+      expect(gestures().props.horizontalSeek).toBe(false);
+      load();
+      expect(gestures().props.horizontalSeek).toBe(!disableGesture);
+    } finally {
+      act(() => tree.unmount());
+    }
+  });
+
   it('keeps reporting hidden TV progress and restores the last sample on reveal', () => {
     (Platform as any).isTV = true;
     const onProgress = jest.fn();

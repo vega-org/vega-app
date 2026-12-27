@@ -370,7 +370,7 @@ export default function PlayerSettings({navigation}: Props) {
             />
             <SettingsSwitchRow
               title="Swipe gestures"
-              description="Adjust playback with gestures over the video"
+              description="Swipe horizontally to seek or vertically to adjust brightness and volume"
               value={enableSwipeGesture}
               onValueChange={next => {
                 settingsStorage.setSwipeGestureEnabled(next);
