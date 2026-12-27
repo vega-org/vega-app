@@ -1,3 +1,4 @@
+import StorageManager from './StorageManager';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -64,6 +65,7 @@ const Downloads = () => {
   useDownloadsMaintenance();
   const completed = useDownloadsStore(useShallow(selectCompletedDownloads));
   const currentDownloads = useDownloadsStore(useShallow(selectCurrentDownloads));
+  const [storageOpen, setStorageOpen] = useState(false);
   const groups = useMemo(() => groupCompletedDownloads(completed), [completed]);
   const localTitles = useLocalContentStore(state => state.titles);
   // Imported local content, as listed in Library. It opens the same Info page.
@@ -335,6 +337,16 @@ const Downloads = () => {
         : hasCards ? [firstCardRef] : [exploreButtonRef]}
       style={{flex: 1, backgroundColor: colors.background, paddingTop: isTV || (Platform.OS === 'ios' && !isSelectionMode) ? 0 : insets.top}}>
       <ThemeBackdrop />
+      {storageOpen && (
+        <StorageManager
+          groups={groups}
+          close={() => setStorageOpen(false)}
+          open={id => {
+            setStorageOpen(false);
+            handleCardPress(id);
+          }}
+        />
+      )}
       <FocusedStatusBar style={statusBarStyle} />
 
       {isSelectionMode ? (
@@ -416,6 +428,29 @@ const Downloads = () => {
                   </TVFocusable>
                 ) : null}
               </View>
+              {!!groups.length && (
+                <TVFocusable
+                  accessibilityRole="button"
+                  accessibilityLabel="Storage manager"
+                  onPress={() => setStorageOpen(true)}
+                  borderRadius={18}
+                  focusBorderColor={focusBorderColor}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: 14,
+                    marginBottom: 14,
+                    borderRadius: 18,
+                    backgroundColor: colors.surfaceContainerHigh,
+                  }}>
+                  <MaterialCommunityIcons name="harddisk" size={20} color={colors.primary} />
+                  <AppText role="labelLargeEmphasized" style={{color: colors.primary, flex: 1}}>
+                    Storage manager
+                  </AppText>
+                  <MaterialCommunityIcons name="chevron-right" size={20} color={colors.primary} />
+                </TVFocusable>
+              )}
               <CurrentDownloadsSection
                 primary={colors.primary}
                 firstActionRef={currentDownloadActionRef}

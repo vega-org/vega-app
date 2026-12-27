@@ -77,6 +77,7 @@ jest.mock('../src/lib/hooks/useDownloadsMaintenance', () => ({
 }));
 jest.mock('../src/lib/storage', () => ({
   settingsStorage: {isHapticFeedbackEnabled: () => false},
+  watchProgressStorage: {getProgress: (key:string) => key==='watched' ? {position:99,duration:100}:undefined},
 }));
 jest.mock('../src/lib/storage/StorageService', () => ({
   createZustandStorage: () => ({
@@ -180,4 +181,25 @@ it('shows the empty state only without downloads or local content', async () => 
 
   expect(cardTitles()).toEqual([]);
   expect(emptyStates()).toHaveLength(1);
+});
+
+it('limits watched-only storage cleanup to completed videos after confirmation',async()=>{
+  const useAppDialogStore=require('../src/lib/zustand/appDialogStore').default;
+  const {deleteDownloadedMediaGroups}=require('../src/screens/downloads/utils/deleteDownloadGroups');
+  mockDownloads=['watched','unwatched'].map(id=>({
+    id,title:'Show',showName:'Show',filePath:id,status:'completed',type:'series',downloadedBytes:1048576,
+  }));
+  await render();
+  const press=(label:string)=>act(()=>{
+    tree.root.findAllByType('TVFocusable' as any).find(x=>x.props.accessibilityLabel===label)!.props.onPress();
+  });
+  try {
+    press('Storage manager');
+    press('Watched only');
+    press('Delete watched');
+    expect(deleteDownloadedMediaGroups).not.toHaveBeenCalled();
+    const actions=useAppDialogStore.getState().dialog?.actions as {onPress?:()=>Promise<void>}[];
+    await act(async()=>{await actions[1].onPress?.();});
+    expect(deleteDownloadedMediaGroups).toHaveBeenCalledWith([expect.objectContaining({items:[mockDownloads[0]]})]);
+  } finally {useAppDialogStore.getState().dismissDialog();}
 });
