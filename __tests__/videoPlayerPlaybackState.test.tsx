@@ -162,7 +162,7 @@ jest.mock('../src/components/media-console/components/Error', () => {
 
 import {afterEach, beforeEach, describe, expect, it} from '@jest/globals';
 import React from 'react';
-import {Platform, View} from 'react-native';
+import {Platform, Text, View} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {VideoPlayer} from '../src/components/media-console/VideoPlayer';
 import {PlayPause} from '../src/components/media-console/components/PlayPause/PlayPause';
@@ -275,6 +275,32 @@ describe('VideoPlayer playback state sync', () => {
       load();
       expect(gestures().props.horizontalSeek).toBe(props.horizontalSeek);
       expect(gestures().props.disableGesture).toBe(props.disableGesture);
+    } finally {
+      act(() => tree.unmount());
+    }
+  });
+
+  it('previews and seeks to the same timestamp while controls are hidden', () => {
+    const {tree, video, gestures, load} = mountPlayer({
+      horizontalSeek: true,
+      showControls: false,
+    });
+    const seekTime = () => tree.root.findAllByType(Text)
+      .find(node => node.props.testID === 'swipe-seek-time')?.props.children;
+    try {
+      load(38);
+      act(() => gestures().props.onHorizontalSeek(24));
+      expect(seekTime()).toBe('01:02');
+      act(() => video().props.onProgress({currentTime: 45, playableDuration: 72}));
+      act(() => gestures().props.onHorizontalSeek(24, true));
+      expect(seekTime()).toBe('01:02');
+      expect(tree.root.findByType('MockBottomControls' as any).props.currentTime).toBe(62);
+
+      act(() => gestures().props.onHorizontalSeek(100));
+      expect(seekTime()).toBe('02:00');
+      act(() => gestures().props.onHorizontalSeek(null));
+      expect(seekTime()).toBeUndefined();
+      expect(tree.root.findByType('MockBottomControls' as any).props.currentTime).toBe(62);
     } finally {
       act(() => tree.unmount());
     }

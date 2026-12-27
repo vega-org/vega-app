@@ -49,6 +49,7 @@ type GesturesProps = {
   seekEnabled?: boolean;
   disableGesture: boolean;
   horizontalSeek?: boolean;
+  onHorizontalSeek?: (delta: number | null, commit?: boolean) => void;
   onGestureToast?: (message: string, duration: number) => void;
   baseRate?: number;
   setPlayback: (rate: number) => void;
@@ -340,7 +341,7 @@ const Gestures = ({
   showControls = false,
   seekButtonsEnabled = false,
   seekEnabled = true,
-  disableGesture, horizontalSeek, onGestureToast,
+  disableGesture, horizontalSeek, onHorizontalSeek, onGestureToast,
   baseRate = 1,
   setPlayback,
   clearControlTimeout,
@@ -394,20 +395,6 @@ const Gestures = ({
   const lastHorizontalDelta = useSharedValue(0);
   const is2xActiveShared = useSharedValue(false);
   const isPanActive = useSharedValue(false);
-
-  const previewSwipe = useCallback((delta: number) => {
-    onGestureToast?.(delta === 0 ? '' : (delta > 0 ? '+' : '') + delta + ' s', 0);
-  }, [onGestureToast]);
-
-  const finishSwipe = useCallback((delta: number) => {
-    if (Math.abs(delta) < 1) {
-      onGestureToast?.('', 0);
-      return;
-    }
-    if (delta > 0) forward(delta);
-    else rewind(-delta);
-    onGestureToast?.((delta > 0 ? '+' : '') + delta + ' s', 1000);
-  }, [forward, rewind, onGestureToast]);
 
   const start2x = useCallback(() => {
     if (disableGesture || showControls || isPanActive.value) return;
@@ -747,11 +734,11 @@ const Gestures = ({
             }
           }
           if (panAxis.value === 1) {
-            if (horizontalSeek) {
+            if (horizontalSeek && onHorizontalSeek) {
               const delta = Math.round(120 * event.translationX / (gestureWidth.value || SCREEN_WIDTH));
               if (delta !== lastHorizontalDelta.value) {
                 lastHorizontalDelta.value = delta;
-                runOnJS(previewSwipe)(delta);
+                runOnJS(onHorizontalSeek)(delta);
               }
             }
             return;
@@ -778,17 +765,20 @@ const Gestures = ({
             runOnJS(updateSystemVolume)(newVolume);
           }
         })
-        .onEnd(event => {
+        .onEnd((event, success) => {
           'worklet';
-          if (horizontalSeek && panAxis.value === 1 && isPanActive.value) {
+          if (success && horizontalSeek && onHorizontalSeek && panAxis.value === 1 && isPanActive.value) {
             lastHorizontalDelta.value = 0;
-            runOnJS(finishSwipe)(Math.round(120 * event.translationX / (gestureWidth.value || SCREEN_WIDTH)));
+            runOnJS(onHorizontalSeek)(
+              Math.round(120 * event.translationX / (gestureWidth.value || SCREEN_WIDTH)),
+              true,
+            );
           }
         })
         .onFinalize((_event, success) => {
           'worklet';
-          if (!success && lastHorizontalDelta.value !== 0) {
-            runOnJS(previewSwipe)(0);
+          if (!success && onHorizontalSeek && panAxis.value === 1) {
+            runOnJS(onHorizontalSeek)(null);
           }
           lastHorizontalDelta.value = 0;
           panAxis.value = 0;
@@ -801,7 +791,7 @@ const Gestures = ({
     [
       SCREEN_WIDTH,
       gestureWidth,
-      disableGesture, horizontalSeek, panAxis, lastHorizontalDelta, previewSwipe, finishSwipe,
+      disableGesture, horizontalSeek, onHorizontalSeek, panAxis, lastHorizontalDelta,
       is2xActiveShared,
       isPanActive,
       handleTouchDown,

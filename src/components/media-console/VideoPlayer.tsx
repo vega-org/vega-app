@@ -1,6 +1,6 @@
 import {useSeekThumbnail} from '../../lib/hooks/useSeekThumbnail';
 import {MIN_EXTRA_DIM_BRIGHTNESS} from '../../lib/playerBrightness';
-import {playbackTimeline, clampTimelineSeek, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
+import {playbackTimeline, clampTimelineSeek, liveTimeLabel, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
 import AmbientBackground from './components/AmbientBackground';
 import {getAmbientBars} from '../../lib/player/ambient';
 import {useControlVisibility} from './hooks/useControlVisibility';
@@ -13,7 +13,7 @@ import React, {
   useRef,
   useMemo,
 } from 'react';
-import {DeviceEventEmitter, NativeModules, Platform, View} from 'react-native';
+import {DeviceEventEmitter, NativeModules, Platform, StyleSheet, Text, View} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import {settingsStorage} from '../../lib/storage';
 import {useFocusEffect} from '@react-navigation/native';
@@ -39,7 +39,7 @@ import {
 } from './components';
 import {SeekControls} from './components/PlayPause/SeekButton';
 import {PlatformSupport} from './OSSupport';
-import {_onBack} from './utils';
+import {_onBack, formatTime} from './utils';
 import {_styles} from './styles';
 import type {VideoPlayerProps, WithRequiredProperty} from './types';
 import Gestures from './components/Gestures';
@@ -53,6 +53,43 @@ import Animated, {
 
 const volumeWidth = 150;
 const iconOffset = 0;
+
+const swipeSeekStyles = StyleSheet.create({
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pill: {
+    width: 168,
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 16,
+    backgroundColor: 'rgba(18, 18, 22, 0.9)',
+  },
+  time: {
+    color: '#fff',
+    textAlign: 'center',
+    fontSize: 20,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '600',
+  },
+  track: {
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+  },
+  fill: {
+    height: '100%',
+    borderRadius: 2,
+  },
+});
 
 const AnimatedVideoPlayer = (
   props: WithRequiredProperty<VideoPlayerProps, 'animations'>,
@@ -216,6 +253,9 @@ const AnimatedVideoPlayer = (
   const [seekSnapPosition, setSeekSnapPosition] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
+  const [swipeSeekTarget, setSwipeSeekTarget] = useState<number | null>(null);
+  const swipeSeekStart = useRef<number | null>(null);
+  const swipeSeekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState(false);
   const [duration, setDuration] = useState(0);
   const [timeline, setTimeline] = useState(() => playbackTimeline({}));
@@ -424,6 +464,7 @@ const AnimatedVideoPlayer = (
       const next = playbackTimeline(data as LiveTimelineEvent, data.duration);
       timelineRef.current = next;
       setTimeline(next);
+      setCurrentTime(clampTimelineSeek(data.currentTime, next) ?? 0);
       loadingRef.current = false;
       setLoading(false);
 
@@ -941,6 +982,40 @@ const AnimatedVideoPlayer = (
     [currentTime, rewindTime, seekVideo],
   );
 
+  const clearSwipeSeekTimer = useCallback(() => {
+    if (swipeSeekTimer.current !== null) {
+      clearTimeout(swipeSeekTimer.current);
+      swipeSeekTimer.current = null;
+    }
+  }, []);
+
+  const swipeSeekEnabled = horizontalSeek && timeline.canSeek && !hideAllControlls;
+
+  const handleHorizontalSeek = useCallback((delta: number | null, commit = false) => {
+    clearSwipeSeekTimer();
+    if (delta === null || (commit && delta === 0)) {
+      swipeSeekStart.current = null;
+      setSwipeSeekTarget(null);
+      return;
+    }
+
+    swipeSeekStart.current ??= hiddenProgress.current?.currentTime ?? currentTimeRef.current;
+    const target = clampTimelineSeek(swipeSeekStart.current + delta, timelineRef.current);
+    if (target === undefined) return;
+
+    setSwipeSeekTarget(target);
+    if (commit) {
+      swipeSeekStart.current = null;
+      hiddenProgress.current = null;
+      setCurrentTime(target);
+      seekVideo(target);
+      swipeSeekTimer.current = setTimeout(() => {
+        swipeSeekTimer.current = null;
+        setSwipeSeekTarget(null);
+      }, 900);
+    }
+  }, [clearSwipeSeekTimer, seekVideo]);
+
   // Memoize onBuffer callback
   const onBuffer = useCallback(
     (e: {isBuffering: boolean}) => {
@@ -965,6 +1040,12 @@ const AnimatedVideoPlayer = (
     }
     return String(source);
   }, [source]);
+
+  useEffect(() => {
+    swipeSeekStart.current = null;
+    setSwipeSeekTarget(null);
+    return clearSwipeSeekTimer;
+  }, [clearSwipeSeekTimer, sourceUri, swipeSeekEnabled]);
 
   // The end of a video pauses the player. When a new source replaces it
   // (next episode), follow the paused prop again so the new video plays.
@@ -1184,7 +1265,8 @@ const AnimatedVideoPlayer = (
                     !hideAllControlls && !disablePlayPause && !disableSeekButtons
                   }
                   disableGesture={disableGesture}
-                  horizontalSeek={horizontalSeek && timeline.canSeek}
+                  horizontalSeek={swipeSeekEnabled}
+                  onHorizontalSeek={handleHorizontalSeek}
                   baseRate={rate}
                   setPlayback={setPlaybackRate}
                   clearControlTimeout={clearControlTimeout}
@@ -1243,6 +1325,34 @@ const AnimatedVideoPlayer = (
             skipFeedbackRight={skipFeedbackRight}
           />
         ) : null}
+        {swipeSeekEnabled && swipeSeekTarget !== null && (
+          <View pointerEvents="none" style={swipeSeekStyles.overlay}>
+            <View style={swipeSeekStyles.pill}>
+              <Text testID="swipe-seek-time" style={swipeSeekStyles.time}>
+                {timeline.isLive
+                  ? liveTimeLabel(swipeSeekTarget, timeline)
+                  : formatTime({
+                      time: swipeSeekTarget,
+                      duration: timeline.duration,
+                      showDuration: false,
+                      showTimeRemaining: false,
+                      showHours: timeline.duration >= 3600,
+                    })}
+              </Text>
+              <View style={swipeSeekStyles.track}>
+                <View
+                  style={[
+                    swipeSeekStyles.fill,
+                    {
+                      width: `${(swipeSeekTarget / timeline.duration) * 100}%`,
+                      backgroundColor: seekColor || '#fff',
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          </View>
+        )}
       </View>
     </PlatformSupport>
   );
