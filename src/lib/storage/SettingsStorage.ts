@@ -648,6 +648,14 @@ export class SettingsStorage {
     mainStorage.setBool(SettingsKeys.ENABLE_SWIPE_GESTURE, enabled);
   }
 
+  isHorizontalSwipeSeekEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.ENABLE_HORIZONTAL_SWIPE_SEEK, false);
+  }
+
+  setHorizontalSwipeSeekEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.ENABLE_HORIZONTAL_SWIPE_SEEK, enabled);
+  }
+
   isVolumeBoostEnabled(): boolean {
     return mainStorage.getBool(SettingsKeys.ENABLE_VOLUME_BOOST, true);
   }

@@ -54,6 +54,7 @@ describe('settings defaults', () => {
   });
 
   it('keeps intentional default-off preferences disabled', () => {
+    expect(settingsStorage.isHorizontalSwipeSeekEnabled()).toBe(false);
     expect(settingsStorage.hideAdultProviders()).toBe(false);
     expect(settingsStorage.hideDownloadsTab()).toBe(false);
     expect(settingsStorage.showTabBarLabels()).toBe(false);
@@ -257,7 +258,7 @@ describe('settings defaults', () => {
     settingsStorage.setPlayerControlLayout(layout);
     expect(settingsStorage.getPlayerControlLayout()).toEqual(layout);
     mockStringValues.set(SettingsKeys.PLAYER_CONTROL_LAYOUT, '{broken');
-    expect(settingsStorage.getPlayerControlLayout().top).toEqual(['sleep', 'lock', 'cast', 'decoder']);
+    expect(settingsStorage.getPlayerControlLayout().top).toEqual(['lock', 'cast', 'settings']);
   });
 
   it('remembers a playback speed from the picker list', () => {

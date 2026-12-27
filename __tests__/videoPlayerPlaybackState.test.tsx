@@ -265,12 +265,16 @@ describe('VideoPlayer playback state sync', () => {
     return {tree, video, gestures, load};
   };
 
-  it.each([false, true])('enables horizontal seek on seekable video when gestures are enabled (disabled: %s)', disableGesture => {
-    const {tree, gestures, load} = mountPlayer({disableGesture});
+  it.each([
+    {disableGesture: false, horizontalSeek: false},
+    {disableGesture: true, horizontalSeek: true},
+  ])('allows horizontal seek to be configured separately (%j)', props => {
+    const {tree, gestures, load} = mountPlayer(props);
     try {
       expect(gestures().props.horizontalSeek).toBe(false);
       load();
-      expect(gestures().props.horizontalSeek).toBe(!disableGesture);
+      expect(gestures().props.horizontalSeek).toBe(props.horizontalSeek);
+      expect(gestures().props.disableGesture).toBe(props.disableGesture);
     } finally {
       act(() => tree.unmount());
     }

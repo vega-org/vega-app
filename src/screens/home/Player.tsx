@@ -1612,6 +1612,10 @@ const Player = ({route}: Props): React.JSX.Element => {
     () => settingsStorage.isSwipeGestureEnabled(),
     [],
   );
+  const enableHorizontalSwipeSeek = useMemo(
+    () => settingsStorage.isHorizontalSwipeSeekEnabled(),
+    [],
+  );
   const forwardBufferMB = useMemo(
     () => settingsStorage.getForwardBufferMB(),
     [],
@@ -3512,6 +3516,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const videoPlayerProps = useMemo(
     () => ({
       disableGesture: isPlayerLocked || !enableSwipeGesture,
+      horizontalSeek: !isPlayerLocked && enableHorizontalSwipeSeek,
       extraDimEnabled: playerUiOptions.extraDim,
       doubleTapTime: 200,
       disableSeekButtons: isPlayerLocked || hideSeekButtons,
@@ -3651,6 +3656,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       torrentStartMs,
       reloadStartMs,
       enableSwipeGesture,
+      enableHorizontalSwipeSeek,
       hideSeekButtons,
       videoPlayerShowControls,
       useSharedControlAnimations,

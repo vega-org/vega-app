@@ -132,7 +132,7 @@ const entries: SearchEntry[] = [
     'Ambient intensity', 'Ambient spread', 'Ambient responsiveness', 'External player',
     'Fallback to external player',
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
-    'Show remaining time', 'Swipe gestures', 'Extra dimming', 'Control outlines', 'Volume boost',
+    'Show remaining time', 'Swipe gestures', 'Swipe horizontally to seek', 'Extra dimming', 'Control outlines', 'Volume boost',
     'Enable P2P torrents', 'Allow torrent seeding', 'Download full torrent',
     'Route torrents via WARP', 'Torrent WARP kill switch',
     'Forward buffer', 'Back buffer', 'Faster playback on slow servers'].map(

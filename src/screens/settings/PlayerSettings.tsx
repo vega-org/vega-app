@@ -100,6 +100,9 @@ export default function PlayerSettings({navigation}: Props) {
   const [enableSwipeGesture, setEnableSwipeGesture] = useState<boolean>(() =>
     settingsStorage.isSwipeGestureEnabled(),
   );
+  const [horizontalSwipeSeek, setHorizontalSwipeSeek] = useState(() =>
+    settingsStorage.isHorizontalSwipeSeekEnabled(),
+  );
   const [enableVolumeBoost, setEnableVolumeBoost] = useState(() =>
     settingsStorage.isVolumeBoostEnabled(),
   );
@@ -370,13 +373,24 @@ export default function PlayerSettings({navigation}: Props) {
             />
             <SettingsSwitchRow
               title="Swipe gestures"
-              description="Swipe horizontally to seek or vertically to adjust brightness and volume"
+              description="Adjust brightness and volume with vertical swipes over the video"
               value={enableSwipeGesture}
               onValueChange={next => {
                 settingsStorage.setSwipeGestureEnabled(next);
                 setEnableSwipeGesture(next);
               }}
             />
+            {!isTV && (
+              <SettingsSwitchRow
+                title="Swipe horizontally to seek"
+                description="Swipe left or right over the video to rewind or fast-forward"
+                value={horizontalSwipeSeek}
+                onValueChange={next => {
+                  settingsStorage.setHorizontalSwipeSeekEnabled(next);
+                  setHorizontalSwipeSeek(next);
+                }}
+              />
+            )}
             {!isTV && (
               <SettingsSwitchRow
                 title="Extra dimming"

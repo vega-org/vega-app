@@ -115,6 +115,7 @@ const AnimatedVideoPlayer = (
     pan: {horizontal: horizontalPan, inverted: invertedPan} = {},
     testID,
     disableGesture = false,
+    horizontalSeek = false,
     hideAllControlls = false,
     onSeekSnap,
     skips,
@@ -1183,7 +1184,7 @@ const AnimatedVideoPlayer = (
                     !hideAllControlls && !disablePlayPause && !disableSeekButtons
                   }
                   disableGesture={disableGesture}
-                  horizontalSeek={!disableGesture && timeline.canSeek}
+                  horizontalSeek={horizontalSeek && timeline.canSeek}
                   baseRate={rate}
                   setPlayback={setPlaybackRate}
                   clearControlTimeout={clearControlTimeout}
