@@ -130,6 +130,35 @@ export function releaseSubtitle(entry: Release) {
   return `TV · ${number} · ${time}`;
 }
 
+function followKeys(show: FollowIdentity) {
+  const keys = [titleKey(show.title)];
+  if (show.altTitle) keys.push(titleKey(show.altTitle));
+  if (show.imdbId) keys.push('imdb:' + show.imdbId);
+  if (show.tmdbId) keys.push('tmdb:' + show.tmdbId);
+  if (show.anilistId) keys.push('anilist:' + show.anilistId);
+  if (show.malId) keys.push('mal:' + show.malId);
+  return keys;
+}
+
+// Narrow the candidates first. matchesFollow still decides ID priority and year conflicts.
+function indexFollows(following: FollowIdentity[]) {
+  const index = new Map<string, FollowIdentity[]>();
+  for (const show of following) {
+    for (const key of followKeys(show)) {
+      if (!key) continue;
+      const group = index.get(key);
+      if (group) group.push(show);
+      else index.set(key, [show]);
+    }
+  }
+  return (item: ExternalListItem) => {
+    if (!index.size || item.kind !== 'series') return false;
+    const keys = followKeys(item);
+    if (item.service === 'anilist') keys.push('anilist:' + item.remoteId);
+    return keys.some(key => index.get(key)?.some(show => matchesFollow(item, show)));
+  };
+}
+
 // Present followed releases first, then alternate scheduled premieres and catalog picks.
 export function calendarReleases(
   timed: Release[],
@@ -164,6 +193,7 @@ export function calendarReleases(
   });
   const remaining = listings.filter(entry => !covered.has(entry.key));
   const followed: Release[] = [];
+  const isFollowed = indexFollows(following);
   const other: Release[] = [];
   const seen = new Set<string>();
   for (
@@ -174,7 +204,7 @@ export function calendarReleases(
     for (const entry of [episodes[index], remaining[index]]) {
       if (!entry || seen.has(entry.key)) continue;
       seen.add(entry.key);
-      if (following.some(show => matchesFollow(entry.item, show)))
+      if (isFollowed(entry.item))
         followed.push(entry);
       else if (!followingOnly) other.push(entry);
     }

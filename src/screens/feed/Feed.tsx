@@ -4,7 +4,6 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
-  Animated,
   BackHandler,
   FlatList,
   Platform,
@@ -42,7 +41,7 @@ import FocusedStatusBar from '../../components/ui/FocusedStatusBar';
 import SearchDialog from '../../components/SearchDialog';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import AppText from '../../components/ui/Text';
-import {FeedTabs, useFeedPages} from '../../components/feed/FeedTabs';
+import {CalendarPage, FeedPager, FeedTabs, useFeedPages} from '../../components/feed/FeedTabs';
 import ReleaseCalendar from '../../components/feed/ReleaseCalendar';
 import {
   clearFeedHeroCache,
@@ -199,7 +198,7 @@ const Feed = () => {
   const heroOverlayMode = showHero && !isSearching;
   const [pageWidth, setPageWidth] = useState(screenWidth);
   const pages = useFeedPages(pageWidth, !isTV && !isSearching);
-  const {calendar, select, protectRow} = pages;
+  const {calendar, select, gesture} = pages;
 
   const wasCalendarOpenRef = useRef(false);
   useEffect(() => {
@@ -361,7 +360,7 @@ const Feed = () => {
       }
       return (
         <FeedCatalogRow
-          onRowTouch={protectRow}
+          pageGesture={gesture}
           catalog={item.catalog}
           enabled={item.index < INITIAL_ACTIVE_ROWS || activatedIds.has(item.catalog.id)}
           trackingRev={trackingRev}
@@ -378,7 +377,7 @@ const Feed = () => {
     },
     [
       activatedIds,
-      protectRow,
+      gesture,
       heroOverlayMode,
       openCatalog,
       openExtensions,
@@ -387,7 +386,9 @@ const Feed = () => {
       searchItemWidth,
       searchPadding,
       searchSpacing,
-      titleActions,
+      titleActions.getCardDisplay,
+      titleActions.handleItemPress,
+      titleActions.handleItemMenu,
       topFocusNode,
       trackingRev,
     ],
@@ -581,11 +582,12 @@ const Feed = () => {
   const listHeader = (
     <View>
       {heroOverlayMode && (
-        <View onStartShouldSetResponderCapture={protectRow}>
+        <View>
           <FeedHero
+            pageGesture={gesture}
             items={heroItems}
             loadingPool={loadingHeroPool}
-            isVisible={heroVisible}
+            isVisible={heroVisible && !calendar}
             paused={modalPaused || calendar}
             topFocusNode={topFocusNode}
             onWatchNowNode={setWatchNowHandle}
@@ -683,23 +685,9 @@ const Feed = () => {
       ) : (
         <View
           onLayout={event => setPageWidth(event.nativeEvent.layout.width)}
-          style={{flex: 1, overflow: 'hidden'}}
-          {...(!isTV ? pages.handlers : {})}>
+          style={{flex: 1, overflow: 'hidden'}}>
           {!isTV && !heroOverlayMode && headerBar}
-          <Animated.View
-            style={{
-              flex: 1,
-              flexDirection: 'row',
-              width: pageWidth * 2,
-              transform: [
-                {
-                  translateX: pages.progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, -pageWidth],
-                  }),
-                },
-              ],
-            }}>
+          <FeedPager pages={pages} width={pageWidth}>
             <View
               style={{width: pageWidth}}
               pointerEvents={calendar ? 'none' : 'auto'}
@@ -715,8 +703,8 @@ const Feed = () => {
                 }
                 viewabilityConfig={viewabilityConfig}
                 onViewableItemsChanged={onViewableItemsChanged}
-                onScroll={handleScroll}
-                scrollEventThrottle={isTV ? 100 : 16}
+                onScroll={heroOverlayMode ? handleScroll : undefined}
+                scrollEventThrottle={isTV ? 100 : 32}
                 onEndReached={() => {
                   if (
                     isSearching &&
@@ -752,35 +740,37 @@ const Feed = () => {
                 }
               />
             </View>
-            {!isTV && pages.visited && (
-              <View
-                style={{
-                  width: pageWidth,
-                  paddingTop: heroOverlayMode ? insets.top : 0,
-                }}
-                pointerEvents={calendar ? 'auto' : 'none'}
-                accessibilityElementsHidden={!calendar}
-                importantForAccessibility={
-                  calendar ? 'auto' : 'no-hide-descendants'
-                }>
-                {heroOverlayMode && (
-                  <View
-                    style={{
-                      paddingHorizontal: headerHorizontal,
-                      paddingTop: 2,
-                      paddingBottom: 6,
-                    }}>
-                    <FeedTabs pages={pages} />
-                  </View>
-                )}
-                <ReleaseCalendar
-                  active={calendar}
-                  bottom={floatingTabBarInset}
-                  onOpen={titleActions.handleItemPress}
-                />
-              </View>
+            {!isTV && (
+              <CalendarPage visible={calendar}>
+                <View
+                  style={{
+                    width: pageWidth,
+                    paddingTop: heroOverlayMode ? insets.top : 0,
+                  }}
+                  pointerEvents={calendar ? 'auto' : 'none'}
+                  accessibilityElementsHidden={!calendar}
+                  importantForAccessibility={
+                    calendar ? 'auto' : 'no-hide-descendants'
+                  }>
+                  {heroOverlayMode && (
+                    <View
+                      style={{
+                        paddingHorizontal: headerHorizontal,
+                        paddingTop: 2,
+                        paddingBottom: 6,
+                      }}>
+                      <FeedTabs pages={pages} />
+                    </View>
+                  )}
+                  <ReleaseCalendar
+                    active={pages.active}
+                    bottom={floatingTabBarInset}
+                    onOpen={titleActions.handleItemPress}
+                  />
+                </View>
+              </CalendarPage>
             )}
-          </Animated.View>
+          </FeedPager>
         </View>
       )}
 

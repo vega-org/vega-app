@@ -2,12 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useIsFocused} from '@react-navigation/native';
 import {useInfiniteQuery, useQueries} from '@tanstack/react-query';
 import React, {useEffect, useMemo, useState} from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  View,
-} from 'react-native';
+import {ActivityIndicator, FlatList, Image, View} from 'react-native';
 import {fetchAnimeReleases} from '../../lib/feed/aniListCatalogApi';
 import type {FeedItem} from '../../lib/feed/feedTypes';
 import {
@@ -24,7 +19,7 @@ import {
 } from '../../lib/feed/releaseCalendar';
 import {fetchTmdbReleases} from '../../lib/feed/tmdbCatalogApi';
 import {fetchStreamingReleases} from '../../lib/feed/tvmazeSchedule';
-import {importedForProvider} from '../../lib/library/externalListTypes';
+import {indexProviderImports} from '../../lib/library/externalListTypes';
 import {isTV} from '../../lib/tv';
 import {tvScrollAnimationEnabled} from '../../lib/tv/performance';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
@@ -64,7 +59,7 @@ function useSchedule(source: Source, date: Date, enabled: boolean) {
   });
 }
 
-export default function ReleaseCalendar({
+function ReleaseCalendar({
   active: visible,
   bottom,
   onOpen,
@@ -78,52 +73,45 @@ export default function ReleaseCalendar({
   const c = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const [date, setDate] = useState(() => new Date());
-  const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState<Filter>('All');
   const [now, setNow] = useState(Date.now);
   const shows = useFollowedShowsStore(state => state.shows);
   const overrides = useMetadataOverrideStore(state => state.overrides);
   const attachments = useExternalListStore(state => state.attachments);
-  const following = useMemo<FollowIdentity[]>(
-    () =>
-      shows.map(show => {
-        const manual = overrides[metadataOverrideKey(show.provider, show.link)];
-        if (manual)
-          return {
-            title: manual.title,
-            altTitle: show.title,
-            imdbId: manual.imdbId,
-            year: Number(manual.year) || undefined,
-          };
-        const linked = importedForProvider(
-          attachments,
-          show.provider,
-          show.link,
-        );
+  const following = useMemo<FollowIdentity[]>(() => {
+    if (!shows.length) return [];
+    const lookup = indexProviderImports(attachments);
+    return shows.map(show => {
+      const manual = overrides[metadataOverrideKey(show.provider, show.link)];
+      if (manual)
         return {
-          title: linked?.title ?? show.title,
-          altTitle: linked?.altTitle ?? show.title,
-          imdbId: linked?.imdbId,
-          tmdbId:
-            linked?.tmdbId ??
-            (linked?.service === 'tmdb' ? Number(linked.remoteId) : undefined),
-          anilistId:
-            linked?.anilistId ??
-            (linked?.service === 'anilist'
-              ? Number(linked.remoteId)
-              : undefined),
-          malId:
-            linked?.malId ??
-            (linked?.service === 'myanimelist'
-              ? Number(linked.remoteId)
-              : undefined),
-          year:
-            linked?.year ??
-            (Number(show.title.match(/\((\d{4})\)\s*$/)?.[1]) || undefined),
+          title: manual.title,
+          altTitle: show.title,
+          imdbId: manual.imdbId,
+          year: Number(manual.year) || undefined,
         };
-      }),
-    [shows, overrides, attachments],
-  );
+      const linked = lookup(show.provider, show.link);
+      return {
+        title: linked?.title ?? show.title,
+        altTitle: linked?.altTitle ?? show.title,
+        imdbId: linked?.imdbId,
+        tmdbId:
+          linked?.tmdbId ??
+          (linked?.service === 'tmdb' ? Number(linked.remoteId) : undefined),
+        anilistId:
+          linked?.anilistId ??
+          (linked?.service === 'anilist' ? Number(linked.remoteId) : undefined),
+        malId:
+          linked?.malId ??
+          (linked?.service === 'myanimelist'
+            ? Number(linked.remoteId)
+            : undefined),
+        year:
+          linked?.year ??
+          (Number(show.title.match(/\((\d{4})\)\s*$/)?.[1]) || undefined),
+      };
+    });
+  }, [shows, overrides, attachments]);
   useEffect(() => {
     if (!active) return;
     setNow(Date.now());
@@ -132,7 +120,6 @@ export default function ReleaseCalendar({
   }, [active]);
   const selected = localDay(date);
   const today = localDay(new Date(now));
-  const days = calendarDays(date, expanded);
   const enabled = (source: Source) =>
     filter === 'All' ||
     filter === labels[source] ||
@@ -158,30 +145,236 @@ export default function ReleaseCalendar({
     }),
   });
   const streams = enabled('tv') ? streaming : [];
-  const timed = streamingOnDay(
-    streams.flatMap(query => query.data ?? []),
-    selected,
+  // Query result objects change with fetch status. Reuse the underlying page data.
+  const [previous, current, next] = streams.map(query => query.data);
+  const timed = useMemo(
+    () =>
+      streamingOnDay(
+        [...(previous ?? []), ...(current ?? []), ...(next ?? [])],
+        selected,
+      ),
+    [previous, current, next, selected],
   );
-  const entries = calendarReleases(
-    timed,
-    sources.flatMap(
-      ({query}) => query.data?.pages.flatMap(page => page.items) ?? [],
-    ),
-    following,
-    filter === 'Following',
+  const animePages = enabled('anime') ? anime.data?.pages : undefined;
+  const tvPages = enabled('tv') ? tv.data?.pages : undefined;
+  const moviePages = enabled('movie') ? movies.data?.pages : undefined;
+  const listings = useMemo(
+    () =>
+      [animePages, tvPages, moviePages].flatMap(
+        pages => pages?.flatMap(page => page.items) ?? [],
+      ),
+    [animePages, tvPages, moviePages],
+  );
+  const entries = useMemo(
+    () => calendarReleases(timed, listings, following, filter === 'Following'),
+    [timed, listings, following, filter],
   );
   const loading =
     sources.some(({query}) => query.isFetching) ||
     streams.some(query => query.isFetching);
   const failedStreams = streams.filter(query => query.isError);
-  const failedSources = sources.filter(({query}) => query.isError && !query.isFetching);
+  const failedSources = sources.filter(
+    ({query}) => query.isError && !query.isFetching,
+  );
+  const searchingFollowing =
+    active &&
+    filter === 'Following' &&
+    entries.length === 0 &&
+    sources.some(({query}) => query.hasNextPage && !query.isError);
+  const showLoading = loading || searchingFollowing;
   const loadMore = () => {
+    if (!active) return;
     for (const {query} of sources) {
       if (query.hasNextPage && !query.isFetching && !query.isError) {
-        void query.fetchNextPage();
+        void query.fetchNextPage({cancelRefetch: false});
       }
     }
   };
+  useEffect(() => {
+    // An empty filtered list has no rows to scroll through. Keep checking
+    // schedule pages before deciding there are no followed releases.
+    if (searchingFollowing && !loading) loadMore();
+  }, [searchingFollowing, loading, loadMore]);
+  const renderItem = React.useCallback(
+    ({item: entry}: {item: Release}) => {
+      const {item, airingAt} = entry;
+      const subtitle = releaseSubtitle(entry);
+      return (
+        <TVFocusable
+          accessibilityRole="button"
+          onPress={() => onOpen(entry)}
+          borderRadius={12}
+          focusScale={1.02}
+          focusBorderColor={focusBorderColor}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            paddingVertical: 8,
+            paddingHorizontal: isTV ? 10 : 0,
+            borderRadius: 12,
+          }}>
+          <View
+            style={{
+              width: 54,
+              height: 80,
+              borderRadius: 9,
+              overflow: 'hidden',
+              backgroundColor: c.surfaceContainerHigh,
+            }}>
+            {item.poster && (
+              <Image
+                source={{uri: item.poster}}
+                style={{width: 54, height: 80}}
+              />
+            )}
+          </View>
+          <View style={{flex: 1, gap: 5}}>
+            <AppText
+              role="titleSmall"
+              numberOfLines={2}
+              style={{color: c.onSurface}}>
+              {item.title}
+            </AppText>
+            <AppText role="bodySmall" style={{color: c.onSurfaceVariant}}>
+              {subtitle}
+            </AppText>
+            {airingAt ? (
+              <AppText role="labelMedium" style={{color: c.primary}}>
+                {countdown(airingAt, now)}
+              </AppText>
+            ) : null}
+          </View>
+          <MaterialCommunityIcons
+            name="chevron-right"
+            size={18}
+            color={c.onSurfaceVariant}
+          />
+        </TVFocusable>
+      );
+    },
+    [c, focusBorderColor, now, onOpen],
+  );
+  return (
+    <FlatList
+      initialNumToRender={isTV ? 10 : 7}
+      maxToRenderPerBatch={isTV ? 10 : 5}
+      windowSize={isTV ? 21 : 7}
+      scrollAnimationEnabled={tvScrollAnimationEnabled}
+      contentContainerStyle={{
+        paddingHorizontal: isTV ? 48 : 16,
+        paddingBottom: bottom + 32,
+      }}
+      data={entries}
+      keyExtractor={entry => entry.key}
+      onEndReached={
+        filter === 'Following' && entries.length === 0 ? undefined : loadMore
+      }
+      onEndReachedThreshold={0.4}
+      ListHeaderComponent={
+        <CalendarHeader
+          date={date}
+          today={today}
+          filter={filter}
+          setDate={setDate}
+          setFilter={setFilter}
+        />
+      }
+      ListEmptyComponent={
+        active &&
+        !showLoading &&
+        !failedStreams.length &&
+        !sources.some(({query}) => query.isError) ? (
+          <AppText
+            style={{
+              color: c.onSurfaceVariant,
+              paddingVertical: 20,
+              textAlign: 'center',
+            }}>
+            {filter === 'Following'
+              ? following.length
+                ? 'No matching followed shows in these results.'
+                : 'Follow shows to see their releases here.'
+              : 'No releases scheduled for this date.'}
+          </AppText>
+        ) : null
+      }
+      ListFooterComponent={
+        (active && showLoading) ||
+        failedStreams.length > 0 ||
+        failedSources.length > 0 ? (
+          <View>
+            {active && showLoading && (
+              <ActivityIndicator style={{margin: 16}} color={c.primary} />
+            )}
+            {failedStreams.length > 0 && (
+              <TVFocusable
+                accessibilityRole="button"
+                borderRadius={12}
+                focusScale={1.03}
+                focusBorderColor={focusBorderColor}
+                style={{
+                  paddingVertical: 14,
+                  paddingHorizontal: 8,
+                  borderRadius: 12,
+                }}
+                onPress={() =>
+                  failedStreams.forEach(query => void query.refetch())
+                }>
+                <AppText role="labelLarge" style={{color: c.primary}}>
+                  Retry streaming schedule
+                </AppText>
+              </TVFocusable>
+            )}
+            {failedSources.map(({source, query}) => (
+              <TVFocusable
+                key={source}
+                accessibilityRole="button"
+                borderRadius={12}
+                focusScale={1.03}
+                focusBorderColor={focusBorderColor}
+                style={{
+                  paddingVertical: 14,
+                  paddingHorizontal: 8,
+                  borderRadius: 12,
+                }}
+                onPress={() => void query.refetch()}>
+                <AppText style={{color: c.onSurfaceVariant}}>
+                  {query.error?.message}
+                </AppText>
+                <AppText role="labelLarge" style={{color: c.primary}}>
+                  Retry {labels[source]}
+                </AppText>
+              </TVFocusable>
+            ))}
+          </View>
+        ) : null
+      }
+      renderItem={renderItem}
+    />
+  );
+}
+
+export default React.memo(ReleaseCalendar);
+
+const CalendarHeader = React.memo(function CalendarHeader({
+  date,
+  today,
+  filter,
+  setDate,
+  setFilter,
+}: {
+  date: Date;
+  today: string;
+  filter: Filter;
+  setDate: (date: Date) => void;
+  setFilter: (filter: Filter) => void;
+}) {
+  const c = useM3Colors();
+  const focusBorderColor = useTVFocusBorderColor();
+  const [expanded, setExpanded] = useState(false);
+  const selected = localDay(date);
+  const days = calendarDays(date, expanded);
   const move = (direction: number) =>
     setDate(
       expanded ? shiftMonth(date, direction) : offsetDay(date, direction * 7),
@@ -203,9 +396,10 @@ export default function ReleaseCalendar({
     </TVFocusable>
   );
   const dayCircleSize = isTV ? 40 : 36;
-  const header = (
+  return (
     <View style={{paddingBottom: 10}}>
-      <View style={{flexDirection: 'row', alignItems: 'center', gap: isTV ? 8 : 0}}>
+      <View
+        style={{flexDirection: 'row', alignItems: 'center', gap: isTV ? 8 : 0}}>
         <TVFocusable
           accessibilityRole="button"
           accessibilityState={{expanded}}
@@ -343,135 +537,4 @@ export default function ReleaseCalendar({
       </AppText>
     </View>
   );
-  return (
-    <FlatList
-      key={selected + filter}
-      scrollAnimationEnabled={tvScrollAnimationEnabled}
-      contentContainerStyle={{
-        paddingHorizontal: isTV ? 48 : 16,
-        paddingBottom: bottom + 32,
-      }}
-      data={entries}
-      keyExtractor={entry => entry.key}
-      onEndReached={loadMore}
-      onEndReachedThreshold={0.4}
-      ListHeaderComponent={header}
-      ListEmptyComponent={
-        !loading &&
-        !failedStreams.length &&
-        !sources.some(({query}) => query.isError) ? (
-          <AppText
-            style={{
-              color: c.onSurfaceVariant,
-              paddingVertical: 20,
-              textAlign: 'center',
-            }}>
-            {filter === 'Following'
-              ? following.length
-                ? 'No matching followed shows in these results.'
-                : 'Follow shows to see their releases here.'
-              : 'No releases scheduled for this date.'}
-          </AppText>
-        ) : null
-      }
-      ListFooterComponent={
-        loading || failedStreams.length > 0 || failedSources.length > 0 ? (
-          <View>
-            {loading && (
-              <ActivityIndicator style={{margin: 16}} color={c.primary} />
-            )}
-            {failedStreams.length > 0 && (
-              <TVFocusable
-                accessibilityRole="button"
-                borderRadius={12}
-                focusScale={1.03}
-                focusBorderColor={focusBorderColor}
-                style={{paddingVertical: 14, paddingHorizontal: 8, borderRadius: 12}}
-                onPress={() =>
-                  failedStreams.forEach(query => void query.refetch())
-                }>
-                <AppText role="labelLarge" style={{color: c.primary}}>
-                  Retry streaming schedule
-                </AppText>
-              </TVFocusable>
-            )}
-            {failedSources.map(({source, query}) => (
-              <TVFocusable
-                key={source}
-                accessibilityRole="button"
-                borderRadius={12}
-                focusScale={1.03}
-                focusBorderColor={focusBorderColor}
-                style={{paddingVertical: 14, paddingHorizontal: 8, borderRadius: 12}}
-                onPress={() => void query.refetch()}>
-                <AppText style={{color: c.onSurfaceVariant}}>
-                  {query.error?.message}
-                </AppText>
-                <AppText role="labelLarge" style={{color: c.primary}}>
-                  Retry {labels[source]}
-                </AppText>
-              </TVFocusable>
-            ))}
-          </View>
-        ) : null
-      }
-      renderItem={({item: entry}) => {
-        const {item, airingAt} = entry;
-        const subtitle = releaseSubtitle(entry);
-        return (
-          <TVFocusable
-            accessibilityRole="button"
-            onPress={() => onOpen(entry)}
-            borderRadius={12}
-            focusScale={1.02}
-            focusBorderColor={focusBorderColor}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-              paddingVertical: 8,
-              paddingHorizontal: isTV ? 10 : 0,
-              borderRadius: 12,
-            }}>
-            <View
-              style={{
-                width: 54,
-                height: 80,
-                borderRadius: 9,
-                overflow: 'hidden',
-                backgroundColor: c.surfaceContainerHigh,
-              }}>
-              {item.poster && (
-                <Image
-                  source={{uri: item.poster}}
-                  style={{width: 54, height: 80}}
-                />
-              )}
-            </View>
-            <View style={{flex: 1, gap: 5}}>
-              <AppText
-                role="titleSmall"
-                numberOfLines={2}
-                style={{color: c.onSurface}}>
-                {item.title}
-              </AppText>
-              <AppText role="bodySmall" style={{color: c.onSurfaceVariant}}>
-                {subtitle}
-              </AppText>
-              {airingAt ? (
-                <AppText role="labelMedium" style={{color: c.primary}}>
-                  {countdown(airingAt, now)}
-                </AppText>
-              ) : null}
-            </View>
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={18}
-              color={c.onSurfaceVariant}
-            />
-          </TVFocusable>
-        );
-      }}
-    />
-  );
-}
+});

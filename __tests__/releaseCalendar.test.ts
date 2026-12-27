@@ -82,6 +82,34 @@ describe('Release calendar', () => {
     expect(merged[0].item).toMatchObject({imdbId: 'tt33043892', tmdbId: 123});
   });
 
+  it('matches indexed aliases and remote IDs while preserving ID and year conflicts', () => {
+    const entry = {
+      kind: 'external' as const,
+      key: 'anilist:series:17',
+      item: {
+        key: 'anilist:series:17',
+        service: 'anilist' as const,
+        remoteId: '17',
+        title: 'Origami',
+        altTitle: 'Paper Birds',
+        kind: 'series' as const,
+        year: 2026,
+        malId: 34,
+      },
+    };
+    for (const show of [
+      {title: 'Provider title', anilistId: 17},
+      {title: 'Provider title', malId: 34},
+      {title: 'Provider title', altTitle: 'Paper Birds (2026)'},
+    ]) {
+      expect(calendarReleases([], [entry], [show], true)).toEqual([entry]);
+    }
+    expect(calendarReleases([], [entry], [
+      {title: 'Origami', anilistId: 16, malId: 34},
+      {title: 'Paper Birds', year: 2002},
+    ], true)).toEqual([]);
+  });
+
   it('builds Monday weeks across years and clamps leap-month navigation', () => {
     const date = new Date(2024, 0, 31, 23);
     expect(localDay(shiftMonth(date, 1))).toBe('2024-02-29');

@@ -1,9 +1,11 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import React from 'react';
-import {PanResponder, Share, StyleSheet, TextInput as NativeTextInput} from 'react-native';
+import {Share, StyleSheet, TextInput as NativeTextInput} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 
+let mockFinishTransition: ((finished: boolean) => void) | undefined;
+let mockDeferTransition = false;
 const mockNavigate = jest.fn();
 const mockParentNavigate = jest.fn();
 const mockGetSearchPosts = jest.fn<(...args: any[]) => Promise<any[]>>();
@@ -180,13 +182,15 @@ jest.mock('react-native-reanimated', () => {
         }),
       }),
     },
+    cancelAnimation: jest.fn(),
     withSpring: (v: unknown) => v,
     withTiming: (
       v: unknown,
       _config?: unknown,
       callback?: (finished: boolean) => void,
     ) => {
-      if (typeof callback === 'function') callback(true);
+      if (mockDeferTransition && callback) mockFinishTransition = callback;
+      else callback?.(true);
       return v;
     },
     runOnJS: (fn: any) => fn,
@@ -197,6 +201,11 @@ jest.mock('react-native-gesture-handler', () => {
   const makeNative = () => {
     const native: any = {
       kind: 'native',
+      externalBlocks: [],
+      blocksExternalGesture: (other: unknown) => {
+        native.externalBlocks.push(other);
+        return native;
+      },
       disallowInterruption: () => native,
       shouldCancelWhenOutside: () => native,
     };
@@ -210,8 +219,15 @@ jest.mock('react-native-gesture-handler', () => {
       handlers,
       externalBlocks,
       enabled: () => pan,
+      maxPointers: (count: number) => {
+        pan.pointers = count;
+        return pan;
+      },
       activeOffsetX: () => pan,
-      failOffsetY: () => pan,
+      failOffsetY: (range: number[]) => {
+        pan.verticalLimits = range;
+        return pan;
+      },
       minDistance: () => pan,
       activateAfterLongPress: () => pan,
       shouldCancelWhenOutside: () => pan,
@@ -455,10 +471,12 @@ jest.mock('../src/lib/feed/feedCatalogApi', () => ({
 
 import {FlatList, ScrollView} from 'react-native';
 import ManageFeedModal from '../src/components/feed/ManageFeedModal';
+import ReleaseCalendar from '../src/components/feed/ReleaseCalendar';
 import {externalItemKey} from '../src/lib/library/externalListTypes';
 import {__resetTrackingStorageForTests} from '../src/lib/tracking/storage';
 import useContentStore from '../src/lib/zustand/contentStore';
 import useExternalListStore from '../src/lib/zustand/externalListStore';
+import useFollowedShowsStore from '../src/lib/zustand/followedShowsStore';
 import useWatchListStore from '../src/lib/zustand/watchListStore';
 import {watchListStorage} from '../src/lib/storage/WatchListStorage';
 import {libraryFeedItem} from '../src/lib/feed/feedTypes';
@@ -478,6 +496,13 @@ const textOf = (node: any): string => {
   return children.map(textOf).join('');
 };
 
+const isExposed = (node: renderer.ReactTestInstance) => {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (parent.props.accessibilityElementsHidden) return false;
+  }
+  return true;
+};
+
 describe('Feed UI flows', () => {
   let client: QueryClient;
   let tree: renderer.ReactTestRenderer | undefined;
@@ -485,6 +510,8 @@ describe('Feed UI flows', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockDeferTransition = false;
+    mockFinishTransition = undefined;
     mockTrackingStore.clear();
     mockMainStore.clear();
     mockCacheStore.clear();
@@ -532,7 +559,6 @@ describe('Feed UI flows', () => {
 
   it('loads Calendar on demand and retains the selected filter across tab changes', async () => {
     const {fetchTmdbReleases} = require('../src/lib/feed/tmdbCatalogApi');
-    const spy = jest.spyOn(PanResponder, 'create');
     mockFetchFeedCatalogPage.mockResolvedValue({
       page: 1,
       hasNextPage: false,
@@ -550,27 +576,27 @@ describe('Feed UI flows', () => {
       tree!.root.findAll(
         n => typeof n.props.onPress === 'function' && textOf(n) === label,
       )[0];
-    const config = spy.mock.calls
-      .map(([value]) => value)
-      .find(value => value.onStartShouldSetPanResponderCapture)!;
-    spy.mockRestore();
-    const swipe = {dx: -120, dy: 5, numberActiveTouches: 1, vx: -1} as any;
-    const event = {} as any;
-    config.onStartShouldSetPanResponderCapture!(event, swipe);
-    const row = tree!.root.findAll(
-      n => typeof n.props.onRowTouch === 'function',
-    )[0];
-    row.props.onRowTouch();
-    expect(config.onMoveShouldSetPanResponderCapture!(event, swipe)).toBe(false);
-    config.onStartShouldSetPanResponderCapture!(event, swipe);
-    expect(
-      config.onMoveShouldSetPanResponderCapture!(event, {...swipe, dy: 200}),
-    ).toBe(false);
-    expect(config.onMoveShouldSetPanResponderCapture!(event, swipe)).toBe(true);
+    const pager = tree!.root
+      .findAllByType('GestureDetector' as any)
+      .find(node => node.props.gesture.kind === 'pan')!.props.gesture;
+    const swipe = {translationX: -120, velocityX: -1000};
+    expect(pager.pointers).toBe(1);
+    expect(pager.verticalLimits).toEqual([-10, 10]);
     await act(async () => {
-      config.onPanResponderGrant!(event, swipe);
-      config.onPanResponderRelease!(event, swipe);
+      pager.handlers.onStart();
+      pager.handlers.onUpdate(swipe);
+      pager.handlers.onEnd(swipe, false);
     });
+    expect(fetchTmdbReleases).not.toHaveBeenCalled();
+    mockDeferTransition = true;
+    await act(async () => {
+      pager.handlers.onStart();
+      pager.handlers.onUpdate(swipe);
+      pager.handlers.onEnd(swipe, true);
+    });
+    expect(fetchTmdbReleases).not.toHaveBeenCalled();
+    mockDeferTransition = false;
+    await act(async () => mockFinishTransition!(true));
     await flush();
     expect(fetchTmdbReleases).toHaveBeenCalledTimes(2);
     const release = tree!.root.findAll(
@@ -597,7 +623,13 @@ describe('Feed UI flows', () => {
     expect(
       tree!.root.findAllByProps({accessibilityLabel: 'Next month'}).length,
     ).toBeGreaterThan(0);
-    act(() => button('Feed').props.onPress());
+    act(() => {
+      const back = {translationX: 120, velocityX: 1000};
+      pager.handlers.onStart();
+      pager.handlers.onUpdate(back);
+      pager.handlers.onEnd(back, true);
+    });
+    expect(button('Feed').props.accessibilityState.selected).toBe(true);
     act(() => button('Calendar').props.onPress());
     expect(button('Anime').props.accessibilityState.selected).toBe(true);
     expect(textOf(tree!.toJSON())).not.toContain('Load more');
@@ -649,7 +681,6 @@ describe('Feed UI flows', () => {
     mockFetchFeedHeroFallbackItems.mockResolvedValue([]);
     useFeedStore.getState().setShowHero(true);
 
-    const spy = jest.spyOn(PanResponder, 'create');
     await act(async () => {
       tree = renderer.create(
         <QueryClientProvider client={client}>
@@ -659,19 +690,23 @@ describe('Feed UI flows', () => {
     });
     await flush();
 
-    expect(tree!.root.findAllByProps({accessibilityRole: 'tab'})).toHaveLength(0);
+    // The offscreen Calendar can prepare its own tabs without exposing them on Feed.
+    const visibleTabs = () => tree!.root.findAllByProps({accessibilityRole: 'tab'})
+      .filter(isExposed);
+    expect(visibleTabs()).toHaveLength(0);
 
-    const config = spy.mock.calls
-      .map(([value]) => value)
-      .find(value => value.onStartShouldSetPanResponderCapture)!;
-    spy.mockRestore();
-    const swipe = {dx: -120, dy: 5, numberActiveTouches: 1, vx: -1} as any;
+    const pager = tree!.root
+      .findAllByType('GestureDetector' as any)
+      .find(node => node.props.gesture.kind === 'pan')!.props.gesture;
+    const swipe = {translationX: -120, velocityX: -1000};
     await act(async () => {
-      config.onPanResponderGrant!({} as any, swipe);
-      config.onPanResponderRelease!({} as any, swipe);
+      pager.handlers.onStart();
+      pager.handlers.onUpdate(swipe);
+      pager.handlers.onEnd(swipe, true);
     });
     await flush();
 
+    expect(visibleTabs().length).toBeGreaterThan(0);
     expect(textOf(tree!.toJSON())).toContain('Page 1 Movie');
     expect(textOf(tree!.toJSON())).not.toContain('Load more');
     expect(textOf(tree!.toJSON())).not.toContain('TVmaze');
@@ -687,6 +722,64 @@ describe('Feed UI flows', () => {
     expect(calendarList.props.ListFooterComponent).toBeNull();
     fetchTmdbReleases.mockReset();
     fetchTmdbReleases.mockResolvedValue({items: [], hasNextPage: false});
+  });
+  it('keeps Following loading until all unmatched schedule pages are checked', async () => {
+    const {fetchTmdbReleases} = require('../src/lib/feed/tmdbCatalogApi');
+    const previousShows = useFollowedShowsStore.getState().shows;
+    useFollowedShowsStore.setState({
+      shows: [{
+        provider: 'cinema',
+        link: 'https://cinema.test/followed',
+        title: 'Unscheduled show',
+      } as (typeof previousShows)[number]],
+    });
+    let finishSecondPage!: (page: {items: never[]; hasNextPage: boolean}) => void;
+    const secondPage = new Promise(resolve => {
+      finishSecondPage = resolve;
+    });
+    fetchTmdbReleases.mockImplementation(
+      async (source: string, _day: string, page: number) =>
+        source === 'tv' && page === 2
+          ? secondPage
+          : {items: [], hasNextPage: source === 'tv' && page === 1},
+    );
+
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <QueryClientProvider client={client}>
+            <ReleaseCalendar active bottom={0} onOpen={jest.fn()} />
+          </QueryClientProvider>,
+        );
+      });
+      await flush();
+      const following = tree!.root.findAll(
+        node => typeof node.props.onPress === 'function' && textOf(node) === 'Following',
+      )[0];
+      act(() => following.props.onPress());
+      await flush();
+
+      const list = () => tree!.root.findByType(FlatList);
+      const emptyMessage = 'No matching followed shows in these results.';
+      expect(fetchTmdbReleases).toHaveBeenCalledWith('tv', expect.any(String), 2, expect.anything());
+      expect(list().props.onEndReached).toBeUndefined();
+      expect(list().props.ListFooterComponent).not.toBeNull();
+      expect(textOf(tree!.toJSON())).not.toContain(emptyMessage);
+
+      await act(async () => finishSecondPage({items: [], hasNextPage: true}));
+      await flush();
+      await flush();
+
+      expect(fetchTmdbReleases.mock.calls
+        .filter(([source]: [string]) => source === 'tv')
+        .map(([, , page]: [string, string, number]) => page)).toEqual([1, 2, 3]);
+      expect(list().props.ListFooterComponent).toBeNull();
+      expect(textOf(tree!.toJSON())).toContain(emptyMessage);
+    } finally {
+      act(() => useFollowedShowsStore.setState({shows: previousShows}));
+      fetchTmdbReleases.mockReset();
+      fetchTmdbReleases.mockResolvedValue({items: [], hasNextPage: false});
+    }
   });
   it('renders default TMDB rows, isolates row errors, attaches provider cleanly, and shares via long-press menu', async () => {
     const duneKey = externalItemKey('tmdb', 'movie', '438631');
@@ -741,6 +834,12 @@ describe('Feed UI flows', () => {
     // Trending row rendered its poster, Popular row isolated its error with Retry
     expect(textOf(tree!.toJSON())).toContain('Trending This Week');
     expect(textOf(tree!.toJSON())).toContain('Dune');
+    const gestures = tree!.root
+      .findAllByType('GestureDetector' as any)
+      .map(node => node.props.gesture);
+    const pager = gestures.find(g => g.kind === 'pan');
+    expect(pager).toBeDefined();
+    expect(gestures.some(g => g.kind === 'native' && g.externalBlocks.includes(pager))).toBe(true);
     expect(textOf(tree!.toJSON())).toContain('Popular failed');
     expect(
       tree!.root.findAllByProps({accessibilityLabel: 'Retry Popular Movies'}).length,
@@ -1320,7 +1419,9 @@ describe('Feed UI flows', () => {
     await flush();
 
     // Off by default
-    const feedTitles = () => tree!.root.findAllByProps({children: 'Feed', role: 'titleMedium'});
+    const feedTitles = () => tree!.root
+      .findAllByProps({children: 'Feed', role: 'titleMedium'})
+      .filter(isExposed);
     expect(feedTitles().length).toBeGreaterThan(0);
     expect(tree!.root.findAllByProps({testID: 'feed-hero'})).toHaveLength(0);
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Search TMDB'})).toHaveLength(0);

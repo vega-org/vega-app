@@ -1,4 +1,4 @@
-import { View, Text, Dimensions } from 'react-native';
+import { View, Text, Dimensions, StyleSheet } from 'react-native';
 import type { LayoutChangeEvent } from 'react-native';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import Animated, {
@@ -955,9 +955,13 @@ const Gestures = ({
     [],
   );
 
+  // Keep the controls laid out as they animate away while expanding hit testing.
+  const fullSwipeSurface = horizontalSeek && !showControls;
   return (
     <>
-      <GestureHandlerRootView style={containerStyle}>
+      {fullSwipeSurface && <View pointerEvents="none" style={containerStyle} />}
+      <GestureHandlerRootView
+        style={fullSwipeSurface ? StyleSheet.absoluteFill : containerStyle}>
         <GestureDetector gesture={composedGesture}>
           <View style={gestureContainerStyle} onLayout={handleGestureLayout} />
         </GestureDetector>

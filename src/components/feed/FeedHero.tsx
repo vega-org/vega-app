@@ -10,7 +10,7 @@ import {
   View,
   findNodeHandle,
 } from 'react-native';
-import {Gesture, GestureDetector} from 'react-native-gesture-handler';
+import {Gesture, GestureDetector, type PanGesture} from 'react-native-gesture-handler';
 import LinearGradient from 'react-native-linear-gradient';
 import Animated, {
   FadeIn,
@@ -134,6 +134,7 @@ const useAppActive = () => {
 };
 
 interface FeedHeroProps {
+  pageGesture?: PanGesture;
   items: readonly ExternalListItem[];
   loadingPool?: boolean;
   isVisible?: boolean;
@@ -145,6 +146,7 @@ interface FeedHeroProps {
 
 const FeedHero = memo(
   ({
+    pageGesture,
     items,
     loadingPool = false,
     isVisible = true,
@@ -252,8 +254,8 @@ const FeedHero = memo(
     const dragX = useSharedValue(0);
     const canSwipe = !isTV && readyKeys.length > 1;
     const swipeGesture = useMemo(
-      () =>
-        Gesture.Pan()
+      () => {
+        const gesture = Gesture.Pan()
           .enabled(canSwipe)
           .activeOffsetX([-15, 15])
           .failOffsetY([-12, 12])
@@ -273,8 +275,11 @@ const FeedHero = memo(
             if (dragX.get() !== 0) {
               dragX.set(withSpring(0, {damping: 20, stiffness: 220}));
             }
-          }),
-      [canSwipe, dragX, step],
+          });
+        if (pageGesture) gesture.blocksExternalGesture(pageGesture);
+        return gesture;
+      },
+      [canSwipe, dragX, step, pageGesture],
     );
     const dragStyle = useAnimatedStyle(() => ({
       opacity: 1 - Math.min(Math.abs(dragX.get()) / 300, 0.35),

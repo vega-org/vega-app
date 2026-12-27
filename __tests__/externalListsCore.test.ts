@@ -79,7 +79,7 @@ import {
   traktRemovalPath,
   previewAndResolveImport,
 } from '../src/lib/library/externalListApi';
-import {externalItemKey, importedForProvider} from '../src/lib/library/externalListTypes';
+import {externalItemKey, importedForProvider, indexProviderImports} from '../src/lib/library/externalListTypes';
 import {resolveExternalListShareTarget} from '../src/lib/library/externalListShare';
 import {aniList, myAnimeList} from '../src/lib/tracking/anime';
 import {trakt} from '../src/lib/tracking/trakt';
@@ -753,6 +753,16 @@ describe('externalListStore & tracker linking', () => {
       service: 'trakt', kind: 'series', remoteId: '77', imdbId: 'tt123', tmdbId: 42,
     });
     expect(importedForProvider(records, 'other', 'show')).toBeUndefined();
+    const lookup = indexProviderImports({
+      ...records,
+      'tmdb:series:15': {...record, attachedAt: 0},
+      'tmdb:series:16': {...record, provider: 'local'},
+      'tmdb:series:17': {...record, provider: 'other'},
+    });
+    expect(lookup('p', 'show')).toEqual(importedForProvider(records, 'p', 'show'));
+    expect(lookup('other', 'show')?.tmdbId).toBe(17);
+    expect(lookup('local', 'show')).toBeUndefined();
+    expect(lookup('p', 'other')).toBeUndefined();
   });
 
   it('attaches items and seeds tracker match without bypassing per-title opt-in', () => {
