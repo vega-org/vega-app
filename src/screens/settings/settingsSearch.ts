@@ -35,6 +35,15 @@ const entries: SearchEntry[] = [
     (label): SearchEntry => ({label, page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking'}),
   ),
   {label: 'Social & Tracking', page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking scrobble account login ratings history'},
+  {label: 'Watch history', page: 'Watch history', route: 'WatchHistory', keywords: 'history watched log episodes clear delete nsfw adult'},
+  ...['Record watch history', 'Record NSFW history'].map(
+    (label): SearchEntry => ({
+      label,
+      page: 'Watch history',
+      route: 'WatchHistory',
+      keywords: 'watch history log watched episodes nsfw adult 18+ clear delete',
+    }),
+  ),
   {
     label: 'Discord Presence',
     page: 'Social & Tracking',
