@@ -188,6 +188,11 @@ import {
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
 import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStorage';
+import {
+  getWatchHistory,
+  isNsfwWatchHistoryEnabled,
+  isWatchHistoryEnabled,
+} from '../../lib/player/watchHistory';
 import GitHubStarButton from './components/GitHubStarButton';
 import DnsPreference from './components/DnsPreference';
 import {isDiscordPresenceSupported} from '../../lib/discord/discordPresence';
@@ -217,6 +222,20 @@ const Settings = ({navigation}: Props) => {
   const followedShowsCount = useFollowedShowsStore(state => state.shows.length);
   const followedUpdateInterval = useFollowedShowsStore(
     state => state.updateInterval,
+  );
+  const [historySummary, setHistorySummary] = React.useState('');
+  useFocusEffect(
+    useCallback(() => {
+      if (!isWatchHistoryEnabled()) {
+        setHistorySummary('Off');
+        return;
+      }
+      const nsfw = isNsfwWatchHistoryEnabled();
+      const count = getWatchHistory().filter(entry => !entry.adult || nsfw).length;
+      setHistorySummary(
+        count > 0 ? `On • ${count} ${count === 1 ? 'title' : 'titles'}` : 'On',
+      );
+    }, []),
   );
   const followedShowsDescription =
     followedShowsCount > 0
@@ -594,8 +613,14 @@ const Settings = ({navigation}: Props) => {
                     title="Social & Tracking"
                     description={discordSupported ? "Trakt, MyAnimeList, AniList and Discord Rich Presence" : "Trakt, MyAnimeList and AniList"}
                     icon="broadcast"
-                    divider={false}
                     onPress={() => navigation.navigate('DiscordPresence')}
+                  />
+                  <SettingsRow
+                    title="Watch history"
+                    description={historySummary || 'Off'}
+                    icon="history"
+                    divider={false}
+                    onPress={() => navigation.navigate('WatchHistory')}
                   />
                 </SettingsSection>
 
