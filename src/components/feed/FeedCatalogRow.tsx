@@ -14,6 +14,7 @@ import AppText from '../ui/Text';
 import {FeedServiceBadge} from './FeedServiceBadge';
 
 interface FeedCatalogRowProps {
+  onRowTouch?: () => boolean;
   catalog: FeedCatalog;
   enabled: boolean;
   trackingRev: number;
@@ -91,6 +92,7 @@ const FeedCatalogPosterItem = memo(
 const FeedCatalogRow = memo(
   ({
     catalog,
+    onRowTouch,
     enabled,
     trackingRev,
     nextFocusUp,
@@ -342,19 +344,21 @@ const FeedCatalogRow = memo(
             ) : null}
           </View>
         ) : (
-          <FlatList
-            horizontal
-            scrollAnimationEnabled={tvScrollAnimationEnabled}
-            data={items}
-            renderItem={renderPoster}
-            keyExtractor={item => item.key}
-            ItemSeparatorComponent={RowSeparator}
-            contentContainerStyle={{paddingHorizontal: horizontalInset}}
-            showsHorizontalScrollIndicator={false}
-            initialNumToRender={5}
-            maxToRenderPerBatch={6}
-            windowSize={5}
-          />
+          <View onStartShouldSetResponderCapture={onRowTouch}>
+            <FlatList
+              horizontal
+              scrollAnimationEnabled={tvScrollAnimationEnabled}
+              data={items}
+              renderItem={renderPoster}
+              keyExtractor={item => item.key}
+              ItemSeparatorComponent={RowSeparator}
+              contentContainerStyle={{paddingHorizontal: horizontalInset}}
+              showsHorizontalScrollIndicator={false}
+              initialNumToRender={5}
+              maxToRenderPerBatch={6}
+              windowSize={5}
+            />
+          </View>
         )}
       </TVFocusGuide>
     );

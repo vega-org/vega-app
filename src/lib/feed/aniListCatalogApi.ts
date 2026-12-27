@@ -46,7 +46,13 @@ async function queryMedia(
   if (!response.ok)
     throw new Error(`AniList request failed (${response.status}).`);
   const json = (await response.json()) as {
-    data?: {Page?: {media?: Media[]; pageInfo?: {hasNextPage?: boolean}}};
+    data?: {
+      Page?: {
+        media?: Media[];
+        airingSchedules?: Array<{airingAt: number; episode: number; media?: Media}>;
+        pageInfo?: {hasNextPage?: boolean};
+      };
+    };
     errors?: Array<{message: string}>;
   };
   if (json.errors?.length) throw new Error(json.errors[0].message);
@@ -193,4 +199,38 @@ export async function fetchMySequelsPage(
     if (items.length || !hasNextPage)
       return {items, page, hasNextPage, nextPage: cursor + 1};
   }
+}
+
+export async function fetchAnimeReleases(
+  start: number,
+  end: number,
+  page: number,
+  signal?: AbortSignal,
+) {
+  const data = await queryMedia(
+    `query ($start:Int!, $end:Int!, $page:Int!) {
+      Page(page:$page, perPage:50) {
+        pageInfo { hasNextPage }
+        airingSchedules(airingAt_greater:$start, airingAt_lesser:$end, sort:TIME) {
+          airingAt episode media { ${fields} }
+        }
+      }
+    }`,
+    {start: start / 1000 - 1, end: end / 1000, page},
+    signal,
+  );
+  const items = (data?.airingSchedules ?? []).flatMap(slot => {
+    if (!slot.media) return [];
+    const entry = feedItems([slot.media])[0];
+    if (entry?.kind !== 'external') return [];
+    return [
+      {
+        ...entry,
+        key: `${entry.key}:${slot.episode}:${slot.airingAt}`,
+        airingAt: slot.airingAt * 1000,
+        episode: slot.episode,
+      },
+    ];
+  });
+  return {items, hasNextPage: Boolean(data?.pageInfo?.hasNextPage)};
 }
