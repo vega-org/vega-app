@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import React from 'react';
-import {Share, TextInput as NativeTextInput} from 'react-native';
+import {PanResponder, Share, StyleSheet, TextInput as NativeTextInput} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 
 const mockNavigate = jest.fn();
@@ -121,6 +121,7 @@ jest.mock('@react-navigation/native', () => {
       goBack: jest.fn(),
       getParent: () => ({navigate: mockParentNavigate}),
     }),
+    useIsFocused: () => true,
     useFocusEffect: () => {},
     NavigationContext: ReactMock.createContext(undefined),
   };
@@ -395,10 +396,48 @@ jest.mock('../src/lib/library/externalListApi', () => ({
 }));
 jest.mock('../src/lib/feed/tmdbCatalogApi', () => ({
   fetchTmdbCatalogPage: jest.fn(),
+  fetchTmdbReleases: jest.fn(async () => ({items: [], hasNextPage: false})),
   getOptionalTmdbApiKey: () => 'tmdb-key',
   parseTmdbListInput: jest.fn(),
   previewTmdbPublicList: (...args: any[]) => mockPreviewTmdbPublicList(...args),
   searchTmdbTitles: (...args: any[]) => mockSearchTmdbTitles(...args),
+}));
+jest.mock('../src/lib/feed/tvmazeSchedule', () => ({
+  fetchStreamingReleases: jest.fn(async (day: string) => [{
+    key: 'tvmaze:series:78665:3791179',
+    kind: 'external',
+    item: {
+      key: 'tvmaze:series:78665',
+      title: 'Dexter: Resurrection',
+      kind: 'series',
+      service: 'tvmaze',
+      imdbId: 'tt33043892',
+      remoteId: '78665',
+    },
+    season: 2,
+    episode: 10,
+    airingAt: new Date(day + 'T12:00:00').getTime(),
+  }]),
+}));
+jest.mock('../src/lib/feed/aniListCatalogApi', () => ({
+  ...jest.requireActual('../src/lib/feed/aniListCatalogApi'),
+  fetchAnimeReleases: jest.fn(async () => ({
+    items: [{
+      key: 'episode-38',
+      kind: 'external',
+      item: {
+        key: 'series-1',
+        title: 'Calendar series',
+        poster: 'https://img.test/cover.jpg',
+        kind: 'series',
+        service: 'anilist',
+        remoteId: '1',
+      },
+      episode: 38,
+      airingAt: Date.now() - 60000,
+    }],
+    hasNextPage: false,
+  })),
 }));
 jest.mock('../src/lib/feed/feedHeroApi', () => {
   const actual = jest.requireActual('../src/lib/feed/feedHeroApi') as typeof import('../src/lib/feed/feedHeroApi');
@@ -491,6 +530,164 @@ describe('Feed UI flows', () => {
     shareSpy.mockRestore();
   });
 
+  it('loads Calendar on demand and retains the selected filter across tab changes', async () => {
+    const {fetchTmdbReleases} = require('../src/lib/feed/tmdbCatalogApi');
+    const spy = jest.spyOn(PanResponder, 'create');
+    mockFetchFeedCatalogPage.mockResolvedValue({
+      page: 1,
+      hasNextPage: false,
+      items: [],
+    });
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <Feed />
+        </QueryClientProvider>,
+      );
+    });
+    expect(fetchTmdbReleases).not.toHaveBeenCalled();
+    const button = (label: string) =>
+      tree!.root.findAll(
+        n => typeof n.props.onPress === 'function' && textOf(n) === label,
+      )[0];
+    const config = spy.mock.calls
+      .map(([value]) => value)
+      .find(value => value.onStartShouldSetPanResponderCapture)!;
+    spy.mockRestore();
+    const swipe = {dx: -120, dy: 5, numberActiveTouches: 1, vx: -1} as any;
+    const event = {} as any;
+    config.onStartShouldSetPanResponderCapture!(event, swipe);
+    const row = tree!.root.findAll(
+      n => typeof n.props.onRowTouch === 'function',
+    )[0];
+    row.props.onRowTouch();
+    expect(config.onMoveShouldSetPanResponderCapture!(event, swipe)).toBe(false);
+    config.onStartShouldSetPanResponderCapture!(event, swipe);
+    expect(
+      config.onMoveShouldSetPanResponderCapture!(event, {...swipe, dy: 200}),
+    ).toBe(false);
+    expect(config.onMoveShouldSetPanResponderCapture!(event, swipe)).toBe(true);
+    await act(async () => {
+      config.onPanResponderGrant!(event, swipe);
+      config.onPanResponderRelease!(event, swipe);
+    });
+    await flush();
+    expect(fetchTmdbReleases).toHaveBeenCalledTimes(2);
+    const release = tree!.root.findAll(
+      n => n.props.accessibilityRole === 'button' &&
+        typeof n.props.onPress === 'function' && textOf(n).includes('Calendar series'),
+    )[0];
+    // The Android release dropped layout styles supplied by a press-state callback.
+    expect(StyleSheet.flatten(release.props.style)).toMatchObject({
+      flexDirection: 'row',
+      alignItems: 'center',
+    });
+    expect(textOf(release)).toContain('Ep 38');
+    expect(textOf(release)).toContain('Aired');
+    expect(textOf(tree!.toJSON())).toContain('Dexter: Resurrection');
+    expect(textOf(tree!.toJSON())).toContain('TV · S2E10');
+    act(() => button('TV').props.onPress());
+    expect(textOf(tree!.toJSON())).toContain('TV · S2E10');
+    act(() => button('Anime').props.onPress());
+    act(() =>
+      tree!.root
+        .findAllByProps({accessibilityLabel: 'Month view'})[0]
+        .props.onPress(),
+    );
+    expect(
+      tree!.root.findAllByProps({accessibilityLabel: 'Next month'}).length,
+    ).toBeGreaterThan(0);
+    act(() => button('Feed').props.onPress());
+    act(() => button('Calendar').props.onPress());
+    expect(button('Anime').props.accessibilityState.selected).toBe(true);
+    expect(textOf(tree!.toJSON())).not.toContain('Load more');
+    expect(textOf(tree!.toJSON())).not.toContain('TVmaze');
+  });
+
+  it('hides the Feed tab header when hero is enabled and uses infinite scroll on Calendar', async () => {
+    const {fetchTmdbReleases} = require('../src/lib/feed/tmdbCatalogApi');
+    fetchTmdbReleases.mockImplementation(
+      async (source: string, _day: string, page: number) => ({
+        items:
+          source === 'movie' && page === 1
+            ? [
+                {
+                  key: 'tmdb:movie:1',
+                  kind: 'external',
+                  item: {
+                    key: 'tmdb:movie:1',
+                    title: 'Page 1 Movie',
+                    kind: 'movie',
+                    service: 'tmdb',
+                    remoteId: '1',
+                  },
+                },
+              ]
+            : source === 'movie' && page === 2
+              ? [
+                  {
+                    key: 'tmdb:movie:2',
+                    kind: 'external',
+                    item: {
+                      key: 'tmdb:movie:2',
+                      title: 'Page 2 Movie',
+                      kind: 'movie',
+                      service: 'tmdb',
+                      remoteId: '2',
+                    },
+                  },
+                ]
+              : [],
+        hasNextPage: source === 'movie' && page === 1,
+      }),
+    );
+    mockFetchFeedCatalogPage.mockResolvedValue({
+      page: 1,
+      hasNextPage: false,
+      items: [],
+    });
+    mockFetchFeedHeroFallbackItems.mockResolvedValue([]);
+    useFeedStore.getState().setShowHero(true);
+
+    const spy = jest.spyOn(PanResponder, 'create');
+    await act(async () => {
+      tree = renderer.create(
+        <QueryClientProvider client={client}>
+          <Feed />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+
+    expect(tree!.root.findAllByProps({accessibilityRole: 'tab'})).toHaveLength(0);
+
+    const config = spy.mock.calls
+      .map(([value]) => value)
+      .find(value => value.onStartShouldSetPanResponderCapture)!;
+    spy.mockRestore();
+    const swipe = {dx: -120, dy: 5, numberActiveTouches: 1, vx: -1} as any;
+    await act(async () => {
+      config.onPanResponderGrant!({} as any, swipe);
+      config.onPanResponderRelease!({} as any, swipe);
+    });
+    await flush();
+
+    expect(textOf(tree!.toJSON())).toContain('Page 1 Movie');
+    expect(textOf(tree!.toJSON())).not.toContain('Load more');
+    expect(textOf(tree!.toJSON())).not.toContain('TVmaze');
+
+    const lists = tree!.root.findAllByType(FlatList);
+    const calendarList = lists[lists.length - 1];
+    await act(async () => {
+      calendarList.props.onEndReached?.();
+    });
+    await flush();
+
+    expect(textOf(tree!.toJSON())).toContain('Page 2 Movie');
+    expect(calendarList.props.ListFooterComponent).toBeNull();
+    fetchTmdbReleases.mockReset();
+    fetchTmdbReleases.mockResolvedValue({items: [], hasNextPage: false});
+  });
   it('renders default TMDB rows, isolates row errors, attaches provider cleanly, and shares via long-press menu', async () => {
     const duneKey = externalItemKey('tmdb', 'movie', '438631');
     mockFetchFeedCatalogPage.mockImplementation(async (catalog: any) => {
@@ -1123,7 +1320,7 @@ describe('Feed UI flows', () => {
     await flush();
 
     // Off by default
-    const feedTitles = () => tree!.root.findAllByProps({children: 'Feed', role: 'headlineLargeEmphasized'});
+    const feedTitles = () => tree!.root.findAllByProps({children: 'Feed', role: 'titleMedium'});
     expect(feedTitles().length).toBeGreaterThan(0);
     expect(tree!.root.findAllByProps({testID: 'feed-hero'})).toHaveLength(0);
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Search TMDB'})).toHaveLength(0);
@@ -1149,10 +1346,10 @@ describe('Feed UI flows', () => {
     expect(tree!.root.findAllByType(NativeTextInput)).toHaveLength(0);
     const feedList = tree!.root.findAllByType(FlatList).find(list => list.props.ListHeaderComponent);
     expect(feedList).toBeDefined();
-    const openSearch = () => feedList!.findAllByProps({accessibilityLabel: 'Search TMDB'})[0].props.onPress();
+    const openSearch = () => tree!.root.findAllByProps({accessibilityLabel: 'Search TMDB'})[0].props.onPress();
     await act(async () => { openSearch(); });
     const search = tree!.root.findByType(NativeTextInput);
-    expect(feedList!.findAllByProps({accessibilityLabel: 'Manage catalogs'}).length).toBeGreaterThan(0);
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Manage catalogs'}).length).toBeGreaterThan(0);
     expect(feedList!.props.stickyHeaderIndices).toBeUndefined();
     expect(search.props.accessibilityLabel).toBe('Search TMDB');
     expect(tree!.root.findAllByProps({accessibilityLabel: 'Watch now'}).length).toBeGreaterThan(0);
