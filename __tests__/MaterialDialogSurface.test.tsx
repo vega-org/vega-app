@@ -2,6 +2,7 @@ import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import {Modal, TVFocusGuideView, View} from 'react-native';
 
+jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'Icon');
 const mockRequestTVFocus = jest.fn();
 jest.mock('react-native', () => {
   const native = jest.requireActual('react-native');
