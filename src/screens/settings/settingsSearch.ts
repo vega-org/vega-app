@@ -21,6 +21,8 @@ const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
   'Enable P2P torrents',
   'Allow torrent seeding',
   'Download full torrent',
+  'Route torrents via WARP',
+  'Torrent WARP kill switch',
   'Forward buffer',
   'Back buffer',
   'Faster playback on slow servers',
@@ -28,8 +30,6 @@ const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
 
 const entries: SearchEntry[] = [
   {label: 'DNS', page: 'Network', route: 'Settings', keywords: 'dns over https doh network', androidOnly: true},
-  {label: 'Route torrents via WARP', page: 'Network', route: 'Settings', keywords: 'warp torrent p2p socks5 vpn proxy network', androidOnly: true},
-  {label: 'Torrent WARP kill switch', page: 'Network', route: 'Settings', keywords: 'warp torrent kill switch leak ip vpn p2p block pause network', androidOnly: true},
   {label: 'Provider Manager', page: 'Provider tools', route: 'Extensions', keywords: 'extensions install sources repositories'},
   ...['Combine MAL & AniList', 'Automatic tracking', 'Require per-title opt-in', 'Confirm guessed episodes'].map(
     (label): SearchEntry => ({label, page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking'}),
@@ -134,6 +134,7 @@ const entries: SearchEntry[] = [
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
     'Show remaining time', 'Swipe gestures', 'Volume boost',
     'Enable P2P torrents', 'Allow torrent seeding', 'Download full torrent',
+    'Route torrents via WARP', 'Torrent WARP kill switch',
     'Forward buffer', 'Back buffer', 'Faster playback on slow servers'].map(
     (label): SearchEntry => ({
       label,

@@ -5,6 +5,18 @@ const mockDirectories = new Set<string>();
 let mockMkdirError: Error | null = null;
 const mockSafFiles = new Map<string, number>();
 const mockSafDirectories = new Set<string>();
+type DownloadRecord = Pick<DownloadItem, 'id' | 'title' | 'filePath'>;
+const mockDownloadRecords: Record<string, DownloadRecord> = {};
+
+jest.mock('../src/lib/zustand/downloadsStore', () => ({
+  __esModule: true,
+  default: {
+    getState: () => ({
+      downloads: mockDownloadRecords,
+      removeDownload: (id: string) => delete mockDownloadRecords[id],
+    }),
+  },
+}));
 
 const getSafChildren = (parent: string) =>
   [
@@ -23,7 +35,7 @@ jest.mock('@dr.pogodin/react-native-fs', () => ({
     }
     mockDirectories.add(path);
   },
-  unlink: async (path: string) => {
+  unlink: jest.fn(async (path: string) => {
     mockFiles.delete(path);
     mockDirectories.delete(path);
     for (const key of [...mockFiles.keys()]) {
@@ -31,7 +43,7 @@ jest.mock('@dr.pogodin/react-native-fs', () => ({
         mockFiles.delete(key);
       }
     }
-  },
+  }),
   stat: async (path: string) => ({size: mockFiles.get(path) ?? 0}),
   readDir: async (path: string) => [...mockFiles.keys()].filter(key => key.startsWith(`${path}/`)),
   moveFile: async (from: string, to: string) => {
@@ -89,8 +101,11 @@ import {
   discardDownloadDestination,
 } from '../src/lib/downloadDestination';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as RNFS from '@dr.pogodin/react-native-fs';
 import {Platform} from 'react-native';
 import {getTVDefaultDownloadLocation} from '../src/lib/downloadLocation';
+import {deleteDownloadedMediaGroups} from '../src/screens/downloads/utils/deleteDownloadGroups';
+import type {DownloadItem} from '../src/lib/zustand/downloadsStore';
 
 describe('download destination service', () => {
   it('uses definitive native absence even if stale metadata still says the file exists', async () => {
@@ -163,9 +178,8 @@ describe('download destination service', () => {
   });
 
   it('fails closed when destination metadata cannot be read', async () => {
-    const info = jest.spyOn(FileSystem, 'getInfoAsync').mockRejectedValueOnce(new Error('Permission denied'));
+    (FileSystem.getInfoAsync as jest.Mock).mockRejectedValueOnce(new Error('Permission denied'));
     await expect(isDownloadDestinationEmpty({stagingDirectory: '', stagingPath: 'content://unreadable'})).resolves.toBe(false);
-    info.mockRestore();
   });
 
   beforeEach(() => {
@@ -516,13 +530,52 @@ describe('download destination service', () => {
     spy.mockRestore();
   });
 
-  it('allows deletion but preserves uncertainty when stale SAF metadata cannot be read', async () => {
+  it('rejects deletion when stale SAF metadata cannot be read', async () => {
     const fileUri = 'content://downloads/missing.mp4';
     const getInfoAsync = FileSystem.getInfoAsync as jest.Mock;
     getInfoAsync.mockRejectedValueOnce(new Error('Document no longer exists'));
 
-    await expect(deleteDownloadOutput(fileUri)).resolves.toBe(true);
-    await expect(downloadOutputExists(fileUri)).rejects.toThrow('Document no longer exists');
+    await expect(deleteDownloadOutput(fileUri)).rejects.toThrow('Document no longer exists');
+  });
+
+  it('retains entries when a bulk delete is rejected or silently fails', async () => {
+    const records = ['protected_subtitle_en', 'protected', 'ignored', 'deleted'].map(id => ({
+      id,
+      title: id,
+      filePath: `content://downloads/${id}`,
+    }));
+    for (const record of records) {
+      mockDownloadRecords[record.id] = record;
+      mockSafFiles.set(record.filePath, 100);
+    }
+    const deleteAsync = jest
+      .spyOn(FileSystem.StorageAccessFramework, 'deleteAsync')
+      .mockRejectedValueOnce(new Error('Permission denied'))
+      .mockResolvedValueOnce(undefined);
+    const groups = [
+      {id: 'show', title: 'Show', items: records.slice(1) as DownloadItem[]},
+    ];
+
+    try {
+      await expect(deleteDownloadedMediaGroups(groups)).rejects.toThrow(
+        'could not be deleted',
+      );
+      expect(Object.keys(mockDownloadRecords)).toEqual([
+        'protected_subtitle_en',
+        'protected',
+        'ignored',
+      ]);
+      expect([...mockSafFiles.keys()]).toEqual(
+        records.slice(0, 3).map(record => record.filePath),
+      );
+
+      await expect(deleteDownloadedMediaGroups(groups)).resolves.toBeUndefined();
+      expect(Object.keys(mockDownloadRecords)).toHaveLength(0);
+      expect(mockSafFiles.size).toBe(0);
+    } finally {
+      deleteAsync.mockRestore();
+      for (const {id} of records) delete mockDownloadRecords[id];
+    }
   });
 
   it('succeeds when the deleted file parent tree is inaccessible', async () => {
@@ -547,6 +600,14 @@ describe('download destination service', () => {
     await expect(deleteDownloadOutput('/downloads/missing.mp4')).resolves.toBe(
       true,
     );
+  });
+
+  it('reports failure when unlink resolves without removing a local file', async () => {
+    const path = '/downloads/retained.mp4';
+    mockFiles.set(path, 100);
+    jest.mocked(RNFS.unlink).mockResolvedValueOnce(undefined);
+    await expect(deleteDownloadOutput(`file://${path}`)).resolves.toBe(false);
+    expect(mockFiles.has(path)).toBe(true);
   });
 
   it('keeps non-empty season and show directories after deletion', async () => {

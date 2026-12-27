@@ -4,6 +4,7 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useQueryClient} from '@tanstack/react-query';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  Animated,
   BackHandler,
   FlatList,
   Platform,
@@ -39,8 +40,10 @@ import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBar
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import FocusedStatusBar from '../../components/ui/FocusedStatusBar';
 import SearchDialog from '../../components/SearchDialog';
-import AppText from '../../components/ui/Text';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
+import AppText from '../../components/ui/Text';
+import {FeedTabs, useFeedPages} from '../../components/feed/FeedTabs';
+import ReleaseCalendar from '../../components/feed/ReleaseCalendar';
 import {
   clearFeedHeroCache,
   useFeedHeroItems,
@@ -121,9 +124,11 @@ const Feed = () => {
 
   const searchBtnRef = useRef<View | null>(null);
   const clearBtnRef = useRef<View | null>(null);
+  const calendarBtnRef = useRef<View | null>(null);
   const manageBtnRef = useRef<View | null>(null);
   const [searchBtnHandle, setSearchBtnHandle] = useState<number | null>(null);
   const [clearBtnHandle, setClearBtnHandle] = useState<number | null>(null);
+  const [calendarBtnHandle, setCalendarBtnHandle] = useState<number | null>(null);
   const [manageBtnHandle, setManageBtnHandle] = useState<number | null>(null);
   const [watchNowHandle, setWatchNowHandle] = useState<number | null>(null);
 
@@ -148,11 +153,19 @@ const Feed = () => {
     () => bindHandle(clearBtnRef, setClearBtnHandle),
     [bindHandle],
   );
+  const setCalendarBtnRef = useMemo(
+    () => bindHandle(calendarBtnRef, setCalendarBtnHandle),
+    [bindHandle],
+  );
   const setManageBtnRef = useMemo(
     () => bindHandle(manageBtnRef, setManageBtnHandle),
     [bindHandle],
   );
-  const topFocusNode = (showSearch ? searchBtnHandle : null) ?? manageBtnHandle ?? undefined;
+  const topFocusNode =
+    (showSearch ? searchBtnHandle : null) ??
+    calendarBtnHandle ??
+    manageBtnHandle ??
+    undefined;
 
   const flatListRef = useRef<FlatList<FeedListRow>>(null);
   const titleActions = useFeedTitleActions(navigation);
@@ -184,16 +197,38 @@ const Feed = () => {
 
   const isSearching = showSearch && searchQuery.trim().length > 0;
   const heroOverlayMode = showHero && !isSearching;
+  const [pageWidth, setPageWidth] = useState(screenWidth);
+  const pages = useFeedPages(pageWidth, !isTV && !isSearching);
+  const {calendar, select, protectRow} = pages;
+
+  const wasCalendarOpenRef = useRef(false);
+  useEffect(() => {
+    if (!isTV) return;
+    if (wasCalendarOpenRef.current && !calendar) {
+      wasCalendarOpenRef.current = false;
+      const timer = setTimeout(() => {
+        const handle = calendarBtnRef.current
+          ? findNodeHandle(calendarBtnRef.current)
+          : null;
+        if (handle) {
+          UIManager.dispatchViewManagerCommand(handle, 'requestTVFocus', []);
+        }
+      }, 70);
+      return () => clearTimeout(timer);
+    }
+    wasCalendarOpenRef.current = calendar;
+  }, [calendar]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!isTV || !isSearching) return;
+      if (!calendar && (!isTV || !isSearching)) return;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        setSearchQuery('');
+        if (calendar) select(false);
+        else setSearchQuery('');
         return true;
       });
       return () => sub.remove();
-    }, [isSearching]),
+    }, [calendar, isSearching, select]),
   );
   const tmdbSearch = useFeedTmdbSearch(showSearch, searchQuery);
 
@@ -326,6 +361,7 @@ const Feed = () => {
       }
       return (
         <FeedCatalogRow
+          onRowTouch={protectRow}
           catalog={item.catalog}
           enabled={item.index < INITIAL_ACTIVE_ROWS || activatedIds.has(item.catalog.id)}
           trackingRev={trackingRev}
@@ -342,6 +378,7 @@ const Feed = () => {
     },
     [
       activatedIds,
+      protectRow,
       heroOverlayMode,
       openCatalog,
       openExtensions,
@@ -375,19 +412,20 @@ const Feed = () => {
     Boolean(titleActions.modalProps.menuTarget) ||
     Boolean(titleActions.modalProps.saveDialogItem);
 
-  const headerTopPadding = isTV ? 20 : heroOverlayMode ? insets.top + 8 : 12;
+  const headerTopPadding = isTV ? 20 : heroOverlayMode ? insets.top + 8 : 2;
 
-  const headerButtonBg = heroOverlayMode
+  const overlayHeader = heroOverlayMode && !calendar;
+  const headerButtonBg = overlayHeader
     ? 'rgba(0, 0, 0, 0.42)'
     : colors.surfaceContainerHigh;
-  const headerIconColor = heroOverlayMode ? '#FFFFFF' : colors.primary;
+  const headerIconColor = overlayHeader ? '#FFFFFF' : colors.primary;
 
   const headerButtonSize = isTV ? 48 : 38;
   const headerButtonRadius = headerButtonSize / 2;
   const headerIconSize = isTV ? 26 : 20;
 
   const headerAction = (
-    icon: 'magnify' | 'pencil-outline',
+    icon: 'magnify' | 'calendar-month-outline' | 'tune' | 'arrow-left',
     label: string,
     onPress: () => void,
     focusConfig?: {
@@ -442,7 +480,12 @@ const Feed = () => {
           ? {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 30}
           : {}),
       }}>
-      {!showHero && !showSearch && (
+      {!isTV && !isSearching && !heroOverlayMode && (
+        <View style={{flex: 1}}>
+          <FeedTabs pages={pages} />
+        </View>
+      )}
+      {isTV && !showHero && !showSearch && (
         <AppText
           role="headlineLargeEmphasized"
           numberOfLines={1}
@@ -450,8 +493,8 @@ const Feed = () => {
           Feed
         </AppText>
       )}
-      {showSearch && (
-        <View style={{flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8}}>
+      {!calendar && showSearch && (
+        <View style={{flex: isTV || isSearching ? 1 : undefined, flexDirection: 'row', alignItems: 'center', gap: 8}}>
           {headerAction('magnify', 'Search TMDB', () => setSearchOpen(true), {
             ref: setSearchBtnRef,
             onLayout: () => {
@@ -462,7 +505,12 @@ const Feed = () => {
               setSearchBtnHandle(prev => (prev === h ? prev : h));
             },
             nextFocusUp: searchBtnHandle ?? undefined,
-            nextFocusRight: (isSearching ? clearBtnHandle : manageBtnHandle) ?? undefined,
+            nextFocusRight:
+              (isSearching
+                ? clearBtnHandle
+                : isTV
+                  ? (calendarBtnHandle ?? manageBtnHandle)
+                  : manageBtnHandle) ?? undefined,
             nextFocusDown: heroOverlayMode ? (watchNowHandle ?? undefined) : undefined,
           })}
           {isSearching && (
@@ -493,7 +541,20 @@ const Feed = () => {
           )}
         </View>
       )}
-      {headerAction('pencil-outline', 'Manage catalogs', () => setManageVisible(true), {
+      {isTV && !calendar && !isSearching && headerAction('calendar-month-outline', 'Release calendar', () => select(true), {
+        ref: setCalendarBtnRef,
+        onLayout: () => {
+          const h = calendarBtnRef.current
+            ? findNodeHandle(calendarBtnRef.current)
+            : null;
+          setCalendarBtnHandle(prev => (prev === h ? prev : h));
+        },
+        nextFocusUp: calendarBtnHandle ?? undefined,
+        nextFocusRight: manageBtnHandle ?? undefined,
+        nextFocusLeft: (showSearch ? searchBtnHandle : undefined) ?? undefined,
+        nextFocusDown: heroOverlayMode ? (watchNowHandle ?? undefined) : undefined,
+      })}
+      {!calendar && headerAction('tune', 'Manage catalogs', () => setManageVisible(true), {
         ref: setManageBtnRef,
         onLayout: () => {
           if (!isTV) return;
@@ -507,9 +568,11 @@ const Feed = () => {
         nextFocusLeft:
           (isSearching
             ? clearBtnHandle
-            : showSearch
-              ? searchBtnHandle
-              : undefined) ?? undefined,
+            : isTV
+              ? (calendarBtnHandle ?? (showSearch ? searchBtnHandle : undefined))
+              : showSearch
+                ? searchBtnHandle
+                : undefined) ?? undefined,
         nextFocusDown: heroOverlayMode ? (watchNowHandle ?? undefined) : undefined,
       })}
     </View>
@@ -518,17 +581,19 @@ const Feed = () => {
   const listHeader = (
     <View>
       {heroOverlayMode && (
-        <FeedHero
-          items={heroItems}
-          loadingPool={loadingHeroPool}
-          isVisible={heroVisible}
-          paused={modalPaused}
-          topFocusNode={topFocusNode}
-          onWatchNowNode={setWatchNowHandle}
-          onPressItem={titleActions.handleItemPress}
-        />
+        <View onStartShouldSetResponderCapture={protectRow}>
+          <FeedHero
+            items={heroItems}
+            loadingPool={loadingHeroPool}
+            isVisible={heroVisible}
+            paused={modalPaused || calendar}
+            topFocusNode={topFocusNode}
+            onWatchNowNode={setWatchNowHandle}
+            onPressItem={titleActions.handleItemPress}
+          />
+        </View>
       )}
-      {headerBar}
+      {(isTV || heroOverlayMode) && headerBar}
     </View>
   );
 
@@ -583,56 +648,143 @@ const Feed = () => {
       <ThemeBackdrop />
       <FocusedStatusBar
         style={
-          heroOverlayMode
+          heroOverlayMode && !calendar
             ? lightSurface && statusBarScrimVisible
               ? 'dark'
               : 'light'
             : statusBarStyle
         }
       />
+      {isTV && calendar ? (
+        <TVFocusGuide autoFocus style={{flex: 1}}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 16,
+              paddingHorizontal: headerHorizontal,
+              paddingTop: 20,
+              paddingBottom: 6,
+            }}>
+            {headerAction('arrow-left', 'Back to Feed', () => select(false))}
+            <AppText
+              role="headlineLargeEmphasized"
+              numberOfLines={1}
+              style={{flex: 1, color: colors.onBackground}}>
+              Release Calendar
+            </AppText>
+          </View>
+          <ReleaseCalendar
+            active={calendar}
+            bottom={floatingTabBarInset}
+            onOpen={titleActions.handleItemPress}
+          />
+        </TVFocusGuide>
+      ) : (
+        <View
+          onLayout={event => setPageWidth(event.nativeEvent.layout.width)}
+          style={{flex: 1, overflow: 'hidden'}}
+          {...(!isTV ? pages.handlers : {})}>
+          {!isTV && !heroOverlayMode && headerBar}
+          <Animated.View
+            style={{
+              flex: 1,
+              flexDirection: 'row',
+              width: pageWidth * 2,
+              transform: [
+                {
+                  translateX: pages.progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, -pageWidth],
+                  }),
+                },
+              ],
+            }}>
+            <View
+              style={{width: pageWidth}}
+              pointerEvents={calendar ? 'none' : 'auto'}
+              accessibilityElementsHidden={calendar}
+              importantForAccessibility={calendar ? 'no-hide-descendants' : 'auto'}>
+              <FlatList
+                ref={flatListRef}
+                scrollAnimationEnabled={tvScrollAnimationEnabled}
+                data={listData}
+                renderItem={renderRow}
+                keyExtractor={item =>
+                  item.kind === 'catalog' ? item.catalog.id : item.key
+                }
+                viewabilityConfig={viewabilityConfig}
+                onViewableItemsChanged={onViewableItemsChanged}
+                onScroll={handleScroll}
+                scrollEventThrottle={isTV ? 100 : 16}
+                onEndReached={() => {
+                  if (
+                    isSearching &&
+                    tmdbSearch.hasNextPage &&
+                    !tmdbSearch.isFetchingNextPage
+                  ) {
+                    tmdbSearch.fetchNextPage().catch(() => {});
+                  }
+                }}
+                onEndReachedThreshold={0.4}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                ListHeaderComponent={listHeader}
+                ListFooterComponent={listFooter}
+                contentContainerStyle={{
+                  flexGrow: listData.length === 0 ? 1 : 0,
+                  paddingBottom: 42 + floatingTabBarInset,
+                }}
+                refreshControl={
+                  isTV ? undefined : (
+                    <RefreshControl
+                      colors={[colors.primary]}
+                      progressBackgroundColor={colors.surfaceContainer}
+                      progressViewOffset={
+                        heroOverlayMode && Platform.OS === 'android'
+                          ? insets.top
+                          : 0
+                      }
+                      refreshing={refreshing}
+                      onRefresh={handleRefresh}
+                    />
+                  )
+                }
+              />
+            </View>
+            {!isTV && pages.visited && (
+              <View
+                style={{
+                  width: pageWidth,
+                  paddingTop: heroOverlayMode ? insets.top : 0,
+                }}
+                pointerEvents={calendar ? 'auto' : 'none'}
+                accessibilityElementsHidden={!calendar}
+                importantForAccessibility={
+                  calendar ? 'auto' : 'no-hide-descendants'
+                }>
+                {heroOverlayMode && (
+                  <View
+                    style={{
+                      paddingHorizontal: headerHorizontal,
+                      paddingTop: 2,
+                      paddingBottom: 6,
+                    }}>
+                    <FeedTabs pages={pages} />
+                  </View>
+                )}
+                <ReleaseCalendar
+                  active={calendar}
+                  bottom={floatingTabBarInset}
+                  onOpen={titleActions.handleItemPress}
+                />
+              </View>
+            )}
+          </Animated.View>
+        </View>
+      )}
 
-      <FlatList
-        ref={flatListRef}
-        scrollAnimationEnabled={tvScrollAnimationEnabled}
-        data={listData}
-        renderItem={renderRow}
-        keyExtractor={item =>
-          item.kind === 'catalog' ? item.catalog.id : item.key
-        }
-        viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
-        onScroll={handleScroll}
-        scrollEventThrottle={isTV ? 100 : 16}
-        onEndReached={() => {
-          if (isSearching && tmdbSearch.hasNextPage && !tmdbSearch.isFetchingNextPage) {
-            tmdbSearch.fetchNextPage().catch(() => {});
-          }
-        }}
-        onEndReachedThreshold={0.4}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={listHeader}
-        ListFooterComponent={listFooter}
-        contentContainerStyle={{
-          flexGrow: listData.length === 0 ? 1 : 0,
-          paddingBottom: 42 + floatingTabBarInset,
-        }}
-        refreshControl={
-          isTV ? undefined : (
-            <RefreshControl
-              colors={[colors.primary]}
-              progressBackgroundColor={colors.surfaceContainer}
-              progressViewOffset={
-                heroOverlayMode && Platform.OS === 'android' ? insets.top : 0
-              }
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-            />
-          )
-        }
-      />
-
-      {heroOverlayMode && Platform.OS !== 'ios' && (
+      {heroOverlayMode && !calendar && Platform.OS !== 'ios' && (
         <StatusBarScrim visible={statusBarScrimVisible} />
       )}
 

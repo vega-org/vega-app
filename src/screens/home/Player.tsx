@@ -1,4 +1,5 @@
 import {recordVisit} from '../../lib/player/watchHistory';
+import {BlurView} from 'expo-blur';
 import {isLowMemoryTV} from '../../lib/tv/performance';
 import {iosFiles} from '../../platform/iosFiles';
 import {topControlPillStyle} from '../../lib/player/topControlPillStyle';
@@ -4537,13 +4538,23 @@ const Player = ({route}: Props): React.JSX.Element => {
           className="absolute w-full top-12 justify-center items-center px-4">
           <View
             style={{
-              backgroundColor: 'rgba(18, 18, 22, 0.88)',
-              borderColor: 'rgba(255, 255, 255, 0.14)',
+              backgroundColor: 'rgba(24, 26, 34, 0.56)',
+              borderColor: 'rgba(255, 255, 255, 0.24)',
               borderWidth: 1,
               borderRadius: 999,
               paddingHorizontal: 16,
               paddingVertical: 8,
+              overflow: 'hidden',
             }}>
+            {!isTV && (
+              <BlurView
+                pointerEvents="none"
+                style={{position: 'absolute', top: 0, left: 0, right: 0, bottom: 0}}
+                tint="systemChromeMaterialDark"
+                intensity={44}
+                blurMethod="dimezisBlurViewSdk31Plus"
+              />
+            )}
             <Text className="text-white text-sm font-semibold">
               {toastMessage}
             </Text>

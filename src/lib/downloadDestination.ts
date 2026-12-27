@@ -298,9 +298,15 @@ export const deleteDownloadOutput = async (
   }
 
   if (filePath.startsWith('content://')) {
-    await FileSystem.StorageAccessFramework.deleteAsync(filePath).catch(
-      () => undefined,
-    );
+    // Some SAF providers can leave the file in place without rejecting.
+    if (await downloadOutputExists(filePath)) {
+      await FileSystem.StorageAccessFramework.deleteAsync(filePath, {
+        idempotent: true,
+      });
+      if (await downloadOutputExists(filePath)) {
+        return false;
+      }
+    }
     const location = options?.downloadLocation;
     if (location && isSafDownloadLocation(location)) {
       try {
@@ -318,7 +324,7 @@ export const deleteDownloadOutput = async (
           const entries =
             await FileSystem.StorageAccessFramework.readDirectoryAsync(
               directoryUri,
-            ).catch(() => []);
+            );
           if (entries.length > 0) {
             break;
           }
@@ -334,6 +340,7 @@ export const deleteDownloadOutput = async (
   const localPath = filePath.replace(/^file:\/\//, '');
   if (await RNFS.exists(localPath)) {
     await RNFS.unlink(localPath);
+    return !(await RNFS.exists(localPath));
   }
   return true;
 };

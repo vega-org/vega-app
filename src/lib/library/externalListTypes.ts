@@ -1,5 +1,5 @@
 export type ExternalListService = 'trakt' | 'myanimelist' | 'anilist';
-export type ExternalItemSource = ExternalListService | 'tmdb' | 'provider';
+export type ExternalItemSource = ExternalListService | 'tmdb' | 'tvmaze' | 'provider';
 
 export interface ExternalListItem {
   key: string;
@@ -25,6 +25,7 @@ export interface ExternalListItem {
   description?: string;
   genres?: string[];
   providerValue?: string;
+  catalogProviderValue?: string;
   providerName?: string;
   directProvider?: boolean;
   providerLink?: string;
@@ -112,6 +113,8 @@ export function externalServiceLabel(service: ExternalItemSource): string {
   switch (service) {
     case 'tmdb':
       return 'TMDB';
+    case 'tvmaze':
+      return 'TVmaze';
     case 'trakt':
       return 'Trakt';
     case 'myanimelist':
