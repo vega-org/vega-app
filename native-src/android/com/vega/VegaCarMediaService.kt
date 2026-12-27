@@ -93,7 +93,7 @@ class VegaCarMediaService : MediaLibraryService() {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val headersByMediaId = ConcurrentHashMap<String, Map<String, String>>()
-    private val pendingPauseCallbacks = CopyOnWriteArrayList<() -> Unit>()
+    private val pendingPauseCallbacks = CopyOnWriteArrayList<(Unit) -> Unit>()
     private val pendingHandoffCallbacks = CopyOnWriteArrayList<(Boolean) -> Unit>()
 
     @Volatile
@@ -126,23 +126,22 @@ class VegaCarMediaService : MediaLibraryService() {
         }
     }
 
-    private val carAudioPauseAndFlushHandler: (() -> Unit) -> Unit = { onDone ->
-        pendingPauseCallbacks.add(onDone)
+    private fun <T> runOnMainWithCallback(
+        pending: CopyOnWriteArrayList<(T) -> Unit>,
+        onDone: (T) -> Unit,
+        fallback: T,
+        action: () -> T,
+    ) {
+        pending.add(onDone)
         val task = Runnable {
-            try {
-                if (mediaLibrarySession != null && ::player.isInitialized) {
-                    val wasPlaying = player.isPlaying
-                    if (wasPlaying) {
-                        player.pause()
-                    }
-                    if (wasPlaying || hasUnpersistedProgress) {
-                        persistCurrentProgress()
-                    }
-                }
-            } finally {
-                if (pendingPauseCallbacks.remove(onDone)) {
-                    onDone()
-                }
+            val result = try {
+                action()
+            } catch (error: Exception) {
+                VegaLog.w(TAG, "Car audio callback failed: ${error.message}")
+                fallback
+            }
+            if (pending.remove(onDone)) {
+                onDone(result)
             }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -152,28 +151,25 @@ class VegaCarMediaService : MediaLibraryService() {
         }
     }
 
-    private val carAudioHandoffHandler: (VegaCarCatalogStore.CatalogItem, (Boolean) -> Unit) -> Unit =
-        { item, onDone ->
-            pendingHandoffCallbacks.add(onDone)
-            val task = Runnable {
-                val handled = try {
-                    if (mediaLibrarySession != null && ::player.isInitialized) {
-                        handleAudioHandoff(item)
-                    } else {
-                        false
-                    }
-                } catch (error: Exception) {
-                    VegaLog.w(TAG, "Direct car handoff failed: ${error.message}")
-                    false
+    private val carAudioPauseAndFlushHandler: (() -> Unit) -> Unit = { onDone ->
+        val wrapper: (Unit) -> Unit = { onDone() }
+        runOnMainWithCallback(pendingPauseCallbacks, wrapper, Unit) {
+            if (mediaLibrarySession != null && ::player.isInitialized) {
+                val wasPlaying = player.isPlaying
+                if (wasPlaying) {
+                    player.pause()
                 }
-                if (pendingHandoffCallbacks.remove(onDone)) {
-                    onDone(handled)
+                if (wasPlaying || hasUnpersistedProgress) {
+                    persistCurrentProgress()
                 }
             }
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                task.run()
-            } else {
-                mainHandler.post(task)
+        }
+    }
+
+    private val carAudioHandoffHandler: (VegaCarCatalogStore.CatalogItem, (Boolean) -> Unit) -> Unit =
+        { item, onDone ->
+            runOnMainWithCallback(pendingHandoffCallbacks, onDone, false) {
+                mediaLibrarySession != null && ::player.isInitialized && handleAudioHandoff(item)
             }
         }
 
@@ -210,7 +206,7 @@ class VegaCarMediaService : MediaLibraryService() {
                 VegaPlaybackCoordinator.onPlaybackStarted(VegaPlaybackCoordinator.SURFACE_CAR_AUDIO)
                 snapshotPosition()
                 mainHandler.postDelayed(progressTicker, PROGRESS_TICK_MS)
-            } else {
+            } else if (hasUnpersistedProgress) {
                 persistCurrentProgress()
             }
         }
@@ -400,22 +396,32 @@ class VegaCarMediaService : MediaLibraryService() {
             return START_NOT_STICKY
         }
         if (intent.action == ACTION_HANDOFF) {
-            val hasActiveSession = ::player.isInitialized && (player.isPlaying || player.mediaItemCount > 0)
+            val isPlaying = ::player.isInitialized && player.isPlaying
+            val hasLoadedQueue = ::player.isInitialized && player.mediaItemCount > 0
             val pendingItem = VegaPlaybackCoordinator.consumePendingHandoff()
             if (pendingItem == null || !VegaCarCatalogStore.isContinueAudioWhileDrivingEnabled(this)) {
-                if (!hasActiveSession) {
+                if (!isPlaying) {
                     if (promoteHandoffForeground()) {
-                        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        val flag = if (hasLoadedQueue) {
+                            ServiceCompat.STOP_FOREGROUND_DETACH
+                        } else {
+                            ServiceCompat.STOP_FOREGROUND_REMOVE
+                        }
+                        ServiceCompat.stopForeground(this, flag)
                     }
+                    if (!hasLoadedQueue) {
+                        stopSelf(startId)
+                    }
+                }
+                return START_NOT_STICKY
+            }
+            if (!isPlaying && !promoteHandoffForeground()) {
+                if (!hasLoadedQueue) {
                     stopSelf(startId)
                 }
                 return START_NOT_STICKY
             }
-            if (!hasActiveSession && !promoteHandoffForeground()) {
-                stopSelf(startId)
-                return START_NOT_STICKY
-            }
-            if (!handleAudioHandoff(pendingItem) && !hasActiveSession) {
+            if (!handleAudioHandoff(pendingItem) && !hasLoadedQueue) {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             }
@@ -479,7 +485,7 @@ class VegaCarMediaService : MediaLibraryService() {
         }
         val pauseCallbacks = pendingPauseCallbacks.toList()
         pendingPauseCallbacks.clear()
-        pauseCallbacks.forEach { it() }
+        pauseCallbacks.forEach { it(Unit) }
         val handoffCallbacks = pendingHandoffCallbacks.toList()
         pendingHandoffCallbacks.clear()
         handoffCallbacks.forEach { it(false) }
@@ -587,7 +593,7 @@ class VegaCarMediaService : MediaLibraryService() {
             activeItem = item.copy(positionMs = clampedPos, durationMs = durationMs, updatedAt = updated.updatedAt)
             lastKnownPositionMs = clampedPos
             lastKnownDurationMs = durationMs
-            hasUnpersistedProgress = false
+            hasUnpersistedProgress = ::player.isInitialized && player.isPlaying
         }
         VegaCarCatalogStore.recordProgress(this, updated)
     }

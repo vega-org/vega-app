@@ -7,7 +7,6 @@ const {
   AUTOMOTIVE_APP_DESC_XML,
   configureAndroidAutoManifest,
   ensureMedia3SessionDependency,
-  ensureMedia3OkHttpDependency,
   ensureMedia3Dependencies,
 } = withAndroidAuto;
 
@@ -151,12 +150,6 @@ describe('with-android-auto config plugin helpers', () => {
     const sessionOnce = ensureMedia3SessionDependency(input);
     expect(sessionOnce).toContain("implementation 'androidx.media3:media3-session:1.8.0'");
     expect(ensureMedia3SessionDependency(sessionOnce)).toBe(sessionOnce);
-
-    const okhttpOnce = ensureMedia3OkHttpDependency(input);
-    expect(okhttpOnce).toContain(
-      "implementation 'androidx.media3:media3-datasource-okhttp:1.8.0'",
-    );
-    expect(ensureMedia3OkHttpDependency(okhttpOnce)).toBe(okhttpOnce);
 
     const allOnce = ensureMedia3Dependencies(input);
     const allTwice = ensureMedia3Dependencies(allOnce);

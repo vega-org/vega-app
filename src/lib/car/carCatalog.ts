@@ -5,6 +5,7 @@ import {matchesHistoryTitle} from '../player/historyTitles';
 import {needsContainerCompatibility} from '../player/iosPlaybackRoute';
 import {getNextEpisode, getUpNextItem, isWatched} from '../player/upNext';
 import type {EpisodeLink} from '../providers/types';
+import {isTorrentUrl} from '../torrentStream';
 import {getEpisodeIdentity} from '../utils/episodeIdentity';
 import type {ContinueWatchingItem} from '../zustand/continueWatchingStore';
 import type {DownloadItem} from '../zustand/downloadsStore';
@@ -441,7 +442,7 @@ export function buildCarHandoffPayload(input: {
     return null;
   }
   const uri = normalizePlayableUri(input.uri);
-  if (!uri || !input.itemId.trim() || !input.title.trim()) {
+  if (!uri || isTorrentUrl(uri) || !input.itemId.trim() || !input.title.trim()) {
     return null;
   }
   const durationMs = toMs(input.durationSeconds);

@@ -1286,12 +1286,21 @@ const Player = ({route}: Props): React.JSX.Element => {
     else trackingSession?.resume();
   }, [isPaused, trackingSession]);
   const handleVideoPause = useCallback(() => {
+    if (holdingCarResumePauseRef.current) {
+      holdingCarResumePauseRef.current = false;
+    } else {
+      carResumeCancelTokenRef.current += 1;
+      skipNextCarNotifyRef.current = false;
+    }
     trackingSession?.pause();
     playbackPausedRef.current = true;
     syncDiscordPresenceRef.current({paused: true});
   }, [trackingSession]);
   const handedOffToCarRef = useRef(false);
   const reconcilingCarDrainRef = useRef(false);
+  const holdingCarResumePauseRef = useRef(false);
+  const carResumeCancelTokenRef = useRef(0);
+  const skipNextCarNotifyRef = useRef(false);
   const carResumeMountedRef = useRef(true);
   useEffect(() => {
     carResumeMountedRef.current = true;
@@ -1304,6 +1313,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const handleVideoPlay = useCallback(() => {
     if (handedOffToCarRef.current && !isTV && !isRemoteActiveRef.current) {
       if (reconcilingCarDrainRef.current) {
+        holdingCarResumePauseRef.current = true;
         playbackPausedRef.current = true;
         playerRef.current?.pause();
         return;
@@ -1311,6 +1321,8 @@ const Player = ({route}: Props): React.JSX.Element => {
       reconcilingCarDrainRef.current = true;
       // Hold phone playback paused until car audio pauses, persists its final
       // position, and the seek from drainCarProgressUpdates() completes.
+      const resumeToken = ++carResumeCancelTokenRef.current;
+      holdingCarResumePauseRef.current = true;
       playbackPausedRef.current = true;
       playerRef.current?.pause();
       const resumeEpisodeKey = activeEpisodeKeyRef.current;
@@ -1320,6 +1332,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         .catch(() => {})
         .finally(() => {
           reconcilingCarDrainRef.current = false;
+          holdingCarResumePauseRef.current = false;
           if (
             !carResumeMountedRef.current ||
             resumeEpisodeKey !== activeEpisodeKeyRef.current
@@ -1327,18 +1340,27 @@ const Player = ({route}: Props): React.JSX.Element => {
             return;
           }
           handedOffToCarRef.current = false;
-          if (!isRemoteActiveRef.current) {
-            trackingSession?.resume();
-            playbackPausedRef.current = false;
-            playerRef.current?.resume();
-            syncDiscordPresenceRef.current({paused: false});
+          if (
+            resumeToken !== carResumeCancelTokenRef.current ||
+            isRemoteActiveRef.current
+          ) {
+            return;
           }
+          skipNextCarNotifyRef.current = true;
+          trackingSession?.resume();
+          playbackPausedRef.current = false;
+          playerRef.current?.resume();
+          syncDiscordPresenceRef.current({paused: false});
         });
       return;
     }
     trackingSession?.resume();
     playbackPausedRef.current = false;
-    notifyPhonePlaybackStarted().catch(() => {});
+    if (skipNextCarNotifyRef.current) {
+      skipNextCarNotifyRef.current = false;
+    } else {
+      notifyPhonePlaybackStarted().catch(() => {});
+    }
     syncDiscordPresenceRef.current({paused: false});
   }, [trackingSession]);
   const [autoNextVisible, setAutoNextVisible] = useState(false);
@@ -1565,7 +1587,10 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') flushProgress();
+      if (state !== 'active') {
+        carResumeCancelTokenRef.current += 1;
+        flushProgress();
+      }
       if (
         state === 'background' &&
         !isTV &&

@@ -50,36 +50,15 @@ public final class VegaCarPlayPlayer {
     _isCarPlayConnected = connected
     stateLock.unlock()
     if !connected {
-      let work = { [weak self] in
-        guard let self = self else { return }
-        let wasPlaying = self.isPlaying
-        self.shouldPlayWhenReady = false
-        if wasPlaying {
-          self.player?.pause()
-        }
-        if wasPlaying || self.hasUnpersistedProgress {
-          self.persistCurrentProgress()
-        }
-        self.pendingSeekMs = nil
-        self.statusObservation?.invalidate()
-        self.statusObservation = nil
-        self.artworkTask?.cancel()
-        self.artworkTask = nil
-        self.teardownRemoteCommands()
-        if self.ownsNowPlaying {
-          MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-          self.ownsNowPlaying = false
-        }
-      }
-      if Thread.isMainThread {
-        work()
-      } else {
-        DispatchQueue.main.async(execute: work)
-      }
+      pauseAndTeardown(clearNowPlaying: true)
     }
   }
 
   public func pauseFromPhonePlayback(completion: (() -> Void)? = nil) {
+    pauseAndTeardown(clearNowPlaying: false, completion: completion)
+  }
+
+  private func pauseAndTeardown(clearNowPlaying: Bool, completion: (() -> Void)? = nil) {
     let work = { [weak self] in
       if let self = self {
         let wasPlaying = self.isPlaying
@@ -90,7 +69,17 @@ public final class VegaCarPlayPlayer {
         if wasPlaying || self.hasUnpersistedProgress {
           self.persistCurrentProgress()
         }
+        if clearNowPlaying {
+          self.pendingSeekMs = nil
+          self.statusObservation?.invalidate()
+          self.statusObservation = nil
+          self.artworkTask?.cancel()
+          self.artworkTask = nil
+        }
         self.teardownRemoteCommands()
+        if clearNowPlaying && self.ownsNowPlaying {
+          MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        }
         self.ownsNowPlaying = false
       }
       completion?()
@@ -203,7 +192,10 @@ public final class VegaCarPlayPlayer {
             toleranceAfter: .zero
           ) { [weak self] finished in
             DispatchQueue.main.async {
-              guard let self = self, self.player?.currentItem === observed else { return }
+              guard let self = self,
+                    self.isCarPlayConnected,
+                    self.ownsNowPlaying,
+                    self.player?.currentItem === observed else { return }
               if finished && self.shouldPlayWhenReady {
                 self.player?.play()
                 self.hasUnpersistedProgress = true
@@ -278,8 +270,9 @@ public final class VegaCarPlayPlayer {
     }
     player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] _ in
       DispatchQueue.main.async {
-        self?.persistCurrentProgress()
-        self?.updateNowPlayingInfo()
+        guard let self = self, self.isCarPlayConnected && self.ownsNowPlaying else { return }
+        self.persistCurrentProgress()
+        self.updateNowPlayingInfo()
       }
     }
   }
@@ -311,7 +304,7 @@ public final class VegaCarPlayPlayer {
     lastKnownPositionMs = clamped
     lastKnownDurationMs = durationMs
     if currentIndex >= 0, currentIndex < queue.count, queue[currentIndex].id == item.id {
-      hasUnpersistedProgress = false
+      hasUnpersistedProgress = isPlaying
     }
     VegaCarPlayStore.shared.recordProgress(
       VegaCarProgressEntry(
@@ -364,8 +357,10 @@ public final class VegaCarPlayPlayer {
       guard let self = self, let player = self.player else { return .noActionableNowPlayingItem }
       self.onRequestPausePhonePlayer?()
       self.shouldPlayWhenReady = true
-      self.hasUnpersistedProgress = true
-      player.play()
+      if self.pendingSeekMs == nil {
+        self.hasUnpersistedProgress = true
+        player.play()
+      }
       self.updateNowPlayingInfo()
       return .success
     }
@@ -388,8 +383,10 @@ public final class VegaCarPlayPlayer {
       } else {
         self.onRequestPausePhonePlayer?()
         self.shouldPlayWhenReady = true
-        self.hasUnpersistedProgress = true
-        player.play()
+        if self.pendingSeekMs == nil {
+          self.hasUnpersistedProgress = true
+          player.play()
+        }
       }
       self.updateNowPlayingInfo()
       return .success
@@ -425,8 +422,9 @@ public final class VegaCarPlayPlayer {
         self.hasUnpersistedProgress = true
         self.player?.seek(to: .zero) { [weak self] _ in
           DispatchQueue.main.async {
-            self?.persistCurrentProgress()
-            self?.updateNowPlayingInfo()
+            guard let self = self, self.isCarPlayConnected && self.ownsNowPlaying else { return }
+            self.persistCurrentProgress()
+            self.updateNowPlayingInfo()
           }
         }
       } else {
@@ -447,8 +445,9 @@ public final class VegaCarPlayPlayer {
       let target = max(0, posEvent.positionTime)
       self.player?.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] _ in
         DispatchQueue.main.async {
-          self?.persistCurrentProgress()
-          self?.updateNowPlayingInfo()
+          guard let self = self, self.isCarPlayConnected && self.ownsNowPlaying else { return }
+          self.persistCurrentProgress()
+          self.updateNowPlayingInfo()
         }
       }
       return .success

@@ -201,6 +201,28 @@ describe('carCatalog', () => {
       }),
     ).toBeNull();
 
+    expect(
+      buildCarHandoffPayload({
+        itemId: 'x',
+        title: 'Remote Torrent',
+        uri: 'https://tracker.example/movie.torrent?token=abc',
+        source: 'continueWatching',
+        positionSeconds: 10,
+        durationSeconds: 100,
+      }),
+    ).toBeNull();
+
+    expect(
+      buildCarHandoffPayload({
+        itemId: 'dl:legacy',
+        title: 'Legacy Local File',
+        uri: 'file:///storage/emulated/0/Download/movie.torrent',
+        source: 'download',
+        positionSeconds: 10,
+        durationSeconds: 100,
+      }),
+    ).not.toBeNull();
+
     const payload = buildCarHandoffPayload({
       itemId: 'cw:1',
       title: 'Movie',

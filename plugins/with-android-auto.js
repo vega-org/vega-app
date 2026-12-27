@@ -147,16 +147,12 @@ function ensureMedia3SessionDependency(contents) {
   );
 }
 
-function ensureMedia3OkHttpDependency(contents) {
+function ensureMedia3Dependencies(contents) {
   return ensureMedia3Dependency(
-    contents,
+    ensureMedia3SessionDependency(contents),
     'androidx.media3:media3-datasource-okhttp',
     MEDIA3_OKHTTP_DEP,
   );
-}
-
-function ensureMedia3Dependencies(contents) {
-  return ensureMedia3OkHttpDependency(ensureMedia3SessionDependency(contents));
 }
 
 function withAndroidAuto(config) {
@@ -203,6 +199,5 @@ function withAndroidAuto(config) {
 withAndroidAuto.AUTOMOTIVE_APP_DESC_XML = AUTOMOTIVE_APP_DESC_XML;
 withAndroidAuto.configureAndroidAutoManifest = configureAndroidAutoManifest;
 withAndroidAuto.ensureMedia3SessionDependency = ensureMedia3SessionDependency;
-withAndroidAuto.ensureMedia3OkHttpDependency = ensureMedia3OkHttpDependency;
 withAndroidAuto.ensureMedia3Dependencies = ensureMedia3Dependencies;
 module.exports = withAndroidAuto;

@@ -23,6 +23,7 @@ let lastCatalogSignature = '';
 let inFlightSync = false;
 let syncRequestedAgain = false;
 let inFlightDrain: Promise<number> | null = null;
+let drainRequestedAgain = false;
 const progressAppliedListeners = new Set<
   (updates: CarProgressUpdate[]) => void
 >();
@@ -102,39 +103,47 @@ export async function drainCarProgressUpdates(): Promise<number> {
     return 0;
   }
   if (inFlightDrain) {
+    // A caller after notifyPhonePlaybackStarted() must see progress flushed
+    // after the in-flight read began, so force one follow-up pass.
+    drainRequestedAgain = true;
     return inFlightDrain;
   }
   inFlightDrain = (async () => {
     try {
-      const raw = await drainNativeCarProgress();
-      const updates = parseCarProgressUpdates(raw);
-      if (updates.length === 0) {
-        return 0;
-      }
-      const continueStore = useContinueWatchingStore.getState();
-      const localStore = useLocalContentStore.getState();
-      const appliedUpdates: CarProgressUpdate[] = [];
-      const applied = reconcileCarProgress(updates, {
-        continueWatching: continueStore.items,
-        localTitles: localStore.titles,
-        downloads: useDownloadsStore.getState().downloads,
-        updateContinueWatchingProgress: continueStore.updateProgress,
-        upsertContinueWatchingItem: continueStore.upsertItem,
-        finishContinueWatchingEpisode: continueStore.finishEpisode,
-        readProgress: key => watchProgressStorage.getProgress(key),
-        saveLocalPlayback: localStore.savePlayback,
-        setStoredProgress: (key, position, duration) =>
-          watchProgressStorage.setProgress(key, position, duration),
-        onApplied: update => appliedUpdates.push(update),
-      });
-      if (appliedUpdates.length > 0) {
-        progressAppliedListeners.forEach(listener => {
-          try {
-            listener(appliedUpdates);
-          } catch {}
+      let totalApplied = 0;
+      do {
+        drainRequestedAgain = false;
+        const raw = await drainNativeCarProgress();
+        const updates = parseCarProgressUpdates(raw);
+        if (updates.length === 0) {
+          continue;
+        }
+        const continueStore = useContinueWatchingStore.getState();
+        const localStore = useLocalContentStore.getState();
+        const appliedUpdates: CarProgressUpdate[] = [];
+        const applied = reconcileCarProgress(updates, {
+          continueWatching: continueStore.items,
+          localTitles: localStore.titles,
+          downloads: useDownloadsStore.getState().downloads,
+          updateContinueWatchingProgress: continueStore.updateProgress,
+          upsertContinueWatchingItem: continueStore.upsertItem,
+          finishContinueWatchingEpisode: continueStore.finishEpisode,
+          readProgress: key => watchProgressStorage.getProgress(key),
+          saveLocalPlayback: localStore.savePlayback,
+          setStoredProgress: (key, position, duration) =>
+            watchProgressStorage.setProgress(key, position, duration),
+          onApplied: update => appliedUpdates.push(update),
         });
-      }
-      return applied;
+        if (appliedUpdates.length > 0) {
+          progressAppliedListeners.forEach(listener => {
+            try {
+              listener(appliedUpdates);
+            } catch {}
+          });
+        }
+        totalApplied += applied;
+      } while (drainRequestedAgain);
+      return totalApplied;
     } catch (error) {
       console.warn('[CarPlayback] Failed to drain car progress:', error);
       return 0;
