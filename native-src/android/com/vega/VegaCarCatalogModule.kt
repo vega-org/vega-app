@@ -8,6 +8,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * React Native bridge for headless Android Auto / AAOS catalog synchronization,
@@ -94,7 +95,12 @@ class VegaCarCatalogModule(private val context: ReactApplicationContext) :
     @ReactMethod
     fun notifyPhonePlaybackStarted(promise: Promise) {
         VegaPlaybackCoordinator.onPlaybackStarted(VegaPlaybackCoordinator.SURFACE_PHONE_VIDEO)
-        promise.resolve(null)
+        val resolved = AtomicBoolean(false)
+        VegaPlaybackCoordinator.pauseCarAudioAndFlush {
+            if (resolved.compareAndSet(false, true)) {
+                promise.resolve(null)
+            }
+        }
     }
 
     @ReactMethod
@@ -110,6 +116,17 @@ class VegaCarCatalogModule(private val context: ReactApplicationContext) :
             if (item == null) {
                 promise.resolve(false)
                 return
+            }
+            if (VegaPlaybackCoordinator.isCarControllerConnected()) {
+                val resolved = AtomicBoolean(false)
+                val dispatched = VegaPlaybackCoordinator.dispatchHandoffIfRunning(item) { handled ->
+                    if (resolved.compareAndSet(false, true)) {
+                        promise.resolve(handled)
+                    }
+                }
+                if (dispatched) {
+                    return
+                }
             }
             VegaPlaybackCoordinator.setPendingHandoff(item)
             val intent = Intent(context, VegaCarMediaService::class.java).apply {

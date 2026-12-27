@@ -14,6 +14,14 @@ public final class VegaCarPlayPlayer {
   private var endObserver: NSObjectProtocol?
   private var statusObservation: NSKeyValueObservation?
   private var remoteTargetsConfigured = false
+  private var remoteCommandTargets: [(command: MPRemoteCommand, target: Any)] = []
+  private var ownsNowPlaying = false
+  private var pendingSeekMs: Double?
+  private var shouldPlayWhenReady = true
+  private var hasUnpersistedProgress = false
+
+  private let stateLock = NSLock()
+  private var _isCarPlayConnected: Bool = false
 
   private var queue: [VegaCarCatalogItem] = []
   private var currentIndex: Int = 0
@@ -23,7 +31,11 @@ public final class VegaCarPlayPlayer {
   private var currentArtwork: MPMediaItemArtwork?
   private var currentArtworkURL: String?
 
-  public private(set) var isCarPlayConnected: Bool = false
+  public var isCarPlayConnected: Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return _isCarPlayConnected
+  }
   public var onRequestPausePhonePlayer: (() -> Void)?
 
   private init() {}
@@ -34,18 +46,59 @@ public final class VegaCarPlayPlayer {
   }
 
   public func setCarPlayConnected(_ connected: Bool) {
-    isCarPlayConnected = connected
+    stateLock.lock()
+    _isCarPlayConnected = connected
+    stateLock.unlock()
     if !connected {
-      persistCurrentProgress()
+      let work = { [weak self] in
+        guard let self = self else { return }
+        let wasPlaying = self.isPlaying
+        self.shouldPlayWhenReady = false
+        if wasPlaying {
+          self.player?.pause()
+        }
+        if wasPlaying || self.hasUnpersistedProgress {
+          self.persistCurrentProgress()
+        }
+        self.pendingSeekMs = nil
+        self.statusObservation?.invalidate()
+        self.statusObservation = nil
+        self.artworkTask?.cancel()
+        self.artworkTask = nil
+        self.teardownRemoteCommands()
+        if self.ownsNowPlaying {
+          MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+          self.ownsNowPlaying = false
+        }
+      }
+      if Thread.isMainThread {
+        work()
+      } else {
+        DispatchQueue.main.async(execute: work)
+      }
     }
   }
 
-  public func pauseFromPhonePlayback() {
-    DispatchQueue.main.async { [weak self] in
-      guard let self = self, self.isPlaying else { return }
-      self.player?.pause()
-      self.persistCurrentProgress()
-      self.updateNowPlayingInfo()
+  public func pauseFromPhonePlayback(completion: (() -> Void)? = nil) {
+    let work = { [weak self] in
+      if let self = self {
+        let wasPlaying = self.isPlaying
+        self.shouldPlayWhenReady = false
+        if wasPlaying {
+          self.player?.pause()
+        }
+        if wasPlaying || self.hasUnpersistedProgress {
+          self.persistCurrentProgress()
+        }
+        self.teardownRemoteCommands()
+        self.ownsNowPlaying = false
+      }
+      completion?()
+    }
+    if Thread.isMainThread {
+      work()
+    } else {
+      DispatchQueue.main.async(execute: work)
     }
   }
 
@@ -53,7 +106,9 @@ public final class VegaCarPlayPlayer {
     DispatchQueue.main.async { [weak self] in
       guard let self = self else { return }
       guard VegaCarPlayStore.isDirectlyPlayable(uri: item.uri, mimeType: item.mimeType) else { return }
-      self.persistCurrentProgress()
+      if self.isPlaying || self.hasUnpersistedProgress {
+        self.persistCurrentProgress()
+      }
       let resolvedItem = useLatestProgress
         ? VegaCarPlayStore.shared.applyingLatestProgress(to: item)
         : item
@@ -126,14 +181,40 @@ public final class VegaCarPlayPlayer {
     let asset = AVURLAsset(url: url, options: options.isEmpty ? nil : options)
     let playerItem = AVPlayerItem(asset: asset)
 
-    // Disable video tracks while in CarPlay audio-only playback to save power and bandwidth.
+    // Disable video tracks and defer the initial seek until readyToPlay on main.
+    shouldPlayWhenReady = true
+    pendingSeekMs = seekToMs > 0 ? seekToMs : nil
+    hasUnpersistedProgress = false
     statusObservation?.invalidate()
     statusObservation = playerItem.observe(\.status, options: [.new]) { [weak self] observed, _ in
       guard observed.status == .readyToPlay else { return }
-      for track in observed.tracks where track.assetTrack?.mediaType == .video {
-        track.isEnabled = false
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self,
+              observed.status == .readyToPlay,
+              self.player?.currentItem === observed else { return }
+        for track in observed.tracks where track.assetTrack?.mediaType == .video {
+          track.isEnabled = false
+        }
+        if let targetMs = self.pendingSeekMs {
+          self.pendingSeekMs = nil
+          self.player?.seek(
+            to: CMTime(seconds: targetMs / 1000.0, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+          ) { [weak self] finished in
+            DispatchQueue.main.async {
+              guard let self = self, self.player?.currentItem === observed else { return }
+              if finished && self.shouldPlayWhenReady {
+                self.player?.play()
+                self.hasUnpersistedProgress = true
+              }
+              self.updateNowPlayingInfo()
+            }
+          }
+        } else {
+          self.updateNowPlayingInfo()
+        }
       }
-      self?.updateNowPlayingInfo()
     }
 
     if let endObserver = endObserver {
@@ -154,12 +235,12 @@ public final class VegaCarPlayPlayer {
       player?.replaceCurrentItem(with: playerItem)
     }
 
-    lastKnownPositionMs = seekToMs
+    lastKnownPositionMs = max(0, seekToMs)
     lastKnownDurationMs = max(0, item.durationMs)
-    if seekToMs > 0 {
-      player?.seek(to: CMTime(seconds: seekToMs / 1000.0, preferredTimescale: 600))
+    if seekToMs <= 0 {
+      player?.play()
+      hasUnpersistedProgress = true
     }
-    player?.play()
 
     loadArtworkIfNeeded(for: item)
     updateNowPlayingInfo()
@@ -178,6 +259,7 @@ public final class VegaCarPlayPlayer {
       queue[currentIndex] = next
       startCurrentItem(seekToMs: max(0, next.positionMs))
     } else {
+      shouldPlayWhenReady = false
       player?.pause()
       updateNowPlayingInfo()
     }
@@ -187,14 +269,18 @@ public final class VegaCarPlayPlayer {
     guard let player = player else { return }
     let current = CMTimeGetSeconds(player.currentTime())
     guard current.isFinite else { return }
+    pendingSeekMs = nil
+    hasUnpersistedProgress = true
     let dur = currentDurationMs() / 1000.0
     var target = max(0, current + seconds)
     if dur > 0 {
       target = min(target, dur)
     }
     player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] _ in
-      self?.persistCurrentProgress()
-      self?.updateNowPlayingInfo()
+      DispatchQueue.main.async {
+        self?.persistCurrentProgress()
+        self?.updateNowPlayingInfo()
+      }
     }
   }
 
@@ -224,6 +310,9 @@ public final class VegaCarPlayPlayer {
     let clamped = max(0, min(positionMs, durationMs))
     lastKnownPositionMs = clamped
     lastKnownDurationMs = durationMs
+    if currentIndex >= 0, currentIndex < queue.count, queue[currentIndex].id == item.id {
+      hasUnpersistedProgress = false
+    }
     VegaCarPlayStore.shared.recordProgress(
       VegaCarProgressEntry(
         itemId: item.id,
@@ -265,54 +354,60 @@ public final class VegaCarPlayPlayer {
     remoteTargetsConfigured = true
     let center = MPRemoteCommandCenter.shared()
 
-    center.playCommand.isEnabled = true
-    center.playCommand.addTarget { [weak self] _ in
+    func register(_ command: MPRemoteCommand, _ handler: @escaping (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus) {
+      command.isEnabled = true
+      let token = command.addTarget(handler: handler)
+      remoteCommandTargets.append((command: command, target: token))
+    }
+
+    register(center.playCommand) { [weak self] _ in
       guard let self = self, let player = self.player else { return .noActionableNowPlayingItem }
       self.onRequestPausePhonePlayer?()
+      self.shouldPlayWhenReady = true
+      self.hasUnpersistedProgress = true
       player.play()
       self.updateNowPlayingInfo()
       return .success
     }
 
-    center.pauseCommand.isEnabled = true
-    center.pauseCommand.addTarget { [weak self] _ in
+    register(center.pauseCommand) { [weak self] _ in
       guard let self = self, let player = self.player else { return .noActionableNowPlayingItem }
+      self.shouldPlayWhenReady = false
       player.pause()
       self.persistCurrentProgress()
       self.updateNowPlayingInfo()
       return .success
     }
 
-    center.togglePlayPauseCommand.isEnabled = true
-    center.togglePlayPauseCommand.addTarget { [weak self] _ in
+    register(center.togglePlayPauseCommand) { [weak self] _ in
       guard let self = self, let player = self.player else { return .noActionableNowPlayingItem }
       if self.isPlaying {
+        self.shouldPlayWhenReady = false
         player.pause()
         self.persistCurrentProgress()
       } else {
         self.onRequestPausePhonePlayer?()
+        self.shouldPlayWhenReady = true
+        self.hasUnpersistedProgress = true
         player.play()
       }
       self.updateNowPlayingInfo()
       return .success
     }
 
-    center.skipBackwardCommand.isEnabled = true
     center.skipBackwardCommand.preferredIntervals = [10]
-    center.skipBackwardCommand.addTarget { [weak self] _ in
+    register(center.skipBackwardCommand) { [weak self] _ in
       self?.skip(by: -10)
       return .success
     }
 
-    center.skipForwardCommand.isEnabled = true
     center.skipForwardCommand.preferredIntervals = [10]
-    center.skipForwardCommand.addTarget { [weak self] _ in
+    register(center.skipForwardCommand) { [weak self] _ in
       self?.skip(by: 10)
       return .success
     }
 
-    center.nextTrackCommand.isEnabled = true
-    center.nextTrackCommand.addTarget { [weak self] _ in
+    register(center.nextTrackCommand) { [weak self] _ in
       guard let self = self, self.currentIndex + 1 < self.queue.count else { return .noSuchContent }
       self.persistCurrentProgress()
       self.currentIndex += 1
@@ -322,13 +417,18 @@ public final class VegaCarPlayPlayer {
       return .success
     }
 
-    center.previousTrackCommand.isEnabled = true
-    center.previousTrackCommand.addTarget { [weak self] _ in
+    register(center.previousTrackCommand) { [weak self] _ in
       guard let self = self else { return .noActionableNowPlayingItem }
       self.persistCurrentProgress()
       if self.currentPositionMs() > 5000 || self.currentIndex == 0 {
-        self.player?.seek(to: .zero)
-        self.updateNowPlayingInfo()
+        self.pendingSeekMs = nil
+        self.hasUnpersistedProgress = true
+        self.player?.seek(to: .zero) { [weak self] _ in
+          DispatchQueue.main.async {
+            self?.persistCurrentProgress()
+            self?.updateNowPlayingInfo()
+          }
+        }
       } else {
         self.currentIndex -= 1
         let previous = VegaCarPlayStore.shared.applyingLatestProgress(to: self.queue[self.currentIndex])
@@ -338,18 +438,30 @@ public final class VegaCarPlayPlayer {
       return .success
     }
 
-    center.changePlaybackPositionCommand.isEnabled = true
-    center.changePlaybackPositionCommand.addTarget { [weak self] event in
+    register(center.changePlaybackPositionCommand) { [weak self] event in
       guard let self = self, let posEvent = event as? MPChangePlaybackPositionCommandEvent else {
         return .commandFailed
       }
+      self.pendingSeekMs = nil
+      self.hasUnpersistedProgress = true
       let target = max(0, posEvent.positionTime)
       self.player?.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] _ in
-        self?.persistCurrentProgress()
-        self?.updateNowPlayingInfo()
+        DispatchQueue.main.async {
+          self?.persistCurrentProgress()
+          self?.updateNowPlayingInfo()
+        }
       }
       return .success
     }
+  }
+
+  private func teardownRemoteCommands() {
+    guard remoteTargetsConfigured else { return }
+    for entry in remoteCommandTargets {
+      entry.command.removeTarget(entry.target)
+    }
+    remoteCommandTargets.removeAll()
+    remoteTargetsConfigured = false
   }
 
   private func loadArtworkIfNeeded(for item: VegaCarCatalogItem) {
@@ -368,7 +480,7 @@ public final class VegaCarPlayPlayer {
     artworkTask = URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
       guard let self = self, let data = data, let image = UIImage(data: data) else { return }
       DispatchQueue.main.async {
-        guard self.currentArtworkURL == poster else { return }
+        guard self.isCarPlayConnected && self.ownsNowPlaying && self.currentArtworkURL == poster else { return }
         self.currentArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         self.updateNowPlayingInfo()
       }
@@ -395,6 +507,7 @@ public final class VegaCarPlayPlayer {
     if let artwork = currentArtwork {
       info[MPMediaItemPropertyArtwork] = artwork
     }
+    ownsNowPlaying = true
     MPNowPlayingInfoCenter.default().nowPlayingInfo = info
   }
 }

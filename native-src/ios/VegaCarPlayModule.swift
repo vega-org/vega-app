@@ -59,8 +59,9 @@ final class VegaCarPlay: RCTEventEmitter {
   }
 
   @objc func notifyPhonePlaybackStarted(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    VegaCarPlayPlayer.shared.pauseFromPhonePlayback()
-    resolve(nil)
+    VegaCarPlayPlayer.shared.pauseFromPhonePlayback {
+      resolve(nil)
+    }
   }
 
   @objc func handoffActivePlayback(_ itemJson: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {

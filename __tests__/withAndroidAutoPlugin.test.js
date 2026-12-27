@@ -1,10 +1,43 @@
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
 const withAndroidAuto = require('../plugins/with-android-auto');
 
 const {
   AUTOMOTIVE_APP_DESC_XML,
   configureAndroidAutoManifest,
   ensureMedia3SessionDependency,
+  ensureMedia3OkHttpDependency,
+  ensureMedia3Dependencies,
 } = withAndroidAuto;
+
+function runAndroidAutoPlugin(env = {}, configOverrides = {}) {
+  const mods = {};
+  const ctx = {
+    module: {exports: {}},
+    process: {env: {...env}},
+    require(name) {
+      if (name === 'expo/config-plugins') {
+        return Object.fromEntries(
+          ['withAndroidManifest', 'withAppBuildGradle', 'withDangerousMod'].map(
+            key => [
+              key,
+              (cfg, fn) => {
+                mods[key] = Array.isArray(fn) ? fn[1] : fn;
+                return cfg;
+              },
+            ],
+          ),
+        );
+      }
+      return require(name);
+    },
+  };
+  const pluginPath = path.resolve(__dirname, '../plugins/with-android-auto.js');
+  vm.runInNewContext(fs.readFileSync(pluginPath, 'utf8'), ctx);
+  ctx.module.exports(configOverrides);
+  return mods;
+}
 
 function makeManifest(overrides = {}) {
   return {
@@ -113,11 +146,36 @@ describe('with-android-auto config plugin helpers', () => {
     ).toBe(false);
   });
 
-  test('adds media3-session dependency once', () => {
+  test('adds media3-session and media3-datasource-okhttp dependencies once', () => {
     const input = 'dependencies {\n    implementation "androidx.core:core:1.0.0"\n}\n';
-    const once = ensureMedia3SessionDependency(input);
-    const twice = ensureMedia3SessionDependency(once);
-    expect(once).toContain("implementation 'androidx.media3:media3-session:1.8.0'");
-    expect(twice).toBe(once);
+    const sessionOnce = ensureMedia3SessionDependency(input);
+    expect(sessionOnce).toContain("implementation 'androidx.media3:media3-session:1.8.0'");
+    expect(ensureMedia3SessionDependency(sessionOnce)).toBe(sessionOnce);
+
+    const okhttpOnce = ensureMedia3OkHttpDependency(input);
+    expect(okhttpOnce).toContain(
+      "implementation 'androidx.media3:media3-datasource-okhttp:1.8.0'",
+    );
+    expect(ensureMedia3OkHttpDependency(okhttpOnce)).toBe(okhttpOnce);
+
+    const allOnce = ensureMedia3Dependencies(input);
+    const allTwice = ensureMedia3Dependencies(allOnce);
+    expect(allOnce).toContain("implementation 'androidx.media3:media3-session:1.8.0'");
+    expect(allOnce).toContain(
+      "implementation 'androidx.media3:media3-datasource-okhttp:1.8.0'",
+    );
+    expect(allTwice).toBe(allOnce);
+  });
+
+  test('adds compile-scope Media3 dependencies even when EXPO_TV=1', () => {
+    const mods = runAndroidAutoPlugin({EXPO_TV: '1'});
+    const updated = mods.withAppBuildGradle({
+      extra: {isTV: true},
+      modResults: {contents: 'dependencies {\n}\n'},
+    }).modResults.contents;
+    expect(updated).toContain("implementation 'androidx.media3:media3-session:1.8.0'");
+    expect(updated).toContain(
+      "implementation 'androidx.media3:media3-datasource-okhttp:1.8.0'",
+    );
   });
 });

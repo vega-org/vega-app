@@ -23,6 +23,12 @@ object VegaPlaybackCoordinator {
     @Volatile
     private var pendingHandoff: VegaCarCatalogStore.CatalogItem? = null
 
+    @Volatile
+    private var carAudioPauseAndFlushHandler: ((() -> Unit) -> Unit)? = null
+
+    @Volatile
+    private var carAudioHandoffHandler: ((VegaCarCatalogStore.CatalogItem, (Boolean) -> Unit) -> Unit)? = null
+
     fun registerPauseHandler(surface: String, handler: () -> Unit) {
         pauseHandlers[surface] = handler
     }
@@ -75,6 +81,44 @@ object VegaPlaybackCoordinator {
             catalogChangedListener?.invoke()
         } catch (error: Exception) {
             VegaLog.w("VegaPlaybackCoordinator", "Catalog listener failed: ${error.message}")
+        }
+    }
+
+    fun setCarAudioPauseAndFlushHandler(handler: ((() -> Unit) -> Unit)?) {
+        carAudioPauseAndFlushHandler = handler
+    }
+
+    fun pauseCarAudioAndFlush(onComplete: () -> Unit) {
+        val handler = carAudioPauseAndFlushHandler
+        if (handler == null) {
+            onComplete()
+            return
+        }
+        try {
+            handler(onComplete)
+        } catch (error: Exception) {
+            VegaLog.w("VegaPlaybackCoordinator", "Car audio flush failed: ${error.message}")
+            onComplete()
+        }
+    }
+
+    fun setCarAudioHandoffHandler(
+        handler: ((VegaCarCatalogStore.CatalogItem, (Boolean) -> Unit) -> Unit)?,
+    ) {
+        carAudioHandoffHandler = handler
+    }
+
+    fun dispatchHandoffIfRunning(
+        item: VegaCarCatalogStore.CatalogItem,
+        onComplete: (Boolean) -> Unit,
+    ): Boolean {
+        val handler = carAudioHandoffHandler ?: return false
+        return try {
+            handler(item, onComplete)
+            true
+        } catch (error: Exception) {
+            VegaLog.w("VegaPlaybackCoordinator", "Direct car audio handoff failed: ${error.message}")
+            false
         }
     }
 

@@ -29,8 +29,13 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
@@ -87,11 +92,15 @@ class VegaCarMediaService : MediaLibraryService() {
     private var mediaLibrarySession: MediaLibrarySession? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    @Volatile
-    private var activeHeaders: Map<String, String> = emptyMap()
+    private val headersByMediaId = ConcurrentHashMap<String, Map<String, String>>()
+    private val pendingPauseCallbacks = CopyOnWriteArrayList<() -> Unit>()
+    private val pendingHandoffCallbacks = CopyOnWriteArrayList<(Boolean) -> Unit>()
 
     @Volatile
     private var activeItem: VegaCarCatalogStore.CatalogItem? = null
+
+    @Volatile
+    private var hasUnpersistedProgress = false
 
     @Volatile
     private var lastKnownPositionMs: Long = 0L
@@ -110,12 +119,63 @@ class VegaCarMediaService : MediaLibraryService() {
 
     private val carAudioPauseHandler: () -> Unit = {
         mainHandler.post {
-            if (::player.isInitialized && player.isPlaying) {
+            if (mediaLibrarySession != null && ::player.isInitialized && player.isPlaying) {
                 player.pause()
                 persistCurrentProgress()
             }
         }
     }
+
+    private val carAudioPauseAndFlushHandler: (() -> Unit) -> Unit = { onDone ->
+        pendingPauseCallbacks.add(onDone)
+        val task = Runnable {
+            try {
+                if (mediaLibrarySession != null && ::player.isInitialized) {
+                    val wasPlaying = player.isPlaying
+                    if (wasPlaying) {
+                        player.pause()
+                    }
+                    if (wasPlaying || hasUnpersistedProgress) {
+                        persistCurrentProgress()
+                    }
+                }
+            } finally {
+                if (pendingPauseCallbacks.remove(onDone)) {
+                    onDone()
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task.run()
+        } else {
+            mainHandler.post(task)
+        }
+    }
+
+    private val carAudioHandoffHandler: (VegaCarCatalogStore.CatalogItem, (Boolean) -> Unit) -> Unit =
+        { item, onDone ->
+            pendingHandoffCallbacks.add(onDone)
+            val task = Runnable {
+                val handled = try {
+                    if (mediaLibrarySession != null && ::player.isInitialized) {
+                        handleAudioHandoff(item)
+                    } else {
+                        false
+                    }
+                } catch (error: Exception) {
+                    VegaLog.w(TAG, "Direct car handoff failed: ${error.message}")
+                    false
+                }
+                if (pendingHandoffCallbacks.remove(onDone)) {
+                    onDone(handled)
+                }
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                task.run()
+            } else {
+                mainHandler.post(task)
+            }
+        }
 
     private val catalogListener: () -> Unit = {
         mainHandler.post {
@@ -146,6 +206,7 @@ class VegaCarMediaService : MediaLibraryService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             mainHandler.removeCallbacks(progressTicker)
             if (isPlaying) {
+                hasUnpersistedProgress = true
                 VegaPlaybackCoordinator.onPlaybackStarted(VegaPlaybackCoordinator.SURFACE_CAR_AUDIO)
                 snapshotPosition()
                 mainHandler.postDelayed(progressTicker, PROGRESS_TICK_MS)
@@ -160,12 +221,14 @@ class VegaCarMediaService : MediaLibraryService() {
             reason: Int,
         ) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                hasUnpersistedProgress = true
                 persistCurrentProgress()
             }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) {
+                hasUnpersistedProgress = true
                 persistCurrentProgress(completed = true)
             }
         }
@@ -183,7 +246,7 @@ class VegaCarMediaService : MediaLibraryService() {
                 val rawId = id.removePrefix(ITEM_PREFIX)
                 VegaCarCatalogStore.findItem(this@VegaCarMediaService, rawId)?.let { item ->
                     activeItem = item
-                    activeHeaders = item.headers
+                    hasUnpersistedProgress = false
                     lastKnownPositionMs = item.positionMs
                     lastKnownDurationMs = item.durationMs
                 }
@@ -223,14 +286,38 @@ class VegaCarMediaService : MediaLibraryService() {
             DefaultHttpDataSource.Factory()
         }
 
-        val defaultDataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
-        val headerAwareFactory = ResolvingDataSource.Factory(defaultDataSourceFactory) { dataSpec ->
-            val scheme = dataSpec.uri.scheme?.lowercase()
-            val headers = activeHeaders
-            if (headers.isNotEmpty() && (scheme == "http" || scheme == "https")) {
-                dataSpec.withAdditionalHeaders(headers)
-            } else {
-                dataSpec
+        val baseMediaSourceFactory = DefaultMediaSourceFactory(buildDataSourceFactory(httpFactory, emptyMap()))
+        val perItemMediaSourceFactory = object : MediaSource.Factory {
+            private var drmSessionManagerProvider: DrmSessionManagerProvider? = null
+            private var loadErrorHandlingPolicy: LoadErrorHandlingPolicy? = null
+
+            override fun setDrmSessionManagerProvider(
+                drmSessionManagerProvider: DrmSessionManagerProvider,
+            ): MediaSource.Factory {
+                this.drmSessionManagerProvider = drmSessionManagerProvider
+                baseMediaSourceFactory.setDrmSessionManagerProvider(drmSessionManagerProvider)
+                return this
+            }
+
+            override fun setLoadErrorHandlingPolicy(
+                loadErrorHandlingPolicy: LoadErrorHandlingPolicy,
+            ): MediaSource.Factory {
+                this.loadErrorHandlingPolicy = loadErrorHandlingPolicy
+                baseMediaSourceFactory.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                return this
+            }
+
+            override fun getSupportedTypes(): IntArray = baseMediaSourceFactory.supportedTypes
+
+            override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+                val headers = headersByMediaId[mediaItem.mediaId].orEmpty()
+                if (headers.isEmpty()) {
+                    return baseMediaSourceFactory.createMediaSource(mediaItem)
+                }
+                val itemFactory = DefaultMediaSourceFactory(buildDataSourceFactory(httpFactory, headers))
+                drmSessionManagerProvider?.let(itemFactory::setDrmSessionManagerProvider)
+                loadErrorHandlingPolicy?.let(itemFactory::setLoadErrorHandlingPolicy)
+                return itemFactory.createMediaSource(mediaItem)
             }
         }
 
@@ -241,7 +328,7 @@ class VegaCarMediaService : MediaLibraryService() {
 
         player = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(headerAwareFactory))
+            .setMediaSourceFactory(perItemMediaSourceFactory)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -261,14 +348,50 @@ class VegaCarMediaService : MediaLibraryService() {
 
         val sessionBuilder = MediaLibrarySession.Builder(this, player, CarSessionCallback())
             .setId(SESSION_ID)
-            .setCustomLayout(ImmutableList.of(seekBackButton, seekForwardButton, cycleAudioButton))
+            .setMediaButtonPreferences(ImmutableList.of(seekBackButton, seekForwardButton, cycleAudioButton))
         if (sessionActivityIntent != null) {
             sessionBuilder.setSessionActivity(sessionActivityIntent)
         }
         mediaLibrarySession = sessionBuilder.build()
 
         VegaPlaybackCoordinator.registerPauseHandler(VegaPlaybackCoordinator.SURFACE_CAR_AUDIO, carAudioPauseHandler)
+        VegaPlaybackCoordinator.setCarAudioPauseAndFlushHandler(carAudioPauseAndFlushHandler)
+        VegaPlaybackCoordinator.setCarAudioHandoffHandler(carAudioHandoffHandler)
         VegaPlaybackCoordinator.setCatalogChangedListener(catalogListener)
+    }
+
+    private fun buildDataSourceFactory(
+        httpFactory: androidx.media3.datasource.DataSource.Factory,
+        headers: Map<String, String>,
+    ): ResolvingDataSource.Factory {
+        val defaultDataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        return ResolvingDataSource.Factory(defaultDataSourceFactory) { dataSpec ->
+            val scheme = dataSpec.uri.scheme?.lowercase()
+            if (headers.isNotEmpty() && (scheme == "http" || scheme == "https")) {
+                dataSpec.withAdditionalHeaders(headers)
+            } else {
+                dataSpec
+            }
+        }
+    }
+
+    private fun registerItemHeaders(
+        items: List<VegaCarCatalogStore.CatalogItem>,
+        replace: Boolean,
+    ) {
+        val nextIds = HashSet<String>(items.size)
+        for (item in items) {
+            val mediaId = "$ITEM_PREFIX${item.id}"
+            nextIds.add(mediaId)
+            if (item.headers.isNotEmpty()) {
+                headersByMediaId[mediaId] = item.headers.toMap()
+            } else {
+                headersByMediaId.remove(mediaId)
+            }
+        }
+        if (replace) {
+            headersByMediaId.keys.retainAll(nextIds)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -277,12 +400,22 @@ class VegaCarMediaService : MediaLibraryService() {
             return START_NOT_STICKY
         }
         if (intent.action == ACTION_HANDOFF) {
-            if (!promoteHandoffForeground()) {
-                VegaPlaybackCoordinator.setPendingHandoff(null)
+            val hasActiveSession = ::player.isInitialized && (player.isPlaying || player.mediaItemCount > 0)
+            val pendingItem = VegaPlaybackCoordinator.consumePendingHandoff()
+            if (pendingItem == null || !VegaCarCatalogStore.isContinueAudioWhileDrivingEnabled(this)) {
+                if (!hasActiveSession) {
+                    if (promoteHandoffForeground()) {
+                        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    }
+                    stopSelf(startId)
+                }
+                return START_NOT_STICKY
+            }
+            if (!hasActiveSession && !promoteHandoffForeground()) {
                 stopSelf(startId)
                 return START_NOT_STICKY
             }
-            if (!handleAudioHandoff()) {
+            if (!handleAudioHandoff(pendingItem) && !hasActiveSession) {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             }
@@ -336,11 +469,22 @@ class VegaCarMediaService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        persistCurrentProgress()
-        mainHandler.removeCallbacksAndMessages(null)
         VegaPlaybackCoordinator.unregisterPauseHandler(VegaPlaybackCoordinator.SURFACE_CAR_AUDIO, carAudioPauseHandler)
+        VegaPlaybackCoordinator.setCarAudioPauseAndFlushHandler(null)
+        VegaPlaybackCoordinator.setCarAudioHandoffHandler(null)
         VegaPlaybackCoordinator.setCatalogChangedListener(null)
         VegaPlaybackCoordinator.clearCarControllers()
+        if (mediaLibrarySession != null && ::player.isInitialized && (player.isPlaying || hasUnpersistedProgress)) {
+            persistCurrentProgress()
+        }
+        val pauseCallbacks = pendingPauseCallbacks.toList()
+        pendingPauseCallbacks.clear()
+        pauseCallbacks.forEach { it() }
+        val handoffCallbacks = pendingHandoffCallbacks.toList()
+        pendingHandoffCallbacks.clear()
+        handoffCallbacks.forEach { it(false) }
+        mainHandler.removeCallbacksAndMessages(null)
+        headersByMediaId.clear()
         mediaLibrarySession?.run {
             player.removeListener(playerListener)
             player.release()
@@ -350,16 +494,16 @@ class VegaCarMediaService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    private fun handleAudioHandoff(): Boolean {
-        val item = VegaPlaybackCoordinator.consumePendingHandoff() ?: return false
+    private fun handleAudioHandoff(item: VegaCarCatalogStore.CatalogItem): Boolean {
         if (!VegaCarCatalogStore.isContinueAudioWhileDrivingEnabled(this)) {
             return false
         }
         persistCurrentProgress()
         activeItem = item
-        activeHeaders = item.headers
+        hasUnpersistedProgress = false
         lastKnownPositionMs = item.positionMs
         lastKnownDurationMs = item.durationMs
+        registerItemHeaders(listOf(item), replace = true)
         val mediaItem = buildPlayableMediaItem(item)
         player.setMediaItem(mediaItem, item.positionMs.coerceAtLeast(0L))
         player.prepare()
@@ -387,7 +531,8 @@ class VegaCarMediaService : MediaLibraryService() {
         val continueCount = items.count { it.source == "continueWatching" || it.positionMs > 0L }
         val downloadCount = items.count { it.source == "download" }
         val localCount = items.count { it.source == "local" }
-        session.notifyChildrenChanged(ROOT_ID, 3, null)
+        val rootCount = listOf(continueCount, downloadCount, localCount).count { it > 0 }
+        session.notifyChildrenChanged(ROOT_ID, rootCount, null)
         session.notifyChildrenChanged(FOLDER_CONTINUE, continueCount, null)
         session.notifyChildrenChanged(FOLDER_DOWNLOADS, downloadCount, null)
         session.notifyChildrenChanged(FOLDER_LOCAL, localCount, null)
@@ -442,6 +587,7 @@ class VegaCarMediaService : MediaLibraryService() {
             activeItem = item.copy(positionMs = clampedPos, durationMs = durationMs, updatedAt = updated.updatedAt)
             lastKnownPositionMs = clampedPos
             lastKnownDurationMs = durationMs
+            hasUnpersistedProgress = false
         }
         VegaCarCatalogStore.recordProgress(this, updated)
     }
@@ -826,11 +972,12 @@ class VegaCarMediaService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> {
-            val resolved = mediaItems.mapNotNull { item ->
-                val catalogItem = resolveCatalogItem(item) ?: return@mapNotNull null
+            val resolvedEntries = mediaItems.mapNotNull(::resolveCatalogItem)
+            registerItemHeaders(resolvedEntries, replace = false)
+            val resolved = resolvedEntries.map { catalogItem ->
                 if (activeItem == null) {
                     activeItem = catalogItem
-                    activeHeaders = catalogItem.headers
+                    hasUnpersistedProgress = false
                     lastKnownPositionMs = catalogItem.positionMs
                     lastKnownDurationMs = catalogItem.durationMs
                 }
@@ -860,9 +1007,10 @@ class VegaCarMediaService : MediaLibraryService() {
             persistCurrentProgress()
             val targetCatalogItem = queueItems[resolvedIndex]
             activeItem = targetCatalogItem
-            activeHeaders = targetCatalogItem.headers
+            hasUnpersistedProgress = false
             lastKnownPositionMs = targetCatalogItem.positionMs
             lastKnownDurationMs = targetCatalogItem.durationMs
+            registerItemHeaders(queueItems, replace = true)
             val resumeMs = if (startPositionMs != C.TIME_UNSET && startPositionMs > 0L) {
                 startPositionMs
             } else {

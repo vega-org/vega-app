@@ -1292,27 +1292,52 @@ const Player = ({route}: Props): React.JSX.Element => {
   }, [trackingSession]);
   const handedOffToCarRef = useRef(false);
   const reconcilingCarDrainRef = useRef(false);
+  const carResumeMountedRef = useRef(true);
+  useEffect(() => {
+    carResumeMountedRef.current = true;
+    return () => {
+      carResumeMountedRef.current = false;
+    };
+  }, []);
   const iosPlaybackRouteRef = useRef<{uri?: string; compatibility?: boolean}>({});
   const playbackUriRef = useRef('');
   const handleVideoPlay = useCallback(() => {
-    trackingSession?.resume();
-    playbackPausedRef.current = false;
     if (handedOffToCarRef.current && !isTV && !isRemoteActiveRef.current) {
-      if (!reconcilingCarDrainRef.current) {
-        reconcilingCarDrainRef.current = true;
-        drainCarProgressUpdates()
-          .catch(() => {})
-          .finally(() => {
-            handedOffToCarRef.current = false;
-            reconcilingCarDrainRef.current = false;
-            if (!playbackPausedRef.current) {
-              notifyPhonePlaybackStarted().catch(() => {});
-            }
-          });
+      if (reconcilingCarDrainRef.current) {
+        playbackPausedRef.current = true;
+        playerRef.current?.pause();
+        return;
       }
-      syncDiscordPresenceRef.current({paused: false});
+      reconcilingCarDrainRef.current = true;
+      // Hold phone playback paused until car audio pauses, persists its final
+      // position, and the seek from drainCarProgressUpdates() completes.
+      playbackPausedRef.current = true;
+      playerRef.current?.pause();
+      const resumeEpisodeKey = activeEpisodeKeyRef.current;
+      notifyPhonePlaybackStarted()
+        .catch(() => {})
+        .then(() => drainCarProgressUpdates())
+        .catch(() => {})
+        .finally(() => {
+          reconcilingCarDrainRef.current = false;
+          if (
+            !carResumeMountedRef.current ||
+            resumeEpisodeKey !== activeEpisodeKeyRef.current
+          ) {
+            return;
+          }
+          handedOffToCarRef.current = false;
+          if (!isRemoteActiveRef.current) {
+            trackingSession?.resume();
+            playbackPausedRef.current = false;
+            playerRef.current?.resume();
+            syncDiscordPresenceRef.current({paused: false});
+          }
+        });
       return;
     }
+    trackingSession?.resume();
+    playbackPausedRef.current = false;
     notifyPhonePlaybackStarted().catch(() => {});
     syncDiscordPresenceRef.current({paused: false});
   }, [trackingSession]);
@@ -1518,7 +1543,6 @@ const Player = ({route}: Props): React.JSX.Element => {
       const durationSeconds = matching.durationMs / 1000;
       const targetSeconds =
         Math.max(0, Math.min(matching.positionMs, matching.durationMs)) / 1000;
-      handedOffToCarRef.current = false;
       playerRef.current?.seek(targetSeconds);
       videoPositionRef.current = {
         position: targetSeconds,
@@ -1561,6 +1585,12 @@ const Player = ({route}: Props): React.JSX.Element => {
           matchedDownload.sourceType !== 'torrent'
             ? matchedDownload.finalDocumentUri || matchedDownload.filePath
             : undefined;
+        const usingSelectedStream =
+          !offlineDownloadUri &&
+          !(route.params.localContent && activeEpisode?.link);
+        if (usingSelectedStream && isTorrentStream(selectedStream)) {
+          return;
+        }
         const streamUri = route.params.localContent
           ? activeEpisode?.link || offlineDownloadUri || selectedStream?.link
           : offlineDownloadUri || selectedStream?.link;

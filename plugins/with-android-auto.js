@@ -13,6 +13,8 @@ const CAR_MEDIA_SERVICE_NAME = '.VegaCarMediaService';
 const MEDIA_LIBRARY_ACTION = 'androidx.media3.session.MediaLibraryService';
 const MEDIA_BROWSER_ACTION = 'android.media.browse.MediaBrowserService';
 const MEDIA3_SESSION_DEP = "implementation 'androidx.media3:media3-session:1.8.0'";
+const MEDIA3_OKHTTP_DEP =
+  "implementation 'androidx.media3:media3-datasource-okhttp:1.8.0'";
 
 const AUTOMOTIVE_APP_DESC_XML = `<?xml version="1.0" encoding="utf-8"?>
 <automotiveApp>
@@ -127,14 +129,34 @@ function configureAndroidAutoManifest(manifest, options = {}) {
   return manifest;
 }
 
-function ensureMedia3SessionDependency(contents) {
-  if (contents.includes('androidx.media3:media3-session')) {
+function ensureMedia3Dependency(contents, artifact, depLine) {
+  if (contents.includes(artifact)) {
     return contents;
   }
   return contents.replace(
     /dependencies\s*\{/,
-    match => `${match}\n    ${MEDIA3_SESSION_DEP}\n`,
+    match => `${match}\n    ${depLine}\n`,
   );
+}
+
+function ensureMedia3SessionDependency(contents) {
+  return ensureMedia3Dependency(
+    contents,
+    'androidx.media3:media3-session',
+    MEDIA3_SESSION_DEP,
+  );
+}
+
+function ensureMedia3OkHttpDependency(contents) {
+  return ensureMedia3Dependency(
+    contents,
+    'androidx.media3:media3-datasource-okhttp',
+    MEDIA3_OKHTTP_DEP,
+  );
+}
+
+function ensureMedia3Dependencies(contents) {
+  return ensureMedia3OkHttpDependency(ensureMedia3SessionDependency(contents));
 }
 
 function withAndroidAuto(config) {
@@ -145,12 +167,10 @@ function withAndroidAuto(config) {
     return cfg;
   });
 
+  // Always add compile-scope Media3 dependencies because VegaCarMediaService.kt
+  // and HttpDownloadPackage.kt are compiled into :app on EXPO_TV=1 builds too.
   config = withAppBuildGradle(config, cfg => {
-    if (!resolveIsTV(cfg)) {
-      cfg.modResults.contents = ensureMedia3SessionDependency(
-        cfg.modResults.contents,
-      );
-    }
+    cfg.modResults.contents = ensureMedia3Dependencies(cfg.modResults.contents);
     return cfg;
   });
 
@@ -183,4 +203,6 @@ function withAndroidAuto(config) {
 withAndroidAuto.AUTOMOTIVE_APP_DESC_XML = AUTOMOTIVE_APP_DESC_XML;
 withAndroidAuto.configureAndroidAutoManifest = configureAndroidAutoManifest;
 withAndroidAuto.ensureMedia3SessionDependency = ensureMedia3SessionDependency;
+withAndroidAuto.ensureMedia3OkHttpDependency = ensureMedia3OkHttpDependency;
+withAndroidAuto.ensureMedia3Dependencies = ensureMedia3Dependencies;
 module.exports = withAndroidAuto;
