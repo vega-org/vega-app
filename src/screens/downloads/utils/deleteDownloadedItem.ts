@@ -1,7 +1,4 @@
-import {
-  deleteDownloadOutput,
-  downloadOutputExists,
-} from '../../../lib/downloadDestination';
+import {deleteDownloadOutput} from '../../../lib/downloadDestination';
 import {
   createDownloadDirectoryName,
   createDownloadSeasonDirectoryName,
@@ -9,44 +6,51 @@ import {
 import type {DownloadItem} from '../../../lib/zustand/downloadsStore';
 import useDownloadsStore from '../../../lib/zustand/downloadsStore';
 
+const getOutput = (item: DownloadItem) =>
+  item.filePath || item.finalDocumentUri;
+
+const deleteStoredDownload = async (item: DownloadItem): Promise<void> => {
+  const filePath = getOutput(item);
+  if (filePath) {
+    const season = createDownloadSeasonDirectoryName(item.seasonTitle);
+    const deleted = await deleteDownloadOutput(filePath, {
+      downloadLocation: item.downloadLocation,
+      outputDirectoryNames: [
+        createDownloadDirectoryName(item.showName || item.title),
+        ...(season ? [season] : []),
+      ],
+    });
+    if (!deleted) {
+      throw new Error('The downloaded file could not be deleted.');
+    }
+  }
+
+  const {downloads, removeDownload} = useDownloadsStore.getState();
+  const latest = downloads[item.id];
+  if (latest && getOutput(latest) === filePath) {
+    removeDownload(item.id);
+  }
+};
+
 export const deleteDownloadedItemAndSubtitles = async (
   item: DownloadItem,
 ): Promise<void> => {
-  const allDownloads = Object.values(useDownloadsStore.getState().downloads);
-  const removeDownload = useDownloadsStore.getState().removeDownload;
+  const {downloads} = useDownloadsStore.getState();
+  const current = downloads[item.id];
+  if (!current || getOutput(current) !== getOutput(item)) {
+    return;
+  }
 
-  const subItems = allDownloads.filter(
+  const subItems = Object.values(downloads).filter(
     d =>
       d.id.startsWith(`${item.id}_subtitle_`) ||
-      (d.infoUrl === item.infoUrl &&
+      (!!item.sourceLink &&
+        d.infoUrl === item.infoUrl &&
         d.sourceLink === item.sourceLink &&
         (d.isSubtitle || d.id.includes('_subtitle_'))),
   );
   for (const subItem of subItems) {
-    if (subItem.filePath) {
-      await deleteDownloadOutput(subItem.filePath, {
-        downloadLocation: subItem.downloadLocation,
-        outputDirectoryNames: [
-          createDownloadDirectoryName(subItem.showName || subItem.title),
-          ...[createDownloadSeasonDirectoryName(subItem.seasonTitle)].filter(
-            (name): name is string => Boolean(name),
-          ),
-        ],
-      }).catch(() => undefined);
-    }
-    removeDownload(subItem.id);
+    await deleteStoredDownload(subItem);
   }
-
-  const deleted = await deleteDownloadOutput(item.filePath, {
-    downloadLocation: item.downloadLocation,
-    outputDirectoryNames: [
-      createDownloadDirectoryName(item.showName || item.title),
-      ...[createDownloadSeasonDirectoryName(item.seasonTitle)].filter(
-        (name): name is string => Boolean(name),
-      ),
-    ],
-  });
-  if (deleted || !(await downloadOutputExists(item.filePath))) {
-    removeDownload(item.id);
-  }
+  await deleteStoredDownload(current);
 };
