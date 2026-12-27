@@ -24,11 +24,12 @@ type HdrStatus = {
   maxCllNits?: number; sourceProfile?: number; conversion?: string;
 };
 
-export default function HdrBadge({videoView, source, suspended, scale, backgroundOpacity = 0, controlOpacity = 1, onInteract, onWidthChange, onOpenDetails}: {
+export default function HdrBadge({videoView, source, suspended, scale, backgroundOpacity = 0, controlOpacity = 1, outline = false, onInteract, onWidthChange, onOpenDetails}: {
   videoView: React.RefObject<View | null>; source: string; suspended: boolean;
   scale: number; onInteract: () => void; onWidthChange?: (width: number) => void;
   backgroundOpacity?: number;
   controlOpacity?: number;
+  outline?: boolean;
   onOpenDetails?: () => void;
 }) {
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
@@ -141,7 +142,8 @@ export default function HdrBadge({videoView, source, suspended, scale, backgroun
 
   return <>
     {status && <View style={{justifyContent: 'center', marginRight: 20 * scale,
-      backgroundColor: `rgba(0,0,0,${backgroundOpacity})`, borderRadius: 20 * scale}}>
+      backgroundColor: `rgba(0,0,0,${backgroundOpacity})`, borderRadius: 20 * scale,
+      ...(outline && {borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)'})}}>
       <TVFocusable registerScreenFocus={false} accessibilityRole="button" accessibilityLabel="HDR playback details"
         onPress={() => {onInteract(); if (onOpenDetails) onOpenDetails(); else setDetails(status);}}
         borderRadius={20 * scale} style={{...topControlPillStyle(scale), width: buttonWidth,

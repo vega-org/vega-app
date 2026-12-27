@@ -200,6 +200,10 @@ const PlayerControlBar = React.memo(function PlayerControlBar({
     );
   });
   const backgroundStyle = {
+    ...(appearance.outline && {
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: 'rgba(255,255,255,0.14)',
+    }),
     backgroundColor: `rgba(0,0,0,${appearance.backgroundOpacity})`,
     overflow: 'hidden' as const,
     borderRadius: 28 * appearance.scale,

@@ -1,3 +1,4 @@
+import {readPlayerUiOptions} from '../../lib/player/playerUiOptions';
 import {isLowMemoryTV} from '../../lib/tv/performance';
 import {iosFiles} from '../../platform/iosFiles';
 import {topControlPillStyle} from '../../lib/player/topControlPillStyle';
@@ -17,7 +18,7 @@ import {languageLabel, shortLanguageLabel} from '../../lib/player/languageLabel'
 import {usePlayerControlAnimations} from '../../components/media-console/hooks/usePlayerControlAnimations';
 import {isRemotePlaybackCanceled} from '../../lib/remote/remotePlaybackErrors';
 import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
-import {Share, Animated as NativeAnimated, AppState, NativeModules, DeviceEventEmitter, AppStateStatus, BackHandler, FlatList, findNodeHandle, Image, Pressable, ScrollView, Text, TouchableOpacity, View, Platform, TouchableNativeFeedback, Modal, UIManager, useWindowDimensions, type LayoutChangeEvent} from 'react-native';
+import {Share, StyleSheet, Animated as NativeAnimated, AppState, NativeModules, DeviceEventEmitter, AppStateStatus, BackHandler, FlatList, findNodeHandle, Image, Pressable, ScrollView, Text, TouchableOpacity, View, Platform, TouchableNativeFeedback, Modal, UIManager, useWindowDimensions, type LayoutChangeEvent} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import Animated, {
   FadeIn,
@@ -1120,7 +1121,11 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
     }).catch(() => {});
   }, [setToast]);
-  const [controlStyle, setControlStyle] = useState(() => settingsStorage.getPlayerControlStyle());
+  const [playerUiOptions] = useState(readPlayerUiOptions);
+  const [controlStyle, setControlStyle] = useState<PlayerControlStyle>(() => ({
+    ...settingsStorage.getPlayerControlStyle(),
+    outline: readPlayerUiOptions().outline,
+  }));
   const controlIconColor = controlForegroundColor(controlStyle.controlOpacity);
   const [editorControls, setEditorControls] = useState<PlayerControl[]>([]);
   const toolbarControlsRef = useRef<PlayerControl[]>([]);
@@ -3489,6 +3494,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const videoPlayerProps = useMemo(
     () => ({
       disableGesture: isPlayerLocked || !enableSwipeGesture,
+      extraDimEnabled: playerUiOptions.extraDim,
       doubleTapTime: 200,
       disableSeekButtons: isPlayerLocked || hideSeekButtons,
       showControls: videoPlayerShowControls,
@@ -4420,7 +4426,10 @@ const Player = ({route}: Props): React.JSX.Element => {
                   style={{...topControlPillStyle(controlStyle.scale), paddingHorizontal: 16,
                     marginRight: 20 * controlStyle.scale,
                     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-                    backgroundColor: `rgba(0,0,0,${controlStyle.backgroundOpacity})`}}>
+                    backgroundColor: `rgba(0,0,0,${controlStyle.backgroundOpacity})`,
+                    ...(controlStyle.outline
+                      ? {borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)'}
+                      : {})}}>
                   <View style={{width: 6 * controlStyle.scale, height: 6 * controlStyle.scale,
                     borderRadius: 3 * controlStyle.scale, backgroundColor: '#ef4444', marginRight: 5 * controlStyle.scale,
                     opacity: controlStyle.controlOpacity}} />
@@ -4432,6 +4441,7 @@ const Player = ({route}: Props): React.JSX.Element => {
               <HdrBadge videoView={nativeVideoViewRef} source={String(videoPlayerProps.source?.uri || '')}
                 suspended={streamLoading || editingControls || isPlayerLocked || !showControls} scale={controlStyle.scale}
                 backgroundOpacity={controlStyle.backgroundOpacity} controlOpacity={controlStyle.controlOpacity}
+                outline={controlStyle.outline}
                 onOpenDetails={Platform.OS === 'ios' ? showPlaybackDetails : undefined} onWidthChange={setHdrWidth} onInteract={() => setShowControls(true)} />
             {toolbarControls.some(control => control.visible) ? (
                 <PlayerControlBar ids={fittedControlLayout.top} controls={toolbarControls} top

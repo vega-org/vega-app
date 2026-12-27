@@ -17,7 +17,11 @@ import * as Brightness from 'expo-brightness';
 import { VolumeManager } from 'react-native-volume-manager';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { settingsStorage } from '../../../lib/storage';
-import {getPlayerVolumeLevels} from '../../../lib/playerVolume';
+import {getPlayerVolumeLevels, getVolumeIndicatorColor} from '../../../lib/playerVolume';
+import {
+  getBrightnessIndicatorColor,
+  getPlayerBrightnessLevels,
+} from '../../../lib/playerBrightness';
 
 import {
   GestureDetector,
@@ -28,6 +32,8 @@ import {
 type GesturesProps = {
   maxVolume: number;
   onVolumeBoostChange: (boost: number) => void;
+  minBrightness?: number;
+  onExtraDimChange?: (opacity: number) => void;
   forward: (time?: number) => void;
   rewind: (time?: number) => void;
   togglePlayPause: () => void;
@@ -42,6 +48,8 @@ type GesturesProps = {
   seekButtonsEnabled?: boolean;
   seekEnabled?: boolean;
   disableGesture: boolean;
+  horizontalSeek?: boolean;
+  onGestureToast?: (message: string, duration: number) => void;
   baseRate?: number;
   setPlayback: (rate: number) => void;
   clearControlTimeout: () => void;
@@ -187,11 +195,13 @@ const ControlOverlay = React.memo(
     isVisible,
     isVolume,
     maximum = 1,
+    minimum = 0,
   }: {
     value: number;
     isVisible: boolean;
     isVolume: boolean;
     maximum?: number;
+    minimum?: number;
   }) => {
     const opacity = useSharedValue(0);
     // Stays mounted for the length of the fade out. Unmounting straight from
@@ -228,6 +238,9 @@ const ControlOverlay = React.memo(
     );
 
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }), []);
+    const barColor = isVolume
+      ? getVolumeIndicatorColor(value)
+      : getBrightnessIndicatorColor(value);
 
     const containerStyle = useMemo(
       () => ({
@@ -269,17 +282,18 @@ const ControlOverlay = React.memo(
       [],
     );
 
-    const fillStyle = useMemo(
-      () => ({
+    const fillStyle = useMemo(() => {
+      const fraction =
+        !isVolume && value < 0 && minimum < 0
+          ? Math.min(1, Math.abs(value) / Math.abs(minimum))
+          : Math.max(0, Math.min(1, value / maximum));
+      return {
         width: '100%' as const,
-        height: `${Math.round(
-          Math.max(0, Math.min(1, value / maximum)) * 100,
-        )}%` as `${number}%`,
+        height: `${Math.round(fraction * 100)}%` as `${number}%`,
         borderRadius: 3,
-        backgroundColor: isVolume && value > 1 ? '#FFB74D' : 'white',
-      }),
-      [value, maximum, isVolume],
-    );
+        backgroundColor: barColor,
+      };
+    }, [value, maximum, minimum, isVolume, barColor]);
 
     const iconStyle = useMemo(() => ({ marginTop: 10 }), []);
 
@@ -291,7 +305,7 @@ const ControlOverlay = React.memo(
             ? 'volume-down'
             : 'volume-up';
       }
-      return 'brightness-6';
+      return value < 0 ? 'brightness-3' : 'brightness-6';
     }, [isVolume, value]);
 
     if (!mounted) return null;
@@ -313,6 +327,8 @@ const ControlOverlay = React.memo(
 const Gestures = ({
   maxVolume,
   onVolumeBoostChange,
+  minBrightness = 0,
+  onExtraDimChange,
   forward,
   rewind,
   togglePlayPause,
@@ -324,7 +340,7 @@ const Gestures = ({
   showControls = false,
   seekButtonsEnabled = false,
   seekEnabled = true,
-  disableGesture,
+  disableGesture, horizontalSeek, onGestureToast,
   baseRate = 1,
   setPlayback,
   clearControlTimeout,
@@ -343,7 +359,6 @@ const Gestures = ({
   const [displayBrightness, setDisplayBrightness] = useState(0);
   const [isVolumeVisible, setIsVolumeVisible] = useState(false);
   const [isBrightnessVisible, setIsBrightnessVisible] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Memoize screen dimensions
   const screenDimensions = useMemo(() => Dimensions.get('window'), []);
@@ -374,59 +389,24 @@ const Gestures = ({
   const brightnessValue = useSharedValue(0);
   const startVolume = useSharedValue(0);
   const startBrightness = useSharedValue(0);
-  const toastOpacity = useSharedValue(0);
+  const horizontalPan = useSharedValue(false);
+  const lastHorizontalDelta = useSharedValue(0);
   const is2xActiveShared = useSharedValue(false);
   const isPanActive = useSharedValue(false);
 
-  // Toast styles (inline, no Tailwind)
-  const toastAnimatedStyle = useAnimatedStyle(
-    () => ({
-      opacity: toastOpacity.value,
-      transform: [
-        {
-          translateY: (1 - toastOpacity.value) * -4, // subtle lift-in
-        },
-      ] as any,
-    }),
-    [],
-  );
+  const previewSwipe = useCallback((delta: number) => {
+    onGestureToast?.(delta === 0 ? '' : (delta > 0 ? '+' : '') + delta + ' s', 0);
+  }, [onGestureToast]);
 
-  const toastContainerStyle = useMemo(
-    () => ({
-      position: 'absolute' as const,
-      width: '100%' as const,
-      top: 48, // ~ top-12
-      justifyContent: 'center' as const,
-      alignItems: 'center' as const,
-      paddingHorizontal: 8, // px-2
-      zIndex: 1200,
-    }),
-    [],
-  );
-
-  const toastTextStyle = useMemo(
-    () => ({
-      color: 'white', // text-white
-      backgroundColor: 'rgba(0,0,0,0.5)', // bg-black/50
-      padding: 8, // p-2
-      borderRadius: 9999, // rounded-full
-      fontSize: 16, // text-base
-    }),
-    [],
-  );
-
-  const show2xToast = useCallback(() => {
-    setToastMessage('2× speed');
-    toastOpacity.value = withTiming(1, { duration: 150 });
-  }, [toastOpacity]);
-
-  const hideToast = useCallback(() => {
-    toastOpacity.value = withTiming(0, { duration: 150 }, (finished) => {
-      if (finished) {
-        runOnJS(setToastMessage)(null);
-      }
-    });
-  }, [toastOpacity]);
+  const finishSwipe = useCallback((delta: number) => {
+    if (Math.abs(delta) < 1) {
+      onGestureToast?.('', 0);
+      return;
+    }
+    if (delta > 0) forward(delta);
+    else rewind(-delta);
+    onGestureToast?.((delta > 0 ? '+' : '') + delta + ' s', 1000);
+  }, [forward, rewind, onGestureToast]);
 
   const start2x = useCallback(() => {
     if (disableGesture || showControls || isPanActive.value) return;
@@ -439,8 +419,8 @@ const Gestures = ({
     is2xActiveRef.current = true;
     is2xActiveShared.value = true;
     setPlayback(2);
-    show2xToast();
-  }, [disableGesture, showControls, setPlayback, show2xToast, isPanActive, is2xActiveShared]);
+    onGestureToast?.('2× speed', 0);
+  }, [disableGesture, showControls, setPlayback, onGestureToast, isPanActive, is2xActiveShared]);
 
   const cancel2x = useCallback(() => {
     if (longPressTimeoutRef.current) {
@@ -452,9 +432,9 @@ const Gestures = ({
     if (is2xActiveRef.current) {
       is2xActiveRef.current = false;
       setPlayback(baseRateRef.current);
-      hideToast();
+      onGestureToast?.('', 0);
     }
-  }, [hideToast, setPlayback, is2xActiveShared]);
+  }, [setPlayback, is2xActiveShared, onGestureToast]);
 
   const handleTouchDown = useCallback(
     (x: number, y: number) => {
@@ -673,16 +653,31 @@ const Gestures = ({
     return () => listener.remove();
   }, [isPanActive, onVolumeBoostChange, volumeValue]);
 
+  const lastSystemBrightness = useRef<number | null>(null);
   const updateSystemBrightness = useCallback((newBrightness: number) => {
-    const clampedBrightness = Math.max(0, Math.min(1, newBrightness));
-    Brightness.setBrightnessAsync(clampedBrightness);
-    setDisplayBrightness(clampedBrightness);
-  }, []);
+    const {level, system, dimOpacity} = getPlayerBrightnessLevels(
+      newBrightness,
+      minBrightness,
+    );
+    if (lastSystemBrightness.current !== system) {
+      lastSystemBrightness.current = system;
+      Brightness.setBrightnessAsync(system).catch(() => {});
+    }
+    onExtraDimChange?.(dimOpacity);
+    setDisplayBrightness(level);
+  }, [minBrightness, onExtraDimChange]);
+
+  useEffect(() => {
+    if (brightnessValue.value < minBrightness) {
+      brightnessValue.value = minBrightness;
+      updateSystemBrightness(minBrightness);
+    }
+  }, [minBrightness, updateSystemBrightness, brightnessValue]);
 
   const panGesture = useMemo(
     () =>
       Gesture.Pan()
-        .enabled(!disableGesture)
+        .enabled(!disableGesture || !!horizontalSeek)
         .maxPointers(1)
         .minDistance(10) // Minimum distance before gesture starts
         .onTouchesDown((event) => {
@@ -720,6 +715,9 @@ const Gestures = ({
           }
           isPanActive.value = true;
           runOnJS(cancel2x)();
+          lastHorizontalDelta.value = 0;
+          horizontalPan.value = Math.abs(event.translationX) > Math.abs(event.translationY);
+          if (horizontalPan.value || disableGesture) return;
           const isLeftSide = event.x < (gestureWidth.value || SCREEN_WIDTH) / 2;
 
           if (isLeftSide) {
@@ -735,13 +733,24 @@ const Gestures = ({
           if (is2xActiveShared.value || !isPanActive.value) {
             return;
           }
+          if (horizontalPan.value) {
+            if (horizontalSeek) {
+              const delta = Math.round(120 * event.translationX / (gestureWidth.value || SCREEN_WIDTH));
+              if (delta !== lastHorizontalDelta.value) {
+                lastHorizontalDelta.value = delta;
+                runOnJS(previewSwipe)(delta);
+              }
+            }
+            return;
+          }
           const isLeftSide = event.x < (gestureWidth.value || SCREEN_WIDTH) / 2;
+          if (disableGesture) return;
           const change = -event.translationY / SWIPE_RANGE;
 
           if (isLeftSide) {
             // Brightness control
             const newBrightness = Math.max(
-              0,
+              minBrightness,
               Math.min(1, startBrightness.value + change),
             );
             brightnessValue.value = newBrightness;
@@ -756,8 +765,20 @@ const Gestures = ({
             runOnJS(updateSystemVolume)(newVolume);
           }
         })
-        .onFinalize(() => {
+        .onEnd(event => {
           'worklet';
+          if (horizontalSeek && horizontalPan.value && isPanActive.value) {
+            lastHorizontalDelta.value = 0;
+            runOnJS(finishSwipe)(Math.round(120 * event.translationX / (gestureWidth.value || SCREEN_WIDTH)));
+          }
+        })
+        .onFinalize((_event, success) => {
+          'worklet';
+          if (!success && lastHorizontalDelta.value !== 0) {
+            runOnJS(previewSwipe)(0);
+          }
+          lastHorizontalDelta.value = 0;
+          horizontalPan.value = false;
           isPanActive.value = false;
           is2xActiveShared.value = false;
           runOnJS(handleTouchUp)();
@@ -767,7 +788,7 @@ const Gestures = ({
     [
       SCREEN_WIDTH,
       gestureWidth,
-      disableGesture,
+      disableGesture, horizontalSeek, horizontalPan, lastHorizontalDelta, previewSwipe, finishSwipe,
       is2xActiveShared,
       isPanActive,
       handleTouchDown,
@@ -777,6 +798,7 @@ const Gestures = ({
       updateSystemBrightness,
       updateSystemVolume,
       maxVolume,
+      minBrightness,
     ],
   );
 
@@ -949,12 +971,6 @@ const Gestures = ({
           isLeft={false}
           totalTime={totalSkipTime}
         />
-        {toastMessage ? (
-          <Animated.View
-            style={[toastContainerStyle as any, toastAnimatedStyle]}>
-            <Text style={toastTextStyle}>{toastMessage}</Text>
-          </Animated.View>
-        ) : null}
         <ControlOverlay
           value={displayVolume}
           maximum={maxVolume}
@@ -963,6 +979,7 @@ const Gestures = ({
         />
         <ControlOverlay
           value={displayBrightness}
+          minimum={minBrightness}
           isVisible={isBrightnessVisible}
           isVolume={false}
         />

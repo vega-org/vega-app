@@ -1,4 +1,5 @@
 import {useSeekThumbnail} from '../../lib/hooks/useSeekThumbnail';
+import {MIN_EXTRA_DIM_BRIGHTNESS} from '../../lib/playerBrightness';
 import {playbackTimeline, clampTimelineSeek, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
 import AmbientBackground from './components/AmbientBackground';
 import {getAmbientBars} from '../../lib/player/ambient';
@@ -108,6 +109,7 @@ const AnimatedVideoPlayer = (
     disablePlayPause = false,
     disableSeekButtons = false,
     disableOverlay,
+    extraDimEnabled = false,
     navigator,
     rewindTime = 15,
     pan: {horizontal: horizontalPan, inverted: invertedPan} = {},
@@ -164,6 +166,10 @@ const AnimatedVideoPlayer = (
   const [_muted, setMuted] = useState<boolean>(muted);
   const [_volume, setVolume] = useState<number>(volume);
   const [volumeBoost, setVolumeBoost] = useState(1);
+  const [extraDimOpacity, setExtraDimOpacity] = useState(0);
+  useEffect(() => {
+    if (!extraDimEnabled) setExtraDimOpacity(0);
+  }, [extraDimEnabled]);
   const [volumeBoostEnabled, setVolumeBoostEnabled] = useState(() =>
     Platform.OS === 'android' && settingsStorage.isVolumeBoostEnabled(),
   );
@@ -1104,6 +1110,19 @@ const AnimatedVideoPlayer = (
             </Animated.View>
           )}
         </Animated.View>
+        {extraDimEnabled && extraDimOpacity > 0 ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: `rgba(0, 0, 0, ${extraDimOpacity})`,
+            }}
+          />
+        ) : null}
         {!hideAllControlls && !disableOverlay && <Overlay animations={animations} />}
         {
           <>
@@ -1147,6 +1166,8 @@ const AnimatedVideoPlayer = (
                 <Gestures
                   maxVolume={volumeBoostAvailable ? 2 : 1}
                   onVolumeBoostChange={setVolumeBoost}
+                  minBrightness={extraDimEnabled ? MIN_EXTRA_DIM_BRIGHTNESS : 0}
+                  onExtraDimChange={setExtraDimOpacity}
                   forward={forward}
                   rewind={rewind}
                   togglePlayPause={togglePlayPause}

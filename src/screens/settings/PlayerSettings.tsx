@@ -9,6 +9,11 @@ import {Toast} from '../../platform/feedback';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type {SettingsStackParamList} from '../../App';
 import {settingsStorage, PLAYER_RESIZE_MODES, SEEK_INTERVAL_OPTIONS, PLAYBACK_SPEED_MIN, PLAYBACK_SPEED_MAX, PLAYBACK_SPEED_STEP} from '../../lib/storage';
+import {
+  readPlayerUiOptions,
+  savePlayerUiOption,
+  type PlayerUiOption,
+} from '../../lib/player/playerUiOptions';
 import {torrentManager} from '../../lib/torrentManager';
 import {setVideoIntentsEnabled, supportsVideoIntents} from '../../lib/services/videoIntent';
 import {useM3Colors} from '../../theme/M3PaletteContext';
@@ -62,6 +67,10 @@ export default function PlayerSettings({navigation}: Props) {
   const [torrentSeedingEnabled, setTorrentSeedingEnabled] = useState<boolean>(() =>
     settingsStorage.isTorrentSeedingEnabled(),
   );
+  const [playerUiOptions, setPlayerUiOptions] = useState(readPlayerUiOptions);
+  const setPlayerUiOption = useCallback((key: PlayerUiOption, value: boolean) => {
+    setPlayerUiOptions(savePlayerUiOption(key, value));
+  }, []);
   useFocusEffect(useCallback(() => {
     setAmbientVideo(settingsStorage.isAmbientVideoEnabled());
     setAmbientIntensity(Math.round(settingsStorage.getAmbientIntensity() * 100));
@@ -69,6 +78,7 @@ export default function PlayerSettings({navigation}: Props) {
     setAmbientResponseMs(settingsStorage.getAmbientResponseMs());
     setTorrentEnabled(settingsStorage.isTorrentEnabled());
     setTorrentSeedingEnabled(settingsStorage.isTorrentSeedingEnabled());
+    setPlayerUiOptions(readPlayerUiOptions());
   }, []));
 
   const [autoPlayNextEpisode, setAutoPlayNextEpisode] = useState<boolean>(() =>
@@ -354,11 +364,25 @@ export default function PlayerSettings({navigation}: Props) {
               title="Swipe gestures"
               description="Adjust playback with gestures over the video"
               value={enableSwipeGesture}
-              divider={Platform.OS === 'android'}
               onValueChange={next => {
                 settingsStorage.setSwipeGestureEnabled(next);
                 setEnableSwipeGesture(next);
               }}
+            />
+            {!isTV && (
+              <SettingsSwitchRow
+                title="Extra dimming"
+                description="Allow swiping brightness below 0% with a dark overlay for night viewing"
+                value={playerUiOptions.extraDim}
+                onValueChange={next => setPlayerUiOption('extraDim', next)}
+              />
+            )}
+            <SettingsSwitchRow
+              title="Control outlines"
+              description="Show subtle hairline outlines around player control pills and badges"
+              value={playerUiOptions.outline}
+              divider={Platform.OS === 'android'}
+              onValueChange={next => setPlayerUiOption('outline', next)}
             />
             {Platform.OS === 'android' && (
             <SettingsSwitchRow
