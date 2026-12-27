@@ -57,6 +57,7 @@ export enum SettingsKeys {
   ENABLE_2X_GESTURE = 'enable2xGesture',
   ENABLE_SWIPE_GESTURE = 'enableSwipeGesture',
   ENABLE_HORIZONTAL_SWIPE_SEEK = 'enableHorizontalSwipeSeek',
+  HORIZONTAL_SWIPE_SEEK_SECONDS = 'horizontalSwipeSeekSeconds',
   ENABLE_VOLUME_BOOST = 'enableVolumeBoost',
   FORWARD_BUFFER_MB = 'forwardBufferMB',
   BACK_BUFFER_MB = 'backBufferMB',

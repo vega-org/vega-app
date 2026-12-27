@@ -1616,6 +1616,10 @@ const Player = ({route}: Props): React.JSX.Element => {
     () => settingsStorage.isHorizontalSwipeSeekEnabled(),
     [],
   );
+  const horizontalSwipeSeekSeconds = useMemo(
+    () => settingsStorage.getHorizontalSwipeSeekSeconds(),
+    [],
+  );
   const forwardBufferMB = useMemo(
     () => settingsStorage.getForwardBufferMB(),
     [],
@@ -3517,6 +3521,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     () => ({
       disableGesture: isPlayerLocked || !enableSwipeGesture,
       horizontalSeek: !isPlayerLocked && enableHorizontalSwipeSeek,
+      horizontalSeekSeconds: horizontalSwipeSeekSeconds,
       extraDimEnabled: playerUiOptions.extraDim,
       doubleTapTime: 200,
       disableSeekButtons: isPlayerLocked || hideSeekButtons,
@@ -3657,6 +3662,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       reloadStartMs,
       enableSwipeGesture,
       enableHorizontalSwipeSeek,
+      horizontalSwipeSeekSeconds,
       hideSeekButtons,
       videoPlayerShowControls,
       useSharedControlAnimations,

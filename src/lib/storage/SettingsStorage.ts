@@ -65,6 +65,23 @@ export const SEEK_INTERVAL_OPTIONS = [
 ] as const;
 const DEFAULT_SEEK_INTERVAL = 10;
 
+/** Seconds sought across one full-width horizontal swipe gesture. */
+export const HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE = {
+  min: 30,
+  max: 300,
+  step: 15,
+  default: 120,
+} as const;
+
+const clampHorizontalSwipeSeekSeconds = (value: number | undefined): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE.default;
+  }
+  const {min, max, step} = HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE;
+  const snapped = Math.round(value / step) * step;
+  return Math.max(min, Math.min(max, snapped));
+};
+
 const isValidSeekInterval = (value: number | undefined): value is number =>
   (SEEK_INTERVAL_OPTIONS as readonly number[]).includes(value as number);
 /** Speeds offered by the player speed picker. */
@@ -654,6 +671,19 @@ export class SettingsStorage {
 
   setHorizontalSwipeSeekEnabled(enabled: boolean): void {
     mainStorage.setBool(SettingsKeys.ENABLE_HORIZONTAL_SWIPE_SEEK, enabled);
+  }
+
+  getHorizontalSwipeSeekSeconds(): number {
+    return clampHorizontalSwipeSeekSeconds(
+      mainStorage.getNumber(SettingsKeys.HORIZONTAL_SWIPE_SEEK_SECONDS),
+    );
+  }
+
+  setHorizontalSwipeSeekSeconds(seconds: number): void {
+    mainStorage.setNumber(
+      SettingsKeys.HORIZONTAL_SWIPE_SEEK_SECONDS,
+      clampHorizontalSwipeSeekSeconds(seconds),
+    );
   }
 
   isVolumeBoostEnabled(): boolean {

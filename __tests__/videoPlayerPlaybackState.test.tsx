@@ -266,41 +266,68 @@ describe('VideoPlayer playback state sync', () => {
   };
 
   it.each([
-    {disableGesture: false, horizontalSeek: false},
-    {disableGesture: true, horizontalSeek: true},
-  ])('allows horizontal seek to be configured separately (%j)', props => {
+    {disableGesture: false, horizontalSeek: false, horizontalSeekSeconds: 120},
+    {disableGesture: true, horizontalSeek: true, horizontalSeekSeconds: 180},
+  ])('allows horizontal seek and sensitivity to be configured separately (%j)', props => {
     const {tree, gestures, load} = mountPlayer(props);
     try {
       expect(gestures().props.horizontalSeek).toBe(false);
       load();
       expect(gestures().props.horizontalSeek).toBe(props.horizontalSeek);
+      expect(gestures().props.horizontalSeekSeconds).toBe(props.horizontalSeekSeconds);
       expect(gestures().props.disableGesture).toBe(props.disableGesture);
     } finally {
       act(() => tree.unmount());
     }
   });
 
-  it('previews and seeks to the same timestamp while controls are hidden', () => {
+  it('previews delta, pauses while swiping, and restores playback on commit or cancel', () => {
     const {tree, video, gestures, load} = mountPlayer({
       horizontalSeek: true,
       showControls: false,
     });
     const seekTime = () => tree.root.findAllByType(Text)
       .find(node => node.props.testID === 'swipe-seek-time')?.props.children;
+    const seekDelta = () => tree.root.findAllByType(Text)
+      .find(node => node.props.testID === 'swipe-seek-delta')?.props.children;
     try {
       load(38);
+      expect(video().props.paused).toBe(false);
+
       act(() => gestures().props.onHorizontalSeek(24));
       expect(seekTime()).toBe('01:02');
+      expect(seekDelta()).toBe('+00:24');
+      expect(video().props.paused).toBe(true);
+
+      act(() => video().props.onPlaybackRateChange({playbackRate: 0}));
       act(() => video().props.onProgress({currentTime: 45, playableDuration: 72}));
       act(() => gestures().props.onHorizontalSeek(24, true));
       expect(seekTime()).toBe('01:02');
+      expect(seekDelta()).toBe('+00:24');
+      expect(video().props.paused).toBe(false);
       expect(tree.root.findByType('MockBottomControls' as any).props.currentTime).toBe(62);
+
+      act(() => gestures().props.onHorizontalSeek(-15));
+      expect(seekTime()).toBe('00:47');
+      expect(seekDelta()).toBe('-00:15');
+      expect(video().props.paused).toBe(true);
 
       act(() => gestures().props.onHorizontalSeek(100));
       expect(seekTime()).toBe('02:00');
+      expect(seekDelta()).toBe('+00:58');
       act(() => gestures().props.onHorizontalSeek(null));
       expect(seekTime()).toBeUndefined();
+      expect(seekDelta()).toBeUndefined();
+      expect(video().props.paused).toBe(false);
       expect(tree.root.findByType('MockBottomControls' as any).props.currentTime).toBe(62);
+
+      // Stays paused if the user paused manually before swiping.
+      act(() => gestures().props.togglePlayPause());
+      expect(video().props.paused).toBe(true);
+      act(() => gestures().props.onHorizontalSeek(10));
+      expect(video().props.paused).toBe(true);
+      act(() => gestures().props.onHorizontalSeek(10, true));
+      expect(video().props.paused).toBe(true);
     } finally {
       act(() => tree.unmount());
     }

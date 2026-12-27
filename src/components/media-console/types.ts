@@ -297,6 +297,7 @@ export interface VideoPlayerProps extends ReactVideoProps {
    */
   disableGesture?: boolean;
   horizontalSeek?: boolean;
+  horizontalSeekSeconds?: number;
   extraDimEnabled?: boolean;
 
   /**

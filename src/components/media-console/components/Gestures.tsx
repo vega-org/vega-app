@@ -49,6 +49,7 @@ type GesturesProps = {
   seekEnabled?: boolean;
   disableGesture: boolean;
   horizontalSeek?: boolean;
+  horizontalSeekSeconds?: number;
   onHorizontalSeek?: (delta: number | null, commit?: boolean) => void;
   onGestureToast?: (message: string, duration: number) => void;
   baseRate?: number;
@@ -341,7 +342,7 @@ const Gestures = ({
   showControls = false,
   seekButtonsEnabled = false,
   seekEnabled = true,
-  disableGesture, horizontalSeek, onHorizontalSeek, onGestureToast,
+  disableGesture, horizontalSeek, horizontalSeekSeconds = 120, onHorizontalSeek, onGestureToast,
   baseRate = 1,
   setPlayback,
   clearControlTimeout,
@@ -735,7 +736,7 @@ const Gestures = ({
           }
           if (panAxis.value === 1) {
             if (horizontalSeek && onHorizontalSeek) {
-              const delta = Math.round(120 * event.translationX / (gestureWidth.value || SCREEN_WIDTH));
+              const delta = Math.round(horizontalSeekSeconds * event.translationX / (gestureWidth.value || SCREEN_WIDTH));
               if (delta !== lastHorizontalDelta.value) {
                 lastHorizontalDelta.value = delta;
                 runOnJS(onHorizontalSeek)(delta);
@@ -770,7 +771,7 @@ const Gestures = ({
           if (success && horizontalSeek && onHorizontalSeek && panAxis.value === 1 && isPanActive.value) {
             lastHorizontalDelta.value = 0;
             runOnJS(onHorizontalSeek)(
-              Math.round(120 * event.translationX / (gestureWidth.value || SCREEN_WIDTH)),
+              Math.round(horizontalSeekSeconds * event.translationX / (gestureWidth.value || SCREEN_WIDTH)),
               true,
             );
           }
@@ -791,7 +792,7 @@ const Gestures = ({
     [
       SCREEN_WIDTH,
       gestureWidth,
-      disableGesture, horizontalSeek, onHorizontalSeek, panAxis, lastHorizontalDelta,
+      disableGesture, horizontalSeek, horizontalSeekSeconds, onHorizontalSeek, panAxis, lastHorizontalDelta,
       is2xActiveShared,
       isPanActive,
       handleTouchDown,

@@ -8,7 +8,7 @@ import {View, BackHandler, Platform} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type {SettingsStackParamList} from '../../App';
-import {settingsStorage, PLAYER_RESIZE_MODES, SEEK_INTERVAL_OPTIONS, PLAYBACK_SPEED_MIN, PLAYBACK_SPEED_MAX, PLAYBACK_SPEED_STEP} from '../../lib/storage';
+import {settingsStorage, PLAYER_RESIZE_MODES, SEEK_INTERVAL_OPTIONS, HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE, PLAYBACK_SPEED_MIN, PLAYBACK_SPEED_MAX, PLAYBACK_SPEED_STEP} from '../../lib/storage';
 import {
   readPlayerUiOptions,
   savePlayerUiOption,
@@ -102,6 +102,9 @@ export default function PlayerSettings({navigation}: Props) {
   );
   const [horizontalSwipeSeek, setHorizontalSwipeSeek] = useState(() =>
     settingsStorage.isHorizontalSwipeSeekEnabled(),
+  );
+  const [horizontalSwipeSeekSeconds, setHorizontalSwipeSeekSeconds] = useState(
+    () => settingsStorage.getHorizontalSwipeSeekSeconds(),
   );
   const [enableVolumeBoost, setEnableVolumeBoost] = useState(() =>
     settingsStorage.isVolumeBoostEnabled(),
@@ -389,6 +392,22 @@ export default function PlayerSettings({navigation}: Props) {
                   settingsStorage.setHorizontalSwipeSeekEnabled(next);
                   setHorizontalSwipeSeek(next);
                 }}
+              />
+            )}
+            {!isTV && horizontalSwipeSeek && (
+              <SettingsSliderRow
+                title="Swipe seek sensitivity"
+                description="Seconds sought across a full-screen horizontal swipe"
+                value={horizontalSwipeSeekSeconds}
+                min={HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE.min}
+                max={HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE.max}
+                step={HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE.step}
+                valueDisplay={`${horizontalSwipeSeekSeconds}s / swipe`}
+                widestValue="300s / swipe"
+                onValueChange={setHorizontalSwipeSeekSeconds}
+                onValueChangeFinished={seconds =>
+                  settingsStorage.setHorizontalSwipeSeekSeconds(seconds)
+                }
               />
             )}
             {!isTV && (
