@@ -323,6 +323,7 @@ export type SettingsStackParamList = {
   DownloadsStack: undefined;
   DataManagement: SettingsSearchParams;
   FollowedShows: SettingsSearchParams;
+  WatchHistory: SettingsSearchParams;
   DiscordPresence: SettingsSearchParams;
   Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
 };
@@ -653,6 +654,8 @@ const getDataManagement = (): typeof import('./screens/settings/DataManagement')
   require('./screens/settings/DataManagement').default;
 const getFollowedShows = (): typeof import('./screens/settings/FollowedShows').default =>
   require('./screens/settings/FollowedShows').default;
+const getWatchHistory = (): typeof import('./screens/settings/WatchHistory').default =>
+  require('./screens/settings/WatchHistory').default;
 const getDiscordPresence = (): typeof import('./screens/settings/DiscordPresence').default =>
   require('./screens/settings/DiscordPresence').default;
 const getDownloads = (): typeof import('./screens/downloads/Downloads').default =>
@@ -767,6 +770,11 @@ function SettingsStackScreen() {
       <SettingsStack.Screen
         name="FollowedShows"
         getComponent={getFollowedShows}
+        options={subpageOptions}
+      />
+      <SettingsStack.Screen
+        name="WatchHistory"
+        getComponent={getWatchHistory}
         options={subpageOptions}
       />
       <SettingsStack.Screen

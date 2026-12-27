@@ -1,4 +1,5 @@
 import {readPlayerUiOptions} from '../../lib/player/playerUiOptions';
+import {recordVisit} from '../../lib/player/watchHistory';
 import {BlurView} from 'expo-blur';
 import {isLowMemoryTV} from '../../lib/tv/performance';
 import {iosFiles} from '../../platform/iosFiles';
@@ -943,6 +944,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     () => isAdultProvider(route.params.providerValue),
     [route.params.providerValue],
   );
+  const visitedRef = useRef('');
 
   useEffect(() => {
     if (
@@ -1406,6 +1408,21 @@ const Player = ({route}: Props): React.JSX.Element => {
       const next = playbackTimeline(e, e.seekableDuration);
       playbackWindowRef.current = next;
       setPlaybackWindow(previous => previous.isLive === next.isLive && previous.canSeek === next.canSeek && previous.duration === next.duration && previous.liveEdge === next.liveEdge ? previous : next);
+      if (!isPaused && e.currentTime > 0 && activeEpisode?.link && visitedRef.current !== activeEpisode.link) {
+        visitedRef.current = activeEpisode.link;
+        recordVisit({
+          title: route.params.primaryTitle || activeEpisode.title || 'Video',
+          episode: activeEpisode.title,
+          poster:
+            route.params.poster?.poster ||
+            route.params.poster?.metaPoster ||
+            route.params.poster?.background,
+          provider: route.params.providerValue || 'local',
+          link: route.params.infoUrl || '',
+          at: Date.now(),
+          adult: isAdultContent,
+        });
+      }
       if (next.isLive) {
         // Live window positions are not resumable episode progress.
         if (!isPaused && !route.params.localContent && !isAdultContent && continueWatchingId && activeEpisode) {
@@ -1433,7 +1450,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       }
     },
     [clock, handleProgress, trackProgress, videoPositionRef, checkSleepTimer, prefetchNextEpisode, isPaused,
-      route.params.localContent, isAdultContent, continueWatchingId, activeEpisode, recordLivePlayback],
+      route.params.localContent, route.params.primaryTitle, route.params.poster, route.params.providerValue, route.params.infoUrl, isAdultContent, continueWatchingId, activeEpisode, recordLivePlayback],
   );
 
   useEffect(() => {
