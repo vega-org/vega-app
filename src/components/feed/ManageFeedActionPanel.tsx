@@ -260,16 +260,20 @@ const ManageFeedActionPanel = ({
         preferredFocus
         onPress={() => onStartRename(menuTarget)}
       />
-      <ActionPanelRow
-        icon="tune"
-        label="Edit filters"
-        onPress={() => onEditFilters(menuTarget)}
-      />
-      <ActionPanelRow
-        icon="content-copy"
-        label="Duplicate"
-        onPress={() => onDuplicate(menuTarget.id)}
-      />
+      {menuTarget.source.kind !== 'library-continue-watching' && (
+        <>
+          <ActionPanelRow
+            icon="tune"
+            label="Edit filters"
+            onPress={() => onEditFilters(menuTarget)}
+          />
+          <ActionPanelRow
+            icon="content-copy"
+            label="Duplicate"
+            onPress={() => onDuplicate(menuTarget.id)}
+          />
+        </>
+      )}
       <ActionPanelRow
         icon={menuTarget.hidden ? 'eye-outline' : 'eye-off-outline'}
         label={menuTarget.hidden ? 'Show in Feed' : 'Hide from Feed'}

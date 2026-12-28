@@ -19,6 +19,7 @@ import ReactNativeHapticFeedback, {
 } from 'react-native-haptic-feedback';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {FeedStackParamList} from '../../App';
+import ContinueWatching from '../../components/ContinueWatching';
 import AddCatalogModal, {
   type AddCatalogDbService,
 } from '../../components/feed/AddCatalogModal';
@@ -92,18 +93,20 @@ const Feed = () => {
   const restoreDefaults = useFeedStore(state => state.restoreDefaults);
   const installedProviders = useContentStore(state => state.installedProviders);
   const hideAdult = useNavigationPreferencesStore(state => state.hideAdultProviders);
+  const showContinueWatching = useNavigationPreferencesStore(state => state.showContinueWatching);
 
   const visibleCatalogs = useMemo(
     () =>
       catalogs.filter(item => {
         if (item.hidden) return false;
+        if (item.source.kind === 'library-continue-watching') return showContinueWatching;
         if (hideAdult && item.source.kind === 'provider-catalog') {
           const pv = item.source.providerValue;
           if (installedProviders.find(p => p.value === pv)?.adult === true) return false;
         }
         return true;
       }),
-    [catalogs, hideAdult, installedProviders],
+    [catalogs, hideAdult, installedProviders, showContinueWatching],
   );
   const trackingRev = useFeedPersonalTrackingSync();
 
@@ -358,13 +361,21 @@ const Feed = () => {
           />
         );
       }
+      const nextFocusUp = item.index === 0 && !heroOverlayMode ? topFocusNode : undefined;
+      if (item.catalog.source.kind === 'library-continue-watching') {
+        return (
+          <ContinueWatching
+            feed={{title: item.catalog.name, pageGesture: gesture, nextFocusUp}}
+          />
+        );
+      }
       return (
         <FeedCatalogRow
           pageGesture={gesture}
           catalog={item.catalog}
           enabled={item.index < INITIAL_ACTIVE_ROWS || activatedIds.has(item.catalog.id)}
           trackingRev={trackingRev}
-          nextFocusUp={item.index === 0 && !heroOverlayMode ? topFocusNode : undefined}
+          nextFocusUp={nextFocusUp}
           getCardDisplay={titleActions.getCardDisplay}
           onOpenCatalog={openCatalog}
           onPressItem={titleActions.handleItemPress}
@@ -789,10 +800,18 @@ const Feed = () => {
 
       <AddCatalogModal
         visible={addVisible}
+        canAddContinueWatching={
+          showContinueWatching &&
+          !catalogs.some(item => item.source.kind === 'library-continue-watching')
+        }
         onClose={() => setAddVisible(false)}
         onOpenSocialTracking={openSocialTracking}
         onOpenExtensions={openExtensions}
         onSelectDraft={draft => {
+          if (draft.source.kind === 'library-continue-watching') {
+            addCatalog(draft);
+            return;
+          }
           setEditingCatalog(undefined);
           setPublicImportService(undefined);
           setDraftCatalog(draft);

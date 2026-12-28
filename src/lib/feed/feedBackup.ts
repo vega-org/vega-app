@@ -42,6 +42,7 @@ const VALID_SOURCE_KINDS = new Set<string>([
   'mal-preset',
   'mal-personal',
   'mal-public-list',
+  'library-continue-watching',
   'library-local',
   'library-imported',
   'provider-catalog',

@@ -386,6 +386,7 @@ jest.mock('../src/lib/hooks/useHomePageData', () => ({
 jest.mock('../src/lib/imageAccent', () => ({
   extractImageAmbientPalette: jest.fn(async () => undefined),
   getCachedAmbientPalette: () => undefined,
+  getImageAccent: async (_uri: string | undefined, fallback: string) => fallback,
 }));
 jest.mock('../src/components/ui/LoadingIndicator', () => 'LoadingIndicator');
 jest.mock('../src/components/Skeleton', () => 'SkeletonLoader');
@@ -475,6 +476,8 @@ import ReleaseCalendar from '../src/components/feed/ReleaseCalendar';
 import {externalItemKey} from '../src/lib/library/externalListTypes';
 import {__resetTrackingStorageForTests} from '../src/lib/tracking/storage';
 import useContentStore from '../src/lib/zustand/contentStore';
+import useContinueWatchingStore from '../src/lib/zustand/continueWatchingStore';
+import useNavigationPreferencesStore from '../src/lib/zustand/navigationPreferencesStore';
 import useExternalListStore from '../src/lib/zustand/externalListStore';
 import useFollowedShowsStore from '../src/lib/zustand/followedShowsStore';
 import useWatchListStore from '../src/lib/zustand/watchListStore';
@@ -555,6 +558,76 @@ describe('Feed UI flows', () => {
     }
     client.clear();
     shareSpy.mockRestore();
+  });
+
+  it('adds the live Continue Watching row only when its Appearance setting is enabled', async () => {
+    const previousItems = useContinueWatchingStore.getState().items;
+    const {showContinueWatching, setShowContinueWatching} = useNavigationPreferencesStore.getState();
+    useFeedStore.setState({catalogs: [], showHero: false});
+    setShowContinueWatching(false);
+
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <QueryClientProvider client={client}>
+            <Feed />
+          </QueryClientProvider>,
+        );
+      });
+
+      const press = (label: string) =>
+        tree!.root.findAllByProps({accessibilityLabel: label})[0].props.onPress();
+      const addLabel = 'Continue Watching, Pick up where you left off';
+      act(() => press('Manage catalogs'));
+      act(() => press('Add catalog'));
+      expect(tree!.root.findAllByProps({accessibilityLabel: addLabel})).toHaveLength(0);
+
+      act(() => setShowContinueWatching(true));
+      act(() => press(addLabel));
+      act(() => useFeedStore.getState().reloadFromStorage());
+      expect(useFeedStore.getState().catalogs).toEqual([
+        expect.objectContaining({
+          source: {kind: 'library-continue-watching'},
+        }),
+      ]);
+      expect(textOf(tree!.root)).toContain('Videos you start watching will appear here.');
+
+      await act(async () => useContinueWatchingStore.setState({items: [{
+        id: 'started-show',
+        title: 'Started show',
+        infoUrl: 'https://example.test/show',
+        providerValue: 'cinema',
+        type: 'series',
+        episode: {title: 'Episode 1', link: 'https://example.test/episode-1'},
+        position: 120,
+        duration: 1200,
+        updatedAt: 1,
+      }]}));
+      const card = tree!.root.findAll(node =>
+        typeof node.props.onPress === 'function' && textOf(node).includes('Started show'),
+      )[0];
+      expect(card).toBeDefined();
+      act(() => card.props.onPress());
+      expect(mockNavigate).toHaveBeenCalledWith('Info', {
+        link: 'https://example.test/show',
+        provider: 'cinema',
+      });
+
+      act(() => press('Manage catalogs'));
+      act(() => press('Add catalog'));
+      expect(tree!.root.findAllByProps({accessibilityLabel: addLabel})).toHaveLength(0);
+      act(() => press('Close add catalog'));
+
+      act(() => setShowContinueWatching(false));
+      expect(textOf(tree!.root)).not.toContain('Started show');
+      await act(async () => setShowContinueWatching(true));
+      expect(textOf(tree!.root)).toContain('Started show');
+    } finally {
+      act(() => {
+        setShowContinueWatching(showContinueWatching);
+        useContinueWatchingStore.setState({items: previousItems});
+      });
+    }
   });
 
   it('loads Calendar on demand and retains the selected filter across tab changes', async () => {

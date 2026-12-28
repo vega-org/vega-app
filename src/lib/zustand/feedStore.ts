@@ -136,16 +136,22 @@ const useFeedStore = create<FeedStore>()((set, get) => ({
   },
 
   addCatalog: draft => {
+    const {catalogs} = get();
+    const isContinueWatching = draft.source.kind === 'library-continue-watching';
+    if (isContinueWatching) {
+      const existing = catalogs.find(item => item.source.kind === 'library-continue-watching');
+      if (existing) return existing;
+    }
     const now = Date.now();
     const created: FeedCatalog = {
       ...draft,
-      id: createCatalogId(draft.service),
+      id: isContinueWatching ? 'library-continue-watching' : createCatalogId(draft.service),
       name: draft.name.trim(),
       filters: normalizeFeedFilters(draft.filters),
       createdAt: now,
       updatedAt: now,
     };
-    const next = [...get().catalogs, created];
+    const next = [...catalogs, created];
     persistCatalogs(next);
     set({catalogs: next, defaultsSeeded: true});
     return created;
@@ -180,7 +186,7 @@ const useFeedStore = create<FeedStore>()((set, get) => ({
 
   duplicateCatalog: id => {
     const source = get().catalogs.find(item => item.id === id);
-    if (!source) return undefined;
+    if (!source || source.source.kind === 'library-continue-watching') return undefined;
     const names = new Set(get().catalogs.map(item => item.name.toLowerCase()));
     const now = Date.now();
     const clone: FeedCatalog = {
