@@ -84,6 +84,7 @@ import {releaseTorrent} from '../../lib/torrentOwnership';
 import {splitStreamTags} from '../../lib/streamTags';
 import {
   TorrentDisabledError,
+  formatP2pText,
   isDummyTorrentLink,
   isTorrentStream,
   isTorrentWarpKillSwitchError,
@@ -1884,7 +1885,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const findVideoFileIndex = async (infoHash: string): Promise<number> => {
     const files = await torrentManager.getFiles(infoHash);
     if (!files || files.length === 0) {
-      throw new Error('No files found in torrent');
+      throw new Error('No files found in the P2P source');
     }
     return pickVideoFileIndex(files, episodeTargetFromLink(activeEpisode?.link));
   };
@@ -1898,11 +1899,11 @@ const Player = ({route}: Props): React.JSX.Element => {
       Boolean(selectedStream?.link?.startsWith('magnet:'));
     if (!isTorrent || !torrentState) return null;
     if (torrentState === 'Fetching Metadata...')
-      return 'Fetching torrent info…';
+      return 'Fetching P2P info…';
     if (torrentState === 'seeding' || torrentState === 'finished') {
       // Without full download, 'finished' only means the buffer is filled.
       return settingsStorage.isTorrentFullDownload()
-        ? 'Torrent fully downloaded'
+        ? 'P2P download complete'
         : `${torrentDownloaded.toFixed(1)} MB downloaded · buffer full`;
     }
     const speed =
@@ -1968,7 +1969,7 @@ const Player = ({route}: Props): React.JSX.Element => {
             );
             if (!switchToNextStream()) {
               setIsResolvingStream(false);
-              Toast.show('Failed to load torrent', Toast.SHORT);
+              Toast.show('Could not load the P2P stream', Toast.SHORT);
             }
             return;
           }
@@ -2046,8 +2047,9 @@ const Player = ({route}: Props): React.JSX.Element => {
             if (isMounted) {
               setIsResolvingStream(false);
               Toast.show(
-                (error as Error)?.message ||
-                  'Torrent blocked by WARP kill switch.',
+                formatP2pText(
+                  (error as Error)?.message || 'P2P blocked by WARP kill switch.',
+                ),
                 Toast.LONG,
               );
             }
@@ -2057,7 +2059,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           if (isMounted) {
             setIsResolvingStream(false);
             if (!switchToNextStream()) {
-              Toast.show('Failed to load torrent', Toast.SHORT);
+              Toast.show('Could not load the P2P stream', Toast.SHORT);
             }
           }
         }
@@ -2637,7 +2639,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         const {quality, tags} = splitStreamTags(s);
         return {
           id: s.link || String(idx),
-          name: s.server || `Server ${idx + 1}`,
+          name: formatP2pText(s.server || '') || `Server ${idx + 1}`,
           quality,
           tags,
           link: s.link,
@@ -4291,7 +4293,7 @@ const Player = ({route}: Props): React.JSX.Element => {
               hasTVPreferredFocus={!showSettings}
               focusRadius={16}
               accessibilityRole="button"
-              accessibilityLabel={selectedStream?.server ? `Change server (${selectedStream.server})` : 'Change server'}
+              accessibilityLabel={selectedStream?.server ? `Change server (${formatP2pText(selectedStream.server)})` : 'Change server'}
               style={{
                 marginTop: 24,
                 flexDirection: 'row',
@@ -4312,7 +4314,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                 color="white"
               />
               <Text className="text-white text-sm capitalize opacity-80">
-                {selectedStream?.server || 'Change server'}
+                {formatP2pText(selectedStream?.server || 'Change server')}
               </Text>
             </TVFocusPressable>
           ) : (
@@ -4328,7 +4330,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                 color="white"
               />
               <Text className="text-white text-sm capitalize opacity-80">
-                {selectedStream?.server || 'Change server'}
+                {formatP2pText(selectedStream?.server || 'Change server')}
               </Text>
             </TouchableOpacity>
           )}

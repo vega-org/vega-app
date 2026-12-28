@@ -4,7 +4,8 @@ import {usesExternalApp} from '../lib/externalApps';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {Platform, Text, TouchableOpacity, View, Modal, ScrollView, StyleSheet, UIManager, findNodeHandle, type StyleProp, type ViewStyle} from 'react-native';
 import {Toast} from '../platform/feedback';
-import {isTorrentStream} from '../lib/torrentStream';
+import {formatP2pText, isTorrentStream} from '../lib/torrentStream';
+import {splitStreamTags} from '../lib/streamTags';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Stream } from '../lib/providers/types';
 import BottomSheet, {
@@ -135,7 +136,7 @@ type SubtitleSection = {
 
 const formatQualityLabel = (quality?: string): string => {
   if (!quality) return '';
-  const trimmed = quality.trim();
+  const trimmed = formatP2pText(quality.trim());
   const lower = trimmed.toLowerCase();
   if (lower === 'auto' || lower === '4k' || lower === 'uhd' || lower === 'hd') {
     return trimmed;
@@ -389,7 +390,7 @@ const DownloadBottomSheet = ({
                     fontSize: 12,
                     marginTop: 2,
                   }}>
-                  {downloadedServer}
+                  {formatP2pText(downloadedServer)}
                 </Text>
               )}
             </View>
@@ -444,7 +445,7 @@ const DownloadBottomSheet = ({
               marginTop: 10,
               textAlign: 'center',
             }}>
-            {error}
+            {formatP2pText(error)}
           </Text>
         </View>
       );
@@ -466,7 +467,7 @@ const DownloadBottomSheet = ({
               textAlign: 'center',
             }}>
             {hasOnlyUnsupportedTorrentStreams
-              ? 'Torrent downloads are not supported on iOS'
+              ? 'P2P downloads are not supported on iOS'
               : 'No download servers available'}
           </Text>
         </View>
@@ -474,7 +475,7 @@ const DownloadBottomSheet = ({
     }
 
     return streams.map((item, index) => {
-      const rowLabel = `Download ${item.server || 'Unknown Server'}${item.quality ? `, ${formatQualityLabel(item.quality)}` : ''}`;
+      const rowLabel = `Download ${formatP2pText(item.server || 'Unknown Server')}${item.quality ? `, ${formatQualityLabel(item.quality)}` : ''}`;
       return (
       <SheetRow
         key={index}
@@ -525,21 +526,10 @@ const DownloadBottomSheet = ({
               fontSize: 15,
               fontWeight: '600',
             }}>
-            {item.server || 'Unknown Server'}
+            {formatP2pText(item.server || 'Unknown Server')}
           </Text>
           {(() => {
-            const rawTags: string[] = Array.isArray(item.tags)
-              ? item.tags
-              : typeof item.tag === 'string'
-              ? [item.tag]
-              : [];
-            const tags = rawTags
-              .map(t => (typeof t === 'string' ? t.trim() : ''))
-              .filter(
-                t =>
-                  Boolean(t) &&
-                  t.toLowerCase() !== item.quality?.trim().toLowerCase(),
-              );
+            const {tags = []} = splitStreamTags(item);
 
             const hasQuality = Boolean(item.quality);
             const hasTags = tags.length > 0;
@@ -609,7 +599,7 @@ const DownloadBottomSheet = ({
           }}>
           {/* Copy Button */}
           <SheetButton
-            accessibilityLabel={`Copy link for ${item.server || 'Unknown Server'}`}
+            accessibilityLabel={`Copy link for ${formatP2pText(item.server || 'Unknown Server')}`}
             activeOpacity={0.7}
             onPress={() => handleCopy(item.link)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -629,7 +619,7 @@ const DownloadBottomSheet = ({
 
           {/* External / Internal Button */}
           <SheetButton
-            accessibilityLabel={`${isAlwaysExternal ? 'Download in Vega' : 'Open externally'}: ${item.server || 'Unknown Server'}`}
+            accessibilityLabel={`${isAlwaysExternal ? 'Download in Vega' : 'Open externally'}: ${formatP2pText(item.server || 'Unknown Server')}`}
             activeOpacity={0.7}
             onPress={() => {
               if (isAlwaysExternal) {

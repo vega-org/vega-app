@@ -3,6 +3,7 @@ import * as Updates from 'expo-updates';
 import {Toast} from '../../platform/feedback';
 import {getBuildCommitSha} from '../appBuildConfig';
 import {settingsStorage} from '../storage';
+import {formatP2pText} from '../torrentStream';
 import useAppDialogStore, {
   showAppDialog,
   type GlobalAppDialog,
@@ -53,7 +54,7 @@ export function formatOtaProvenanceMarkdown(
   const lines: string[] = [];
 
   if (ota?.releaseNotes) {
-    lines.push(ota.releaseNotes, '');
+    lines.push(formatP2pText(ota.releaseNotes), '');
   }
 
   lines.push('**Source & Verification**');
@@ -234,7 +235,7 @@ export async function checkForOtaUpdate(options: {
 
       showAppDialog({
         title: 'OTA update available',
-        message: ota?.releaseNotes || 'A new version of Vega is ready to install.',
+        message: formatP2pText(ota?.releaseNotes || 'A new version of Vega is ready to install.'),
         messageFormat: 'markdown',
         actions: [
           {

@@ -4,6 +4,7 @@ import {waitForWarpReady} from './services/warpService';
 import {
   TorrentDisabledError,
   TorrentWarpKillSwitchError,
+  formatP2pText,
   isTorrentWarpKillSwitchError,
 } from './torrentStream';
 
@@ -12,7 +13,7 @@ const {TorrentModule} = NativeModules;
 const normalizeKillSwitchError = (error: unknown): unknown =>
   isTorrentWarpKillSwitchError(error)
     ? new TorrentWarpKillSwitchError(
-        error instanceof Error ? error.message : undefined,
+        error instanceof Error ? formatP2pText(error.message) : undefined,
       )
     : error;
 
@@ -104,7 +105,7 @@ class TorrentManager {
 
   async init(): Promise<void> {
     if (Platform.OS !== 'android') {
-      throw new Error(Platform.OS === 'ios' ? 'Torrent streaming and downloads are not implemented in this iOS port. Choose an HTTP or HLS server.' : 'Torrent streaming is only supported on Android');
+      throw new Error(Platform.OS === 'ios' ? 'P2P streaming and downloads are unavailable on iOS. Choose an HTTP or HLS server.' : 'P2P streaming is only supported on Android');
     }
     if (!settingsStorage.isTorrentEnabled()) {
       throw new TorrentDisabledError();
@@ -165,14 +166,14 @@ class TorrentManager {
 
   async getStats(infoHash: string): Promise<TorrentStats> {
     if (Platform.OS !== 'android' || !this.isInitialized) {
-      throw new Error('Torrent session is not active');
+      throw new Error('P2P session is not active');
     }
     return await TorrentModule.getStats(infoHash);
   }
 
   async getFiles(infoHash: string): Promise<TorrentFile[]> {
     if (Platform.OS !== 'android' || !this.isInitialized) {
-      throw new Error('Torrent session is not active');
+      throw new Error('P2P session is not active');
     }
     return await TorrentModule.getFiles(infoHash);
   }
@@ -240,7 +241,7 @@ class TorrentManager {
 
   async completeTorrent(infoHash: string): Promise<TorrentCompleteResult> {
     if (Platform.OS !== 'android' || !this.isInitialized) {
-      throw new Error('Torrent session is not active');
+      throw new Error('P2P session is not active');
     }
     return await TorrentModule.completeTorrent(infoHash);
   }

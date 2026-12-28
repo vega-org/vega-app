@@ -1,4 +1,5 @@
 import {Platform} from 'react-native';
+import {isPlayStoreBuild} from '../appBuildConfig';
 import {normalizePlayerControlStyle, PlayerControlStyle} from '../player/controlStyle';
 import {mainStorage} from './StorageService';
 import {SettingsKeys} from './settingsKeys';
@@ -168,27 +169,41 @@ export class SettingsStorage {
 
   /** Off: a torrent downloads only about a minute ahead of playback. */
   isTorrentFullDownload(): boolean {
-    return mainStorage.getBool(SettingsKeys.TORRENT_FULL_DOWNLOAD, true);
+    return isPlayStoreBuild() || mainStorage.getBool(SettingsKeys.TORRENT_FULL_DOWNLOAD, true);
   }
 
   setTorrentFullDownload(enabled: boolean): void {
     mainStorage.setBool(SettingsKeys.TORRENT_FULL_DOWNLOAD, enabled);
   }
 
-  /** P2P torrenting is opt-in (off by default) to avoid exposing the user's IP. */
+  // The Play Store preference is local. Its presence records playback consent
+  // even after the user turns P2P off. Backups contain only the GitHub setting.
+  hasPlayStoreP2pConsent(): boolean {
+    return mainStorage.hasKey(SettingsKeys.PLAY_STORE_P2P_ENABLED);
+  }
+
   isTorrentEnabled(): boolean {
     if (Platform.OS === 'ios') {
       return false;
     }
-    return mainStorage.getBool(SettingsKeys.TORRENT_ENABLED, false);
+    const key = isPlayStoreBuild()
+      ? SettingsKeys.PLAY_STORE_P2P_ENABLED
+      : SettingsKeys.TORRENT_ENABLED;
+    return mainStorage.getBool(key, false);
   }
 
   setTorrentEnabled(enabled: boolean): void {
+    if (isPlayStoreBuild()) {
+      if (enabled || this.hasPlayStoreP2pConsent()) {
+        mainStorage.setBool(SettingsKeys.PLAY_STORE_P2P_ENABLED, enabled);
+      }
+      return;
+    }
     mainStorage.setBool(SettingsKeys.TORRENT_ENABLED, enabled);
   }
 
   isTorrentSeedingEnabled(): boolean {
-    return mainStorage.getBool(SettingsKeys.TORRENT_SEEDING_ENABLED, true);
+    return isPlayStoreBuild() || mainStorage.getBool(SettingsKeys.TORRENT_SEEDING_ENABLED, true);
   }
 
   setTorrentSeedingEnabled(enabled: boolean): void {
@@ -1111,7 +1126,7 @@ export class SettingsStorage {
     if (Platform.OS === 'ios') {
       return false;
     }
-    return mainStorage.getBool(SettingsKeys.TORRENT_ROUTE_VIA_WARP, true);
+    return isPlayStoreBuild() || mainStorage.getBool(SettingsKeys.TORRENT_ROUTE_VIA_WARP, true);
   }
 
   setTorrentRouteViaWarp(enabled: boolean): void {
@@ -1122,7 +1137,7 @@ export class SettingsStorage {
     if (Platform.OS === 'ios') {
       return false;
     }
-    return mainStorage.getBool(SettingsKeys.TORRENT_WARP_KILL_SWITCH, false);
+    return !isPlayStoreBuild() && mainStorage.getBool(SettingsKeys.TORRENT_WARP_KILL_SWITCH, false);
   }
 
   setTorrentWarpKillSwitchEnabled(enabled: boolean): void {

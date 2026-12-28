@@ -2,6 +2,16 @@ import {beforeEach, describe, expect, it, jest} from '@jest/globals';
 
 const mockValues = new Map<string, unknown>();
 let mockPlatformOS: 'android' | 'ios' = 'android';
+let mockIsPlayStore = false;
+const mockShowToast = jest.fn();
+
+jest.mock('../src/lib/appBuildConfig', () => ({
+  isPlayStoreBuild: () => mockIsPlayStore,
+}));
+
+jest.mock('../src/platform/feedback', () => ({
+  Toast: {show: (message: string, duration: number) => mockShowToast(message, duration), LONG: 1},
+}));
 const mockSyncConfig = jest.fn<() => Promise<void>>(() => Promise.resolve());
 
 jest.mock('react-native', () => ({
@@ -67,6 +77,8 @@ describe('mobile torrent settings & defaults', () => {
   beforeEach(() => {
     mockValues.clear();
     mockPlatformOS = 'android';
+    mockIsPlayStore = false;
+    mockShowToast.mockClear();
     mockSyncConfig.mockClear();
     useTorrentConsentStore.setState({requests: []});
   });
@@ -99,10 +111,35 @@ describe('mobile torrent settings & defaults', () => {
     expect(settingsStorage.isTorrentWarpKillSwitchEnabled()).toBe(false);
   });
 
+  it('keeps Play Store P2P off and uses advanced defaults even with restored GitHub settings', () => {
+    mockValues.set(SettingsKeys.TORRENT_ENABLED, true);
+    mockValues.set(SettingsKeys.TORRENT_FULL_DOWNLOAD, false);
+    mockValues.set(SettingsKeys.TORRENT_SEEDING_ENABLED, false);
+    mockValues.set(SettingsKeys.TORRENT_ROUTE_VIA_WARP, false);
+    mockValues.set(SettingsKeys.TORRENT_WARP_KILL_SWITCH, true);
+    mockIsPlayStore = true;
+
+    settingsStorage.setTorrentEnabled(false);
+    expect(settingsStorage.hasPlayStoreP2pConsent()).toBe(false);
+    expect(settingsStorage.isTorrentEnabled()).toBe(false);
+    expect(settingsStorage.isTorrentFullDownload()).toBe(true);
+    expect(settingsStorage.isTorrentSeedingEnabled()).toBe(true);
+    expect(settingsStorage.isTorrentRouteViaWarp()).toBe(true);
+    expect(settingsStorage.isTorrentWarpKillSwitchEnabled()).toBe(false);
+
+    mockIsPlayStore = false;
+    expect(settingsStorage.isTorrentEnabled()).toBe(true);
+    expect(settingsStorage.isTorrentFullDownload()).toBe(false);
+    expect(settingsStorage.isTorrentSeedingEnabled()).toBe(false);
+    expect(settingsStorage.isTorrentRouteViaWarp()).toBe(false);
+    expect(settingsStorage.isTorrentWarpKillSwitchEnabled()).toBe(true);
+  });
+
   it('blocks remote default overrides for torrent safety settings', () => {
     const parsed = parseRemoteDefaults({
       defaults: {
         [SettingsKeys.TORRENT_ENABLED]: true,
+        [SettingsKeys.PLAY_STORE_P2P_ENABLED]: true,
         [SettingsKeys.TORRENT_WARP_KILL_SWITCH]: true,
         [SettingsKeys.TORRENT_ROUTE_VIA_WARP]: false,
         [SettingsKeys.TORRENT_SEEDING_ENABLED]: false,
@@ -112,6 +149,7 @@ describe('mobile torrent settings & defaults', () => {
 
     expect(parsed).toBeDefined();
     expect(parsed?.[SettingsKeys.TORRENT_ENABLED]).toBeUndefined();
+    expect(parsed?.[SettingsKeys.PLAY_STORE_P2P_ENABLED]).toBeUndefined();
     expect(parsed?.[SettingsKeys.TORRENT_WARP_KILL_SWITCH]).toBeUndefined();
     expect(parsed?.[SettingsKeys.TORRENT_ROUTE_VIA_WARP]).toBeUndefined();
     expect(parsed?.[SettingsKeys.TORRENT_SEEDING_ENABLED]).toBeUndefined();
@@ -147,6 +185,8 @@ describe('ensureTorrentEnabled consent flow', () => {
   beforeEach(() => {
     mockValues.clear();
     mockPlatformOS = 'android';
+    mockIsPlayStore = false;
+    mockShowToast.mockClear();
     mockSyncConfig.mockClear();
     useTorrentConsentStore.setState({requests: []});
   });
@@ -163,7 +203,7 @@ describe('ensureTorrentEnabled consent flow', () => {
     expect(useTorrentConsentStore.getState().requests).toHaveLength(0);
   });
 
-  it('persists enablement and syncs config on Enable Torrent', async () => {
+  it('persists enablement and syncs config for GitHub downloads', async () => {
     const pending = ensureTorrentEnabled('download');
     await flush();
 
@@ -187,6 +227,49 @@ describe('ensureTorrentEnabled consent flow', () => {
     await expect(pending).resolves.toBe(false);
     expect(settingsStorage.isTorrentEnabled()).toBe(false);
     expect(mockSyncConfig).not.toHaveBeenCalled();
+    expect(useTorrentConsentStore.getState().requests).toHaveLength(0);
+  });
+
+  it('only unlocks Play Store P2P when the playback prompt is accepted', async () => {
+    mockIsPlayStore = true;
+    await expect(ensureTorrentEnabled('download')).resolves.toBe(false);
+    expect(useTorrentConsentStore.getState().requests).toHaveLength(0);
+    expect(settingsStorage.hasPlayStoreP2pConsent()).toBe(false);
+
+    const cancelled = ensureTorrentEnabled('play');
+    const [first] = useTorrentConsentStore.getState().requests;
+    expect(first.action).toBe('play');
+    first.finish(false);
+    await expect(cancelled).resolves.toBe(false);
+    expect(settingsStorage.hasPlayStoreP2pConsent()).toBe(false);
+
+    const accepted = ensureTorrentEnabled('play');
+    const [second] = useTorrentConsentStore.getState().requests;
+    second.finish(true);
+    await expect(accepted).resolves.toBe(true);
+    expect(settingsStorage.hasPlayStoreP2pConsent()).toBe(true);
+    expect(settingsStorage.isTorrentEnabled()).toBe(true);
+    await expect(ensureTorrentEnabled('play')).resolves.toBe(true);
+    await expect(ensureTorrentEnabled('download')).resolves.toBe(true);
+    expect(useTorrentConsentStore.getState().requests).toHaveLength(0);
+    expect(mockSyncConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the Play Store switch unlocked after it is turned off without prompting again', async () => {
+    mockIsPlayStore = true;
+    const accepted = ensureTorrentEnabled('play');
+    useTorrentConsentStore.getState().requests[0].finish(true);
+    await accepted;
+
+    settingsStorage.setTorrentEnabled(false);
+    expect(settingsStorage.hasPlayStoreP2pConsent()).toBe(true);
+    expect(settingsStorage.isTorrentEnabled()).toBe(false);
+    await expect(ensureTorrentEnabled('play')).resolves.toBe(false);
+    await expect(ensureTorrentEnabled('download')).resolves.toBe(false);
+    expect(useTorrentConsentStore.getState().requests).toHaveLength(0);
+
+    settingsStorage.setTorrentEnabled(true);
+    await expect(ensureTorrentEnabled('play')).resolves.toBe(true);
     expect(useTorrentConsentStore.getState().requests).toHaveLength(0);
   });
 

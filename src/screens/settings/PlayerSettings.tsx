@@ -15,6 +15,7 @@ import {
   type PlayerUiOption,
 } from '../../lib/player/playerUiOptions';
 import {torrentManager} from '../../lib/torrentManager';
+import {isPlayStoreBuild} from '../../lib/appBuildConfig';
 import {setVideoIntentsEnabled, supportsVideoIntents} from '../../lib/services/videoIntent';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
@@ -30,6 +31,10 @@ import BufferPreference from './components/BufferPreference';
 type Props = NativeStackScreenProps<SettingsStackParamList, 'PlayerSettings'>;
 export default function PlayerSettings({navigation}: Props) {
   const colors = useM3Colors();
+  const isPlayStore = isPlayStoreBuild();
+  const [playStoreP2pUnlocked, setPlayStoreP2pUnlocked] = useState(
+    () => isPlayStore && settingsStorage.hasPlayStoreP2pConsent(),
+  );
   const [controlStyle, setControlStyle] = useState(() => settingsStorage.getPlayerControlStyle());
   useFocusEffect(useCallback(() => {
     if (!isTV) return;
@@ -82,12 +87,13 @@ export default function PlayerSettings({navigation}: Props) {
     setAmbientIntensity(Math.round(settingsStorage.getAmbientIntensity() * 100));
     setAmbientSpread(Math.round(settingsStorage.getAmbientSpread() * 100));
     setAmbientResponseMs(settingsStorage.getAmbientResponseMs());
+    setPlayStoreP2pUnlocked(isPlayStore && settingsStorage.hasPlayStoreP2pConsent());
     setTorrentEnabled(settingsStorage.isTorrentEnabled());
     setTorrentSeedingEnabled(settingsStorage.isTorrentSeedingEnabled());
     setPlayerUiOptions(readPlayerUiOptions());
     setTorrentRouteViaWarp(settingsStorage.isTorrentRouteViaWarp());
     setTorrentWarpKillSwitch(settingsStorage.isTorrentWarpKillSwitchEnabled());
-  }, []));
+  }, [isPlayStore]));
 
   const [autoPlayNextEpisode, setAutoPlayNextEpisode] = useState<boolean>(() =>
     settingsStorage.isAutoPlayNextEpisodeEnabled(),
@@ -439,12 +445,13 @@ export default function PlayerSettings({navigation}: Props) {
             )}
           </SettingsSection>
 
-          {Platform.OS === 'android' && (
-            <SettingsSection title="Torrents (P2P)">
+          {Platform.OS === 'android' && (!isPlayStore || playStoreP2pUnlocked) && (
+            <SettingsSection title="P2P">
               <SettingsSwitchRow
-                title="Enable P2P torrents"
-                description="Allow peer-to-peer torrent streaming and downloads. Your IP address is exposed to peers unless you use a VPN."
+                title="Enable P2P"
+                description="Allow peer-to-peer streaming and downloads. Your IP address is exposed to peers unless you use a VPN."
                 value={torrentEnabled}
+                divider={!isPlayStore}
                 onValueChange={next => {
                   settingsStorage.setTorrentEnabled(next);
                   setTorrentEnabled(next);
@@ -455,62 +462,66 @@ export default function PlayerSettings({navigation}: Props) {
                   }
                 }}
               />
-              <SettingsSwitchRow
-                title="Allow torrent seeding"
-                description={
-                  torrentSeedingEnabled
-                    ? 'Upload pieces to peers while streaming or downloading'
-                    : 'Leech-only mode: stop uploading pieces to peers while streaming or downloading'
-                }
-                value={torrentSeedingEnabled}
-                onValueChange={next => {
-                  settingsStorage.setTorrentSeedingEnabled(next);
-                  setTorrentSeedingEnabled(next);
-                  torrentManager.syncConfig().catch(() => {});
-                }}
-              />
-              <SettingsSwitchRow
-                title="Download full torrent"
-                description={
-                  torrentFullDownload
-                    ? 'Keep downloading the whole video while it plays'
-                    : 'Download only about 1 minute ahead of playback'
-                }
-                value={torrentFullDownload}
-                onValueChange={next => {
-                  settingsStorage.setTorrentFullDownload(next);
-                  setTorrentFullDownload(next);
-                }}
-              />
-              <SettingsSwitchRow
-                title="Route torrents via WARP"
-                description="Send P2P torrent peers, trackers, and DHT through WARP when WARP is active (no port forwarding)"
-                value={torrentRouteViaWarp}
-                onValueChange={next => {
-                  if (!next && torrentWarpKillSwitch) {
-                    settingsStorage.setTorrentWarpKillSwitchEnabled(false);
-                    setTorrentWarpKillSwitch(false);
-                  }
-                  settingsStorage.setTorrentRouteViaWarp(next);
-                  setTorrentRouteViaWarp(next);
-                  torrentManager.syncConfig().catch(() => {});
-                }}
-              />
-              <SettingsSwitchRow
-                title="Torrent WARP kill switch"
-                description="Block or pause P2P torrents whenever Cloudflare WARP is disconnected"
-                value={torrentWarpKillSwitch}
-                divider={false}
-                onValueChange={next => {
-                  if (next && !torrentRouteViaWarp) {
-                    settingsStorage.setTorrentRouteViaWarp(true);
-                    setTorrentRouteViaWarp(true);
-                  }
-                  settingsStorage.setTorrentWarpKillSwitchEnabled(next);
-                  setTorrentWarpKillSwitch(next);
-                  torrentManager.syncConfig().catch(() => {});
-                }}
-              />
+              {!isPlayStore && (
+                <>
+                  <SettingsSwitchRow
+                    title="Allow P2P seeding"
+                    description={
+                      torrentSeedingEnabled
+                        ? 'Upload pieces to peers while streaming or downloading'
+                        : 'Leech-only mode: stop uploading pieces to peers while streaming or downloading'
+                    }
+                    value={torrentSeedingEnabled}
+                    onValueChange={next => {
+                      settingsStorage.setTorrentSeedingEnabled(next);
+                      setTorrentSeedingEnabled(next);
+                      torrentManager.syncConfig().catch(() => {});
+                    }}
+                  />
+                  <SettingsSwitchRow
+                    title="Full P2P download"
+                    description={
+                      torrentFullDownload
+                        ? 'Keep downloading the whole video while it plays'
+                        : 'Download only about 1 minute ahead of playback'
+                    }
+                    value={torrentFullDownload}
+                    onValueChange={next => {
+                      settingsStorage.setTorrentFullDownload(next);
+                      setTorrentFullDownload(next);
+                    }}
+                  />
+                  <SettingsSwitchRow
+                    title="Route P2P traffic via WARP"
+                    description="Route P2P connections through WARP when it is active. Port forwarding is unavailable."
+                    value={torrentRouteViaWarp}
+                    onValueChange={next => {
+                      if (!next && torrentWarpKillSwitch) {
+                        settingsStorage.setTorrentWarpKillSwitchEnabled(false);
+                        setTorrentWarpKillSwitch(false);
+                      }
+                      settingsStorage.setTorrentRouteViaWarp(next);
+                      setTorrentRouteViaWarp(next);
+                      torrentManager.syncConfig().catch(() => {});
+                    }}
+                  />
+                  <SettingsSwitchRow
+                    title="P2P WARP kill switch"
+                    description="Block or pause P2P activity whenever Cloudflare WARP is disconnected"
+                    value={torrentWarpKillSwitch}
+                    divider={false}
+                    onValueChange={next => {
+                      if (next && !torrentRouteViaWarp) {
+                        settingsStorage.setTorrentRouteViaWarp(true);
+                        setTorrentRouteViaWarp(true);
+                      }
+                      settingsStorage.setTorrentWarpKillSwitchEnabled(next);
+                      setTorrentWarpKillSwitch(next);
+                      torrentManager.syncConfig().catch(() => {});
+                    }}
+                  />
+                </>
+              )}
             </SettingsSection>
           )}
 

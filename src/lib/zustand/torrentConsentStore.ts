@@ -1,5 +1,7 @@
 import {Platform} from 'react-native';
 import {create} from 'zustand';
+import {Toast} from '../../platform/feedback';
+import {isPlayStoreBuild} from '../appBuildConfig';
 import {settingsStorage} from '../storage';
 import {torrentManager} from '../torrentManager';
 export {TorrentDisabledError} from '../torrentStream';
@@ -21,8 +23,8 @@ let sequence = 0;
 const waiters = new Map<number, (allow: boolean) => void>();
 
 /**
- * Prompts before starting a torrent stream or download when P2P torrenting
- * is disabled, persisting opt-in if the user chooses Enable Torrent.
+ * Prompts before starting a P2P stream or download when P2P is disabled.
+ * Play Store builds only offer the opt-in during playback, before consent.
  */
 export async function ensureTorrentEnabled(
   action: TorrentConsentAction,
@@ -34,6 +36,18 @@ export async function ensureTorrentEnabled(
   }
   if (settingsStorage.isTorrentEnabled()) {
     return true;
+  }
+  if (isPlayStoreBuild()) {
+    const hasConsent = settingsStorage.hasPlayStoreP2pConsent();
+    if (hasConsent || action === 'download') {
+      Toast.show(
+        hasConsent
+          ? 'Enable P2P in Player settings.'
+          : 'Play a P2P video to enable P2P downloads.',
+        Toast.LONG,
+      );
+      return false;
+    }
   }
 
   return new Promise<boolean>(resolve => {

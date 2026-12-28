@@ -120,6 +120,6 @@ describe('pickVideoFileIndex', () => {
   });
 
   it('throws when the torrent has no files', () => {
-    expect(() => pickVideoFileIndex([])).toThrow('No files found in torrent');
+    expect(() => pickVideoFileIndex([])).toThrow('No files found in the P2P source');
   });
 });

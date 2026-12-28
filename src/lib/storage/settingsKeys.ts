@@ -125,6 +125,7 @@ export enum SettingsKeys {
   ALWAYS_CAST_MODE = 'alwaysCastMode',
   ASK_LOCAL_FILE_FIRST = 'askLocalFileFirst',
   TORRENT_ENABLED = 'torrentEnabled',
+  PLAY_STORE_P2P_ENABLED = 'playStoreP2pEnabled',
   TORRENT_SEEDING_ENABLED = 'torrentSeedingEnabled',
   TORRENT_FULL_DOWNLOAD = 'torrentFullDownload',
   TORRENT_ROUTE_VIA_WARP = 'torrentRouteViaWarp',

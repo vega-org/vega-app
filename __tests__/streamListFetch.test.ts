@@ -183,7 +183,7 @@ it('filters unsupported torrent streams on iOS and rejects when no playable stre
 
     mockGetStream.mockResolvedValue([torrent]);
     await expect(fetchStreamList(request)).rejects.toThrow(
-      'Torrent streaming is not supported on iOS yet',
+      'P2P streaming is not supported on iOS yet',
     );
 
     Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});

@@ -633,7 +633,7 @@ export const fetchStreamList = async ({
     !(localStream && !isLocalFailed())
   ) {
     throw new Error(
-      'Torrent streaming is not supported on iOS yet. Try another server or provider.',
+      'P2P streaming is not supported on iOS yet. Try another server or provider.',
     );
   }
   const finalStreams =

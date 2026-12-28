@@ -3,6 +3,8 @@ import {FlatList, ScrollView, Text, View} from 'react-native';
 import type {Stream} from '../lib/providers/types';
 import {isTV} from '../lib/tv/constants';
 import {serverLabels} from '../lib/player/serverLabels';
+import {splitStreamTags} from '../lib/streamTags';
+import {isTorrentStream} from '../lib/torrentStream';
 import PlayerMenuRow from './PlayerMenuRow';
 
 type Item = {
@@ -195,21 +197,11 @@ const PlayerSourceMenu = memo(
       () => {
         const labels = serverLabels(streams);
         return streams.map((stream, index): Item => {
-          const rawTags = Array.isArray(stream.tags)
-            ? stream.tags
-            : typeof stream.tag === 'string'
-              ? [stream.tag]
-              : [];
+          const {quality, tags: streamTags} = splitStreamTags(stream);
+          const tags = streamTags ?? [];
           const subtitleCount = Array.isArray(stream.subtitles)
             ? stream.subtitles.length
             : 0;
-          const tags = rawTags
-            .map(tag => (typeof tag === 'string' ? tag.trim() : ''))
-            .filter(
-              tag =>
-                tag &&
-                tag.toLowerCase() !== stream.quality?.trim().toLowerCase(),
-            );
           if (subtitleCount > 0) {
             tags.push(`CC ${subtitleCount}`);
           }
@@ -218,7 +210,7 @@ const PlayerSourceMenu = memo(
           }
           const detailParts = [
             labels[index]?.detail,
-            stream.type ? stream.type.toUpperCase() : undefined,
+            isTorrentStream(stream) ? 'P2P' : stream.type?.toUpperCase(),
             subtitleCount > 0
               ? `${subtitleCount} ${subtitleCount === 1 ? 'subtitle' : 'subtitles'}`
               : undefined,
@@ -228,7 +220,7 @@ const PlayerSourceMenu = memo(
             ...labels[index],
             detail:
               detailParts.length > 0 ? detailParts.join(' · ') : undefined,
-            quality: stream.quality,
+            quality,
             tags: tags.length ? tags : undefined,
             icon: 'dns',
             stream,

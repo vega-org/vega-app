@@ -3,6 +3,7 @@ import {ScrollView, View, useWindowDimensions} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {useTorrentConsentStore, type TorrentConsentRequest} from '../lib/zustand/torrentConsentStore';
 import {getWarpStatus} from '../lib/services/warpService';
+import {isPlayStoreBuild} from '../lib/appBuildConfig';
 import {settingsStorage} from '../lib/storage';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import MaterialDialogSurface from './ui/MaterialDialogSurface';
@@ -11,6 +12,8 @@ import {TVFocusable} from './tv';
 
 const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
   const colors = useM3Colors();
+  const isPlayStore = isPlayStoreBuild();
+  const confirmLabel = isPlayStore ? 'Enable P2P and play' : 'Enable P2P';
   const {height} = useWindowDimensions();
   const warpPrefEnabled =
     settingsStorage.isWarpEnabled() && settingsStorage.isTorrentRouteViaWarp();
@@ -50,12 +53,12 @@ const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
       <ScrollView style={{maxHeight: height * 0.55}}>
         <MaterialIcons name="warning" size={26} color={colors.primary} />
         <AppText role="titleLarge" style={{color: colors.onSurface, marginTop: 12}}>
-          Enable P2P Torrenting?
+          {isPlayStore ? 'Play using P2P?' : 'Enable P2P?'}
         </AppText>
         <AppText
           role="bodyMedium"
           style={{color: colors.onSurfaceVariant, marginTop: 12}}>
-          This {actionLabel} uses P2P torrenting. Your IP address will be
+          This {actionLabel} uses P2P. Your IP address will be
           exposed to other peers unless you use a VPN.
         </AppText>
         {request.external ? (
@@ -70,7 +73,7 @@ const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
           <AppText
             role="bodySmall"
             style={{color: colors.onSurfaceVariant, marginTop: 10}}>
-            Cloudflare WARP is running and will tunnel torrent traffic to hide
+            Cloudflare WARP is running and will tunnel P2P traffic to hide
             it from your ISP, though WARP is not a replacement for a no-logs
             VPN.
           </AppText>
@@ -80,22 +83,25 @@ const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
             role="bodySmall"
             style={{color: colors.onSurfaceVariant, marginTop: 10}}>
             Cloudflare WARP is enabled in settings but is not currently running.
-            Torrent traffic may connect directly unless the kill switch is on.
+            {isPlayStore
+              ? 'P2P traffic may connect directly.'
+              : 'P2P traffic may connect directly unless the kill switch is on.'}
           </AppText>
         ) : null}
         {!request.external && killSwitchEnabled ? (
           <AppText
             role="bodySmall"
             style={{color: colors.onSurfaceVariant, marginTop: 10}}>
-            Torrent WARP kill switch is active: torrents will only connect while
-            Cloudflare WARP is running.
+            The P2P WARP kill switch is active. P2P connections require
+            Cloudflare WARP to be running.
           </AppText>
         ) : null}
         <AppText
           role="bodySmall"
           style={{color: colors.onSurfaceVariant, marginTop: 10}}>
-          You can change torrent and seeding options anytime in Settings →
-          Player settings.
+          {isPlayStore
+            ? 'After enabling P2P, you can turn it off under Settings → Player settings → P2P.'
+            : 'Change P2P and seeding options under Settings → Player settings → P2P.'}
         </AppText>
       </ScrollView>
       <View
@@ -125,7 +131,7 @@ const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
         <TVFocusable
           registerScreenFocus={false}
           accessibilityRole="button"
-          accessibilityLabel="Enable Torrent"
+          accessibilityLabel={confirmLabel}
           borderRadius={20}
           onPress={() => request.finish(true)}
           style={{
@@ -135,7 +141,7 @@ const TorrentConsentContent = ({request}: {request: TorrentConsentRequest}) => {
             backgroundColor: colors.primary,
           }}>
           <AppText role="labelLarge" style={{color: colors.onPrimary}}>
-            Enable Torrent
+            {confirmLabel}
           </AppText>
         </TVFocusable>
       </View>
