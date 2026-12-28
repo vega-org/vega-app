@@ -19,17 +19,35 @@ describe('settingsSearch', () => {
     'Ambient spread',
     'Ambient responsiveness',
     'Volume boost',
-    'Enable P2P torrents',
-    'Allow torrent seeding',
-    'Download full torrent',
-    'Route torrents via WARP',
-    'Torrent WARP kill switch',
+    'Enable P2P',
+    'Allow P2P seeding',
+    'Full P2P download',
+    'Route P2P traffic via WARP',
+    'P2P WARP kill switch',
     'Forward buffer',
     'Back buffer',
     'Faster playback on slow servers',
     'Subtitle style',
     'Font size',
   ];
+
+  it('only offers the P2P switch in Play Store settings search after playback consent', () => {
+    const playStore = {isTV: false, isIOS: false, isPlayStore: true};
+
+    expect(searchSettings('p2p', playStore)).toEqual([]);
+    expect(
+      searchSettings('p2p', {...playStore, playStoreP2pUnlocked: true}).map(result => result.label),
+    ).toEqual(['Enable P2P']);
+    expect(
+      searchSettings('p2p', {...playStore, isPlayStore: false}).map(result => result.label),
+    ).toEqual([
+      'Enable P2P',
+      'Allow P2P seeding',
+      'Full P2P download',
+      'Route P2P traffic via WARP',
+      'P2P WARP kill switch',
+    ]);
+  });
 
   it.each(androidOnlyLabels)(
     'hides Android-only setting "%s" on iOS and keeps it on Android',

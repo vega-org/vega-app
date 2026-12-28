@@ -324,7 +324,7 @@ describe('DownloadBottomSheet', () => {
         );
       });
       const texts = tree!.root.findAllByType(Text).map(node => node.props.children);
-      expect(texts).toContain('Torrent downloads are not supported on iOS');
+      expect(texts).toContain('P2P downloads are not supported on iOS');
       act(() => tree!.unmount());
 
       Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
@@ -345,7 +345,7 @@ describe('DownloadBottomSheet', () => {
         .findAllByType(Text)
         .map(node => node.props.children);
       expect(androidTexts).not.toContain(
-        'Torrent downloads are not supported on iOS',
+        'P2P downloads are not supported on iOS',
       );
       expect(androidTexts).toContain('Torrentio');
     } finally {

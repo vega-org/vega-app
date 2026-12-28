@@ -254,6 +254,7 @@ import useLocalContentStore from '../src/lib/zustand/localContentStore';
 import {localContentLink} from '../src/lib/localContent/library';
 import {releasePersistableUriPermission} from '../src/lib/uriPermission';
 import Library from '../src/screens/Library';
+import {TrackerLogo} from '../src/components/tracking/TrackerLogo';
 
 const flush = () => act(async () => {
   await new Promise(resolve => setTimeout(resolve, 25));
@@ -465,7 +466,7 @@ describe('External DB lists UI in Library and Info menus', () => {
     });
   });
 
-  it('uses shortName MAL as the Library header title for connected MyAnimeList', async () => {
+  it('shows the MyAnimeList icon with a MAL accessibility label in the Library header', async () => {
     mockTrackingStore.set('myanimelist:session', JSON.stringify({
       access_token: 'mal-tok',
       expires_in: 3600,
@@ -483,9 +484,8 @@ describe('External DB lists UI in Library and Info menus', () => {
     await flush();
 
     const selector = tree!.root.findAllByProps({accessibilityLabel: 'Library source: MAL. Switch source'})[0];
-    expect(selector).toBeDefined();
-    expect(textOf(selector)).toContain('MAL');
-    expect(textOf(selector)).not.toContain('MyAnimeList');
+    expect(selector.findByType(TrackerLogo).props.id).toBe('myanimelist');
+    expect(textOf(selector)).toBe('');
   });
 
   it('switches library source via header selector, hides + New on external tabs, attaches provider, and supports changing/removing via long press', async () => {

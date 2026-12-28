@@ -38,6 +38,7 @@ import {
   showInstalledOtaDetails,
 } from '../../lib/services/otaUpdateService';
 import {useRemoteStore} from '../../lib/remote/remoteStore';
+import {formatP2pText} from '../../lib/torrentStream';
 
 const deletePartialFile = async (filePath: string) => {
   try {
@@ -358,7 +359,7 @@ export const checkForUpdate = async (
       };
       showAppDialog({
         title: `Update v${localVersion} -> ${data.tag_name}`,
-        message: data.body ?? '',
+        message: formatP2pText(data.body ?? ''),
         messageFormat: 'markdown',
         actions: autoDownload && apkAsset
           ? [

@@ -6,6 +6,7 @@ import type {DownloadStream} from '../lib/downloadOptions';
 import {multipartMinimum, probeDownload, type RangeInfo} from '../lib/downloadRangeProbe';
 import {getDownloadLocationDisplayValue} from '../lib/downloadLocation';
 import {settingsStorage} from '../lib/storage';
+import {formatP2pText} from '../lib/torrentStream';
 import {useM3Colors} from '../theme/M3PaletteContext';
 
 export default function DownloadPreview({stream, confirm, back}: {
@@ -26,9 +27,9 @@ export default function DownloadPreview({stream, confirm, back}: {
   }, [stream, direct]);
   const parallel = !!(info?.ranges && (info.etag || info.lastModified) && info.size && info.size >= multipartMinimum);
   const rows = [
-    ['Server', stream.server || 'Unknown'],
-    ...(stream.quality ? [['Quality', stream.quality]] : []),
-    ...(stream.downloadOption?.audio ? [['Audio', stream.downloadOption.audio]] : []),
+    ['Server', formatP2pText(stream.server || 'Unknown')],
+    ...(stream.quality ? [['Quality', formatP2pText(stream.quality)]] : []),
+    ...(stream.downloadOption?.audio ? [['Audio', formatP2pText(stream.downloadOption.audio)]] : []),
     ['File size', info?.size ? formatDownloadBytes(info.size) : direct && !info ? 'Checking…' : 'Unknown'],
     ['Resume support', direct && !info ? 'Checking…' : info?.ranges === undefined ? 'Unknown' : info.ranges ? 'Byte ranges supported' : 'Unavailable'],
     ['Save to', getDownloadLocationDisplayValue(settingsStorage.getDownloadLocationConfig())],

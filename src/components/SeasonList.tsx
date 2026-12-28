@@ -84,6 +84,7 @@ import {releaseTorrent} from '../lib/torrentOwnership';
 import {splitStreamTags} from '../lib/streamTags';
 import {
   TorrentDisabledError,
+  formatP2pText,
   isDummyTorrentLink,
   isTorrentStream,
   pickVideoFileIndex,
@@ -404,11 +405,12 @@ const ServerRowItem = ({
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const {quality, tags} = splitStreamTags(item);
+  const serverLabel = formatP2pText(item.server || `Server ${index + 1}`);
   const subtitleCount = Array.isArray(item.subtitles)
     ? item.subtitles.length
     : 0;
   const metaParts = [
-    item.type ? item.type.toUpperCase() : undefined,
+    isTorrentStream(item) ? 'P2P' : item.type?.toUpperCase(),
     subtitleCount > 0
       ? `${subtitleCount} ${subtitleCount === 1 ? 'subtitle' : 'subtitles'}`
       : undefined,
@@ -424,7 +426,7 @@ const ServerRowItem = ({
       hasTVPreferredFocus={index === 0}
       registerScreenFocus={false}
       accessibilityRole="button"
-      accessibilityLabel={item.server || `Server ${index + 1}`}
+      accessibilityLabel={serverLabel}
       onFocus={() => setTvFocused(true)}
       onBlur={() => setTvFocused(false)}
       focusBorderColor={focusBorderColor}
@@ -447,7 +449,7 @@ const ServerRowItem = ({
             className="text-base capitalize font-bold flex-1"
             numberOfLines={1}
             style={{color: colors.onSurface}}>
-            {item.server || `Server ${index + 1}`}
+            {serverLabel}
           </Text>
           {quality ? (
             <View
@@ -1059,7 +1061,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         })
         .catch((error: any) => {
           console.error('Error fetching streams:', error);
-          const errorMessage = error?.message || 'Failed to load streams';
+          const errorMessage = formatP2pText(error?.message || 'Failed to load streams');
           Toast.show(errorMessage, Toast.SHORT);
         })
         .finally(() => {
@@ -1130,7 +1132,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
         return stream.link;
       }
       if (isDummyTorrentLink(stream.link)) {
-        throw new Error('Invalid torrent link');
+        throw new Error('Invalid P2P link');
       }
       if (!settingsStorage.isTorrentEnabled()) {
         const allowed = await ensureTorrentEnabled('play');
@@ -1138,7 +1140,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
           return null;
         }
       }
-      Toast.show('Loading torrent...', Toast.SHORT);
+      Toast.show('Loading P2P stream…', Toast.SHORT);
 
       // Only one torrent streams to the external player at a time.
       const previous = externalTorrentRef.current;
@@ -1169,7 +1171,7 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
       });
       if (!resolved) {
         if (torrentCancelledRef.current) return null;
-        throw new Error('Failed to load torrent');
+        throw new Error('Could not load the P2P stream');
       }
       // External players give up on a stream that has no data yet, so the
       // first pieces are downloaded before the URL is handed over.

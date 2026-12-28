@@ -89,6 +89,21 @@ export const styles = StyleSheet.create({
     borderRadius: 999,
     overflow: 'hidden',
   },
+  previewChapterContainer: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    top: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(12,12,16,0.78)',
+  },
+  previewChapter: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '600',
+  },
   previewTimestampContainer: {
     position: 'absolute',
     right: 6,

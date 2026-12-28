@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import {Platform, View, TouchableOpacity, Pressable, UIManager, findNodeHandle} from 'react-native';
 import {Toast} from '../platform/feedback';
 import {downloadOptions, selectDownload, type DownloadStream} from '../lib/downloadOptions';
-import {isTorrentStream} from '../lib/torrentStream';
+import {formatP2pText, isTorrentStream} from '../lib/torrentStream';
 import {ensureTorrentEnabled} from '../lib/zustand/torrentConsentStore';
 import { ifExists } from '../lib/file/ifExists';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -588,7 +588,7 @@ const DownloadComponent = ({
       }
     } catch (error: any) {
       console.error('Error fetching servers:', error);
-      const errorMessage = error?.message || 'Failed to fetch servers';
+      const errorMessage = formatP2pText(error?.message || 'Failed to fetch servers');
       setServerError(errorMessage);
       setServers([]);
       if (shouldUseQuickDownload) {
@@ -800,7 +800,7 @@ const DownloadComponent = ({
             : downloadSingleVideoStream(server, connections);
           action.catch(err => {
             Toast.show(
-              err instanceof Error ? err.message : 'Unable to start download',
+              err instanceof Error ? formatP2pText(err.message) : 'Unable to start download',
               Toast.LONG,
             );
           });

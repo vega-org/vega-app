@@ -1042,7 +1042,7 @@ new file mode 100644
 index 0000000..ddfed5c
 --- /dev/null
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/DelayRenderersFactory.java
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,248 @@
 +package com.brentvatne.exoplayer;
 +
 +import android.content.Context;
@@ -1089,6 +1089,7 @@ index 0000000..ddfed5c
 +    /** Current delays, written from the UI thread and read on the playback thread. */
 +    public static final class Delays {
 +        public volatile float volumeGain = 1f;
++        public volatile int soundMode;
 +        public volatile long subtitleDelayUs = 0;
 +        public volatile long audioDelayUs = 0;
 +    }
@@ -2206,29 +2207,92 @@ index 0000000..f24c9dd
 +}
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/PcmVolumeGain.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/PcmVolumeGain.java
 new file mode 100644
-index 0000000..04799db
+index 0000000..4fc75ae
 --- /dev/null
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/PcmVolumeGain.java
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,85 @@
 +package com.brentvatne.exoplayer;
 +
 +import java.nio.ByteBuffer;
 +import java.nio.ByteOrder;
 +
-+/** Per-player gain for interleaved PCM; every channel is amplified equally. */
++/** Zero-latency peak limiter with one gain envelope for all channels of a player. */
 +public final class PcmVolumeGain {
-+    private PcmVolumeGain() { }
++    public static final float MAX_GAIN = 4f;
++    private int channels;
++    private int holdFrames;
++    private int holdRemaining;
++    private float decay;
++    private float peak;
++    private float[] frame;
 +
-+    public static void process(ByteBuffer input, ByteBuffer output, float gain) {
++    public void reset(int sampleRate, int channels) {
++        this.channels = channels;
++        frame = new float[channels];
++        // Hold peaks for 15 ms, then decay over a 120 ms time constant. This
++        // avoids boosting each zero crossing and keeps timing independent of buffer size.
++        holdFrames = Math.round(sampleRate * 0.015f);
++        decay = (float) Math.exp(-1.0 / (sampleRate * 0.120));
++        holdRemaining = 0;
++        peak = 0f;
++    }
++
++    public void process(ByteBuffer input, ByteBuffer output, float gain) {
++        process(input, output, gain, 0);
++    }
++
++    public void process(ByteBuffer input, ByteBuffer output, float gain, int mode) {
++        boolean dialogue = (mode & 1) != 0;
++        boolean night = (mode & 2) != 0;
 +        input.order(ByteOrder.LITTLE_ENDIAN);
 +        output.order(ByteOrder.LITTLE_ENDIAN);
-+        if (gain == 1f) {
++        if (gain == 1f && mode == 0) {
++            peak = 0f;
++            holdRemaining = 0;
 +            output.put(input);
 +            return;
 +        }
++        if (channels <= 0) throw new IllegalStateException("PCM format not configured");
++        gain = Math.min(gain, MAX_GAIN);
 +        while (input.remaining() >= 2) {
-+            int amplified = Math.round(input.getShort() * gain);
-+            output.putShort((short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, amplified)));
++            int count = Math.min(channels, input.remaining() / 2);
++            for (int i = 0; i < count; i++) frame[i] = input.getShort();
++            if (dialogue) {
++                // Raise centered stereo material by 3.5 dB. In standard 5.1
++                // and 7.1 PCM the discrete center is the third channel.
++                if (count == 2) {
++                    float mid = (frame[0] + frame[1]) * 0.25f;
++                    frame[0] += mid;
++                    frame[1] += mid;
++                } else if (count == 6 || count == 8) frame[2] *= 1.5f;
++                else if (count == 1) frame[0] *= 1.5f;
++            }
++            float framePeak = 0;
++            for (int i = 0; i < count; i++) framePeak = Math.max(framePeak, Math.abs(frame[i]));
++            if (framePeak >= peak) {
++                peak = framePeak;
++                holdRemaining = holdFrames;
++            } else if (holdRemaining > 0) {
++                holdRemaining--;
++            } else {
++                peak = Math.max(framePeak, peak * decay);
++            }
++            // Linked compression keeps the stereo image stable. Night mode
++            // doubles quiet material and compresses peaks above -12 dB.
++            float applied = gain;
++            if (night) {
++                applied *= 2f;
++                float level = peak * applied;
++                if (level > 8192f) applied *= 0.1f + 7372.8f / level;
++            }
++            if (peak * applied > Short.MAX_VALUE) {
++                applied = Short.MAX_VALUE / peak;
++                if (!night && !dialogue) applied = Math.max(1f, applied);
++            }
++            for (int i = 0; i < count; i++) {
++                int sample = Math.round(frame[i] * applied);
++                output.putShort((short) Math.max(Short.MIN_VALUE, Math.min(Short.MAX_VALUE, sample)));
++            }
 +        }
 +    }
 +}
@@ -4124,12 +4188,12 @@ index e16ac96..cce5900 100644
      }
  
      private void changeAudioOutput(AudioOutput output) {
-@@ -2577,18 +3739,77 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2577,18 +3739,81 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void setVolumeModifier(float volume) {
 -        audioVolume = volume;
-+        audioVolume = Float.isNaN(volume) ? 0f : Math.max(0f, Math.min(2f, volume));
++        audioVolume = Float.isNaN(volume) ? 0f : Math.max(0f, Math.min(PcmVolumeGain.MAX_GAIN, volume));
 +        applyAudioVolume();
 +    }
 +
@@ -4196,6 +4260,10 @@ index e16ac96..cce5900 100644
 +        scheduleApplyDelays();
 +    }
 +
++    public void setSoundMode(int mode) {
++        playbackDelays.soundMode = mode;
++    }
++
 +    public void setAudioDelayMs(int delayMs) {
 +        pendingAudioDelayUs = delayMs * 1000L;
 +        scheduleApplyDelays();
@@ -4217,7 +4285,7 @@ index b9e0656..e419ebc 100644
          private const val PROP_MAXIMUM_BIT_RATE = "maxBitRate"
          private const val PROP_PLAY_IN_BACKGROUND = "playInBackground"
          private const val PROP_DISABLE_FOCUS = "disableFocus"
-@@ -180,11 +182,26 @@ class ReactExoplayerViewManager(private val config: ReactExoplayerConfig) : View
+@@ -180,11 +182,31 @@ class ReactExoplayerViewManager(private val config: ReactExoplayerConfig) : View
          videoView.setReportBandwidth(reportBandwidth)
      }
  
@@ -4234,6 +4302,11 @@ index b9e0656..e419ebc 100644
 +    @ReactProp(name = PROP_SUBTITLE_DELAY_MS, defaultInt = 0)
 +    fun setSubtitleDelayMs(videoView: ReactExoplayerView, delayMs: Int) {
 +        videoView.setSubtitleDelayMs(delayMs)
++    }
++
++    @ReactProp(name = "soundMode", defaultInt = 0)
++    fun setSoundMode(videoView: ReactExoplayerView, mode: Int) {
++        videoView.setSoundMode(mode)
 +    }
 +
 +    @ReactProp(name = PROP_AUDIO_DELAY_MS, defaultInt = 0)
@@ -4684,10 +4757,10 @@ index 4760ea5..25e8cb9 100644
  
 diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/VolumeBoostAudioProcessor.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/VolumeBoostAudioProcessor.java
 new file mode 100644
-index 0000000..14bff12
+index 0000000..eaaabcd
 --- /dev/null
 +++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/VolumeBoostAudioProcessor.java
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,46 @@
 +package com.brentvatne.exoplayer;
 +
 +import androidx.media3.common.C;
@@ -4697,6 +4770,7 @@ index 0000000..14bff12
 +/** Remains in the PCM chain so changing gain never requires a seek or sink rebuild. */
 +public final class VolumeBoostAudioProcessor extends BaseAudioProcessor {
 +    private final DelayRenderersFactory.Delays state;
++    private final PcmVolumeGain limiter = new PcmVolumeGain();
 +    private float lastReportedGain = 1f;
 +
 +    public VolumeBoostAudioProcessor(DelayRenderersFactory.Delays state) {
@@ -4710,15 +4784,22 @@ index 0000000..14bff12
 +    }
 +
 +    @Override
++    protected void onFlush() {
++        if (inputAudioFormat != AudioFormat.NOT_SET) {
++            limiter.reset(inputAudioFormat.sampleRate, inputAudioFormat.channelCount);
++        }
++    }
++
++    @Override
 +    public void queueInput(ByteBuffer input) {
 +        // The pipeline can pass our drained output back as empty input. Check before
 +        // replaceOutputBuffer clears the reusable buffer (which may be that input).
 +        if (!input.hasRemaining()) return;
 +        float gain = state.volumeGain;
 +        ByteBuffer output = replaceOutputBuffer(input.remaining());
-+        PcmVolumeGain.process(input, output, gain);
++        limiter.process(input, output, gain, state.soundMode);
 +        // Only log transitions to either endpoint, never each frame or gesture step.
-+        if ((gain == 1f || gain == 2f) && gain != lastReportedGain) {
++        if ((gain == 1f || gain == PcmVolumeGain.MAX_GAIN) && gain != lastReportedGain) {
 +            android.util.Log.i("VegaVolumeBoost", "PCM gain=" + gain
 +                    + " channels=" + inputAudioFormat.channelCount);
 +            lastReportedGain = gain;
@@ -4759,16 +4840,17 @@ index 76a0224..a32f3cc 100644
  }>;
  export type OnBandwidthUpdateData = Readonly<{
      bitrate: Int32;
-@@ -306,6 +314,8 @@ export interface VideoNativeProps extends ViewProps {
+@@ -306,6 +314,9 @@ export interface VideoNativeProps extends ViewProps {
      ignoreSilentSwitch?: WithDefault<string, 'inherit'>;
      mixWithOthers?: WithDefault<string, 'inherit'>;
      rate?: Float;
 +    subtitleDelayMs?: Int32;
 +    audioDelayMs?: Int32;
++    soundMode?: Int32;
      fullscreen?: boolean;
      fullscreenAutorotate?: boolean;
      fullscreenOrientation?: WithDefault<string, 'all'>;
-@@ -319,6 +329,7 @@ export interface VideoNativeProps extends ViewProps {
+@@ -319,6 +330,7 @@ export interface VideoNativeProps extends ViewProps {
      hideShutterView?: boolean;
      reportBandwidth?: boolean;
      subtitleStyle?: SubtitleStyle;
@@ -4803,16 +4885,17 @@ index 67a9d63..8bf90fa 100644
      maxHeapAllocationPercent?: number;
      minBackBufferMemoryReservePercent?: number;
      minBufferMemoryReservePercent?: number;
-@@ -284,6 +286,8 @@ export interface ReactVideoProps extends ReactVideoEvents, ViewProps {
+@@ -284,6 +286,9 @@ export interface ReactVideoProps extends ReactVideoEvents, ViewProps {
      preventsDisplaySleepDuringVideoPlayback?: boolean;
      progressUpdateInterval?: number;
      rate?: number;
 +    subtitleDelayMs?: number;
 +    audioDelayMs?: number;
++    soundMode?: number;
      renderLoader?: ReactNode | ((arg0: ReactVideoRenderLoaderProps) => ReactNode);
      repeat?: boolean;
      reportBandwidth?: boolean;
-@@ -293,6 +297,7 @@ export interface ReactVideoProps extends ReactVideoEvents, ViewProps {
+@@ -293,6 +298,7 @@ export interface ReactVideoProps extends ReactVideoEvents, ViewProps {
      selectedTextTrack?: SelectedTrack;
      selectedVideoTrack?: SelectedVideoTrack;
      subtitleStyle?: SubtitleStyle;
@@ -4865,16 +4948,17 @@ index 3dcbe01..c937de8 100644
  }>;
  
  export type OnBandwidthUpdateData = Readonly<{
-@@ -362,6 +370,8 @@ export interface VideoNativeProps extends ViewProps {
+@@ -362,6 +370,9 @@ export interface VideoNativeProps extends ViewProps {
    ignoreSilentSwitch?: WithDefault<string, 'inherit'>; // ios, 'inherit'
    mixWithOthers?: WithDefault<string, 'inherit'>; // ios, 'inherit'
    rate?: Float;
 +  subtitleDelayMs?: Int32; // Android: positive shows subtitles later
 +  audioDelayMs?: Int32; // Android: positive plays audio later
++  soundMode?: Int32;
    fullscreen?: boolean; // ios, false
    fullscreenAutorotate?: boolean;
    fullscreenOrientation?: WithDefault<string, 'all'>;
-@@ -375,6 +385,7 @@ export interface VideoNativeProps extends ViewProps {
+@@ -375,6 +386,7 @@ export interface VideoNativeProps extends ViewProps {
    hideShutterView?: boolean; //	Android
    reportBandwidth?: boolean; //Android
    subtitleStyle?: SubtitleStyle; // android
@@ -4909,16 +4993,17 @@ index 0482944..35a133d 100644
    maxHeapAllocationPercent?: number;
    minBackBufferMemoryReservePercent?: number;
    minBufferMemoryReservePercent?: number;
-@@ -360,6 +362,8 @@ export interface ReactVideoProps extends ReactVideoEvents, ViewProps {
+@@ -360,6 +362,9 @@ export interface ReactVideoProps extends ReactVideoEvents, ViewProps {
    preventsDisplaySleepDuringVideoPlayback?: boolean;
    progressUpdateInterval?: number;
    rate?: number;
 +  subtitleDelayMs?: number; // Android: positive shows subtitles later
 +  audioDelayMs?: number; // Android: positive plays audio later
++  soundMode?: number;
    renderLoader?: ReactNode | ((arg0: ReactVideoRenderLoaderProps) => ReactNode);
    repeat?: boolean;
    reportBandwidth?: boolean; //Android
-@@ -369,6 +373,7 @@ export interface ReactVideoProps extends ReactVideoEvents, ViewProps {
+@@ -369,6 +374,7 @@ export interface ReactVideoProps extends ReactVideoEvents, ViewProps {
    selectedTextTrack?: SelectedTrack;
    selectedVideoTrack?: SelectedVideoTrack; // android
    subtitleStyle?: SubtitleStyle; // android

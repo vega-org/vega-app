@@ -6,10 +6,10 @@ import {
   PLAYER_CONTROL_IDS,
 } from '../src/lib/player/controlLayout';
 
-it('places Settings at the top-right corner with Sleep, Decoder, and PIP in its menu by default', () => {
+it('places Settings at the top-right corner with the default playback and audio controls in its menu', () => {
   const defaults = defaultPlayerControlLayout();
   expect(defaults.top).toEqual(['lock', 'cast', 'settings']);
-  expect(defaults.more).toEqual(['sleep', 'decoder', 'pip']);
+  expect(defaults.more).toEqual(['sleep', 'decoder', 'pip', 'dialogue', 'reduceLoud']);
   expect([...defaults.top, ...defaults.bottom, ...defaults.bottomRight, ...defaults.more].sort()).toEqual(
     [...PLAYER_CONTROL_IDS].sort(),
   );
@@ -80,6 +80,7 @@ it('adds missing controls like Decoder to older saved layouts in the settings me
 
 it('migrates older layouts and keeps Settings last while moving controls into and out of its menu', () => {
   const old = normalizePlayerControlLayout({top: ['sleep', 'cast'], bottom: ['audio']});
+  expect(old.more).toEqual(['decoder', 'pip', 'dialogue', 'reduceLoud']);
   expect(old.top.slice(-1)[0]).toBe('settings');
   const withMenu = movePlayerControl(old, 'audio', 'more', 0);
   expect(withMenu.more[0]).toBe('audio');
@@ -126,5 +127,6 @@ it('adds Rotate to the existing bottom group for right-only saved layouts', () =
   expect(normalizePlayerControlLayout(old)).toEqual({
     ...old,
     bottomRight: defaults.bottom,
+    more: defaults.more,
   });
 });

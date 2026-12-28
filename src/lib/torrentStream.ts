@@ -4,8 +4,15 @@ const DUMMY_TORRENT_HASHES = [
   'd41d8cd98f00b204e9800998ecf8427e',
 ];
 
+// Some provider labels and older Android error messages still use the old wording.
+export const formatP2pText = (text: string): string =>
+  text.replace(
+    /((?:https?:\/\/|magnet:)\S+|\.torrent\b)|\b(?:P2P[ \t]+)?(?:BitTorrent|torrent(?:s|ing)?)\b/gi,
+    (_match, linkOrExtension?: string) => linkOrExtension ?? 'P2P',
+  );
+
 export class TorrentDisabledError extends Error {
-  constructor(message = 'P2P torrenting is disabled in Settings.') {
+  constructor(message = 'P2P is disabled in Settings.') {
     super(message);
     this.name = 'TorrentDisabledError';
   }
@@ -13,7 +20,7 @@ export class TorrentDisabledError extends Error {
 
 export class TorrentWarpKillSwitchError extends Error {
   constructor(
-    message = 'Torrent blocked by WARP kill switch. Connect Cloudflare WARP in Settings → Network or turn off the kill switch.',
+    message = 'P2P blocked by WARP kill switch. Connect Cloudflare WARP in Settings → Network or turn off the kill switch.',
   ) {
     super(message);
     this.name = 'TorrentWarpKillSwitchError';
@@ -60,7 +67,7 @@ export const pickVideoFileIndex = (
   files: {index: number; name: string; size: number}[],
 ): number => {
   if (!files || files.length === 0) {
-    throw new Error('No files found in torrent');
+    throw new Error('No files found in the P2P source');
   }
   let bestIndex = 0;
   let bestSize = 0;

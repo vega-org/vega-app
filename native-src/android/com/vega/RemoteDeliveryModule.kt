@@ -1448,6 +1448,41 @@ class RemoteDeliveryModule(
         }.start()
     }
 
+    @ReactMethod
+    fun readChapters(url: String, headers: ReadableMap?, promise: Promise) {
+        Thread {
+            try {
+                val input = if (url.startsWith("content://"))
+                    com.arthenica.ffmpegkit.FFmpegKitConfig.getSafParameterForRead(reactContext, android.net.Uri.parse(url))
+                else url
+                val args = mutableListOf("-v", "error", "-print_format", "json", "-show_chapters")
+                if (url.startsWith("https://") || url.startsWith("http://")) {
+                    args.addAll(listOf("-rw_timeout", "5000000"))
+                    val lines = headers?.toHashMap()?.entries.orEmpty()
+                        .filter { (key, value) -> value is String && !key.contains(Regex("[:\\r\\n]")) && !value.contains(Regex("[\\r\\n]")) }
+                        .joinToString("") { "${it.key}: ${it.value}\r\n" }
+                    if (lines.isNotEmpty()) args.addAll(listOf("-headers", lines))
+                }
+                args.addAll(listOf("-i", input))
+                val result = com.arthenica.ffmpegkit.FFprobeKit.executeWithArguments(args.toTypedArray())
+                val chapters = org.json.JSONObject(result.output).optJSONArray("chapters")
+                val values = Arguments.createArray()
+                for (index in 0 until (chapters?.length() ?: 0)) {
+                    val chapter = chapters?.optJSONObject(index) ?: continue
+                    val time = chapter.optDouble("start_time")
+                    if (!time.isFinite()) continue
+                    values.pushMap(Arguments.createMap().apply {
+                        putDouble("start", time)
+                        putString("title", chapter.optJSONObject("tags")?.optString("title"))
+                    })
+                }
+                promise.resolve(values)
+            } catch (_: Exception) {
+                promise.resolve(Arguments.createArray())
+            }
+        }.start()
+    }
+
     private fun inspectWithFfprobe(url: String, headersMap: ReadableMap?): WritableMap? {
         fun quote(v: String) = "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
         val cmd = StringBuilder("-v error -hide_banner -print_format json -show_format -show_streams")

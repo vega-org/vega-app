@@ -108,6 +108,28 @@ it('preserves stream objects and quality indexes when selecting visible rows', (
   act(() => tree.unmount());
 });
 
+it('shows provider P2P wording and selects the original stream', () => {
+  const stream: Stream = {
+    server: 'Torrent server',
+    type: 'torrent',
+    link: 'magnet:?xt=urn:btih:example',
+    tags: ['BitTorrent', 'HDR'],
+  };
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(<PlayerSourceMenu {...props} streams={[stream]} />);
+  });
+
+  const row = tree.root.findAllByType(PlayerMenuRow).find(
+    candidate => candidate.props.title === 'P2P server',
+  )!;
+  expect(row.props.detail).toBe('P2P');
+  expect(row.props.tags).toEqual(['P2P', 'HDR']);
+  act(() => row.props.onPress());
+  expect(props.onSelectStream.mock.calls[0][0]).toBe(stream);
+  act(() => tree.unmount());
+});
+
 it('shows live resolution under Auto without changing the adaptive selection or repainting server rows', () => {
   let tree!: renderer.ReactTestRenderer;
   act(() => {tree = renderer.create(<PlayerSourceMenu {...props} activeResolution="720p" />);});

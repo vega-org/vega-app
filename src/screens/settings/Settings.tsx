@@ -258,16 +258,22 @@ const Settings = ({navigation}: Props) => {
   };
   const isIOS = Platform.OS === 'ios';
   const isPlayStore = isIOS || isPlayStoreBuild();
+  const [playStoreP2pUnlocked, setPlayStoreP2pUnlocked] = React.useState(
+    () => isPlayStore && !isIOS && settingsStorage.hasPlayStoreP2pConsent(),
+  );
+  useFocusEffect(useCallback(() => {
+    setPlayStoreP2pUnlocked(isPlayStore && !isIOS && settingsStorage.hasPlayStoreP2pConsent());
+  }, [isIOS, isPlayStore]));
   const searching = searchQuery.trim().length > 0;
   const discordSupported = isDiscordPresenceSupported();
   const results = useMemo(
     () =>
       searching
-        ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS}).filter(
+        ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS, playStoreP2pUnlocked}).filter(
             entry => discordSupported || entry.route !== 'DiscordPresence' || !entry.androidOnly,
           )
         : [],
-    [discordSupported, isIOS, isPlayStore, searchQuery, searching],
+    [discordSupported, isIOS, isPlayStore, playStoreP2pUnlocked, searchQuery, searching],
   );
   const providerManagerRowRef = React.useRef<View>(null);
   const tabNavigation =

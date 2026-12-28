@@ -7,11 +7,13 @@ import {PlayerControl, PlayerControlIcon} from './PlayerControlBar';
 import {PlayerControlStyle} from '../lib/player/controlStyle';
 
 export default function PlayerMoreMenu({
+  children,
   controls,
   appearance,
   color,
   onClose,
 }: {
+  children?: React.ReactNode;
   controls: PlayerControl[];
   appearance: PlayerControlStyle;
   color: string;
@@ -156,6 +158,7 @@ export default function PlayerMoreMenu({
                 </View>
               </TVFocusable>
             ))}
+            {children}
           </ScrollView>
         </TVFocusGuide>
       </View>

@@ -177,7 +177,7 @@ const DnsPreference = () => {
         setWarpPort(null);
         Toast.show(
           settingsStorage.isTorrentWarpKillSwitchEnabled()
-            ? 'WARP disconnected — torrent kill switch active'
+            ? 'WARP disconnected — P2P kill switch active'
             : 'WARP disconnected',
           Toast.SHORT,
         );

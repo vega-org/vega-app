@@ -2,6 +2,7 @@ import React, {useSyncExternalStore} from 'react';
 import {findNodeHandle, Text, View, type LayoutChangeEvent} from 'react-native';
 import type {PlayerControlStyle} from '../../lib/player/controlStyle';
 import {liveTimeLabel, type PlaybackTimeline} from '../../lib/player/liveTimeline';
+import {activeChapterFor, type Chapter} from '../../lib/player/chapters';
 import TVFocusPressable from './TVFocusPressable';
 
 // One clock per player instance. A hidden timeline has no subscribers, and
@@ -53,11 +54,12 @@ type Props = {
   focusProps: React.ComponentProps<typeof TVFocusPressable>;
   onPress: () => void;
   visible?: boolean;
+  chapters?: Chapter[];
 };
 
 export function TVPlayerTimeline({
   clock, window, scrubPosition, showTimeRemaining, appearance, primary,
-  handle, onHandle, onTopInset, nextUp, nextDown, focusProps, onPress, visible = true,
+  handle, onHandle, onTopInset, nextUp, nextDown, focusProps, onPress, visible = true, chapters,
 }: Props) {
   const ref = React.useRef<View>(null);
   const [trackWidth, setTrackWidth] = React.useState(0);
@@ -74,6 +76,7 @@ export function TVPlayerTimeline({
     getDisplayTime,
   );
   const position = scrubPosition ?? time;
+  const currentChapter = activeChapterFor(chapters, position);
   const {duration, isLive, canSeek} = window;
   const elapsed = formatTVTimelineTime(position);
   const remaining = formatTVTimelineTime(Math.max(0, duration - position));
@@ -166,10 +169,31 @@ export function TVPlayerTimeline({
       style={containerStyle}>
       <View onLayout={handleTrackLayout} style={trackStyle}>
         <View style={fillStyle} />
+        {duration > 0 && trackWidth > 0 && chapters?.length
+          ? chapters.map((chapter, index) => {
+              if (chapter.start <= 0 || chapter.start >= duration) return null;
+              const left = Math.max(0, (chapter.start / duration) * trackWidth - 1.5);
+              return (
+                <View
+                  key={`tv-chapter-${index}-${chapter.start}`}
+                  pointerEvents="none"
+                  style={{
+                    position: 'absolute',
+                    left,
+                    top: 0,
+                    width: 3,
+                    height,
+                    backgroundColor: '#000000',
+                  }}
+                />
+              );
+            })
+          : null}
       </View>
       {!isLive && (
-        <Text style={textStyle}>
+        <Text numberOfLines={1} style={textStyle}>
           {elapsed} / {end}
+          {currentChapter ? `  ·  ${currentChapter.title}` : ''}
           {scrubPosition !== null ? '  •  Select to seek · Back to cancel' : ''}
         </Text>
       )}

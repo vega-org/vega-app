@@ -737,6 +737,8 @@ describe('Feed TV remote navigation fixes', () => {
       );
     });
     expect(findPressable('Import local content').props.focusScale).toBe(1);
+    expect(tree!.root.findAll(node => node.props.children === 'Providers')).toHaveLength(0);
+    expect(tree!.root.findAll(node => node.props.children === 'No providers')).toHaveLength(0);
     act(() => tree!.unmount());
     tree = undefined;
 

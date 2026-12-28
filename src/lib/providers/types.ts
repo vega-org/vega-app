@@ -111,7 +111,14 @@ export interface DownloadOption {
   tracks?: {video: DownloadTrack; audio?: DownloadTrack};
 }
 
+export interface PlaybackChapter {
+  /** Time from the start of the video in seconds. */
+  start: number;
+  title: string;
+}
+
 export interface Stream {
+  chapters?: PlaybackChapter[];
   /** Optional for downloads. Stream.link and type remain the legacy fallback. */
   downloadOptions?: DownloadOption[];
   server: string;
@@ -148,6 +155,7 @@ export interface Info {
 }
 // getEpisodeLinks
 export interface EpisodeLink {
+  chapters?: PlaybackChapter[];
   seasonNumber?: number;
   episodeNumber?: number;
   id?: string;
