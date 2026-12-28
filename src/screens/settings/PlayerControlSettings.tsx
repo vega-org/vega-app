@@ -30,6 +30,8 @@ const descriptors: Record<typeof PLAYER_CONTROL_IDS[number], [string, string]> =
   next: ['Next episode', 'skip-next'],
   settings: ['Settings', 'cog-outline'],
   decoder: ['Video decoder', 'memory'],
+  dialogue: ['Dialogue boost', 'account-voice'],
+  reduceLoud: ['Stable volume', 'volume-equal'],
 };
 const controls: PlayerControl[] = PLAYER_CONTROL_IDS.map(id => ({
   id,

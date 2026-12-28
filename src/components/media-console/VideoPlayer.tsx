@@ -3,6 +3,7 @@ import {MIN_EXTRA_DIM_BRIGHTNESS} from '../../lib/playerBrightness';
 import {playbackTimeline, clampTimelineSeek, liveTimeLabel, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
 import AmbientBackground from './components/AmbientBackground';
 import {getAmbientBars} from '../../lib/player/ambient';
+import {MAX_PLAYER_VOLUME} from '../../lib/playerVolume';
 import {useControlVisibility} from './hooks/useControlVisibility';
 import React, {
   Dispatch,
@@ -165,6 +166,8 @@ const AnimatedVideoPlayer = (
     hideAllControlls = false,
     onSeekSnap,
     skips,
+    playbackChapters,
+    onPressChapters,
   } = props;
 
   const localVideoView = useRef<View>(null);
@@ -1287,7 +1290,7 @@ const AnimatedVideoPlayer = (
                   />
                 )}
                 <Gestures
-                  maxVolume={volumeBoostAvailable ? 2 : 1}
+                  maxVolume={volumeBoostAvailable ? MAX_PLAYER_VOLUME : 1}
                   onVolumeBoostChange={setVolumeBoost}
                   minBrightness={extraDimEnabled ? MIN_EXTRA_DIM_BRIGHTNESS : 0}
                   onExtraDimChange={setExtraDimOpacity}
@@ -1349,6 +1352,8 @@ const AnimatedVideoPlayer = (
                   toggleFullscreen={toggleFullscreen}
                   showControls={showControls}
                   skips={skips}
+                  chapters={playbackChapters}
+                  onPressChapters={onPressChapters}
                 />
               </>
             )}

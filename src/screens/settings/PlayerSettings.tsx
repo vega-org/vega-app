@@ -14,8 +14,10 @@ import {
   savePlayerUiOption,
   type PlayerUiOption,
 } from '../../lib/player/playerUiOptions';
+import {readOptions, saveValue, type Option} from '../../lib/player/extras';
 import {torrentManager} from '../../lib/torrentManager';
 import {isPlayStoreBuild} from '../../lib/appBuildConfig';
+import {MAX_PLAYER_VOLUME} from '../../lib/playerVolume';
 import {setVideoIntentsEnabled, supportsVideoIntents} from '../../lib/services/videoIntent';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
@@ -82,6 +84,14 @@ export default function PlayerSettings({navigation}: Props) {
   const [torrentWarpKillSwitch, setTorrentWarpKillSwitch] = useState<boolean>(() =>
     settingsStorage.isTorrentWarpKillSwitchEnabled(),
   );
+  const [playerOptions, setPlayerOptions] = useState(readOptions);
+  const setPlayerOption = useCallback((key: Option, value: boolean) => {
+    setPlayerOptions(current => {
+      const next = {...current, [key]: value};
+      saveValue('player-options', next);
+      return next;
+    });
+  }, []);
   useFocusEffect(useCallback(() => {
     setAmbientVideo(settingsStorage.isAmbientVideoEnabled());
     setAmbientIntensity(Math.round(settingsStorage.getAmbientIntensity() * 100));
@@ -93,6 +103,7 @@ export default function PlayerSettings({navigation}: Props) {
     setPlayerUiOptions(readPlayerUiOptions());
     setTorrentRouteViaWarp(settingsStorage.isTorrentRouteViaWarp());
     setTorrentWarpKillSwitch(settingsStorage.isTorrentWarpKillSwitchEnabled());
+    setPlayerOptions(readOptions());
   }, [isPlayStore]));
 
   const [autoPlayNextEpisode, setAutoPlayNextEpisode] = useState<boolean>(() =>
@@ -381,6 +392,12 @@ export default function PlayerSettings({navigation}: Props) {
               }}
             />
             <SettingsSwitchRow
+              title="Show chapters"
+              description="Show chapter markers and a chapter button on the player timeline"
+              value={playerOptions.chapters}
+              onValueChange={next => setPlayerOption('chapters', next)}
+            />
+            <SettingsSwitchRow
               title="Swipe gestures"
               description="Adjust brightness and volume with vertical swipes over the video"
               value={enableSwipeGesture}
@@ -432,16 +449,30 @@ export default function PlayerSettings({navigation}: Props) {
               onValueChange={next => setPlayerUiOption('outline', next)}
             />
             {Platform.OS === 'android' && (
-            <SettingsSwitchRow
-              title="Volume boost"
-              description="Allow volume up to 200% in the built-in Android player"
-              value={enableVolumeBoost}
-              divider={false}
-              onValueChange={next => {
-                settingsStorage.setVolumeBoostEnabled(next);
-                setEnableVolumeBoost(next);
-              }}
-            />
+              <>
+                <SettingsSwitchRow
+                  title="Volume boost"
+                  description={`Swipe up on the right side of the player to boost volume up to ${MAX_PLAYER_VOLUME * 100}%`}
+                  value={enableVolumeBoost}
+                  onValueChange={next => {
+                    settingsStorage.setVolumeBoostEnabled(next);
+                    setEnableVolumeBoost(next);
+                  }}
+                />
+                <SettingsSwitchRow
+                  title="Dialogue boost"
+                  description="Make voices clearer when background music and effects are loud"
+                  value={playerOptions.dialogue}
+                  onValueChange={next => setPlayerOption('dialogue', next)}
+                />
+                <SettingsSwitchRow
+                  title="Stable volume"
+                  description="Balance quiet dialogue and loud explosions or music"
+                  value={playerOptions.night}
+                  divider={false}
+                  onValueChange={next => setPlayerOption('night', next)}
+                />
+              </>
             )}
           </SettingsSection>
 

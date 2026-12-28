@@ -19,6 +19,8 @@ const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
   'Ambient spread',
   'Ambient responsiveness',
   'Volume boost',
+  'Dialogue boost',
+  'Stable volume',
   'Forward buffer',
   'Back buffer',
   'Faster playback on slow servers',
@@ -128,12 +130,19 @@ const entries: SearchEntry[] = [
     'Ambient intensity', 'Ambient spread', 'Ambient responsiveness', 'External player',
     'Fallback to external player',
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
-    'Show remaining time', 'Swipe gestures', 'Swipe horizontally to seek', 'Swipe seek sensitivity', 'Extra dimming', 'Control outlines', 'Volume boost',
+    'Show remaining time', 'Show chapters', 'Swipe gestures', 'Swipe horizontally to seek', 'Swipe seek sensitivity', 'Extra dimming', 'Control outlines', 'Volume boost',
+    'Dialogue boost', 'Stable volume',
     'Forward buffer', 'Back buffer', 'Faster playback on slow servers'].map(
     (label): SearchEntry => ({
       label,
       page: 'Player settings',
       route: 'PlayerSettings',
+      keywords:
+        label === 'Stable volume'
+          ? 'reduce loud sounds night mode audio leveling compressor quiet dialogue loud explosions'
+          : label === 'Dialogue boost'
+            ? 'voice speech clarity audio'
+            : undefined,
       androidOnly: ANDROID_ONLY_PLAYER_SETTINGS.has(label),
     }),
   ),
