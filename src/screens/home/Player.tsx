@@ -14,7 +14,8 @@ import {getStreamDrm} from '../../lib/player/streamDrm';
 import {localContentId} from '../../lib/localContent/library';
 import useLocalContentStore from '../../lib/zustand/localContentStore';
 import {readOptions, saveValue} from '../../lib/player/extras';
-import {chaptersFor, type Chapter} from '../../lib/player/chapters';
+import {chaptersFor} from '../../lib/player/chapters';
+import {useEmbeddedChapters} from '../../lib/hooks/useEmbeddedChapters';
 import PlaybackOptions from '../../components/PlaybackOptions';
 import ChaptersDrawer from '../../components/player/ChaptersDrawer';
 import PlayerMoreMenu from '../../components/PlayerMoreMenu';
@@ -49,7 +50,7 @@ import {SystemBars} from 'react-native-edge-to-edge';
 import VideoPlayer from '../../components/media-console';
 import {playPauseRef} from '../../components/media-console/components/PlayPause/PlayPause';
 import {Back} from '../../components/media-console/components/Back';
-import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {
@@ -690,6 +691,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   }, [dynamicInfoAccentEnabled, hourglassArtwork, primary]);
   const provider = useContentStore(state => state.provider);
   const navigation = useNavigation();
+  const playerFocused = useIsFocused();
   const upsertContinueWatching = useContinueWatchingStore(
     state => state.upsertItem,
   );
@@ -1735,41 +1737,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const playbackUri = isTorrentStream(selectedStream) ? processedStreamUrl : selectedStream.link;
   const streamIsDrm = Boolean(selectedStream.drm);
   const streamIsTorrent = isTorrentStream(selectedStream);
-  const streamHeadersRef = useRef(selectedStream.headers);
-  streamHeadersRef.current = selectedStream.headers;
-  const [embedded, setEmbedded] = useState<Chapter[] | null>(null);
-  useEffect(() => {setEmbedded(null);}, [playbackUri]);
-  useEffect(() => {
-    const probe = NativeModules.VegaRemoteDelivery?.readChapters;
-    if (!options.chapters || !probe || !playbackUri || embedded !== null ||
-        streamIsDrm || playbackWindow.isLive || streamIsTorrent) return;
-    let disposed = false;
-    probe(playbackUri, streamHeadersRef.current || {}).then((items: Chapter[]) => {
-      if (!disposed) setEmbedded(Array.isArray(items) ? items : []);
-    }).catch(() => {if (!disposed) setEmbedded([]);});
-    return () => {disposed = true;};
-  }, [options.chapters, playbackUri, embedded, streamIsDrm, streamIsTorrent, playbackWindow.isLive]);
-  const chapters = useMemo(
-    () =>
-      options.chapters && !playbackWindow.isLive
-        ? chaptersFor(
-            playbackWindow.duration,
-            selectedStream.chapters,
-            activeEpisode?.chapters,
-            embedded,
-            combinedSkips,
-          )
-        : [],
-    [
-      options.chapters,
-      playbackWindow.isLive,
-      playbackWindow.duration,
-      selectedStream.chapters,
-      activeEpisode?.chapters,
-      embedded,
-      combinedSkips,
-    ],
-  );
+  const [chapterSourceLoaded, setChapterSourceLoaded] = useState<Stream>();
   const openChaptersDrawer = useCallback(() => {
     setShowMoreControls(false);
     setShowEpisodeSidebar(false);
@@ -1812,6 +1780,24 @@ const Player = ({route}: Props): React.JSX.Element => {
       settingsStorage.isAlwaysCastMode());
   const isCasting =
     !Platform.isTV && !selectedStream?.drm && (Boolean(remoteMediaClient) || isRemoteActive);
+  const suppliedChapters = useMemo(
+    () => chaptersFor(playbackWindow.duration, selectedStream.chapters, activeEpisode?.chapters),
+    [activeEpisode?.chapters, playbackWindow.duration, selectedStream.chapters],
+  );
+  const showChapters = options.chapters && !playbackWindow.isLive;
+  const canProbeChapters =
+    showChapters && playerFocused && !streamIsTorrent && !streamIsDrm &&
+    !isCasting && chapterSourceLoaded === selectedStream;
+  const embeddedChapters = useEmbeddedChapters(
+    canProbeChapters ? selectedStream : undefined,
+    options.onlineChapters && suppliedChapters.length === 0,
+  );
+  const chapters = useMemo(
+    () => showChapters
+      ? chaptersFor(playbackWindow.duration, suppliedChapters, embeddedChapters, combinedSkips)
+      : [],
+    [showChapters, playbackWindow.duration, suppliedChapters, embeddedChapters, combinedSkips],
+  );
   const isRemoteActiveRef = useRef(isRemoteActive);
   isRemoteActiveRef.current = isRemoteActive;
 
@@ -3505,6 +3491,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           .catch(() => {});
       }
       const nextWindow = playbackTimeline(e as LiveTimelineEvent, Number(e?.duration));
+      setChapterSourceLoaded(selectedStream);
       playbackWindowRef.current = nextWindow;
       setPlaybackWindow(nextWindow);
       const wd = nextWindow.isLive ? 0 : getStartPosition();
@@ -3535,6 +3522,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     [
       refreshDecoderStatus,
       handleVideoLoad,
+      selectedStream,
       activeEpisodeKey,
       isLocalOrDownloadedStream,
       processVideoTracks,

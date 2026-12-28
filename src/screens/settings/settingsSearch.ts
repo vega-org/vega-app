@@ -21,6 +21,7 @@ const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
   'Volume boost',
   'Dialogue boost',
   'Stable volume',
+  'Detect chapters in online videos',
   'Forward buffer',
   'Back buffer',
   'Faster playback on slow servers',
@@ -131,7 +132,7 @@ const entries: SearchEntry[] = [
     'Fallback to external player',
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
     'Show remaining time', 'Show chapters', 'Swipe gestures', 'Swipe horizontally to seek', 'Swipe seek sensitivity', 'Extra dimming', 'Control outlines', 'Volume boost',
-    'Dialogue boost', 'Stable volume',
+    'Dialogue boost', 'Stable volume', 'Detect chapters in online videos',
     'Forward buffer', 'Back buffer', 'Faster playback on slow servers'].map(
     (label): SearchEntry => ({
       label,

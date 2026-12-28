@@ -4,6 +4,7 @@ export const defaults = {
   dialogue: true,
   night: false,
   chapters: true,
+  onlineChapters: false,
 };
 export type Option = keyof typeof defaults;
 export function readValue<T>(key: string, fallback: T): T {

@@ -397,6 +397,14 @@ export default function PlayerSettings({navigation}: Props) {
               value={playerOptions.chapters}
               onValueChange={next => setPlayerOption('chapters', next)}
             />
+            {Platform.OS === 'android' && playerOptions.chapters && (
+              <SettingsSwitchRow
+                title="Detect chapters in online videos"
+                description="Read a small part of supported video files to find embedded chapters"
+                value={playerOptions.onlineChapters}
+                onValueChange={next => setPlayerOption('onlineChapters', next)}
+              />
+            )}
             <SettingsSwitchRow
               title="Swipe gestures"
               description="Adjust brightness and volume with vertical swipes over the video"

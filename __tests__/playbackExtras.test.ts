@@ -10,7 +10,7 @@ jest.mock('../src/lib/storage/StorageService', () => {
   };
 });
 it('enables dialogue boost and chapters by default with Stable volume off', () => {
-  expect(defaults).toMatchObject({dialogue: true, night: false, chapters: true});
+  expect(defaults).toMatchObject({dialogue: true, night: false, chapters: true, onlineChapters: false});
 });
 it('sorts chapter sources, skips invalid markers and prefers named chapters over skips', () => {
   expect(
