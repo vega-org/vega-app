@@ -10,4 +10,11 @@ export async function getVideoThumbnail(source: string, timestampMs: number, hea
   files.add(result.uri);
   return {...result, path: result.uri.replace(/^file:\/\//, ''), timestampMs, cached: false};
 }
-export async function clearVideoThumbnailCache() { await Promise.all([...files].map(uri => RNFS.unlink(uri.replace(/^file:\/\//, '')).catch(() => undefined))); files.clear(); }
+export async function releaseVideoThumbnail(uri: string): Promise<void> {
+  files.delete(uri);
+  await RNFS.unlink(uri.replace(/^file:\/\//, '')).catch(() => undefined);
+}
+
+export async function clearVideoThumbnailCache(): Promise<void> {
+  await Promise.all([...files].map(releaseVideoThumbnail));
+}

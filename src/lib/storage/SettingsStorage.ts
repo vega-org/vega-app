@@ -69,7 +69,7 @@ const DEFAULT_SEEK_INTERVAL = 10;
 /** Seconds sought across one full-width horizontal swipe gesture. */
 export const HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE = {
   min: 30,
-  max: 300,
+  max: 900,
   step: 15,
   default: 120,
 } as const;

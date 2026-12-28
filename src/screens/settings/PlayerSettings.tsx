@@ -426,7 +426,7 @@ export default function PlayerSettings({navigation}: Props) {
                 max={HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE.max}
                 step={HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE.step}
                 valueDisplay={`${horizontalSwipeSeekSeconds}s / swipe`}
-                widestValue="300s / swipe"
+                widestValue={`${HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE.max}s / swipe`}
                 onValueChange={setHorizontalSwipeSeekSeconds}
                 onValueChangeFinished={seconds =>
                   settingsStorage.setHorizontalSwipeSeekSeconds(seconds)

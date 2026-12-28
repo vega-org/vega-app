@@ -393,7 +393,7 @@ const Gestures = ({
   const startBrightness = useSharedValue(0);
   // 0 = undecided, 1 = horizontal seek, 2 = vertical brightness/volume
   const panAxis = useSharedValue(0);
-  const lastHorizontalDelta = useSharedValue(0);
+  const lastHorizontalDelta = useSharedValue<number | null>(null);
   const is2xActiveShared = useSharedValue(false);
   const isPanActive = useSharedValue(false);
 
@@ -704,7 +704,7 @@ const Gestures = ({
           }
           isPanActive.value = true;
           runOnJS(cancel2x)();
-          lastHorizontalDelta.value = 0;
+          lastHorizontalDelta.value = null;
           panAxis.value = 0;
           startBrightness.value = brightnessValue.value;
           startVolume.value = volumeValue.value;
@@ -769,7 +769,7 @@ const Gestures = ({
         .onEnd((event, success) => {
           'worklet';
           if (success && horizontalSeek && onHorizontalSeek && panAxis.value === 1 && isPanActive.value) {
-            lastHorizontalDelta.value = 0;
+            lastHorizontalDelta.value = null;
             runOnJS(onHorizontalSeek)(
               Math.round(horizontalSeekSeconds * event.translationX / (gestureWidth.value || SCREEN_WIDTH)),
               true,
@@ -781,7 +781,7 @@ const Gestures = ({
           if (!success && onHorizontalSeek && panAxis.value === 1) {
             runOnJS(onHorizontalSeek)(null);
           }
-          lastHorizontalDelta.value = 0;
+          lastHorizontalDelta.value = null;
           panAxis.value = 0;
           isPanActive.value = false;
           is2xActiveShared.value = false;

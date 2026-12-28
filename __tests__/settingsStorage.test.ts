@@ -114,6 +114,16 @@ describe('settings defaults', () => {
     expect(settingsStorage.getDownloadConcurrency()).toBe(1);
   });
 
+  it('saves swipe seek sensitivity in fifteen-second steps up to fifteen minutes', () => {
+    expect(settingsStorage.getHorizontalSwipeSeekSeconds()).toBe(120);
+    settingsStorage.setHorizontalSwipeSeekSeconds(887);
+    expect(settingsStorage.getHorizontalSwipeSeekSeconds()).toBe(885);
+    settingsStorage.setHorizontalSwipeSeekSeconds(900);
+    expect(mockNumberValues.get(SettingsKeys.HORIZONTAL_SWIPE_SEEK_SECONDS)).toBe(900);
+    settingsStorage.setHorizontalSwipeSeekSeconds(1200);
+    expect(settingsStorage.getHorizontalSwipeSeekSeconds()).toBe(900);
+  });
+
   it('defaults the seek interval to ten seconds', () => {
     expect(settingsStorage.getSeekInterval()).toBe(10);
   });

@@ -14,7 +14,7 @@ import React, {
   useRef,
   useMemo,
 } from 'react';
-import {DeviceEventEmitter, NativeModules, Platform, StyleSheet, Text, View} from 'react-native';
+import {DeviceEventEmitter, Image, NativeModules, Platform, StyleSheet, Text, View} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import {settingsStorage} from '../../lib/storage';
 import {useFocusEffect} from '@react-navigation/native';
@@ -54,6 +54,7 @@ import Animated, {
 
 const volumeWidth = 150;
 const iconOffset = 0;
+const SWIPE_PREVIEW_INTERVAL_MS = 160;
 
 const swipeSeekStyles = StyleSheet.create({
   overlay: {
@@ -1150,12 +1151,22 @@ const AnimatedVideoPlayer = (
   }, [clearControlTimeout, seeking]);
 
   const sourceHasDrm = Boolean(source && typeof source === 'object' && 'drm' in source && source.drm);
-  const {uri: seekThumbnailUri, loading: seekThumbnailLoading} = useSeekThumbnail(
+  const swipeFrameTarget = swipeSeeking && swipeSeekEnabled ? swipeSeekPreview?.target : undefined;
+  const previewingSwipe = swipeFrameTarget !== undefined;
+  const thumbnailTimestampMs = swipeFrameTarget === undefined
+    ? seekThumbnailTimestampMs
+    : Math.round(Math.min(swipeFrameTarget, Math.max(0, timeline.duration - 0.1)) * 1000);
+  const {uri: thumbnailUri, loading: seekThumbnailLoading} = useSeekThumbnail(
     thumbnailSource,
     thumbnailHeaders,
-    seekThumbnailTimestampMs,
-    seeking && !timeline.isLive && !sourceHasDrm,
+    thumbnailTimestampMs,
+    (previewingSwipe || seeking) && !timeline.isLive && !sourceHasDrm,
+    previewingSwipe ? SWIPE_PREVIEW_INTERVAL_MS : undefined,
   );
+  const swipeFrameUri = previewingSwipe && !timeline.isLive && !sourceHasDrm ? thumbnailUri : null;
+  const swipeFrameFit = resizeMode === ResizeMode.COVER
+    ? 'cover'
+    : resizeMode === ResizeMode.STRETCH ? 'stretch' : 'contain';
 
   // Keep track of previous source to prevent unnecessary resets
   const prevSourceUri = useRef(sourceUri);
@@ -1233,6 +1244,20 @@ const AnimatedVideoPlayer = (
             <Animated.View pointerEvents="none" style={[_styles.player.video, ambientZoomAnimatedStyle]}>
               <AmbientBackground key={String(sourceUri)} videoView={ambientView} bars={ambientBars}
                 paused={_paused || playbackSuspended || swipeSeeking || loading || buffering} intensity={ambientConfig.intensity} spread={ambientConfig.spread} responseMs={ambientConfig.responseMs} />
+            </Animated.View>
+          )}
+          {swipeFrameUri && (
+            <Animated.View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, Platform.OS === 'android' && ambientZoomAnimatedStyle]}>
+              <Image
+                testID="swipe-seek-frame"
+                accessible={false}
+                source={{uri: swipeFrameUri}}
+                resizeMode={swipeFrameFit}
+                fadeDuration={0}
+                style={[StyleSheet.absoluteFill, {backgroundColor: '#000'}]}
+              />
             </Animated.View>
           )}
         </Animated.View>
@@ -1344,8 +1369,8 @@ const AnimatedVideoPlayer = (
                   cachedPosition={cachedPosition}
                   seeking={seeking}
                   seekPreviewTime={seekPreviewTime}
-                  seekThumbnailUri={seekThumbnailUri}
-                  seekThumbnailLoading={seekThumbnailLoading}
+                  seekThumbnailUri={previewingSwipe ? null : thumbnailUri}
+                  seekThumbnailLoading={!previewingSwipe && seekThumbnailLoading}
                   seekSnapPosition={seekSnapPosition}
                   isFullscreen={isFullscreen}
                   disableFullscreen={disableFullscreen}
