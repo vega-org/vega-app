@@ -74,7 +74,13 @@ jest.mock('../src/theme/M3PaletteContext', () => ({
 }));
 
 import {getDownloadPlayerParams} from '../src/lib/downloadPlayback';
-import {getInitialStream, streamQueryOptions, useStream} from '../src/lib/hooks/useStream';
+import {
+  findDownloadedFileForMedia,
+  getCompletedDownloadPathSync,
+  getInitialStream,
+  streamQueryOptions,
+  useStream,
+} from '../src/lib/hooks/useStream';
 import type {DownloadItem} from '../src/lib/zustand/downloadsStore';
 import CurrentDownloadsSection from '../src/screens/settings/components/CurrentDownloadsSection';
 
@@ -357,6 +363,20 @@ describe('useStream with a download stream', () => {
 });
 
 describe('getInitialStream', () => {
+  it('keeps the launch stream and direct download attached to the opening episode even with reused IDs', async () => {
+    const first = {id: 'reused', title: 'Episode 1', link: 'https://provider.test/e1'};
+    const next = {id: 'reused', title: 'Episode 2', link: 'https://provider.test/e2'};
+    const directUrl = '/downloads/e1.mkv';
+    const initialStream = {server: 'Download', link: directUrl, type: 'mp4'};
+    const params = {episodeList: [first, next], linkIndex: 0, initialStream, directUrl};
+
+    expect(getInitialStream(first, params)).toBe(initialStream);
+    expect(getInitialStream(next, params)).toBeUndefined();
+    expect(getCompletedDownloadPathSync(first, params)).toBe(directUrl);
+    expect(getCompletedDownloadPathSync(next, params)).toBeNull();
+    expect(await findDownloadedFileForMedia(next, params)).toBeNull();
+  });
+
   it('hands the stream only to the episode it was opened for', () => {
     const params = getDownloadPlayerParams(download)!;
     expect(getInitialStream(params.episodeList[0], params)).toBe(

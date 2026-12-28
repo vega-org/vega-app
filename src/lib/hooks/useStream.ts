@@ -13,7 +13,7 @@ import { settingsStorage } from '../storage';
 import { ifExists } from '../file/ifExists';
 import { Stream } from '../providers/types';
 import {sameEpisodeLink, conflictsWithEpisode} from '../utils/providerLinks';
-import { getEpisodeIdentity } from '../utils/episodeIdentity';
+import type {EpisodeIdentityLike} from '../utils/episodeIdentity';
 import useDownloadsStore, {
   isSubtitleDownloadItem,
 } from '../zustand/downloadsStore';
@@ -38,6 +38,58 @@ export const isLocalPath = (path?: string): boolean => {
   );
 };
 
+type StreamEpisode = EpisodeIdentityLike & {title?: string; filePath?: string};
+
+const getStreamEpisodeKey = (episode?: StreamEpisode): string => {
+  if (!episode) return '';
+  const fields = [episode.link, episode.sourceLink, episode.filePath, episode.id, episode.title];
+  // A provider may reuse IDs across episodes even when the playback links differ.
+  return fields.some(Boolean) ? JSON.stringify(fields) : '';
+};
+
+type InitialPlaybackRoute = {
+  episodeList?: StreamEpisode[];
+  linkIndex?: number;
+  directUrl?: string;
+  initialStream?: Stream;
+};
+
+const getUnambiguousEpisodeId = (
+  episode?: StreamEpisode,
+  params?: InitialPlaybackRoute,
+): string | undefined => {
+  const id = episode?.id;
+  if (!id) return undefined;
+  const matches = params?.episodeList?.filter(item => item?.id === id).length ?? 0;
+  return matches > 1 ? undefined : id;
+};
+
+const isInitialPlaybackEpisode = (
+  episode?: StreamEpisode,
+  params?: InitialPlaybackRoute,
+): boolean => {
+  const list = params?.episodeList;
+  const index = params?.linkIndex;
+  if (!list || index === undefined || !episode || !list[index]) return false;
+  const exactIndex = list.indexOf(episode);
+  if (exactIndex >= 0) return exactIndex === index;
+  const key = getStreamEpisodeKey(episode);
+  return Boolean(key) && getStreamEpisodeKey(list[index]) === key;
+};
+
+const getInitialDownloadPath = (
+  episode: StreamEpisode,
+  params?: InitialPlaybackRoute,
+): string | undefined => {
+  const path = params?.directUrl;
+  if (!path || !isLocalPath(path)) return undefined;
+  return (params?.episodeList?.length ?? 0) <= 1 ||
+    episode.link === path ||
+    isInitialPlaybackEpisode(episode, params)
+    ? path
+    : undefined;
+};
+
 export const findDownloadedFileForMedia = async (
   activeEpisode: any,
   routeParams: any,
@@ -58,36 +110,9 @@ export const findDownloadedFileForMedia = async (
     }
   }
 
-  // 3. directUrl passed in routeParams when activeEpisode matches initial selection or there is only one episode
-  if (routeParams?.directUrl && isLocalPath(routeParams.directUrl)) {
-    const isSingleEpisode =
-      !routeParams.episodeList || routeParams.episodeList.length <= 1;
-    const initialEpisode =
-      typeof routeParams.linkIndex === 'number' &&
-      routeParams.episodeList?.[routeParams.linkIndex];
-    const isInitialEpisode =
-      initialEpisode &&
-      ((initialEpisode.id &&
-        activeEpisode.id &&
-        initialEpisode.id === activeEpisode.id) ||
-        (initialEpisode.link &&
-          activeEpisode.link &&
-          initialEpisode.link === activeEpisode.link) ||
-        (initialEpisode.sourceLink &&
-          activeEpisode.sourceLink &&
-          initialEpisode.sourceLink === activeEpisode.sourceLink) ||
-        initialEpisode.title === activeEpisode.title);
-
-    if (
-      isSingleEpisode ||
-      isInitialEpisode ||
-      activeEpisode.link === routeParams.directUrl
-    ) {
-      if (await downloadOutputExists(routeParams.directUrl)) {
-        return routeParams.directUrl;
-      }
-    }
-  }
+  // 3. A direct download path only belongs to the episode opened by the route.
+  const directPath = getInitialDownloadPath(activeEpisode, routeParams);
+  if (directPath && await downloadOutputExists(directPath)) return directPath;
 
   // 4. Match against completed records in downloadsStore
   const allDownloads = Object.values(useDownloadsStore.getState().downloads);
@@ -99,7 +124,7 @@ export const findDownloadedFileForMedia = async (
       !isSubtitleDownloadItem(item),
   );
 
-  const episodeId = activeEpisode.id;
+  const episodeId = getUnambiguousEpisodeId(activeEpisode, routeParams);
   const episodeSourceLink = activeEpisode.sourceLink || activeEpisode.link;
   const episodeTitle = activeEpisode.title || activeEpisode.episodeName;
   const primaryTitle = routeParams?.primaryTitle || routeParams?.title;
@@ -183,6 +208,14 @@ export const getDownloadedSubtitlesForMedia = (
 ) => {
   const allDownloads = Object.values(useDownloadsStore.getState().downloads);
 
+  const episodeSourceLink = activeEpisode?.sourceLink || activeEpisode?.link;
+  const activeLocalPath = isLocalPath(activeEpisode?.link)
+    ? activeEpisode.link
+    : isLocalPath(activeEpisode?.filePath)
+      ? activeEpisode.filePath
+      : activeEpisode && getInitialDownloadPath(activeEpisode, routeParams);
+  const episodeId = getUnambiguousEpisodeId(activeEpisode, routeParams);
+
   const downloadedSubs = allDownloads.filter(item => {
     if (item.status !== 'completed' || !item.filePath) {
       return false;
@@ -197,39 +230,8 @@ export const getDownloadedSubtitlesForMedia = (
       return false;
     }
 
-    const episodeSourceLink = activeEpisode?.sourceLink || activeEpisode?.link;
     if (conflictsWithEpisode(item, episodeSourceLink, routeParams?.providerValue)) return false;
-    const isSingleEpisode =
-      !routeParams?.episodeList || routeParams.episodeList.length <= 1;
-    const initialEpisode =
-      typeof routeParams?.linkIndex === 'number'
-        ? routeParams.episodeList?.[routeParams.linkIndex]
-        : undefined;
-    const isInitialEpisode =
-      Boolean(initialEpisode) &&
-      ((initialEpisode.id &&
-        activeEpisode?.id &&
-        initialEpisode.id === activeEpisode.id) ||
-        (initialEpisode.link &&
-          activeEpisode?.link &&
-          initialEpisode.link === activeEpisode.link) ||
-        (initialEpisode.sourceLink &&
-          activeEpisode?.sourceLink &&
-          initialEpisode.sourceLink === activeEpisode.sourceLink) ||
-        initialEpisode.title === activeEpisode?.title);
-    const activeLocalPath = isLocalPath(activeEpisode?.link)
-      ? activeEpisode.link
-      : isLocalPath(activeEpisode?.filePath)
-        ? activeEpisode.filePath
-        : (isSingleEpisode || isInitialEpisode) &&
-            isLocalPath(routeParams?.directUrl)
-          ? routeParams.directUrl
-          : undefined;
-
-    if (
-      activeEpisode?.id &&
-      item.id.startsWith(`${activeEpisode.id}_subtitle_`)
-    ) {
+    if (episodeId && item.id.startsWith(`${episodeId}_subtitle_`)) {
       return true;
     }
 
@@ -329,32 +331,9 @@ export const getCompletedDownloadPathSync = (
   if (!episode) return null;
   if (isLocalPath(episode.link)) return episode.link;
   if (isLocalPath(episode.filePath)) return episode.filePath;
-  if (params?.directUrl && isLocalPath(params.directUrl)) {
-    const isSingleEpisode =
-      !params.episodeList || params.episodeList.length <= 1;
-    const initialEpisode =
-      typeof params.linkIndex === 'number' &&
-      params.episodeList?.[params.linkIndex];
-    const isInitialEpisode =
-      initialEpisode &&
-      ((initialEpisode.id &&
-        episode.id &&
-        initialEpisode.id === episode.id) ||
-        (initialEpisode.link &&
-          episode.link &&
-          initialEpisode.link === episode.link) ||
-        (initialEpisode.sourceLink &&
-          episode.sourceLink &&
-          initialEpisode.sourceLink === episode.sourceLink) ||
-        initialEpisode.title === episode.title);
-    if (
-      isSingleEpisode ||
-      isInitialEpisode ||
-      episode.link === params.directUrl
-    ) {
-      return params.directUrl;
-    }
-  }
+  const directPath = getInitialDownloadPath(episode, params);
+  if (directPath) return directPath;
+  const episodeId = getUnambiguousEpisodeId(episode, params);
   const allDownloads = Object.values(useDownloadsStore.getState().downloads);
   const completed = allDownloads.find(
     d =>
@@ -363,7 +342,7 @@ export const getCompletedDownloadPathSync = (
       !d.isSubtitle &&
       !isSubtitleDownloadItem(d) &&
       !conflictsWithEpisode(d, episode.sourceLink || episode.link, params?.providerValue) &&
-      ((episode.id && (d.id === episode.id || d.id.includes(episode.id))) ||
+      ((episodeId && (d.id === episodeId || d.id.includes(episodeId))) ||
         (episode.link &&
           (sameEpisodeLink(d.sourceLink, episode.link, params?.providerValue) ||
             d.url === episode.link ||
@@ -463,30 +442,28 @@ export const findSameServer = (
 // A stream handed to the player for its first episode, such as the one an
 // unfinished download reads. It plays before online servers load.
 export const getInitialStream = (
-  activeEpisode: any,
-  routeParams: any,
-): Stream | undefined => {
-  const initialEpisode = routeParams?.episodeList?.[routeParams?.linkIndex];
-  return routeParams?.initialStream?.link &&
-    getEpisodeIdentity(activeEpisode) === getEpisodeIdentity(initialEpisode)
+  episode?: StreamEpisode,
+  routeParams?: InitialPlaybackRoute,
+): Stream | undefined =>
+  routeParams?.initialStream?.link && isInitialPlaybackEpisode(episode, routeParams)
     ? routeParams.initialStream
     : undefined;
-};
 
 export const getStreamQueryKey = (
-  episode: any,
-  routeParams: any,
+  episode: StreamEpisode | undefined,
+  routeParams: (InitialPlaybackRoute & {type?: string; providerValue?: string}) | undefined,
   provider: string,
-) => [
-  'stream',
-  episode?.id || episode?.link || episode?.title,
-  routeParams?.type,
-  provider,
-  // Keep the initial download stream separate from a normal cached list.
-  ...(getInitialStream(episode, routeParams)
-    ? [getInitialStream(episode, routeParams)!.link]
-    : []),
-];
+) => {
+  const initialLink = getInitialStream(episode, routeParams)?.link;
+  return [
+    'stream',
+    getStreamEpisodeKey(episode),
+    routeParams?.type,
+    routeParams?.providerValue || provider,
+    // Keep the initial download stream separate from a normal cached list.
+    ...(initialLink ? [initialLink] : []),
+  ];
+};
 
 // Shared by the player's query and the next-episode prefetch, so a prefetched
 // list stays fresh and retries exactly like one the player loaded itself.
@@ -648,6 +625,8 @@ export const fetchStreamList = async ({
   return finalStreams;
 };
 
+const EMPTY_STREAM: Stream = {server: '', link: '', type: ''};
+
 export const useStream = ({
   activeEpisode,
   routeParams,
@@ -655,40 +634,7 @@ export const useStream = ({
   enabled = true,
   localPlaybackReady = true,
 }: UseStreamOptions) => {
-  const [selectedStream, setSelectedStream] = useState<Stream>(() => {
-    const path = getCompletedDownloadPathSync(activeEpisode, routeParams);
-    return externalVideoStream(routeParams) || (path
-      ? { server: routeParams?.localContent ? 'Local file' : 'Downloaded', link: path, type: routeParams?.localContent ? 'local' : 'mp4' }
-      : getInitialStream(activeEpisode, routeParams) || { server: '', link: '', type: '' });
-  });
-  const [externalSubs, setExternalSubs] = useState<any[]>([]);
-
-  const activeEpisodeKey = getEpisodeIdentity(activeEpisode);
-  const subtitleCacheKey = subtitleVideoKey(activeEpisode, routeParams, provider);
-  const {savedSubtitles, saveSubtitle, removeSavedSubtitle} = useSavedSubtitles(subtitleCacheKey);
-  const subtitleSourcesRef = useRef({episodeKey: activeEpisodeKey, uris: new Set<string>()});
-  const activeEpisodeKeyRef = useRef(activeEpisodeKey);
-  activeEpisodeKeyRef.current = activeEpisodeKey;
-  const previousEpisodeKeyRef = useRef(activeEpisodeKey);
-  // Set when the downloaded file fails to play; online servers replace it.
-  const [failedLocalEpisodeKey, setFailedLocalEpisodeKey] = useState<string>();
-  const localFailed = failedLocalEpisodeKey === activeEpisodeKey;
-  const localFailedRef = useRef(localFailed);
-  localFailedRef.current = localFailed;
-
-  useEffect(() => {
-    if (previousEpisodeKeyRef.current === activeEpisodeKey) {
-      return;
-    }
-    previousEpisodeKeyRef.current = activeEpisodeKey;
-    const path = getCompletedDownloadPathSync(activeEpisode, routeParams);
-    setSelectedStream(
-      externalVideoStream(routeParams) || (path
-        ? { server: routeParams?.localContent ? 'Local file' : 'Downloaded', link: path, type: routeParams?.localContent ? 'local' : 'mp4' }
-        : getInitialStream(activeEpisode, routeParams) || { server: '', link: '', type: '' }),
-    );
-  }, [activeEpisode, activeEpisodeKey, routeParams]);
-
+  const activeEpisodeKey = getStreamEpisodeKey(activeEpisode);
   const localPlaceholder = useMemo(() => {
     const openedStream = externalVideoStream(routeParams);
     if (openedStream) return [openedStream];
@@ -697,8 +643,27 @@ export const useStream = ({
       ? [{ server: routeParams?.localContent ? 'Local file' : 'Downloaded', link: path, type: routeParams?.localContent ? 'local' : 'mp4' }]
       : undefined;
   }, [activeEpisode, routeParams]);
-
   const initialStream = getInitialStream(activeEpisode, routeParams);
+  const startingStream = localPlaceholder?.[0] ?? initialStream ?? EMPTY_STREAM;
+  const [selectionEpisodeKey, setSelectionEpisodeKey] = useState(activeEpisodeKey);
+  const [selectedStream, setSelectedStream] = useState<Stream>(startingStream);
+  if (selectionEpisodeKey !== activeEpisodeKey) {
+    // Reset before the native view can receive the previous episode's source.
+    setSelectionEpisodeKey(activeEpisodeKey);
+    setSelectedStream(startingStream);
+  }
+  const [externalSubs, setExternalSubs] = useState<any[]>([]);
+  const subtitleCacheKey = subtitleVideoKey(activeEpisode, routeParams, provider);
+  const {savedSubtitles, saveSubtitle, removeSavedSubtitle} = useSavedSubtitles(subtitleCacheKey);
+  const subtitleSourcesRef = useRef({episodeKey: activeEpisodeKey, uris: new Set<string>()});
+  const activeEpisodeKeyRef = useRef(activeEpisodeKey);
+  activeEpisodeKeyRef.current = activeEpisodeKey;
+  // Set when the downloaded file fails to play; online servers replace it.
+  const [failedLocalEpisodeKey, setFailedLocalEpisodeKey] = useState<string>();
+  const localFailed = failedLocalEpisodeKey === activeEpisodeKey;
+  const localFailedRef = useRef(localFailed);
+  localFailedRef.current = localFailed;
+
   const initialStreams = useMemo(
     () => localPlaceholder || (initialStream ? [initialStream] : undefined),
     [localPlaceholder, initialStream],

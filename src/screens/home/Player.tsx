@@ -803,10 +803,8 @@ const Player = ({route}: Props): React.JSX.Element => {
     opacity: sidebarBackdropOpacity.value,
   }));
 
-  // Active episode state
-  const [activeEpisode, setActiveEpisode] = useState(
-    route.params?.episodeList?.[route.params.linkIndex],
-  );
+  const [currentEpisodeIndex, setCurrentEpisodeIndex] = useState(route.params.linkIndex);
+  const activeEpisode = route.params.episodeList?.[currentEpisodeIndex];
 
   // Search subtitles state
   const [searchQuery, setSearchQuery] = useState('');
@@ -1380,31 +1378,14 @@ const Player = ({route}: Props): React.JSX.Element => {
     }
   }, [scrubPosition, confirmScrub]);
 
-  const currentEpisodeIndex = useMemo(() => {
-    if (!route.params?.episodeList?.length || !activeEpisode) return -1;
-    return route.params.episodeList.findIndex(
-      ep =>
-        (activeEpisode?.id && ep?.id && activeEpisode.id === ep.id) ||
-        (activeEpisode?.link && ep?.link && activeEpisode.link === ep.link) ||
-        (activeEpisode?.sourceLink &&
-          ep?.sourceLink &&
-          activeEpisode.sourceLink === ep.sourceLink) ||
-        activeEpisode === ep,
-    );
-  }, [activeEpisode, route.params?.episodeList]);
-
-  const hasNextEpisode = useMemo(() => {
-    return (
-      currentEpisodeIndex >= 0 &&
-      currentEpisodeIndex < (route.params?.episodeList?.length || 0) - 1
-    );
-  }, [currentEpisodeIndex, route.params?.episodeList]);
+  const nextEpisode = activeEpisode
+    ? route.params.episodeList[currentEpisodeIndex + 1]
+    : undefined;
+  const hasNextEpisode = Boolean(nextEpisode);
 
   const prefetchNextEpisode = useNextEpisodePrefetch({
     activeEpisode,
-    nextEpisode: hasNextEpisode
-      ? route.params.episodeList[currentEpisodeIndex + 1]
-      : undefined,
+    nextEpisode,
     routeParams: route.params,
     provider: provider.value,
     enabled: localDecision === 'online',
@@ -2155,26 +2136,24 @@ const Player = ({route}: Props): React.JSX.Element => {
     };
   }, [loadedVideoSize, selectedStream?.quality, videoTracks]);
 
-  // Memoized next episode handler
-  const advanceEpisode = useCallback(() => {
-    if (!route.params?.episodeList?.length || !activeEpisode) {
+  const changeEpisode = useCallback((index: number) => {
+    if (isTV) setIsPaused(false);
+    setCurrentEpisodeIndex(index);
+    hasSetInitialAudioRef.current = false;
+    hasSetInitialTextRef.current = false;
+    setShowControls(true);
+  }, []);
+
+  const selectEpisode = useCallback((index: number) => {
+    leaveEpisode(() => changeEpisode(index));
+  }, [changeEpisode, leaveEpisode]);
+
+  const handleNextEpisode = useCallback(() => {
+    if (!nextEpisode) {
       Toast.show('No more episodes', Toast.SHORT);
       return;
     }
-    const currentIndex = route.params.episodeList.findIndex(
-      ep =>
-        (activeEpisode?.id && ep?.id && activeEpisode.id === ep.id) ||
-        (activeEpisode?.link && ep?.link && activeEpisode.link === ep.link) ||
-        (activeEpisode?.sourceLink &&
-          ep?.sourceLink &&
-          activeEpisode.sourceLink === ep.sourceLink) ||
-        activeEpisode === ep,
-    );
-    if (
-      currentIndex >= 0 &&
-      currentIndex < route.params.episodeList.length - 1
-    ) {
-      const nextEpisode = route.params.episodeList[currentIndex + 1];
+    leaveEpisode(() => {
       // Binge-watching online: don't re-ask on every next episode.
       if (localDecisionRef.current === 'online') {
         const nextKey = getLocalVideoAssociationKey({
@@ -2186,27 +2165,17 @@ const Player = ({route}: Props): React.JSX.Element => {
           setLocalDecisions(prev => ({...prev, [nextKey]: 'online'}));
         }
       }
-      setActiveEpisode(nextEpisode);
-      hasSetInitialAudioRef.current = false;
-      hasSetInitialTextRef.current = false;
-      setShowControls(true);
-    } else {
-      Toast.show('No more episodes', Toast.SHORT);
-    }
-  }, [
-    activeEpisode,
-    continueWatchingId,
-    provider.value,
-    route.params?.episodeList,
-    route.params?.providerValue,
-  ]);
-
-  const handleNextEpisode = useCallback(() => {
-    leaveEpisode(() => {
-      if (isTV) setIsPaused(false);
-      advanceEpisode();
+      changeEpisode(currentEpisodeIndex + 1);
     });
-  }, [advanceEpisode, leaveEpisode]);
+  }, [
+    changeEpisode,
+    continueWatchingId,
+    currentEpisodeIndex,
+    leaveEpisode,
+    nextEpisode,
+    provider.value,
+    route.params.providerValue,
+  ]);
 
   const handleVideoEnd = useCallback(() => {
     if (!playbackWindowRef.current.isLive && videoPositionRef.current.duration > 0) {
@@ -4307,19 +4276,10 @@ const Player = ({route}: Props): React.JSX.Element => {
           }
           detailText={torrentCastDetail}
           episodes={route.params?.episodeList}
-          activeEpisodeIndex={
-            currentEpisodeIndex >= 0 ? currentEpisodeIndex : undefined
-          }
+          activeEpisodeIndex={activeEpisode ? currentEpisodeIndex : undefined}
           onSelectEpisode={index => {
-            const ep = route.params?.episodeList?.[index];
-            if (ep && ep !== activeEpisode) {
-              leaveEpisode(() => {
-                if (isTV) setIsPaused(false);
-                setActiveEpisode(ep);
-                hasSetInitialAudioRef.current = false;
-                hasSetInitialTextRef.current = false;
-                setShowControls(true);
-              });
+            if (index !== currentEpisodeIndex && route.params.episodeList?.[index]) {
+              selectEpisode(index);
             }
           }}
           onSelectServer={async server => {
@@ -4393,8 +4353,22 @@ const Player = ({route}: Props): React.JSX.Element => {
           skipIntervals={combinedSkips}
           onSkipPress={handleRemoteSkip}
         />
-      ) : processedStreamUrl ? (
-        <VideoPlayer {...videoPlayerProps} controlAppearance={controlStyle} subtitleStyle={playbackSubtitleStyle} nativeVideoViewRef={nativeVideoViewRef} headerStatus={torrentHeaderStatus} headerRightInset={portraitPlayback ? 0 : toolbarHeaderInset} onHeaderLayout={portraitPlayback ? measurePortraitHeader : undefined} playbackSuspended={editingControls} controlScale={controlStyle.scale} seekbarScale={controlStyle.seekbarScale} ambientVideoSize={loadedVideoSize} ambientDisabled={isCasting} />
+      ) : processedStreamUrl && processedForLinkRef.current === selectedStream.link ? (
+        <VideoPlayer
+          key={currentEpisodeIndex}
+          {...videoPlayerProps}
+          controlAppearance={controlStyle}
+          subtitleStyle={playbackSubtitleStyle}
+          nativeVideoViewRef={nativeVideoViewRef}
+          headerStatus={torrentHeaderStatus}
+          headerRightInset={portraitPlayback ? 0 : toolbarHeaderInset}
+          onHeaderLayout={portraitPlayback ? measurePortraitHeader : undefined}
+          playbackSuspended={editingControls}
+          controlScale={controlStyle.scale}
+          seekbarScale={controlStyle.seekbarScale}
+          ambientVideoSize={loadedVideoSize}
+          ambientDisabled={isCasting}
+        />
       ) : (
         <View className="flex-1 justify-center items-center">
           <View>
@@ -5271,9 +5245,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                 <FlatList
                   ref={episodeListRef}
                   data={route.params?.episodeList || []}
-                  keyExtractor={(item, index) =>
-                    item?.id || item?.link || item?.sourceLink || String(index)
-                  }
+                  keyExtractor={(_item, index) => String(index)}
                   initialNumToRender={isTV ? 10 : 8}
                   maxToRenderPerBatch={6}
                   windowSize={5}
@@ -5287,17 +5259,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                     index,
                   })}
                   renderItem={({item: ep, index}) => {
-                    const isActive =
-                      (activeEpisode?.id &&
-                        ep?.id &&
-                        activeEpisode.id === ep.id) ||
-                      (activeEpisode?.link &&
-                        ep?.link &&
-                        activeEpisode.link === ep.link) ||
-                      (activeEpisode?.sourceLink &&
-                        ep?.sourceLink &&
-                        activeEpisode.sourceLink === ep.sourceLink) ||
-                      activeEpisode === ep;
+                    const isActive = index === currentEpisodeIndex;
                     const epNum = index + 1;
                     const epTitle = ep?.title || `Episode ${epNum}`;
                     const epDesc = ep?.description?.trim();
@@ -5317,13 +5279,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                         primaryColor={primary}
                         onSelect={() => {
                           if (!isActive) {
-                            leaveEpisode(() => {
-                              if (isTV) setIsPaused(false);
-                              setActiveEpisode(ep);
-                              hasSetInitialAudioRef.current = false;
-                              hasSetInitialTextRef.current = false;
-                              setShowControls(true);
-                            });
+                            selectEpisode(index);
                           }
                           setShowEpisodeSidebar(false);
                         }}
