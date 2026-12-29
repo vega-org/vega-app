@@ -3,7 +3,11 @@ import type {CarCatalogItem, CarCatalogSnapshot} from './carCatalog';
 
 const native = NativeModules.VegaCarPlay;
 
-export const supportsCarPlayback = Boolean(native);
+export const supportsCarPlayback = Boolean(
+  native &&
+    (native.carPlayEnabled === true ||
+      native.getConstants?.()?.carPlayEnabled === true),
+);
 
 export async function syncNativeCarCatalog(
   snapshot: CarCatalogSnapshot,

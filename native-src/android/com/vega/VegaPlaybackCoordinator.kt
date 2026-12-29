@@ -14,14 +14,19 @@ object VegaPlaybackCoordinator {
     const val SURFACE_CAST = "cast"
     const val SURFACE_PHONE_VIDEO = "phone_video"
 
+    data class PendingHandoff(
+        val item: VegaCarCatalogStore.CatalogItem,
+        val onResult: ((Boolean) -> Unit)? = null,
+    )
+
     private val pauseHandlers = ConcurrentHashMap<String, (String) -> Unit>()
     private val carControllers = ConcurrentHashMap.newKeySet<String>()
+    private val pendingHandoffLock = Any()
 
     @Volatile
     private var catalogChangedListener: (() -> Unit)? = null
 
-    @Volatile
-    private var pendingHandoff: VegaCarCatalogStore.CatalogItem? = null
+    private var pendingHandoff: PendingHandoff? = null
 
     @Volatile
     private var carAudioPauseAndFlushHandler: ((() -> Unit) -> Unit)? = null
@@ -122,13 +127,21 @@ object VegaPlaybackCoordinator {
         }
     }
 
-    fun setPendingHandoff(item: VegaCarCatalogStore.CatalogItem?) {
-        pendingHandoff = item
+    fun setPendingHandoff(
+        item: VegaCarCatalogStore.CatalogItem?,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) {
+        val previous = synchronized(pendingHandoffLock) {
+            val prev = pendingHandoff
+            pendingHandoff = item?.let { PendingHandoff(it, onResult) }
+            prev
+        }
+        previous?.onResult?.invoke(false)
     }
 
-    fun consumePendingHandoff(): VegaCarCatalogStore.CatalogItem? {
-        val item = pendingHandoff
+    fun consumePendingHandoff(): PendingHandoff? = synchronized(pendingHandoffLock) {
+        val current = pendingHandoff
         pendingHandoff = null
-        return item
+        current
     }
 }

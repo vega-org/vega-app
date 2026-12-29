@@ -129,33 +129,46 @@ object VegaCarCatalogStore {
         return parsed.items.size
     }
 
+    private fun loadBaseCatalogLocked(file: File): ParsedCatalog {
+        if (!file.exists()) {
+            cachedItems = emptyList()
+            cachedWatchedFraction = DEFAULT_WATCHED_FRACTION
+            cachedModifiedMs = -1L
+            cachedLength = -1L
+            return ParsedCatalog(emptyList(), DEFAULT_WATCHED_FRACTION)
+        }
+        val modified = file.lastModified()
+        val length = file.length()
+        if (modified == cachedModifiedMs && length == cachedLength) {
+            return ParsedCatalog(cachedItems, cachedWatchedFraction)
+        }
+        val parsed = try {
+            parseCatalog(file.readText(Charsets.UTF_8))
+        } catch (error: Exception) {
+            VegaLog.w(TAG, "Failed to read car catalog: ${error.message}")
+            ParsedCatalog(emptyList(), DEFAULT_WATCHED_FRACTION)
+        }
+        cachedItems = parsed.items
+        cachedWatchedFraction = parsed.watchedFraction
+        cachedModifiedMs = modified
+        cachedLength = length
+        return parsed
+    }
+
+    fun getWatchedFraction(context: Context): Double {
+        val file = catalogFile(context)
+        synchronized(lock) {
+            return loadBaseCatalogLocked(file).watchedFraction
+        }
+    }
+
     fun getCatalogItems(context: Context): List<CatalogItem> {
         val file = catalogFile(context)
         val pFile = progressFile(context)
         synchronized(lock) {
-            if (!file.exists()) {
-                cachedItems = emptyList()
-                cachedWatchedFraction = DEFAULT_WATCHED_FRACTION
-                cachedModifiedMs = -1L
-                cachedLength = -1L
+            val baseCatalog = loadBaseCatalogLocked(file)
+            if (baseCatalog.items.isEmpty()) {
                 return emptyList()
-            }
-            val modified = file.lastModified()
-            val length = file.length()
-            val baseCatalog = if (modified == cachedModifiedMs && length == cachedLength) {
-                ParsedCatalog(cachedItems, cachedWatchedFraction)
-            } else {
-                val parsed = try {
-                    parseCatalog(file.readText(Charsets.UTF_8))
-                } catch (error: Exception) {
-                    VegaLog.w(TAG, "Failed to read car catalog: ${error.message}")
-                    ParsedCatalog(emptyList(), DEFAULT_WATCHED_FRACTION)
-                }
-                cachedItems = parsed.items
-                cachedWatchedFraction = parsed.watchedFraction
-                cachedModifiedMs = modified
-                cachedLength = length
-                parsed
             }
             return overlayProgressLocked(pFile, baseCatalog.items, baseCatalog.watchedFraction)
         }

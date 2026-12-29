@@ -20,6 +20,9 @@ const SCENE_MANIFEST = {
 };
 
 module.exports = config => {
+  const enableCarPlayEntitlements =
+    typeof process !== 'undefined' &&
+    process.env.ENABLE_CARPLAY_ENTITLEMENTS === '1';
   config = withPodfile(config, cfg => {
     const marker = "pod 'VegaIOS', :path => '../native-src/ios'";
     if (!cfg.modResults.contents.includes(marker)) {
@@ -158,9 +161,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     p.NSAppTransportSecurity = {...p.NSAppTransportSecurity, NSAllowsArbitraryLoads: true};
     p.CFBundleDocumentTypes = [{CFBundleTypeName: 'Video', CFBundleTypeRole: 'Viewer', LSHandlerRank: 'Alternate', LSItemContentTypes: ['public.movie', 'public.mpeg-4', 'com.apple.quicktime-movie']}];
     p.UIApplicationSceneManifest = SCENE_MANIFEST;
+    if (enableCarPlayEntitlements) {
+      p.VegaCarPlayAudioEnabled = true;
+    } else {
+      delete p.VegaCarPlayAudioEnabled;
+    }
     return cfg;
   });
-  if (typeof process !== 'undefined' && process.env.ENABLE_CARPLAY_ENTITLEMENTS === '1' && typeof withEntitlementsPlist === 'function') {
+  if (enableCarPlayEntitlements && typeof withEntitlementsPlist === 'function') {
     config = withEntitlementsPlist(config, cfg => {
       cfg.modResults['com.apple.developer.carplay-audio'] = true;
       if (process.env.ENABLE_CARPLAY_VIDEO_ENTITLEMENT === '1') {

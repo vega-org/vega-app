@@ -55,13 +55,24 @@ describe('with-ios-port CarPlay configuration', () => {
     }).modResults.contents;
     expect(delegate).toContain('CPTemplateApplicationSceneSessionRoleApplication');
     expect(delegate).toContain('VegaCarPlaySceneDelegate.self');
+    expect(plist.VegaCarPlayAudioEnabled).toBeUndefined();
     expect(mods.withEntitlementsPlist).toBeUndefined();
   });
 
   test('adds opt-in CarPlay audio entitlement when ENABLE_CARPLAY_ENTITLEMENTS=1', () => {
     const mods = runIosPlugin({ENABLE_CARPLAY_ENTITLEMENTS: '1'});
+    const plist = mods.withInfoPlist({modResults: {}}).modResults;
     const entitlements = mods.withEntitlementsPlist({modResults: {}}).modResults;
+    expect(plist.VegaCarPlayAudioEnabled).toBe(true);
     expect(entitlements).toEqual({'com.apple.developer.carplay-audio': true});
+  });
+
+  test('clears stale VegaCarPlayAudioEnabled flag when entitlements are disabled', () => {
+    const mods = runIosPlugin();
+    const plist = mods.withInfoPlist({
+      modResults: {VegaCarPlayAudioEnabled: true},
+    }).modResults;
+    expect(plist.VegaCarPlayAudioEnabled).toBeUndefined();
   });
 
   test('adds parked CarPlay video entitlement only when explicitly opted in', () => {

@@ -105,39 +105,39 @@ class VegaCarCatalogModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun handoffActivePlayback(itemJson: String, promise: Promise) {
+        val resolved = AtomicBoolean(false)
+        val resolveOnce: (Boolean) -> Unit = { handled ->
+            if (resolved.compareAndSet(false, true)) {
+                promise.resolve(handled)
+            }
+        }
         try {
             if (!VegaCarCatalogStore.isContinueAudioWhileDrivingEnabled(context) ||
                 !VegaPlaybackCoordinator.isCarEnvironment(context)
             ) {
-                promise.resolve(false)
+                resolveOnce(false)
                 return
             }
             val item = VegaCarCatalogStore.parseSingleItem(itemJson)
             if (item == null) {
-                promise.resolve(false)
+                resolveOnce(false)
                 return
             }
             if (VegaPlaybackCoordinator.isCarControllerConnected()) {
-                val resolved = AtomicBoolean(false)
-                val dispatched = VegaPlaybackCoordinator.dispatchHandoffIfRunning(item) { handled ->
-                    if (resolved.compareAndSet(false, true)) {
-                        promise.resolve(handled)
-                    }
-                }
+                val dispatched = VegaPlaybackCoordinator.dispatchHandoffIfRunning(item, resolveOnce)
                 if (dispatched) {
                     return
                 }
             }
-            VegaPlaybackCoordinator.setPendingHandoff(item)
+            VegaPlaybackCoordinator.setPendingHandoff(item, resolveOnce)
             val intent = Intent(context, VegaCarMediaService::class.java).apply {
                 action = VegaCarMediaService.ACTION_HANDOFF
             }
             ContextCompat.startForegroundService(context, intent)
-            promise.resolve(true)
         } catch (error: Exception) {
             VegaPlaybackCoordinator.setPendingHandoff(null)
             VegaLog.w("VegaCarCatalogModule", "Car audio handoff skipped: ${error.message}")
-            promise.resolve(false)
+            resolveOnce(false)
         }
     }
 

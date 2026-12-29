@@ -398,8 +398,9 @@ class VegaCarMediaService : MediaLibraryService() {
         if (intent.action == ACTION_HANDOFF) {
             val isPlaying = ::player.isInitialized && player.isPlaying
             val hasLoadedQueue = ::player.isInitialized && player.mediaItemCount > 0
-            val pendingItem = VegaPlaybackCoordinator.consumePendingHandoff()
-            if (pendingItem == null || !VegaCarCatalogStore.isContinueAudioWhileDrivingEnabled(this)) {
+            val pending = VegaPlaybackCoordinator.consumePendingHandoff()
+            if (pending == null || !VegaCarCatalogStore.isContinueAudioWhileDrivingEnabled(this)) {
+                pending?.onResult?.invoke(false)
                 if (!isPlaying) {
                     if (promoteHandoffForeground(pausedForExistingQueue = hasLoadedQueue)) {
                         val flag = if (hasLoadedQueue) {
@@ -425,12 +426,15 @@ class VegaCarMediaService : MediaLibraryService() {
                 return START_NOT_STICKY
             }
             if (!isPlaying && !promoteHandoffForeground()) {
+                pending.onResult?.invoke(false)
                 if (!hasLoadedQueue) {
                     stopSelf(startId)
                 }
                 return START_NOT_STICKY
             }
-            if (!handleAudioHandoff(pendingItem) && !hasLoadedQueue) {
+            val handled = handleAudioHandoff(pending.item)
+            pending.onResult?.invoke(handled)
+            if (!handled && !hasLoadedQueue) {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             }
@@ -594,6 +598,10 @@ class VegaCarMediaService : MediaLibraryService() {
         durationMs: Long,
     ) {
         val clampedPos = positionMs.coerceIn(0L, durationMs)
+        val watchedFraction = VegaCarCatalogStore.getWatchedFraction(this)
+        val wasResumable = item.source == "continueWatching" || item.positionMs > 0L
+        val isCompleted = durationMs > 0L && clampedPos.toDouble() / durationMs.toDouble() > watchedFraction
+        val nowResumable = item.source == "continueWatching" || (clampedPos > 0L && !isCompleted)
         val updated = VegaCarCatalogStore.ProgressEntry(
             itemId = item.id,
             source = item.source,
@@ -607,12 +615,19 @@ class VegaCarMediaService : MediaLibraryService() {
             updatedAt = System.currentTimeMillis(),
         )
         if (activeItem?.id == item.id) {
-            activeItem = item.copy(positionMs = clampedPos, durationMs = durationMs, updatedAt = updated.updatedAt)
+            activeItem = item.copy(
+                positionMs = if (isCompleted) 0L else clampedPos,
+                durationMs = durationMs,
+                updatedAt = updated.updatedAt,
+            )
             lastKnownPositionMs = clampedPos
             lastKnownDurationMs = durationMs
             hasUnpersistedProgress = ::player.isInitialized && player.isPlaying
         }
         VegaCarCatalogStore.recordProgress(this, updated)
+        if (wasResumable != nowResumable) {
+            notifyBrowseTreeChanged()
+        }
     }
 
     private fun cycleAudioTrack(): Int {
