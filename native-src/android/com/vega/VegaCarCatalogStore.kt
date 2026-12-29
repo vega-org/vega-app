@@ -22,7 +22,9 @@ object VegaCarCatalogStore {
     private const val MAX_PROGRESS_ENTRIES = 200
     private const val MAX_HEADERS = 32
     private const val MAX_CATALOG_JSON_BYTES = 2 * 1024 * 1024
-    private const val WATCHED_FRACTION = 0.85
+    private const val DEFAULT_WATCHED_FRACTION = 0.85
+    private const val MIN_WATCHED_FRACTION = 0.5
+    private const val MAX_WATCHED_FRACTION = 0.95
 
     private val lock = Any()
 
@@ -34,6 +36,14 @@ object VegaCarCatalogStore {
 
     @Volatile
     private var cachedItems: List<CatalogItem> = emptyList()
+
+    @Volatile
+    private var cachedWatchedFraction: Double = DEFAULT_WATCHED_FRACTION
+
+    private data class ParsedCatalog(
+        val items: List<CatalogItem>,
+        val watchedFraction: Double,
+    )
 
     data class CatalogItem(
         val id: String,
@@ -107,15 +117,16 @@ object VegaCarCatalogStore {
         require(json.toByteArray(Charsets.UTF_8).size <= MAX_CATALOG_JSON_BYTES) {
             "Catalog payload exceeds maximum allowed size"
         }
-        val items = parseCatalogItems(json)
+        val parsed = parseCatalog(json)
         val file = catalogFile(context)
         synchronized(lock) {
             writeAtomically(file, json)
-            cachedItems = items
+            cachedItems = parsed.items
+            cachedWatchedFraction = parsed.watchedFraction
             cachedModifiedMs = file.lastModified()
             cachedLength = file.length()
         }
-        return items.size
+        return parsed.items.size
     }
 
     fun getCatalogItems(context: Context): List<CatalogItem> {
@@ -124,27 +135,29 @@ object VegaCarCatalogStore {
         synchronized(lock) {
             if (!file.exists()) {
                 cachedItems = emptyList()
+                cachedWatchedFraction = DEFAULT_WATCHED_FRACTION
                 cachedModifiedMs = -1L
                 cachedLength = -1L
                 return emptyList()
             }
             val modified = file.lastModified()
             val length = file.length()
-            val baseItems = if (modified == cachedModifiedMs && length == cachedLength) {
-                cachedItems
+            val baseCatalog = if (modified == cachedModifiedMs && length == cachedLength) {
+                ParsedCatalog(cachedItems, cachedWatchedFraction)
             } else {
                 val parsed = try {
-                    parseCatalogItems(file.readText(Charsets.UTF_8))
+                    parseCatalog(file.readText(Charsets.UTF_8))
                 } catch (error: Exception) {
                     VegaLog.w(TAG, "Failed to read car catalog: ${error.message}")
-                    emptyList()
+                    ParsedCatalog(emptyList(), DEFAULT_WATCHED_FRACTION)
                 }
-                cachedItems = parsed
+                cachedItems = parsed.items
+                cachedWatchedFraction = parsed.watchedFraction
                 cachedModifiedMs = modified
                 cachedLength = length
                 parsed
             }
-            return overlayProgressLocked(pFile, baseItems)
+            return overlayProgressLocked(pFile, baseCatalog.items, baseCatalog.watchedFraction)
         }
     }
 
@@ -209,7 +222,11 @@ object VegaCarCatalogStore {
         }
     }
 
-    private fun overlayProgressLocked(file: File, items: List<CatalogItem>): List<CatalogItem> {
+    private fun overlayProgressLocked(
+        file: File,
+        items: List<CatalogItem>,
+        watchedFraction: Double,
+    ): List<CatalogItem> {
         val entries = readProgressMapLocked(file)
         if (entries.isEmpty()) return items
         val progressById = HashMap<String, ProgressEntry>(entries.size)
@@ -222,7 +239,7 @@ object VegaCarCatalogStore {
                 return@map item
             }
             val durationMs = if (progress.durationMs > 0L) progress.durationMs else item.durationMs
-            val isCompleted = durationMs > 0L && progress.positionMs.toDouble() / durationMs.toDouble() > WATCHED_FRACTION
+            val isCompleted = durationMs > 0L && progress.positionMs.toDouble() / durationMs.toDouble() > watchedFraction
             val positionMs = when {
                 isCompleted -> 0L
                 durationMs > 0L -> progress.positionMs.coerceIn(0L, durationMs)
@@ -269,9 +286,17 @@ object VegaCarCatalogStore {
         }
     }
 
-    private fun parseCatalogItems(json: String): List<CatalogItem> {
+    private fun normalizeWatchedFraction(raw: Double): Double =
+        if (raw.isFinite() && raw > 0.0) {
+            raw.coerceIn(MIN_WATCHED_FRACTION, MAX_WATCHED_FRACTION)
+        } else {
+            DEFAULT_WATCHED_FRACTION
+        }
+
+    private fun parseCatalog(json: String): ParsedCatalog {
         val root = JSONObject(json)
-        val array = root.optJSONArray("items") ?: return emptyList()
+        val watchedFraction = normalizeWatchedFraction(root.optDouble("watchedFraction", Double.NaN))
+        val array = root.optJSONArray("items") ?: return ParsedCatalog(emptyList(), watchedFraction)
         val result = ArrayList<CatalogItem>(minOf(array.length(), MAX_CATALOG_ITEMS))
         val seenIds = HashSet<String>()
         for (i in 0 until array.length()) {
@@ -282,7 +307,7 @@ object VegaCarCatalogStore {
                 result.add(item)
             }
         }
-        return result
+        return ParsedCatalog(result, watchedFraction)
     }
 
     private fun parseCatalogItem(obj: JSONObject): CatalogItem? {

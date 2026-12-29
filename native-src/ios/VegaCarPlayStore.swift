@@ -27,6 +27,7 @@ public struct VegaCarCatalogItem: Codable {
 public struct VegaCarCatalogSnapshot: Codable {
   public let version: Int
   public let generatedAt: Double
+  public let watchedFraction: Double?
   public let items: [VegaCarCatalogItem]
 }
 
@@ -52,10 +53,13 @@ public final class VegaCarPlayStore {
   private let maxCatalogItems = 500
   private let maxProgressEntries = 200
   private let maxCatalogBytes = 2 * 1024 * 1024
-  private let watchedFraction = 0.85
+  private let defaultWatchedFraction = 0.85
+  private let minWatchedFraction = 0.5
+  private let maxWatchedFraction = 0.95
   private let prefKeyContinueAudio = "vega.carplay.continueAudioWhileDriving"
 
   private var cachedItems: [VegaCarCatalogItem] = []
+  private var cachedWatchedFraction: Double = 0.85
   private var cachedModifiedDate: Date?
   private var cachedFileSize: Int?
 
@@ -140,10 +144,12 @@ public final class VegaCarPlayStore {
     }
     let snapshot = try JSONDecoder().decode(VegaCarCatalogSnapshot.self, from: data)
     let valid = filterValidItems(snapshot.items)
+    let fraction = normalizeWatchedFraction(snapshot.watchedFraction)
 
     try queue.sync {
       try data.write(to: catalogURL, options: .atomic)
       cachedItems = valid
+      cachedWatchedFraction = fraction
       let attrs = try? FileManager.default.attributesOfItem(atPath: catalogURL.path)
       cachedModifiedDate = attrs?[.modificationDate] as? Date
       cachedFileSize = attrs?[.size] as? Int
@@ -156,6 +162,7 @@ public final class VegaCarPlayStore {
     return queue.sync {
       guard FileManager.default.fileExists(atPath: catalogURL.path) else {
         cachedItems = []
+        cachedWatchedFraction = defaultWatchedFraction
         cachedModifiedDate = nil
         cachedFileSize = nil
         return []
@@ -164,29 +171,34 @@ public final class VegaCarPlayStore {
       let modified = attrs?[.modificationDate] as? Date
       let size = attrs?[.size] as? Int
       let baseItems: [VegaCarCatalogItem]
+      let fraction: Double
       if let modified = modified, modified == cachedModifiedDate, size == cachedFileSize {
         baseItems = cachedItems
+        fraction = cachedWatchedFraction
       } else if let data = try? Data(contentsOf: catalogURL),
                 let snapshot = try? JSONDecoder().decode(VegaCarCatalogSnapshot.self, from: data) {
         let valid = filterValidItems(snapshot.items)
+        fraction = normalizeWatchedFraction(snapshot.watchedFraction)
         cachedItems = valid
+        cachedWatchedFraction = fraction
         cachedModifiedDate = modified
         cachedFileSize = size
         baseItems = valid
       } else {
         return []
       }
-      return overlayProgressLocked(baseItems)
+      return overlayProgressLocked(baseItems, watchedFraction: fraction)
     }
   }
 
   public func applyingLatestProgress(to item: VegaCarCatalogItem) -> VegaCarCatalogItem {
     return queue.sync {
+      let fraction = currentWatchedFractionLocked()
       let progressById = readProgressByIdLocked()
       guard let entry = progressById[item.id] else {
         return item
       }
-      return applyProgress(entry, to: item)
+      return applyProgress(entry, to: item, watchedFraction: fraction)
     }
   }
 
@@ -267,7 +279,40 @@ public final class VegaCarPlayStore {
     return map
   }
 
-  private func overlayProgressLocked(_ items: [VegaCarCatalogItem]) -> [VegaCarCatalogItem] {
+  private func normalizeWatchedFraction(_ raw: Double?) -> Double {
+    guard let value = raw, value.isFinite, value > 0 else {
+      return defaultWatchedFraction
+    }
+    return min(maxWatchedFraction, max(minWatchedFraction, value))
+  }
+
+  private func currentWatchedFractionLocked() -> Double {
+    guard FileManager.default.fileExists(atPath: catalogURL.path) else {
+      cachedItems = []
+      cachedWatchedFraction = defaultWatchedFraction
+      cachedModifiedDate = nil
+      cachedFileSize = nil
+      return defaultWatchedFraction
+    }
+    let attrs = try? FileManager.default.attributesOfItem(atPath: catalogURL.path)
+    let modified = attrs?[.modificationDate] as? Date
+    let size = attrs?[.size] as? Int
+    if let modified = modified, modified == cachedModifiedDate, size == cachedFileSize {
+      return cachedWatchedFraction
+    }
+    guard let data = try? Data(contentsOf: catalogURL),
+          let snapshot = try? JSONDecoder().decode(VegaCarCatalogSnapshot.self, from: data) else {
+      return defaultWatchedFraction
+    }
+    let fraction = normalizeWatchedFraction(snapshot.watchedFraction)
+    cachedItems = filterValidItems(snapshot.items)
+    cachedWatchedFraction = fraction
+    cachedModifiedDate = modified
+    cachedFileSize = size
+    return fraction
+  }
+
+  private func overlayProgressLocked(_ items: [VegaCarCatalogItem], watchedFraction: Double) -> [VegaCarCatalogItem] {
     let progressById = readProgressByIdLocked()
     guard !progressById.isEmpty else {
       return items
@@ -276,11 +321,11 @@ public final class VegaCarPlayStore {
       guard let entry = progressById[item.id] else {
         return item
       }
-      return applyProgress(entry, to: item)
+      return applyProgress(entry, to: item, watchedFraction: watchedFraction)
     }
   }
 
-  private func applyProgress(_ entry: VegaCarProgressEntry, to item: VegaCarCatalogItem) -> VegaCarCatalogItem {
+  private func applyProgress(_ entry: VegaCarProgressEntry, to item: VegaCarCatalogItem, watchedFraction: Double) -> VegaCarCatalogItem {
     guard Self.normalizePlayableURL(entry.uri) == Self.normalizePlayableURL(item.uri),
           entry.updatedAt >= item.updatedAt else {
       return item

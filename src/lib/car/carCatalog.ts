@@ -3,7 +3,13 @@ import {sortDownloadedEpisodes} from '../downloadLibrary';
 import {getEpisodeLabel, type LocalTitle} from '../localContent/model';
 import {matchesHistoryTitle} from '../player/historyTitles';
 import {needsContainerCompatibility} from '../player/iosPlaybackRoute';
-import {getNextEpisode, getUpNextItem, isWatched} from '../player/upNext';
+import {
+  getNextEpisode,
+  getUpNextItem,
+  getWatchedFraction,
+  isWatched,
+  WATCHED_FRACTION,
+} from '../player/upNext';
 import type {EpisodeLink} from '../providers/types';
 import {isTorrentUrl} from '../torrentStream';
 import {getEpisodeIdentity} from '../utils/episodeIdentity';
@@ -36,6 +42,7 @@ export interface CarCatalogItem {
 export interface CarCatalogSnapshot {
   version: 1;
   generatedAt: number;
+  watchedFraction?: number;
   items: CarCatalogItem[];
 }
 
@@ -62,6 +69,7 @@ export interface CarCatalogInputs {
   isAdultProvider?: (providerValue?: string | null) => boolean;
   hideAdult?: boolean;
   excludeCompatibilityFormats?: boolean;
+  watchedFraction?: number;
   now?: number;
 }
 
@@ -210,6 +218,21 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
   const hideAdult = inputs.hideAdult ?? true;
   const excludeCompatibility = inputs.excludeCompatibilityFormats ?? false;
   const isAdult = inputs.isAdultProvider ?? (() => false);
+  const rawWatched =
+    typeof inputs.watchedFraction === 'number' &&
+    Number.isFinite(inputs.watchedFraction) &&
+    inputs.watchedFraction > 0
+      ? inputs.watchedFraction
+      : getWatchedFraction();
+  const watchedFraction = Math.max(
+    0.5,
+    Math.min(0.95, Number.isFinite(rawWatched) ? rawWatched : WATCHED_FRACTION),
+  );
+  const isItemWatched = (position = 0, duration = 0): boolean =>
+    Number.isFinite(position) &&
+    Number.isFinite(duration) &&
+    duration > 0 &&
+    position / duration > watchedFraction;
   const items: CarCatalogItem[] = [];
   const seenIds = new Set<string>();
   const matchedEpisodeIdentities = new Set<string>();
@@ -264,7 +287,7 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
     const rawDur = cwMatch?.duration ?? stored?.duration ?? 0;
     const durationMs = toMs(rawDur);
     const positionMs =
-      durationMs > 0 && !isWatched(rawPos, rawDur)
+      durationMs > 0 && !isItemWatched(rawPos, rawDur)
         ? Math.min(toMs(rawPos), durationMs)
         : 0;
     const groupTitle = item.showName || item.title;
@@ -328,7 +351,7 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
       const rawDur = saved?.duration ?? stored?.duration ?? 0;
       const durationMs = toMs(rawDur);
       const positionMs =
-        durationMs > 0 && !isWatched(rawPos, rawDur)
+        durationMs > 0 && !isItemWatched(rawPos, rawDur)
           ? Math.min(toMs(rawPos), durationMs)
           : 0;
       const subtitle =
@@ -380,12 +403,12 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
     ) {
       continue;
     }
-    if (cw.type === 'movie' && isWatched(cw.position, cw.duration)) {
+    if (cw.type === 'movie' && isItemWatched(cw.position, cw.duration)) {
       continue;
     }
     const durationMs = toMs(cw.duration);
     const positionMs =
-      durationMs > 0 && !isWatched(cw.position, cw.duration)
+      durationMs > 0 && !isItemWatched(cw.position, cw.duration)
         ? Math.min(toMs(cw.position), durationMs)
         : 0;
     const isSeries = cw.type === 'series';
@@ -413,6 +436,7 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
   return {
     version: 1,
     generatedAt: inputs.now ?? Date.now(),
+    watchedFraction,
     items,
   };
 }

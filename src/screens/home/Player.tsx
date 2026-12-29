@@ -1536,6 +1536,9 @@ const Player = ({route}: Props): React.JSX.Element => {
       } else if (isTV) {
         setIsPaused(true);
       } else {
+        if (source !== 'cast') {
+          handedOffToCarRef.current = true;
+        }
         playerRef.current?.pause();
       }
     });

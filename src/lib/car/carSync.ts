@@ -67,8 +67,12 @@ export async function syncCarCatalogNow(force = false): Promise<void> {
       isAdultProvider,
       hideAdult: settingsStorage.hideAdultFromContinueWatching(),
       excludeCompatibilityFormats: Platform.OS === 'ios',
+      watchedFraction: settingsStorage.getWatchedPercent() / 100,
     });
-    const signature = JSON.stringify(snapshot.items);
+    const signature = JSON.stringify({
+      watchedFraction: snapshot.watchedFraction,
+      items: snapshot.items,
+    });
     if (!force && signature === lastCatalogSignature) {
       return;
     }

@@ -23,6 +23,7 @@ import {
   setNativeCarAudioContinueWhileDriving,
   supportsCarPlayback,
 } from '../../lib/car/carBridge';
+import {scheduleCarCatalogSync} from '../../lib/car/carSync';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
@@ -327,7 +328,10 @@ export default function PlayerSettings({navigation}: Props) {
               description="Episodes past this point count as watched and Resume moves to the next one"
               value={watchedPercent} min={50} max={95} step={5}
               valueDisplay={`${watchedPercent}%`} widestValue="95%" onValueChange={setWatchedPercent}
-              onValueChangeFinished={value => settingsStorage.setWatchedPercent(value)} />
+              onValueChangeFinished={value => {
+                settingsStorage.setWatchedPercent(value);
+                scheduleCarCatalogSync(250);
+              }} />
             {Platform.OS === 'android' && <>
             <SettingsSwitchRow title="Ambient lighting" description="Soft video colors in the black bars around the picture"
               value={ambientVideo} onValueChange={next => {settingsStorage.setAmbientVideoEnabled(next); setAmbientVideo(next);}} />

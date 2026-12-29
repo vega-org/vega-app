@@ -736,4 +736,30 @@ describe('carCatalog', () => {
     expect(byId.get('dl:a-other')).not.toBe(byId.get('dl:a1'));
     expect(byId.get('dl:b1')).not.toBe(byId.get('dl:a-other'));
   });
+
+  test('propagates and applies configured watchedFraction in snapshots', () => {
+    const highThreshold = buildCarCatalog({
+      downloads: {
+        d1: makeDownload({id: 'd1', sourceLink: 'ep-90'}),
+      },
+      localTitles: [],
+      continueWatching: [],
+      readProgress: key =>
+        key === 'ep-90' ? {position: 900, duration: 1000} : null,
+      watchedFraction: 0.95,
+      now: 1000,
+    });
+    expect(highThreshold.watchedFraction).toBe(0.95);
+    expect(highThreshold.items[0].positionMs).toBe(900_000);
+
+    const clamped = buildCarCatalog({
+      downloads: {},
+      localTitles: [],
+      continueWatching: [],
+      readProgress: () => null,
+      watchedFraction: 1.5,
+      now: 1000,
+    });
+    expect(clamped.watchedFraction).toBe(0.95);
+  });
 });
