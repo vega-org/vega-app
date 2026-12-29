@@ -171,13 +171,18 @@ class RemoteDeliveryService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private val castPauseHandler: (String) -> Unit = { _ ->
-        mainHandler.post {
+        val task = Runnable {
             if (isPlaying) {
                 isPlaying = false
                 updatePlaybackState()
                 updateNotification()
                 RemoteDeliveryModule.sendMediaAction("pause")
             }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task.run()
+        } else {
+            mainHandler.post(task)
         }
     }
 
@@ -255,6 +260,7 @@ class RemoteDeliveryService : Service() {
                 )
                 setCallback(object : MediaSession.Callback() {
                     override fun onPlay() {
+                        VegaPlaybackCoordinator.onPlaybackStarted(VegaPlaybackCoordinator.SURFACE_CAST)
                         isPlaying = true
                         updatePlaybackState()
                         updateNotification()

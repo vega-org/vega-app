@@ -685,7 +685,11 @@ export function reconcileCarProgress(
 
     if (update.source === 'local' && update.localTitleId) {
       const title = deps.localTitles.find(t => t.id === update.localTitleId);
-      if (!title || !title.episodes.some(ep => ep.uri === update.uri)) {
+      const normalizedUpdateUri = normalizePlayableUri(update.uri);
+      const matchedEpisode = title?.episodes.find(
+        ep => normalizePlayableUri(ep.uri) === normalizedUpdateUri,
+      );
+      if (!title || !matchedEpisode) {
         continue;
       }
       // Compare against the title's latest playback timestamp regardless of URI
@@ -695,8 +699,8 @@ export function reconcileCarProgress(
       if (update.updatedAt <= existingUpdatedAt) {
         continue;
       }
-      deps.saveLocalPlayback(title.id, update.uri, position, duration);
-      deps.setStoredProgress(update.uri, position, duration);
+      deps.saveLocalPlayback(title.id, matchedEpisode.uri, position, duration);
+      deps.setStoredProgress(matchedEpisode.uri, position, duration);
       localLatestUpdatedAt.set(title.id, update.updatedAt);
       deps.onApplied?.(update);
       applied++;

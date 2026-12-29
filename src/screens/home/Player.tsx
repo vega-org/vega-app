@@ -1375,7 +1375,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     playbackPausedRef.current = false;
     if (skipNextCarNotifyRef.current) {
       skipNextCarNotifyRef.current = false;
-    } else {
+    } else if (!isRemoteActiveRef.current) {
       notifyPhonePlaybackStarted().catch(() => {});
     }
     syncDiscordPresenceRef.current({paused: false});
@@ -1702,7 +1702,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           const handoffGen = carHandoffGenRef.current;
           handoffPlaybackToCarAudio(payload)
             .then(handedOff => {
-              if (!handedOff) {
+              if (!handedOff || isRemoteActiveRef.current) {
                 return;
               }
               if (

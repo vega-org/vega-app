@@ -119,17 +119,17 @@ public final class VegaCarPlayStore {
     guard let normalized = normalizePlayableURL(uri), let trimmed = uri else {
       return false
     }
+    let pathOnly = trimmed.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? normalized.path
+    let ext = (pathOnly as NSString).pathExtension.lowercased()
+    if ext == "torrent", let scheme = normalized.scheme?.lowercased(), ["http", "https"].contains(scheme) {
+      return false
+    }
     let type = mimeType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
     if ["mkv", "matroska", "video/x-matroska", "webm", "video/webm", "avi", "flv", "mpd", "application/dash+xml"].contains(type) {
       return false
     }
     if ["m3u8", "mp4", "mov", "m4v"].contains(type) {
       return true
-    }
-    let pathOnly = trimmed.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? normalized.path
-    let ext = (pathOnly as NSString).pathExtension.lowercased()
-    if ext == "torrent", let scheme = normalized.scheme?.lowercased(), ["http", "https"].contains(scheme) {
-      return false
     }
     return !["mkv", "webm", "avi", "flv", "mpd"].contains(ext)
   }

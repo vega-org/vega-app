@@ -94,6 +94,7 @@ import {syncByeDpiSettings} from './lib/services/byeDpiService';
 import {checkForOtaUpdate} from './lib/services/otaUpdateService';
 import {
   drainCarProgressUpdates,
+  scheduleCarCatalogSync,
   startCarCatalogSync,
   syncCarAudioPreference,
   syncCarCatalogNow,
@@ -225,6 +226,12 @@ const applyRemoteDefaultChanges = (changedKeys: string[]) => {
   }
   if (changed.has(SettingsKeys.CAR_AUDIO_CONTINUE_WHILE_DRIVING)) {
     syncCarAudioPreference();
+  }
+  if (
+    changed.has(SettingsKeys.WATCHED_PERCENT) ||
+    changed.has(SettingsKeys.HIDE_ADULT_FROM_CONTINUE_WATCHING)
+  ) {
+    scheduleCarCatalogSync(250);
   }
 };
 

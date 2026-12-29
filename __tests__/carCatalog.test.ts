@@ -762,4 +762,62 @@ describe('carCatalog', () => {
     });
     expect(clamped.watchedFraction).toBe(0.95);
   });
+
+  test('reconciles normalized file:// local progress updates against raw path entries', () => {
+    const saveLocalPlayback = jest.fn();
+    const setStoredProgress = jest.fn();
+    const applied = reconcileCarProgress(
+      [
+        {
+          itemId: 'local:t1:file:///storage/emulated/0/Movies/ep1.mp4',
+          source: 'local',
+          uri: 'file:///storage/emulated/0/Movies/ep1.mp4',
+          localTitleId: 't1',
+          positionMs: 120_000,
+          durationMs: 1_200_000,
+          updatedAt: 2000,
+        },
+      ],
+      {
+        continueWatching: [],
+        localTitles: [
+          {
+            id: 't1',
+            name: 'Local Show',
+            folderName: 'Local Show',
+            episodes: [
+              {
+                name: 'ep1.mp4',
+                uri: '/storage/emulated/0/Movies/ep1.mp4',
+                folder: 'Default',
+                size: 1000,
+              },
+            ],
+            playback: {
+              episodeUri: '/storage/emulated/0/Movies/ep1.mp4',
+              position: 10,
+              duration: 1200,
+              updatedAt: 1000,
+            },
+          },
+        ] as any,
+        updateContinueWatchingProgress: jest.fn(),
+        saveLocalPlayback,
+        setStoredProgress,
+      },
+    );
+
+    expect(applied).toBe(1);
+    expect(saveLocalPlayback).toHaveBeenCalledWith(
+      't1',
+      '/storage/emulated/0/Movies/ep1.mp4',
+      120,
+      1200,
+    );
+    expect(setStoredProgress).toHaveBeenCalledWith(
+      '/storage/emulated/0/Movies/ep1.mp4',
+      120,
+      1200,
+    );
+  });
 });

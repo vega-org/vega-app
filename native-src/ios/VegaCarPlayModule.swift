@@ -75,6 +75,8 @@ final class VegaCarPlay: RCTEventEmitter {
       resolve(false)
       return
     }
-    resolve(VegaCarPlayPlayer.shared.handoffActivePlayback(item: item))
+    VegaCarPlayPlayer.shared.handoffActivePlayback(item: item) { handled in
+      resolve(handled)
+    }
   }
 }
