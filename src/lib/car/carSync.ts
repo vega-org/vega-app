@@ -5,6 +5,7 @@ import {isTV} from '../tv';
 import useContinueWatchingStore from '../zustand/continueWatchingStore';
 import useDownloadsStore from '../zustand/downloadsStore';
 import useLocalContentStore from '../zustand/localContentStore';
+import useNavigationPreferencesStore from '../zustand/navigationPreferencesStore';
 import {
   drainNativeCarProgress,
   setNativeCarAudioContinueWhileDriving,
@@ -208,6 +209,14 @@ export function startCarCatalogSync(): () => void {
   const unsubContinue = useContinueWatchingStore.subscribe(() =>
     scheduleCarCatalogSync(1000),
   );
+  let lastHideAdult =
+    useNavigationPreferencesStore.getState().hideAdultFromContinueWatching;
+  const unsubPrefs = useNavigationPreferencesStore.subscribe(state => {
+    if (state.hideAdultFromContinueWatching !== lastHideAdult) {
+      lastHideAdult = state.hideAdultFromContinueWatching;
+      scheduleCarCatalogSync(250);
+    }
+  });
 
   return () => {
     active = false;
@@ -219,5 +228,6 @@ export function startCarCatalogSync(): () => void {
     unsubDownloads();
     unsubLocal();
     unsubContinue();
+    unsubPrefs();
   };
 }
