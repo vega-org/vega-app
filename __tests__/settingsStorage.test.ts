@@ -54,6 +54,7 @@ describe('settings defaults', () => {
   });
 
   it('keeps intentional default-off preferences disabled', () => {
+    expect(settingsStorage.isHorizontalSwipeSeekEnabled()).toBe(false);
     expect(settingsStorage.hideAdultProviders()).toBe(false);
     expect(settingsStorage.hideDownloadsTab()).toBe(false);
     expect(settingsStorage.showTabBarLabels()).toBe(false);
@@ -111,6 +112,16 @@ describe('settings defaults', () => {
 
     settingsStorage.setDownloadConcurrency(0);
     expect(settingsStorage.getDownloadConcurrency()).toBe(1);
+  });
+
+  it('saves swipe seek sensitivity in fifteen-second steps up to fifteen minutes', () => {
+    expect(settingsStorage.getHorizontalSwipeSeekSeconds()).toBe(120);
+    settingsStorage.setHorizontalSwipeSeekSeconds(887);
+    expect(settingsStorage.getHorizontalSwipeSeekSeconds()).toBe(885);
+    settingsStorage.setHorizontalSwipeSeekSeconds(900);
+    expect(mockNumberValues.get(SettingsKeys.HORIZONTAL_SWIPE_SEEK_SECONDS)).toBe(900);
+    settingsStorage.setHorizontalSwipeSeekSeconds(1200);
+    expect(settingsStorage.getHorizontalSwipeSeekSeconds()).toBe(900);
   });
 
   it('defaults the seek interval to ten seconds', () => {
@@ -257,7 +268,7 @@ describe('settings defaults', () => {
     settingsStorage.setPlayerControlLayout(layout);
     expect(settingsStorage.getPlayerControlLayout()).toEqual(layout);
     mockStringValues.set(SettingsKeys.PLAYER_CONTROL_LAYOUT, '{broken');
-    expect(settingsStorage.getPlayerControlLayout().top).toEqual(['sleep', 'lock', 'cast', 'decoder']);
+    expect(settingsStorage.getPlayerControlLayout().top).toEqual(['lock', 'cast', 'settings']);
   });
 
   it('remembers a playback speed from the picker list', () => {

@@ -340,37 +340,33 @@ const ExternalTitleAttachModal = ({
                     })
                   : null}
 
-                <AppText role="labelMediumEmphasized" style={{color: colors.onSurfaceVariant, marginTop: 8, paddingHorizontal: 4}}>
-                  Providers
-                </AppText>
-                {orderedProviders.length === 0 ? (
-                  <View style={{backgroundColor: colors.surfaceContainer, borderRadius: 16, padding: 14}}>
-                    <AppText role="bodySmall" style={{color: colors.onSurfaceVariant}}>
-                      No providers
+                {orderedProviders.length > 0 ? (
+                  <>
+                    <AppText role="labelMediumEmphasized" style={{color: colors.onSurfaceVariant, marginTop: 8, paddingHorizontal: 4}}>
+                      Providers
                     </AppText>
-                  </View>
-                ) : (
-                  orderedProviders.map(provider =>
-                    renderActionRow({
-                      keyProp: provider.value,
-                      label: provider.display_name,
-                      selected: currentAttachment?.provider === provider.value,
-                      leading: (
-                        <ProviderIcon
-                          uri={provider.icon}
-                          name={provider.display_name}
-                          size={32}
-                          background={colors.secondaryContainer}
-                          color={colors.onSecondaryContainer}
-                        />
-                      ),
-                      onPress: () => {
-                        setSelectedProvider(provider);
-                        setView('search');
-                      },
-                    }),
-                  )
-                )}
+                    {orderedProviders.map(provider =>
+                      renderActionRow({
+                        keyProp: provider.value,
+                        label: provider.display_name,
+                        selected: currentAttachment?.provider === provider.value,
+                        leading: (
+                          <ProviderIcon
+                            uri={provider.icon}
+                            name={provider.display_name}
+                            size={32}
+                            background={colors.secondaryContainer}
+                            color={colors.onSecondaryContainer}
+                          />
+                        ),
+                        onPress: () => {
+                          setSelectedProvider(provider);
+                          setView('search');
+                        },
+                      }),
+                    )}
+                  </>
+                ) : null}
               </ScrollView>
             </>
           ) : view === 'local-existing' ? (

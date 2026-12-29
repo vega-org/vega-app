@@ -30,7 +30,13 @@ jest.mock('axios', () => ({
 jest.mock('@dr.pogodin/react-native-fs', () => ({
   CachesDirectoryPath: '/cache',
   exists: jest.fn(async () => true),
-  stat: jest.fn(async (path: string) => ({size: path.endsWith('.part') || path.endsWith('finalized.mp4') ? 100 : 0})),
+  stat: jest.fn(async (path: string) => ({
+    size: path.endsWith('.key.part')
+      ? 16
+      : path.endsWith('.part') || path.endsWith('finalized.mp4')
+        ? 100
+        : 0,
+  })),
   readDir: jest.fn(async () => []),
   readFile: jest.fn(async () => {throw new Error('No checkpoint');}),
   stopDownload: jest.fn(),
@@ -62,17 +68,23 @@ describe('hlsDownloader2 playlist checks', () => {
     mockAxiosGet.mockReset();
   });
 
-  it('refuses encrypted playlists', async () => {
+  it('refuses SAMPLE-AES and non-identity DRM playlists', async () => {
     mockAxiosGet.mockResolvedValue({
-      data: playlist('#EXT-X-KEY:METHOD=AES-128,URI="key.bin"'),
+      data: playlist('#EXT-X-KEY:METHOD=SAMPLE-AES,URI="key.bin"'),
+    });
+
+    await expect(download()).rejects.toThrow('Encrypted HLS (SAMPLE-AES)');
+
+    mockAxiosGet.mockResolvedValue({
+      data: playlist('#EXT-X-KEY:METHOD=AES-128,URI="skd://key",KEYFORMAT="com.apple.streamingkeydelivery"'),
     });
 
     await expect(download()).rejects.toThrow('Encrypted HLS (AES-128)');
   });
 
-  it('refuses byte range playlists', async () => {
+  it('rejects a byte range with no offset or prior range', async () => {
     mockAxiosGet.mockResolvedValue({
-      data: playlist('#EXT-X-BYTERANGE:1000@0'),
+      data: playlist('#EXT-X-BYTERANGE:1000'),
     });
 
     await expect(download()).rejects.toThrow('byte range');
@@ -172,6 +184,148 @@ describe('hlsDownloader2 MP4 finalization', () => {
     mockMoveFile.mockReset();
     mockMoveFile.mockResolvedValue(undefined);
     mockUnlink.mockClear();
+  });
+
+  const downloadOption = (option: NonNullable<Parameters<typeof hlsDownloader2>[0]['option']>) =>
+    hlsDownloader2({
+      option, videoUrl: 'https://example.com/master.m3u8', downloadId: 'selected',
+      path: '/cache/selected.mp4', title: 'Selected',
+    });
+
+  it('uses the chosen variant and audio without requesting other tracks', async () => {
+    mockAxiosGet.mockResolvedValueOnce({data: [
+      '#EXTM3U',
+      '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",DEFAULT=YES,URI="en.m3u8"',
+      '#EXT-X-STREAM-INF:BANDWIDTH=500,AUDIO="a"', 'high.m3u8',
+      '#EXT-X-STREAM-INF:BANDWIDTH=100,AUDIO="a"', 'low.m3u8',
+    ].join('\n')}).mockResolvedValue({data: playlist()});
+    await downloadOption({id: 'low-fr', variantLink: 'https://example.com/low.m3u8',
+      audioLink: 'https://example.com/fr.m3u8'});
+    expect(mockAxiosGet.mock.calls.map(call => call[0])).toEqual([
+      'https://example.com/master.m3u8', 'https://example.com/low.m3u8',
+      'https://example.com/fr.m3u8',
+    ]);
+    expect(mockFinalizeHls.mock.calls[0][1]).toMatch(/audio.m3u8$/);
+  });
+
+  it('fails instead of saving silent video when the selected audio fails to mux', async () => {
+    mockAxiosGet.mockResolvedValue({data: playlist()});
+    mockFinalizeHls.mockRejectedValueOnce(new Error('mux failed'));
+    await expect(downloadOption({id: 'fr', audioLink: 'https://example.com/fr.m3u8'}))
+      .rejects.toThrow('mux failed');
+    expect(mockFinalizeHls).toHaveBeenCalledTimes(1);
+  });
+
+  it('packages provider-resolved DASH tracks without a manifest fetch', async () => {
+    const track = (id: string) => ({
+      initUrl: 'https://cdn/' + id + '.mp4',
+      segments: [{url: 'https://cdn/' + id + '.m4s', duration: 10}],
+    });
+    await downloadOption({id: 'dash', tracks: {video: track('v'), audio: track('a')}});
+    expect(mockAxiosGet).not.toHaveBeenCalled();
+    expect(mockDownloadFile.mock.calls.map(call => call[0].fromUrl)).toEqual([
+      'https://cdn/v.mp4', 'https://cdn/v.m4s', 'https://cdn/a.mp4', 'https://cdn/a.m4s',
+    ]);
+    expect(mockFinalizeHls.mock.calls[0][1]).toMatch(/audio.m3u8$/);
+  });
+
+  it('packages byte-range DASH tracks using Range headers', async () => {
+    mockDownloadFile.mockImplementation(() => ({
+      jobId: 1,
+      promise: Promise.resolve({statusCode: 206}),
+    }));
+    await downloadOption({
+      id: 'dash-range',
+      tracks: {
+        video: {
+          initUrl: 'https://cdn/video.mp4',
+          initRange: {start: 0, end: 99},
+          segments: [{url: 'https://cdn/video.mp4', duration: 10, range: {start: 100, end: 199}}],
+        },
+        audio: {
+          initUrl: 'https://cdn/audio.m4a',
+          initRange: {start: 0, end: 99},
+          segments: [{url: 'https://cdn/audio.m4a', duration: 10, range: {start: 100, end: 199}}],
+        },
+      },
+    });
+    expect(mockAxiosGet).not.toHaveBeenCalled();
+    expect(mockDownloadFile.mock.calls.map(call => (call[0] as any).headers.Range)).toEqual([
+      'bytes=0-99',
+      'bytes=100-199',
+      'bytes=0-99',
+      'bytes=100-199',
+    ]);
+    expect(mockFinalizeHls.mock.calls[0][1]).toMatch(/audio.m3u8$/);
+  });
+
+  it('downloads AES-128 keys, preserves IV and sequence, and deletes key files after finalizing', async () => {
+    mockAxiosGet.mockResolvedValue({
+      data: [
+        '#EXTM3U',
+        '#EXT-X-MEDIA-SEQUENCE:5',
+        '#EXT-X-KEY:METHOD=AES-128,URI="keys/a.key"',
+        '#EXTINF:6,',
+        'seg0.ts',
+        '#EXT-X-KEY:METHOD=AES-128,URI="keys/b.key",IV=0x0000000000000000000000000000000a',
+        '#EXTINF:6,',
+        'seg1.ts',
+        '#EXT-X-KEY:METHOD=NONE',
+        '#EXTINF:6,',
+        'seg2.ts',
+        '#EXT-X-ENDLIST',
+      ].join('\n'),
+    });
+    await download();
+    const fetched = mockDownloadFile.mock.calls.map(call => call[0].fromUrl);
+    expect(fetched).toEqual(
+      expect.arrayContaining([
+        'https://example.com/keys/a.key',
+        'https://example.com/keys/b.key',
+      ]),
+    );
+    const localPlaylist = mockWriteFile.mock.calls.find(call => String(call[0]).endsWith('/video.m3u8'))![1] as string;
+    expect(localPlaylist).toContain('#EXT-X-MEDIA-SEQUENCE:5');
+    expect(localPlaylist).toContain('#EXT-X-KEY:METHOD=AES-128,URI="video_key_0.key"\n#EXTINF:6,\nvideo_0.ts');
+    expect(localPlaylist).toContain('#EXT-X-KEY:METHOD=AES-128,URI="video_key_1.key",IV=0x0000000000000000000000000000000a\n#EXTINF:6,\nvideo_1.ts');
+    expect(localPlaylist).toContain('#EXT-X-KEY:METHOD=NONE\n#EXTINF:6,\nvideo_2.ts');
+    const deleted = mockUnlink.mock.calls.map(call => call[0]);
+    expect(deleted).toEqual(
+      expect.arrayContaining([
+        '/cache/hls_segments/video_key_0.key',
+        '/cache/hls_segments/video_key_1.key',
+      ]),
+    );
+  });
+
+  it('writes inline data: AES-128 keys locally without fetching them over HTTP', async () => {
+    const keyBase64 = 'AAAAAAAAAAAAAAAAAAAAAA==';
+    mockAxiosGet.mockResolvedValue({
+      data: playlist(`#EXT-X-KEY:METHOD=AES-128,URI="data:application/octet-stream;base64,${keyBase64}"`),
+    });
+    await download();
+    expect(mockWriteFile).toHaveBeenCalledWith(
+      '/cache/hls_segments/video_key_0.key',
+      keyBase64,
+      'base64',
+    );
+    expect(mockDownloadFile.mock.calls.map(call => call[0].fromUrl)).toEqual([
+      'https://example.com/segment0.ts',
+    ]);
+  });
+
+  it('fetches explicit and implicit media ranges and a separate initialization range', async () => {
+    mockDownloadFile.mockImplementation(() => ({
+      jobId: 1, promise: Promise.resolve({statusCode: 206}),
+    }));
+    mockAxiosGet.mockResolvedValue({data: [
+      '#EXTM3U', '#EXT-X-MAP:URI="data.mp4",BYTERANGE="100@0"',
+      '#EXTINF:5,', '#EXT-X-BYTERANGE:100@100', 'data.mp4',
+      '#EXTINF:5,', '#EXT-X-BYTERANGE:100', 'data.mp4', '#EXT-X-ENDLIST',
+    ].join('\n')});
+    await download();
+    expect(mockDownloadFile.mock.calls.map(call => (call[0] as any).headers.Range))
+      .toEqual(['bytes=0-99', 'bytes=100-199', 'bytes=200-299']);
   });
 
   it('remuxes muxed TS even without a separate audio track before publishing the MP4', async () => {

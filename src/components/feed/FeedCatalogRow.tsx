@@ -1,5 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import React, {memo, useCallback, useRef, useState} from 'react';
+import React, {memo, useCallback, useMemo, useRef, useState} from 'react';
+import {Gesture, GestureDetector, type PanGesture} from 'react-native-gesture-handler';
 import {FlatList, View, findNodeHandle} from 'react-native';
 import type {FeedCatalog, FeedItem} from '../../lib/feed/feedTypes';
 import {useFeedCatalogPreview} from '../../lib/feed/useFeedCatalog';
@@ -14,6 +15,7 @@ import AppText from '../ui/Text';
 import {FeedServiceBadge} from './FeedServiceBadge';
 
 interface FeedCatalogRowProps {
+  pageGesture?: PanGesture;
   catalog: FeedCatalog;
   enabled: boolean;
   trackingRev: number;
@@ -91,6 +93,7 @@ const FeedCatalogPosterItem = memo(
 const FeedCatalogRow = memo(
   ({
     catalog,
+    pageGesture,
     enabled,
     trackingRev,
     nextFocusUp,
@@ -105,6 +108,10 @@ const FeedCatalogRow = memo(
     const colors = useM3Colors();
     const focusBorderColor = useTVFocusBorderColor();
     const horizontalInset = isTV ? 48 : 20;
+    const rowGesture = useMemo(
+      () => pageGesture ? Gesture.Native().blocksExternalGesture(pageGesture) : undefined,
+      [pageGesture],
+    );
     const headerRef = useRef<View | null>(null);
     const [headerHandle, setHeaderHandle] = useState<number | null>(null);
     const setHeaderNodeRef = useCallback((node: View | null) => {
@@ -342,23 +349,32 @@ const FeedCatalogRow = memo(
             ) : null}
           </View>
         ) : (
-          <FlatList
-            horizontal
-            scrollAnimationEnabled={tvScrollAnimationEnabled}
-            data={items}
-            renderItem={renderPoster}
-            keyExtractor={item => item.key}
-            ItemSeparatorComponent={RowSeparator}
-            contentContainerStyle={{paddingHorizontal: horizontalInset}}
-            showsHorizontalScrollIndicator={false}
-            initialNumToRender={5}
-            maxToRenderPerBatch={6}
-            windowSize={5}
-          />
+          <CatalogScroll gesture={rowGesture}>
+            <FlatList
+              horizontal
+              scrollAnimationEnabled={tvScrollAnimationEnabled}
+              data={items}
+              renderItem={renderPoster}
+              keyExtractor={item => item.key}
+              ItemSeparatorComponent={RowSeparator}
+              contentContainerStyle={{paddingHorizontal: horizontalInset}}
+              showsHorizontalScrollIndicator={false}
+              initialNumToRender={5}
+              maxToRenderPerBatch={6}
+              windowSize={5}
+            />
+          </CatalogScroll>
         )}
       </TVFocusGuide>
     );
   },
 );
+
+function CatalogScroll({gesture, children}: {
+  gesture?: ReturnType<typeof Gesture.Native>;
+  children: React.ReactElement;
+}) {
+  return gesture ? <GestureDetector gesture={gesture}>{children}</GestureDetector> : children;
+}
 
 export default FeedCatalogRow;

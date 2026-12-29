@@ -860,28 +860,30 @@ const Library = () => {
                   triggerHaptic(HapticFeedbackTypes.effectClick);
                   setSourcePickerVisible(true);
                 }}
-                borderRadius={16}
-                focusScale={1.04}
+                borderRadius={19}
+                focusScale={1.06}
                 focusBorderColor={focusBorderColor}
                 style={{
                   alignItems: 'center',
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderRadius: 19,
                   flexDirection: 'row',
-                  flexShrink: 1,
-                  gap: 8,
-                  paddingHorizontal: 4,
-                  paddingVertical: 2,
+                  gap: 4,
+                  height: isTV ? 42 : 38,
+                  paddingHorizontal: 10,
                 }}>
-                {activeService ? <TrackerLogo id={activeService} size={24} /> : null}
-                <AppText
-                  role="headlineLargeEmphasized"
-                  numberOfLines={1}
-                  style={{flexShrink: 1}}
-                  className="text-m3-on-background">
-                  {sourceTitle}
-                </AppText>
+                {activeService ? (
+                  <TrackerLogo id={activeService} size={22} />
+                ) : (
+                  <MaterialCommunityIcons
+                    name="bookmark-multiple-outline"
+                    size={22}
+                    color={colors.primary}
+                  />
+                )}
                 <MaterialCommunityIcons
                   name="chevron-down"
-                  size={26}
+                  size={20}
                   color={colors.onSurfaceVariant}
                 />
               </TVFocusable>

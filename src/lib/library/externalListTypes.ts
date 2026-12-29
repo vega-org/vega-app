@@ -1,5 +1,5 @@
 export type ExternalListService = 'trakt' | 'myanimelist' | 'anilist';
-export type ExternalItemSource = ExternalListService | 'tmdb' | 'provider';
+export type ExternalItemSource = ExternalListService | 'tmdb' | 'tvmaze' | 'provider';
 
 export interface ExternalListItem {
   key: string;
@@ -25,6 +25,7 @@ export interface ExternalListItem {
   description?: string;
   genres?: string[];
   providerValue?: string;
+  catalogProviderValue?: string;
   providerName?: string;
   directProvider?: boolean;
   providerLink?: string;
@@ -112,6 +113,8 @@ export function externalServiceLabel(service: ExternalItemSource): string {
   switch (service) {
     case 'tmdb':
       return 'TMDB';
+    case 'tvmaze':
+      return 'TVmaze';
     case 'trakt':
       return 'Trakt';
     case 'myanimelist':
@@ -168,7 +171,6 @@ export function resolveExternalAttachment(
   return undefined;
 }
 
-// Older attachments only stored the IDs in their canonical alias keys.
 export function importedForProvider(
   attachments: Record<string, ExternalItemAttachment>,
   provider: string,
@@ -177,6 +179,31 @@ export function importedForProvider(
   if (provider === 'local') return;
   const matches = Object.entries(attachments).filter(([, record]) =>
     record?.provider === provider && record.link === link);
+  return resolveProviderImport(matches);
+}
+
+// Build once when resolving a whole library of followed shows.
+export function indexProviderImports(
+  attachments: Record<string, ExternalItemAttachment>,
+) {
+  const groups = new Map<string, [string, ExternalItemAttachment][]>();
+  const keyFor = (provider: string, link: string) => JSON.stringify([provider, link]);
+  for (const pair of Object.entries(attachments)) {
+    const record = pair[1];
+    if (!record || record.provider === 'local') continue;
+    const key = keyFor(record.provider, record.link);
+    const group = groups.get(key);
+    if (group) group.push(pair);
+    else groups.set(key, [pair]);
+  }
+  return (provider: string, link: string) =>
+    resolveProviderImport(groups.get(keyFor(provider, link)) ?? []);
+}
+
+// Older attachments only stored the IDs in their canonical alias keys.
+function resolveProviderImport(
+  matches: [string, ExternalItemAttachment][],
+): ExternalListRouteContext | undefined {
   if (!matches.length) return;
   const latest = matches.reduce((a, b) => a[1].attachedAt >= b[1].attachedAt ? a : b)[1];
   if (latest.imported) return latest.imported;

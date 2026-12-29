@@ -13,6 +13,8 @@ export const PLAYER_CONTROL_IDS = [
   'next',
   'settings',
   'decoder',
+  'dialogue',
+  'reduceLoud',
 ] as const;
 export type PlayerControlId = (typeof PLAYER_CONTROL_IDS)[number];
 const PLAYER_CONTROL_BARS = ['top', 'bottom', 'bottomRight', 'more'] as const;
@@ -22,21 +24,19 @@ export const DEFAULT_HIDDEN_PLAYER_CONTROLS: readonly PlayerControlId[] = ['rota
 export const MAX_TOP_CONTROLS = 5;
 
 export const defaultPlayerControlLayout = (): PlayerControlLayout => ({
-  top: ['sleep', 'lock', 'cast', 'decoder'],
+  top: ['lock', 'cast', 'settings'],
   bottom: [
     'audio',
     'subtitle',
     'speed',
-    'pip',
     'server',
     'resize',
     'episodes',
     'next',
     'rotate',
-    'settings',
   ],
   bottomRight: [],
-  more: [],
+  more: ['sleep', 'decoder', 'pip', 'dialogue', 'reduceLoud'],
 });
 
 export const getTopControlLimit = (width: number) =>

@@ -53,6 +53,33 @@ it('queues video with headers and the first subtitle as a separate download', as
   );
 });
 
+it('uses the first valid downloadOption when provided', async () => {
+  const option = {
+    id: '1080-hi',
+    quality: '1080p',
+    audio: 'Hindi',
+    tracks: {
+      video: {initUrl: 'https://cdn/v.mp4', segments: [{url: 'https://cdn/v1.m4s', duration: 6}]},
+      audio: {initUrl: 'https://cdn/a.mp4', segments: [{url: 'https://cdn/a1.m4s', duration: 6}]},
+    },
+  };
+  await queueQuickDownload(request, {
+    server: 'DASH',
+    type: 'dash',
+    link: 'https://cdn/manifest.mpd',
+    downloadOptions: [option],
+  });
+  expect(downloadManager).toHaveBeenCalledWith(
+    expect.objectContaining({
+      downloadId: 'episode1',
+      url: 'https://cdn/manifest.mpd',
+      fileType: 'm3u8',
+      quality: '1080p',
+      downloadOption: option,
+    }),
+  );
+});
+
 it('does not enqueue after cancellation', async () => {
   const controller = new AbortController();
   controller.abort();

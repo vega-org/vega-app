@@ -40,6 +40,7 @@ export type {AddCatalogDbService} from './addCatalogHelpers';
 
 interface AddCatalogModalProps {
   visible: boolean;
+  canAddContinueWatching?: boolean;
   onSelectDraft: (draft: FeedCatalogDraft) => void;
   onSelectPublicImport: (service: AddCatalogDbService) => void;
   onOpenSocialTracking: () => void;
@@ -183,6 +184,7 @@ const ServiceTabButton = ({
 
 const AddCatalogModal = ({
   visible,
+  canAddContinueWatching,
   onSelectDraft,
   onSelectPublicImport,
   onOpenSocialTracking,
@@ -422,6 +424,19 @@ const AddCatalogModal = ({
             accessible={false}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{gap: 14, paddingBottom: 8}}>
+            {view === 'browse' && canAddContinueWatching
+              ? renderRow(
+                  'continue-watching',
+                  'Continue Watching',
+                  'Pick up where you left off',
+                  () => selectAndCloseDraft({
+                    name: 'Continue Watching',
+                    service: 'library',
+                    source: {kind: 'library-continue-watching'},
+                  }),
+                  'play-circle-outline',
+                )
+              : null}
             {view === 'library' ? (
               <AddCatalogLibraryView onSelectDraft={selectAndCloseDraft} />
             ) : service === 'provider' ? (

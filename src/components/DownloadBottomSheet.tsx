@@ -1,9 +1,11 @@
+import {downloadOptions, selectDownload, type DownloadStream} from '../lib/downloadOptions';
 import DownloadPreview from './DownloadPreview';
 import {usesExternalApp} from '../lib/externalApps';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {Platform, Text, TouchableOpacity, View, Modal, ScrollView, StyleSheet, UIManager, findNodeHandle, type StyleProp, type ViewStyle} from 'react-native';
 import {Toast} from '../platform/feedback';
-import {isTorrentStream} from '../lib/torrentStream';
+import {formatP2pText, isTorrentStream} from '../lib/torrentStream';
+import {splitStreamTags} from '../lib/streamTags';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Stream } from '../lib/providers/types';
 import BottomSheet, {
@@ -77,14 +79,20 @@ const SheetButton = ({
   );
 };
 
-const SheetRow = ({children, style, onPress}: {
+const SheetRow = ({children, style, onPress, accessibilityLabel}: {
   children: React.ReactNode;
   style: StyleProp<ViewStyle>;
   onPress: () => void;
+  accessibilityLabel?: string;
 }) => isTV ? (
   <View style={style}>{children}</View>
 ) : (
-  <NativeTouchableOpacity activeOpacity={0.7} style={style} onPress={onPress}>
+  <NativeTouchableOpacity
+    accessibilityRole="button"
+    accessibilityLabel={accessibilityLabel}
+    activeOpacity={0.7}
+    style={style}
+    onPress={onPress}>
     {children}
   </NativeTouchableOpacity>
 );
@@ -128,7 +136,7 @@ type SubtitleSection = {
 
 const formatQualityLabel = (quality?: string): string => {
   if (!quality) return '';
-  const trimmed = quality.trim();
+  const trimmed = formatP2pText(quality.trim());
   const lower = trimmed.toLowerCase();
   if (lower === 'auto' || lower === '4k' || lower === 'uhd' || lower === 'hd') {
     return trimmed;
@@ -195,9 +203,17 @@ const DownloadBottomSheet = ({
     else bottomSheetRef.current?.close?.();
   };
   const colors = useM3Colors();
-  const [preview, setPreview] = React.useState<Stream | null>(null);
+  const [preview, setPreview] = React.useState<DownloadStream | null>(null);
+  const [choosing, setChoosing] = React.useState<Stream | null>(null);
+  const [quality, setQuality] = React.useState<string>();
   useEffect(() => {
-    setPreview(showModal ? initialPreview ?? null : null);
+    const initial = showModal ? initialPreview : null;
+    const options = initial ? downloadOptions(initial) : [];
+    setChoosing(options.length > 1 && initial ? initial : null);
+    setQuality(undefined);
+    setPreview(initial && options.length < 2
+      ? options.length ? selectDownload(initial, options[0]) : initial
+      : null);
   }, [initialPreview, showModal]);
   const [activeTab, setActiveTab] = React.useState<1 | 2>(1);
   const [searchQuery, setSearchQuery] = React.useState(subtitleSearchQuery ?? '');
@@ -208,7 +224,7 @@ const DownloadBottomSheet = ({
     usesExternalApp('downloader');
   const rawStreams = useMemo(() => (Array.isArray(data) ? data : []), [data]);
   const isIOS = Platform?.OS === 'ios';
-  const chooseInternal = (item: Stream) => {
+  const confirmInternal = (item: DownloadStream) => {
     if (isIOS && !isTV) {
       setPreview(item);
       bottomSheetRef.current?.snapToIndex?.(1);
@@ -216,6 +232,16 @@ const DownloadBottomSheet = ({
     }
     onPressVideo(item);
     closeSheet();
+  };
+  const chooseInternal = (item: Stream) => {
+    const options = downloadOptions(item);
+    if (options.length > 1) {
+      setChoosing(item);
+      setQuality(undefined);
+      bottomSheetRef.current?.snapToIndex?.(1);
+      return;
+    }
+    confirmInternal(options.length ? selectDownload(item, options[0]) : item);
   };
   const streams = useMemo(
     () => (isIOS ? rawStreams.filter(item => !isTorrentStream(item)) : rawStreams),
@@ -271,6 +297,52 @@ const DownloadBottomSheet = ({
   }, [showModal]);
 
   const renderVideoTab = () => {
+    if (choosing) {
+      const options = downloadOptions(choosing);
+      const qualityOf = (option: typeof options[number]) =>
+        formatQualityLabel(option.quality) || 'Auto';
+      const qualities = [...new Set(options.map(qualityOf))];
+      const showQualities = quality === undefined && qualities.length > 1;
+      const available = options.filter(option => qualityOf(option) === (quality ?? qualities[0]));
+      const labels = showQualities ? qualities : available.map(option => option.audio || option.id);
+      const choose = (index: number) => {
+        const matching = showQualities
+          ? options.filter(option => qualityOf(option) === qualities[index])
+          : [available[index]];
+        if (matching.length > 1) setQuality(qualities[index]);
+        else confirmInternal(selectDownload(choosing, matching[0]));
+      };
+      return (
+        <View style={{gap: 8}}>
+          <SheetButton
+            accessibilityLabel="Back to download choices"
+            onPress={() => quality === undefined ? setChoosing(null) : setQuality(undefined)}
+            style={{flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 8}}>
+            <MaterialCommunityIcons name="arrow-left" size={22} color={colors.onSurface} />
+            <Text style={{fontSize: 18, fontWeight: '700', color: colors.onSurface}}>
+              {showQualities ? 'Choose quality' : 'Choose audio'}
+            </Text>
+          </SheetButton>
+          <Text style={{color: colors.onSurfaceVariant}}>
+            {[choosing.server, quality ?? (qualities.length === 1 && options[0].quality ? formatQualityLabel(options[0].quality) : undefined)].filter(Boolean).join(' · ')}
+          </Text>
+          {labels.map((label, index) => (
+            <SheetButton
+              key={showQualities ? label : available[index].id}
+              accessibilityLabel={label}
+              hasTVPreferredFocus={index === 0}
+              onPress={() => choose(index)}
+              style={{backgroundColor: colors.surfaceContainerHighest, borderRadius: 16,
+                padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12}}>
+              <MaterialCommunityIcons name={showQualities ? 'video-outline' : 'volume-high'} size={22} color={colors.primary} />
+              <Text style={{flex: 1, fontSize: 16, color: colors.onSurface}}>{label}</Text>
+              <MaterialCommunityIcons name={showQualities && options.filter(o => qualityOf(o) === label).length > 1
+                ? 'chevron-right' : 'download-outline'} size={20} color={colors.onSurfaceVariant} />
+            </SheetButton>
+          ))}
+        </View>
+      );
+    }
     if (videoDownloaded) {
       return (
         <View
@@ -318,7 +390,7 @@ const DownloadBottomSheet = ({
                     fontSize: 12,
                     marginTop: 2,
                   }}>
-                  {downloadedServer}
+                  {formatP2pText(downloadedServer)}
                 </Text>
               )}
             </View>
@@ -373,7 +445,7 @@ const DownloadBottomSheet = ({
               marginTop: 10,
               textAlign: 'center',
             }}>
-            {error}
+            {formatP2pText(error)}
           </Text>
         </View>
       );
@@ -395,16 +467,19 @@ const DownloadBottomSheet = ({
               textAlign: 'center',
             }}>
             {hasOnlyUnsupportedTorrentStreams
-              ? 'Torrent downloads are not supported on iOS'
+              ? 'P2P downloads are not supported on iOS'
               : 'No download servers available'}
           </Text>
         </View>
       );
     }
 
-    return streams.map((item, index) => (
+    return streams.map((item, index) => {
+      const rowLabel = `Download ${formatP2pText(item.server || 'Unknown Server')}${item.quality ? `, ${formatQualityLabel(item.quality)}` : ''}`;
+      return (
       <SheetRow
         key={index}
+        accessibilityLabel={rowLabel}
         style={{
           alignItems: 'center',
           backgroundColor: colors.surfaceContainerHighest,
@@ -427,7 +502,7 @@ const DownloadBottomSheet = ({
           closeSheet();
         }}>
         <SheetRowMain
-          label={`Download ${item.server || 'Unknown Server'}${item.quality ? `, ${formatQualityLabel(item.quality)}` : ''}`}
+          label={rowLabel}
           preferred={!hasSubtitles && index === 0}
           focusRef={index === 0 ? tvFirstRowRef : undefined}
           onPress={() => {
@@ -451,21 +526,10 @@ const DownloadBottomSheet = ({
               fontSize: 15,
               fontWeight: '600',
             }}>
-            {item.server || 'Unknown Server'}
+            {formatP2pText(item.server || 'Unknown Server')}
           </Text>
           {(() => {
-            const rawTags: string[] = Array.isArray(item.tags)
-              ? item.tags
-              : typeof item.tag === 'string'
-              ? [item.tag]
-              : [];
-            const tags = rawTags
-              .map(t => (typeof t === 'string' ? t.trim() : ''))
-              .filter(
-                t =>
-                  Boolean(t) &&
-                  t.toLowerCase() !== item.quality?.trim().toLowerCase(),
-              );
+            const {tags = []} = splitStreamTags(item);
 
             const hasQuality = Boolean(item.quality);
             const hasTags = tags.length > 0;
@@ -535,7 +599,7 @@ const DownloadBottomSheet = ({
           }}>
           {/* Copy Button */}
           <SheetButton
-            accessibilityLabel={`Copy link for ${item.server || 'Unknown Server'}`}
+            accessibilityLabel={`Copy link for ${formatP2pText(item.server || 'Unknown Server')}`}
             activeOpacity={0.7}
             onPress={() => handleCopy(item.link)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -555,7 +619,7 @@ const DownloadBottomSheet = ({
 
           {/* External / Internal Button */}
           <SheetButton
-            accessibilityLabel={`${isAlwaysExternal ? 'Download in Vega' : 'Open externally'}: ${item.server || 'Unknown Server'}`}
+            accessibilityLabel={`${isAlwaysExternal ? 'Download in Vega' : 'Open externally'}: ${formatP2pText(item.server || 'Unknown Server')}`}
             activeOpacity={0.7}
             onPress={() => {
               if (isAlwaysExternal) {
@@ -581,7 +645,8 @@ const DownloadBottomSheet = ({
           </SheetButton>
         </View>
       </SheetRow>
-    ));
+      );
+    });
   };
 
   const renderSubtitlePlaceholder = () => {

@@ -346,6 +346,10 @@ export async function fetchFeedCatalogPage(
       return resolveTabFeedPage(data, source.tabId, page);
     }
 
+    case 'library-continue-watching':
+      // The Feed renders this row directly from the live Continue Watching store.
+      return {items: [], page: 1, hasNextPage: false};
+
     case 'library-local':
       return {
         items: getLibraryLocalFeedItems(source.collectionId),

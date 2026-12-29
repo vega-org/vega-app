@@ -37,6 +37,8 @@ const EDITOR_LABELS: Record<PlayerControlId, string> = {
   next: 'Next',
   settings: 'Settings',
   decoder: 'Decoder',
+  dialogue: 'Dialogue',
+  reduceLoud: 'Stable',
 };
 
 type TokenProps = {

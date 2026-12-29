@@ -1,4 +1,5 @@
 import type {Stream} from './providers/types';
+import {formatP2pText} from './torrentStream';
 
 /**
  * Splits a stream's labels for display: the quality is shown once, and any
@@ -12,9 +13,9 @@ export const splitStreamTags = (
     : typeof stream.tag === 'string'
       ? [stream.tag]
       : [];
-  const quality = stream.quality?.trim() || undefined;
+  const quality = formatP2pText(stream.quality?.trim() || '') || undefined;
   const tags = raw
-    .map(t => (typeof t === 'string' ? t.trim() : ''))
+    .map(t => (typeof t === 'string' ? formatP2pText(t.trim()) : ''))
     .filter(t => Boolean(t) && t.toLowerCase() !== quality?.toLowerCase());
   return {quality, tags: tags.length > 0 ? tags : undefined};
 };

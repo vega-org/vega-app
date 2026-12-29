@@ -115,6 +115,7 @@ export type FeedCatalogSource =
   | {kind: 'mal-preset'; preset: MalPresetKind}
   | {kind: 'mal-personal'; tabId: string}
   | {kind: 'mal-public-list'; username: string; tabId?: string}
+  | {kind: 'library-continue-watching'}
   | {kind: 'library-local'; collectionId: string}
   | {kind: 'library-imported'; importedListId: string; tabId?: string}
   | {

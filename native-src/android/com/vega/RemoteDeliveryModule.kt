@@ -52,6 +52,7 @@ class RemoteDeliveryModule(
     }
 
     override fun invalidate() {
+        chapterProbe.close()
         super.invalidate()
         if (instance == this) {
             instance = null
@@ -88,6 +89,8 @@ class RemoteDeliveryModule(
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
     }
+
+    private val chapterProbe = ChapterProbe(reactContext) { httpClient }
 
     data class MediaSession(
         val sessionId: String,
@@ -1446,6 +1449,16 @@ class RemoteDeliveryModule(
                 }
             }
         }.start()
+    }
+
+    @ReactMethod
+    fun probeChapters(requestId: String, url: String, headers: ReadableMap?, promise: Promise) {
+        chapterProbe.read(requestId, url, headers?.toHashMap().orEmpty(), promise)
+    }
+
+    @ReactMethod
+    fun cancelChapterProbe(requestId: String) {
+        chapterProbe.cancel(requestId)
     }
 
     private fun inspectWithFfprobe(url: String, headersMap: ReadableMap?): WritableMap? {

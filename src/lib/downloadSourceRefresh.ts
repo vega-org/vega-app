@@ -1,3 +1,4 @@
+import {downloadOptions, selectDownload, type DownloadStream} from './downloadOptions';
 import {isSubtitleDownloadItem} from './downloadId';
 import type {Stream} from './providers/types';
 import type {DownloadItem} from './zustand/downloadsStore';
@@ -34,11 +35,21 @@ const streamSourceType = (stream: Stream): DownloadItem['sourceType'] => {
 export const pickRefreshedStream = (
   streams: Stream[],
   record: DownloadItem,
-): Stream | undefined => {
+): DownloadStream | undefined => {
   if (!record.server) {
     return undefined;
   }
-  const matches = streams.filter(
+  const selected = record.downloadOption;
+  const candidatesById = selected
+    ? streams.flatMap(stream => {
+        if (!stream || stream.server !== record.server) return [];
+        const option = downloadOptions(stream).find(item =>
+          item.id === selected.id && item.audio === selected.audio && item.quality === selected.quality,
+        );
+        return option ? [selectDownload(stream, option)] : [];
+      })
+    : streams;
+  const matches = candidatesById.filter(
     stream =>
       stream?.link &&
       !stream.drm &&
@@ -47,6 +58,7 @@ export const pickRefreshedStream = (
       (record.sourceType === 'hls' ||
         Boolean(record.videoType && stream.type?.trim().toLowerCase() === record.videoType.trim().toLowerCase())),
   );
+  if (selected) return matches.length === 1 ? matches[0] : undefined;
   // The unchanged URL identifies the file even when only cookies changed.
   const exact = matches.find(stream => stream.link === record.url);
   if (exact) return exact;
@@ -111,10 +123,15 @@ export const refreshDownloadSource = async (
   record: DownloadItem,
   signal?: AbortSignal,
   onStreams?: (streams: Stream[] | undefined) => void,
-): Promise<Pick<DownloadItem, 'url' | 'headers'> | undefined> => {
+): Promise<Pick<DownloadItem, 'url' | 'headers' | 'downloadOption'> | undefined> => {
   const streams = await fetchDownloadSourceStreams(record, signal);
   onStreams?.(streams);
   if (!streams || signal?.aborted) return undefined;
   const stream = pickRefreshedStream(streams, record);
-  return stream ? {url: stream.link, headers: stream.headers} : undefined;
+  if (!stream) return undefined;
+  return {
+    url: stream.link,
+    headers: stream.headers,
+    ...(record.downloadOption && {downloadOption: stream.downloadOption}),
+  };
 };

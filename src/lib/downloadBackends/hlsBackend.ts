@@ -11,6 +11,7 @@ export const hlsDownloadBackend: DownloadBackend = {
     await hlsDownloader2({
       downloadId: record.id,
       videoUrl: record.url,
+      option: record.downloadOption,
       path: destination.stagingPath,
       title: record.title,
       tempDirectory: `${destination.stagingDirectory}/segments`,

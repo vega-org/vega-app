@@ -9,6 +9,9 @@ module.exports = {
     'node_modules/(?!((jest-)?react-native|@react-native(-community|-tvos)?)/)',
   ],
   moduleNameMapper: {
+    '^expo-blur$': '<rootDir>/__mocks__/expo-blur.js',
+    '^react-native-linear-gradient$':
+      '<rootDir>/__mocks__/react-native-linear-gradient.js',
     '^expo-updates$': '<rootDir>/__mocks__/expo-updates.js',
     '^expo-modules-core$': '<rootDir>/__mocks__/expo-modules-core.js',
     '^expo-constants$': '<rootDir>/__mocks__/expo-constants.js',

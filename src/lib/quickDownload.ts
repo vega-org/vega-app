@@ -1,3 +1,4 @@
+import {defaultDownload} from './downloadOptions';
 import {downloadManager} from './downloader';
 import {createSubtitleFileName} from './downloadId';
 import {Stream} from './providers/types';
@@ -7,10 +8,11 @@ type DownloadRequest = Parameters<typeof downloadManager>[0];
 // Batch selection deliberately uses provider order, regardless of quickDownload.
 export const queueQuickDownload = async (
   request: Omit<DownloadRequest, 'url' | 'fileType'>,
-  stream: Stream,
+  source: Stream,
   signal?: AbortSignal,
 ) => {
   if (signal?.aborted) return;
+  const stream = defaultDownload(source);
   if (stream.drm) throw new Error('DRM streams do not support offline downloads');
   await downloadManager({
     ...request,
@@ -18,6 +20,7 @@ export const queueQuickDownload = async (
     fileType: stream.type,
     server: stream.server,
     quality: stream.quality,
+    downloadOption: stream.downloadOption,
     headers: stream.headers,
     skip: stream.skip?.length
       ? stream.skip

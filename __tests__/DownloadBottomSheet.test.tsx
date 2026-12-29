@@ -97,6 +97,71 @@ jest.mock('../src/theme/M3PaletteContext', () => ({
 import DownloadBottomSheet from '../src/components/DownloadBottomSheet';
 
 describe('DownloadBottomSheet', () => {
+  it('asks only for available choices and skips single or absent options', () => {
+    const {Platform} = require('react-native');
+    const original = Object.getOwnPropertyDescriptor(Platform, 'OS')!;
+    const onPressVideo = jest.fn();
+    const options = [
+      {id: 'hi-en', quality: '1080p', audio: 'English', link: 'https://cdn/hi-en'},
+      {id: 'hi-es', quality: '1080p', audio: 'Spanish', link: 'https://cdn/hi-es'},
+      {id: 'lo', quality: '720p', audio: 'English', link: 'https://cdn/lo'},
+    ];
+    const source = {server: 'CDN', type: 'm3u8', link: 'https://cdn/master'};
+    let tree: renderer.ReactTestRenderer | undefined;
+    const render = (downloadOptions?: typeof options) => {
+      act(() => {
+        tree?.unmount();
+        tree = renderer.create(<DownloadBottomSheet data={[{...source, downloadOptions}]}
+          loading={false} showModal setModal={jest.fn()} onPressVideo={onPressVideo}
+          onPressSubs={jest.fn()} />);
+      });
+    };
+    const press = (accessibilityLabel: string) => act(() => {
+      tree!.root.findAllByProps({accessibilityLabel})[0].props.onPress();
+    });
+    try {
+      Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
+      render(options);
+      press('Download CDN');
+      press('1080p');
+      expect(onPressVideo).not.toHaveBeenCalled();
+      press('Spanish');
+      expect(onPressVideo).toHaveBeenLastCalledWith(expect.objectContaining({link: 'https://cdn/hi-es'}));
+      render(options);
+      press('Download CDN');
+      press('720p');
+      expect(onPressVideo).toHaveBeenLastCalledWith(expect.objectContaining({link: 'https://cdn/lo'}));
+      render([options[0]]);
+      press('Download CDN');
+      expect(onPressVideo).toHaveBeenLastCalledWith(expect.objectContaining({link: 'https://cdn/hi-en'}));
+      render([
+        {id: 'en', audio: 'English', audioLink: 'https://cdn/en.m3u8'},
+        {id: 'hi', audio: 'Hindi', audioLink: 'https://cdn/hi.m3u8'},
+      ] as any);
+      press('Download CDN');
+      press('Hindi');
+      expect(onPressVideo).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          link: source.link,
+          downloadOption: expect.objectContaining({id: 'hi', audioLink: 'https://cdn/hi.m3u8'}),
+        }),
+      );
+      render([
+        {id: 'q1080', quality: '1080', link: 'https://cdn/1080.m3u8'},
+        {id: 'q720', quality: '720', link: 'https://cdn/720.m3u8'},
+      ] as any);
+      press('Download CDN');
+      press('1080p');
+      expect(onPressVideo).toHaveBeenLastCalledWith(expect.objectContaining({link: 'https://cdn/1080.m3u8'}));
+      render();
+      press('Download CDN');
+      expect(onPressVideo).toHaveBeenLastCalledWith(expect.objectContaining({link: source.link}));
+    } finally {
+      act(() => tree?.unmount());
+      Object.defineProperty(Platform, 'OS', original);
+    }
+  });
+
   it('keeps fixed snap points when no servers are found', () => {
     act(() => {
       renderer.create(
@@ -259,7 +324,7 @@ describe('DownloadBottomSheet', () => {
         );
       });
       const texts = tree!.root.findAllByType(Text).map(node => node.props.children);
-      expect(texts).toContain('Torrent downloads are not supported on iOS');
+      expect(texts).toContain('P2P downloads are not supported on iOS');
       act(() => tree!.unmount());
 
       Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
@@ -280,7 +345,7 @@ describe('DownloadBottomSheet', () => {
         .findAllByType(Text)
         .map(node => node.props.children);
       expect(androidTexts).not.toContain(
-        'Torrent downloads are not supported on iOS',
+        'P2P downloads are not supported on iOS',
       );
       expect(androidTexts).toContain('Torrentio');
     } finally {

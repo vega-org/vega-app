@@ -188,6 +188,11 @@ import {
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
 import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStorage';
+import {
+  getWatchHistory,
+  isNsfwWatchHistoryEnabled,
+  isWatchHistoryEnabled,
+} from '../../lib/player/watchHistory';
 import GitHubStarButton from './components/GitHubStarButton';
 import DnsPreference from './components/DnsPreference';
 import {isDiscordPresenceSupported} from '../../lib/discord/discordPresence';
@@ -218,6 +223,20 @@ const Settings = ({navigation}: Props) => {
   const followedUpdateInterval = useFollowedShowsStore(
     state => state.updateInterval,
   );
+  const [historySummary, setHistorySummary] = React.useState('');
+  useFocusEffect(
+    useCallback(() => {
+      if (!isWatchHistoryEnabled()) {
+        setHistorySummary('Off');
+        return;
+      }
+      const nsfw = isNsfwWatchHistoryEnabled();
+      const count = getWatchHistory().filter(entry => !entry.adult || nsfw).length;
+      setHistorySummary(
+        count > 0 ? `On • ${count} ${count === 1 ? 'title' : 'titles'}` : 'On',
+      );
+    }, []),
+  );
   const followedShowsDescription =
     followedShowsCount > 0
       ? `${followedShowsCount} ${followedShowsCount === 1 ? 'show' : 'shows'} • ${getEpisodeUpdateIntervalLabel(followedUpdateInterval)}`
@@ -239,16 +258,22 @@ const Settings = ({navigation}: Props) => {
   };
   const isIOS = Platform.OS === 'ios';
   const isPlayStore = isIOS || isPlayStoreBuild();
+  const [playStoreP2pUnlocked, setPlayStoreP2pUnlocked] = React.useState(
+    () => isPlayStore && !isIOS && settingsStorage.hasPlayStoreP2pConsent(),
+  );
+  useFocusEffect(useCallback(() => {
+    setPlayStoreP2pUnlocked(isPlayStore && !isIOS && settingsStorage.hasPlayStoreP2pConsent());
+  }, [isIOS, isPlayStore]));
   const searching = searchQuery.trim().length > 0;
   const discordSupported = isDiscordPresenceSupported();
   const results = useMemo(
     () =>
       searching
-        ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS}).filter(
+        ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS, playStoreP2pUnlocked}).filter(
             entry => discordSupported || entry.route !== 'DiscordPresence' || !entry.androidOnly,
           )
         : [],
-    [discordSupported, isIOS, isPlayStore, searchQuery, searching],
+    [discordSupported, isIOS, isPlayStore, playStoreP2pUnlocked, searchQuery, searching],
   );
   const providerManagerRowRef = React.useRef<View>(null);
   const tabNavigation =
@@ -594,8 +619,14 @@ const Settings = ({navigation}: Props) => {
                     title="Social & Tracking"
                     description={discordSupported ? "Trakt, MyAnimeList, AniList and Discord Rich Presence" : "Trakt, MyAnimeList and AniList"}
                     icon="broadcast"
-                    divider={false}
                     onPress={() => navigation.navigate('DiscordPresence')}
+                  />
+                  <SettingsRow
+                    title="Watch history"
+                    description={historySummary || 'Off'}
+                    icon="history"
+                    divider={false}
+                    onPress={() => navigation.navigate('WatchHistory')}
                   />
                 </SettingsSection>
 

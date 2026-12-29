@@ -66,7 +66,7 @@ export const torrentDownloadBackend: DownloadBackend = {
       await waitForTorrent(record.id, addData.infoHash);
       const result = await torrentManager.completeTorrent(addData.infoHash);
       if (!result.outputPath || !(await RNFS.exists(result.outputPath))) {
-        throw new Error('Torrent output file is missing');
+        throw new Error('The P2P download file is missing');
       }
       if (result.outputPath !== destination.stagingPath) {
         if (await RNFS.exists(destination.stagingPath)) {
@@ -83,7 +83,7 @@ export const torrentDownloadBackend: DownloadBackend = {
   async pause(downloadId: string): Promise<void> {
     const active = activeTorrents.get(downloadId);
     if (!active?.infoHash) {
-      throw new Error('Torrent download is not currently active');
+      throw new Error('P2P download is not active');
     }
     await torrentManager.pauseTorrent(active.infoHash);
   },
@@ -91,7 +91,7 @@ export const torrentDownloadBackend: DownloadBackend = {
   async resume(downloadId: string): Promise<void> {
     const active = activeTorrents.get(downloadId);
     if (!active?.infoHash) {
-      throw new Error('Paused torrent cannot be resumed');
+      throw new Error('The paused P2P download could not be resumed');
     }
     await torrentManager.resumeTorrent(active.infoHash);
   },

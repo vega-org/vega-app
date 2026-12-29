@@ -4,6 +4,7 @@ import {ActivityIndicator, View} from 'react-native';
 import AppText from '../ui/Text';
 import Button from '../ui/Button';
 import {useRemoteStore} from '../../lib/remote/remoteStore';
+import {formatP2pText} from '../../lib/torrentStream';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 
 interface RemoteStatusLineProps {
@@ -51,7 +52,7 @@ export const RemoteStatusLine: React.FC<RemoteStatusLineProps> = ({
           role="bodyMedium"
           numberOfLines={2}
           style={{color: colors.error, flexShrink: 1}}>
-          {errorMessage || "The TV couldn't play this video"}
+          {formatP2pText(errorMessage || "The TV couldn't play this video")}
         </AppText>
       </View>
     );

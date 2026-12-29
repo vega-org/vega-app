@@ -11,6 +11,7 @@ import Animated, {
 import {Swipeable} from 'react-native-gesture-handler';
 import {TVFocusable} from '../../../components/tv';
 import {isTV} from '../../../lib/tv';
+import {formatP2pText} from '../../../lib/torrentStream';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import {
   formatDownloadBytes,
@@ -370,7 +371,7 @@ const CurrentDownloadRow = ({
 
       {failed && item.errorMessage && (
         <Text className="mt-3 text-sm" style={{color: colors.error}}>
-          {item.errorMessage}
+          {formatP2pText(item.errorMessage)}
         </Text>
       )}
 

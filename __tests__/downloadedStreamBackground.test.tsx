@@ -35,7 +35,7 @@ jest.mock('../src/lib/zustand/downloadsStore', () => ({
 }));
 jest.mock('react-native-video', () => ({TextTrackType: {}}));
 
-import {useStream} from '../src/lib/hooks/useStream';
+import {getStreamQueryKey, useStream} from '../src/lib/hooks/useStream';
 
 const episode = {link: 'https://provider.test/episode', title: 'Episode 1'};
 const params = {primaryTitle: 'Show', type: 'series', providerValue: 'test'};
@@ -141,7 +141,7 @@ it('keeps imported subtitles when provider streams refresh', async () => {
   const imported = {uri: 'file:///picked.srt', title: 'Picked subtitle'};
   act(() => streams.setExternalSubs(previous => [...previous, imported]));
   const refreshed = {...remote, subtitles: [{uri: 'https://cdn.test/new.vtt', title: 'Updated English'}]};
-  act(() => client.setQueryData(['stream', episode.link, params.type, 'test'], [refreshed]));
+  act(() => client.setQueryData(getStreamQueryKey(episode, params, 'test'), [refreshed]));
   await flush();
   expect(streams.externalSubs).toEqual([...refreshed.subtitles, imported]);
 });

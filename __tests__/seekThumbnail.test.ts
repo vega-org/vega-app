@@ -4,7 +4,7 @@ const flush = async () => {
   for (let index = 0; index < 6; index++) await Promise.resolve();
 };
 
-function setup() {
+function setup(intervalMs = 0) {
   const pending: Array<{resolve: (value: {uri: string}) => void; reject: (error: Error) => void}> = [];
   const getThumbnail = jest.fn<ReturnType<PreviewNativeModule['getThumbnail']>, Parameters<PreviewNativeModule['getThumbnail']>>(() => new Promise<{uri: string}>((resolve, reject) => {
     pending.push({resolve, reject});
@@ -12,7 +12,7 @@ function setup() {
   const native: PreviewNativeModule = {getThumbnail, cancelPreview: jest.fn()};
   const publish = jest.fn();
   const headers = {Referer: 'https://provider.test/'};
-  const session = new SeekThumbnailSession(native, 'https://cdn.test/video.m3u8', headers, publish);
+  const session = new SeekThumbnailSession(native, 'https://cdn.test/video.m3u8', headers, publish, intervalMs);
   return {session, native, getThumbnail, publish, pending, headers};
 }
 
@@ -45,6 +45,32 @@ it('starts immediately and sends only the latest pending position after rapid sc
   expect(getThumbnail).toHaveBeenCalledTimes(2);
   expect(publish).toHaveBeenLastCalledWith('file://old.jpg', false);
   session.dispose();
+});
+
+it('throttles swipe frames while still showing progress during continuous movement', async () => {
+  const {session, getThumbnail, publish, pending, native} = setup(160);
+  session.request(10_000);
+  jest.advanceTimersByTime(100);
+  session.request(15_000);
+  expect(getThumbnail).not.toHaveBeenCalled();
+  jest.advanceTimersByTime(60);
+  expect(getThumbnail.mock.calls[0][1]).toBe(15_000);
+
+  session.request(20_000);
+  pending[0].resolve({uri: 'file://moving.jpg'});
+  await flush();
+  expect(publish).toHaveBeenLastCalledWith('file://moving.jpg', true);
+
+  jest.advanceTimersByTime(159);
+  session.request(22_000);
+  expect(getThumbnail).toHaveBeenCalledTimes(1);
+  jest.advanceTimersByTime(1);
+  expect(getThumbnail.mock.calls[1][1]).toBe(22_000);
+  session.pause();
+  expect(native.cancelPreview).toHaveBeenCalledWith(getThumbnail.mock.calls[1][3].previewSession);
+  pending[1].resolve({uri: 'file://stopped.jpg'});
+  await flush();
+  expect(publish).not.toHaveBeenCalledWith('file://stopped.jpg', false);
 });
 
 it('cancels native work on pause and prevents its late result from replacing a resumed preview', async () => {
@@ -95,6 +121,26 @@ it('backs off after failed sources instead of continually reconnecting', async (
   session.request(4_000);
   expect(getThumbnail).toHaveBeenCalledTimes(2);
   session.dispose();
+});
+
+it('releases temporary frames from adapters that own their preview files', async () => {
+  const {session, native, pending, publish} = setup(160);
+  const release = jest.fn();
+  native.releaseThumbnail = release;
+  session.request(1000);
+  jest.advanceTimersByTime(160);
+  pending[0].resolve({uri: 'file://visible.jpg'});
+  await flush();
+  expect(publish).toHaveBeenLastCalledWith('file://visible.jpg', false);
+  expect(release).not.toHaveBeenCalled();
+
+  session.request(2000);
+  jest.advanceTimersByTime(160);
+  session.pause();
+  expect(release).toHaveBeenCalledWith('file://visible.jpg');
+  pending[1].resolve({uri: 'file://late.jpg'});
+  await flush();
+  expect(release).toHaveBeenCalledWith('file://late.jpg');
 });
 
 it('stays compatible with installed builds that have no native cancel method', async () => {

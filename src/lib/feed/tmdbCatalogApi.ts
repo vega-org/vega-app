@@ -358,3 +358,25 @@ export async function fetchTmdbCatalogPage(
     hasNextPage: movies.hasNextPage || tv.hasNextPage,
   };
 }
+
+export async function fetchTmdbReleases(
+  type: 'movie' | 'tv',
+  day: string,
+  page: number,
+  signal?: AbortSignal,
+) {
+  const field = type === 'movie' ? 'primary_release_date' : 'air_date';
+  const zone = encodeURIComponent(
+    Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  );
+  const data = await fetchTmdbJson<TmdbPagedResponse>(
+    `/discover/${type}?${field}.gte=${day}&${field}.lte=${day}&include_adult=false&sort_by=popularity.desc&page=${page}` +
+      (type === 'tv' ? `&timezone=${zone}` : ''),
+    signal,
+  );
+  const items = (data.results ?? []).flatMap(raw => {
+    const entry = mapTmdbItem(raw, type);
+    return entry?.kind === 'external' ? [entry] : [];
+  });
+  return {items, hasNextPage: page < Math.min(data.total_pages ?? 1, 500)};
+}

@@ -205,9 +205,8 @@ it('keeps drag gestures stable and saves only the completed drop', () => {
   act(() => gesture.update({translationX: 150, translationY: -74}));
   expect(onSave).not.toHaveBeenCalled();
   act(() => gesture.end({absoluteX: 160, absoluteY: 40}));
-  press('To top');
-  expect(onHaptic).toHaveBeenCalledTimes(3);
-  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['sleep', 'lock', 'cast', 'decoder', 'audio']);
+  expect(onHaptic).toHaveBeenCalledTimes(2);
+  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['lock', 'cast', 'audio', 'settings']);
   act(() => tree.unmount());
 });
 
@@ -252,12 +251,14 @@ it('supports TV moves and does not save rejected moves into a full row', () => {
   mockIsTV = true;
   const {tree, press, onSave} = makeEditor();
   press('Move speed'); press('To top');
-  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['sleep', 'lock', 'cast', 'decoder', 'speed']);
+  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['lock', 'cast', 'speed', 'settings']);
+  press('Move subtitle'); press('To top');
+  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['lock', 'cast', 'speed', 'subtitle', 'settings']);
   onSave.mockClear();
   press('Move audio'); press('To top');
   expect(onSave).not.toHaveBeenCalled();
   press('To menu');
-  expect(onSave.mock.calls.at(-1)![0].more).toEqual(['audio']);
+  expect(onSave.mock.calls.at(-1)![0].more).toContain('audio');
   act(() => tree.unmount());
 });
 

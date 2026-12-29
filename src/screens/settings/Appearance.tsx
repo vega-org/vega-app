@@ -176,7 +176,7 @@ const Appearance = ({navigation}: Props) => {
           />
           <SettingsSwitchRow
             title="Continue watching"
-            description="Show the Continue watching row on Home. Playback positions are still saved."
+            description="Show Continue Watching on Home and make it available as a Feed catalog. Playback positions are always saved."
             value={showContinueWatching}
             onValueChange={setShowContinueWatching}
             divider={false}

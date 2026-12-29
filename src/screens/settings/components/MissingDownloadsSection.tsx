@@ -2,6 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useState} from 'react';
 import {reconcileCompletedDownloadOutputs} from '../../../lib/downloadReconciliation';
 import {Text, View} from 'react-native';
+import {formatP2pText} from '../../../lib/torrentStream';
 import {TVFocusable} from '../../../components/tv';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 import useDownloadsStore, {
@@ -85,7 +86,7 @@ const MissingDownloadsSection = ({primary: _primary}: {primary: string}) => {
               className="mt-1 text-xs"
               style={{color: colors.onErrorContainer}}
               numberOfLines={2}>
-              {item.errorMessage}
+              {item.errorMessage && formatP2pText(item.errorMessage)}
             </Text>
           </View>
           <TVFocusable

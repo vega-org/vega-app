@@ -82,8 +82,12 @@ jest.mock('../src/lib/tv/useTVFocusBorderColor', () => ({
   useTVFocusBorderColor: () => '#FFFFFF',
 }));
 
+const mockUseSeekThumbnail = jest.fn((_source, _headers, _time, _enabled, _interval?) => ({
+  uri: null as string | null,
+  loading: false,
+}));
 jest.mock('../src/lib/hooks/useSeekThumbnail', () => ({
-  useSeekThumbnail: () => ({uri: null, loading: false}),
+  useSeekThumbnail: (...args: Parameters<typeof mockUseSeekThumbnail>) => mockUseSeekThumbnail(...args),
 }));
 
 jest.mock('../src/platform/feedback', () => ({
@@ -162,7 +166,7 @@ jest.mock('../src/components/media-console/components/Error', () => {
 
 import {afterEach, beforeEach, describe, expect, it} from '@jest/globals';
 import React from 'react';
-import {Platform, View} from 'react-native';
+import {Image, Platform, Text, View} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {VideoPlayer} from '../src/components/media-console/VideoPlayer';
 import {PlayPause} from '../src/components/media-console/components/PlayPause/PlayPause';
@@ -264,6 +268,104 @@ describe('VideoPlayer playback state sync', () => {
     };
     return {tree, video, gestures, load};
   };
+
+  it.each([
+    {disableGesture: false, horizontalSeek: false, horizontalSeekSeconds: 120},
+    {disableGesture: true, horizontalSeek: true, horizontalSeekSeconds: 180},
+  ])('allows horizontal seek and sensitivity to be configured separately (%j)', props => {
+    const {tree, gestures, load} = mountPlayer(props);
+    try {
+      expect(gestures().props.horizontalSeek).toBe(false);
+      load();
+      expect(gestures().props.horizontalSeek).toBe(props.horizontalSeek);
+      expect(gestures().props.horizontalSeekSeconds).toBe(props.horizontalSeekSeconds);
+      expect(gestures().props.disableGesture).toBe(props.disableGesture);
+    } finally {
+      act(() => tree.unmount());
+    }
+  });
+
+  it('previews delta, pauses while swiping, and restores playback on commit or cancel', () => {
+    const {tree, video, gestures, load} = mountPlayer({
+      horizontalSeek: true,
+      showControls: false,
+    });
+    const seekTime = () => tree.root.findAllByType(Text)
+      .find(node => node.props.testID === 'swipe-seek-time')?.props.children;
+    const seekDelta = () => tree.root.findAllByType(Text)
+      .find(node => node.props.testID === 'swipe-seek-delta')?.props.children;
+    try {
+      load(38);
+      expect(video().props.paused).toBe(false);
+
+      act(() => gestures().props.onHorizontalSeek(24));
+      expect(seekTime()).toBe('01:02');
+      expect(seekDelta()).toBe('+00:24');
+      expect(video().props.paused).toBe(true);
+
+      act(() => video().props.onPlaybackRateChange({playbackRate: 0}));
+      act(() => video().props.onProgress({currentTime: 45, playableDuration: 72}));
+      act(() => gestures().props.onHorizontalSeek(24, true));
+      expect(seekTime()).toBe('01:02');
+      expect(seekDelta()).toBe('+00:24');
+      expect(video().props.paused).toBe(false);
+      expect(tree.root.findByType('MockBottomControls' as any).props.currentTime).toBe(62);
+
+      act(() => gestures().props.onHorizontalSeek(-15));
+      expect(seekTime()).toBe('00:47');
+      expect(seekDelta()).toBe('-00:15');
+      expect(video().props.paused).toBe(true);
+
+      act(() => gestures().props.onHorizontalSeek(100));
+      expect(seekTime()).toBe('02:00');
+      expect(seekDelta()).toBe('+00:58');
+      act(() => gestures().props.onHorizontalSeek(null));
+      expect(seekTime()).toBeUndefined();
+      expect(seekDelta()).toBeUndefined();
+      expect(video().props.paused).toBe(false);
+      expect(tree.root.findByType('MockBottomControls' as any).props.currentTime).toBe(62);
+
+      // Stays paused if the user paused manually before swiping.
+      act(() => gestures().props.togglePlayPause());
+      expect(video().props.paused).toBe(true);
+      act(() => gestures().props.onHorizontalSeek(10));
+      expect(video().props.paused).toBe(true);
+      act(() => gestures().props.onHorizontalSeek(10, true));
+      expect(video().props.paused).toBe(true);
+    } finally {
+      act(() => tree.unmount());
+    }
+  });
+
+  it('shows the frame for the swiped position and clears it on release', () => {
+    mockUseSeekThumbnail.mockImplementation((_source, _headers, time, enabled) => ({
+      uri: enabled ? `file://frame-${time}.jpg` : null,
+      loading: false,
+    }));
+    const {tree, video, gestures, load} = mountPlayer({horizontalSeek: true});
+    const preview = () => tree.root.findAllByType(Image)
+      .find(node => node.props.testID === 'swipe-seek-frame');
+
+    try {
+      load(38);
+      expect(preview()).toBeUndefined();
+      act(() => gestures().props.onHorizontalSeek(0));
+      expect(mockUseSeekThumbnail).toHaveBeenLastCalledWith(
+        'https://example.com/video.mp4', {}, 38000, true, 160,
+      );
+      expect(preview()?.props.source).toEqual({uri: 'file://frame-38000.jpg'});
+      expect(video().props.paused).toBe(true);
+
+      act(() => gestures().props.onHorizontalSeek(24));
+      expect(preview()?.props.source).toEqual({uri: 'file://frame-62000.jpg'});
+      act(() => gestures().props.onHorizontalSeek(24, true));
+      expect(preview()).toBeUndefined();
+      expect(video().props.paused).toBe(false);
+    } finally {
+      act(() => tree.unmount());
+      mockUseSeekThumbnail.mockImplementation(() => ({uri: null, loading: false}));
+    }
+  });
 
   it('keeps reporting hidden TV progress and restores the last sample on reveal', () => {
     (Platform as any).isTV = true;

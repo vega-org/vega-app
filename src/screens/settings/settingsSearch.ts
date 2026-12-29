@@ -9,6 +9,7 @@ type SearchEntry = {
   standalone?: boolean;
   phoneOnly?: boolean;
   androidOnly?: boolean;
+  requiresPlayStoreP2pConsent?: boolean;
 };
 
 const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
@@ -18,9 +19,9 @@ const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
   'Ambient spread',
   'Ambient responsiveness',
   'Volume boost',
-  'Enable P2P torrents',
-  'Allow torrent seeding',
-  'Download full torrent',
+  'Dialogue boost',
+  'Stable volume',
+  'Detect chapters in online videos',
   'Forward buffer',
   'Back buffer',
   'Faster playback on slow servers',
@@ -28,13 +29,20 @@ const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
 
 const entries: SearchEntry[] = [
   {label: 'DNS', page: 'Network', route: 'Settings', keywords: 'dns over https doh network', androidOnly: true},
-  {label: 'Route torrents via WARP', page: 'Network', route: 'Settings', keywords: 'warp torrent p2p socks5 vpn proxy network', androidOnly: true},
-  {label: 'Torrent WARP kill switch', page: 'Network', route: 'Settings', keywords: 'warp torrent kill switch leak ip vpn p2p block pause network', androidOnly: true},
   {label: 'Provider Manager', page: 'Provider tools', route: 'Extensions', keywords: 'extensions install sources repositories'},
   ...['Combine MAL & AniList', 'Automatic tracking', 'Require per-title opt-in', 'Confirm guessed episodes'].map(
     (label): SearchEntry => ({label, page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking'}),
   ),
   {label: 'Social & Tracking', page: 'Social & Tracking', route: 'DiscordPresence', keywords: 'trakt anilist myanimelist mal anime tracking scrobble account login ratings history'},
+  {label: 'Watch history', page: 'Watch history', route: 'WatchHistory', keywords: 'history watched log episodes clear delete nsfw adult'},
+  ...['Record watch history', 'Record NSFW history'].map(
+    (label): SearchEntry => ({
+      label,
+      page: 'Watch history',
+      route: 'WatchHistory',
+      keywords: 'watch history log watched episodes nsfw adult 18+ clear delete',
+    }),
+  ),
   {
     label: 'Discord Presence',
     page: 'Social & Tracking',
@@ -123,20 +131,42 @@ const entries: SearchEntry[] = [
     'Ambient intensity', 'Ambient spread', 'Ambient responsiveness', 'External player',
     'Fallback to external player',
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
-    'Show remaining time', 'Swipe gestures', 'Volume boost',
-    'Enable P2P torrents', 'Allow torrent seeding', 'Download full torrent',
+    'Show remaining time', 'Show chapters', 'Swipe gestures', 'Swipe horizontally to seek', 'Swipe seek sensitivity', 'Extra dimming', 'Control outlines', 'Volume boost',
+    'Dialogue boost', 'Stable volume', 'Detect chapters in online videos',
     'Forward buffer', 'Back buffer', 'Faster playback on slow servers'].map(
     (label): SearchEntry => ({
       label,
       page: 'Player settings',
       route: 'PlayerSettings',
       keywords:
-        label === 'Enable P2P torrents' || label === 'Allow torrent seeding'
-          ? 'torrent p2p magnet seed leech upload ip privacy'
-          : undefined,
+        label === 'Stable volume'
+          ? 'reduce loud sounds night mode audio leveling compressor quiet dialogue loud explosions'
+          : label === 'Dialogue boost'
+            ? 'voice speech clarity audio'
+            : undefined,
       androidOnly: ANDROID_ONLY_PLAYER_SETTINGS.has(label),
     }),
   ),
+  {
+    label: 'Enable P2P',
+    page: 'Player settings',
+    route: 'PlayerSettings',
+    keywords: 'torrent p2p magnet seed leech upload ip privacy',
+    androidOnly: true,
+    requiresPlayStoreP2pConsent: true,
+  },
+  ...[
+    {label: 'Allow P2P seeding', keywords: 'torrent p2p magnet seed leech upload ip privacy'},
+    {label: 'Full P2P download', keywords: 'torrent p2p magnet buffer'},
+    {label: 'Route P2P traffic via WARP', keywords: 'warp torrent p2p socks5 vpn proxy network'},
+    {label: 'P2P WARP kill switch', keywords: 'warp torrent kill switch vpn p2p block pause network'},
+  ].map((entry): SearchEntry => ({
+    ...entry,
+    page: 'Player settings',
+    route: 'PlayerSettings',
+    androidOnly: true,
+    standalone: true,
+  })),
   {label: 'Auto-rotate', page: 'Player settings', route: 'PlayerSettings', keywords: 'auto rotate orientation portrait landscape', phoneOnly: true},
   ...['Ask for local file first', 'Always cast mode'].map(
     (label): SearchEntry => ({label, page: 'Player settings', route: 'PlayerSettings', phoneOnly: true}),
@@ -174,7 +204,7 @@ const entries: SearchEntry[] = [
 
 export function searchSettings(
   query: string,
-  platform: {isTV: boolean; isPlayStore: boolean; isIOS?: boolean},
+  platform: {isTV: boolean; isPlayStore: boolean; isIOS?: boolean; playStoreP2pUnlocked?: boolean},
 ) {
   const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
@@ -184,6 +214,7 @@ export function searchSettings(
       entry =>
         !(entry.phoneOnly && platform.isTV) &&
         !(entry.standalone && platform.isPlayStore) &&
+        !(entry.requiresPlayStoreP2pConsent && platform.isPlayStore && !platform.playStoreP2pUnlocked) &&
         !(entry.androidOnly && platform.isIOS),
     )
     .map(entry => {

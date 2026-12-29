@@ -12,7 +12,7 @@ export const isBelowOnePercent = (record: DownloadItem): boolean => {
 
 export const canTryNextDownloadServer = (record: DownloadItem, error: unknown): boolean => {
   const message = error instanceof Error ? error.message : String(error);
-  return canRefreshDownloadSource(record) && isBelowOnePercent(record) &&
+  return !record.downloadOption && canRefreshDownloadSource(record) && isBelowOnePercent(record) &&
     !(error instanceof DownloadPausedError) && !(error instanceof DownloadPauseSupportError) &&
     !/ENOSPC|no space left|EACCES|EPERM|permission|destination|download location|cancelled|canceled/i.test(message);
 };
