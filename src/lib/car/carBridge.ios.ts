@@ -47,13 +47,16 @@ export async function handoffPlaybackToCarAudio(
   return Boolean(await native.handoffActivePlayback(JSON.stringify(item)));
 }
 
-export function subscribeCarPausePhonePlayer(listener: () => void): () => void {
+export function subscribeCarPausePhonePlayer(
+  listener: (source?: string) => void,
+): () => void {
   if (!supportsCarPlayback) {
     return () => {};
   }
   const subscription = new NativeEventEmitter(native).addListener(
     'onVegaCarPausePhonePlayer',
-    () => listener(),
+    (source?: unknown) =>
+      listener(typeof source === 'string' ? source : undefined),
   );
   return () => subscription.remove();
 }

@@ -12,7 +12,7 @@ final class VegaCarPlay: RCTEventEmitter {
     super.init()
     VegaCarPlayPlayer.shared.onRequestPausePhonePlayer = { [weak self] in
       guard let self = self, self.hasListeners else { return }
-      self.sendEvent(withName: "onVegaCarPausePhonePlayer", body: nil)
+      self.sendEvent(withName: "onVegaCarPausePhonePlayer", body: "car_audio")
     }
   }
 

@@ -14,7 +14,7 @@ object VegaPlaybackCoordinator {
     const val SURFACE_CAST = "cast"
     const val SURFACE_PHONE_VIDEO = "phone_video"
 
-    private val pauseHandlers = ConcurrentHashMap<String, () -> Unit>()
+    private val pauseHandlers = ConcurrentHashMap<String, (String) -> Unit>()
     private val carControllers = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
@@ -29,11 +29,11 @@ object VegaPlaybackCoordinator {
     @Volatile
     private var carAudioHandoffHandler: ((VegaCarCatalogStore.CatalogItem, (Boolean) -> Unit) -> Unit)? = null
 
-    fun registerPauseHandler(surface: String, handler: () -> Unit) {
+    fun registerPauseHandler(surface: String, handler: (String) -> Unit) {
         pauseHandlers[surface] = handler
     }
 
-    fun unregisterPauseHandler(surface: String, handler: () -> Unit) {
+    fun unregisterPauseHandler(surface: String, handler: (String) -> Unit) {
         pauseHandlers.remove(surface, handler)
     }
 
@@ -41,7 +41,7 @@ object VegaPlaybackCoordinator {
         for ((surface, handler) in pauseHandlers) {
             if (surface == activeSurface) continue
             try {
-                handler()
+                handler(activeSurface)
             } catch (error: Exception) {
                 VegaLog.w("VegaPlaybackCoordinator", "Pause handler failed for $surface: ${error.message}")
             }

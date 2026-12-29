@@ -81,6 +81,11 @@ object VegaCarCatalogStore {
             return null
         }
         val scheme = parsed.scheme?.lowercase() ?: return null
+        if (scheme in setOf("http", "https") &&
+            value.substringBefore('?').substringBefore('#').lowercase().endsWith(".torrent")
+        ) {
+            return null
+        }
         return if (scheme in setOf("file", "content", "http", "https")) value else null
     }
 

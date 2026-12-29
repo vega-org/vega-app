@@ -124,6 +124,9 @@ public final class VegaCarPlayStore {
     }
     let pathOnly = trimmed.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? normalized.path
     let ext = (pathOnly as NSString).pathExtension.lowercased()
+    if ext == "torrent", let scheme = normalized.scheme?.lowercased(), ["http", "https"].contains(scheme) {
+      return false
+    }
     return !["mkv", "webm", "avi", "flv", "mpd"].contains(ext)
   }
 

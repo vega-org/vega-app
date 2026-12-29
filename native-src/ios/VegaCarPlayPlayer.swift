@@ -63,9 +63,7 @@ public final class VegaCarPlayPlayer {
       if let self = self {
         let wasPlaying = self.isPlaying
         self.shouldPlayWhenReady = false
-        if wasPlaying {
-          self.player?.pause()
-        }
+        self.player?.pause()
         if wasPlaying || self.hasUnpersistedProgress {
           self.persistCurrentProgress()
         }

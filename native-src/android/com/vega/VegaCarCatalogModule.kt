@@ -22,12 +22,12 @@ class VegaCarCatalogModule(private val context: ReactApplicationContext) :
     @Volatile
     private var listenerCount = 0
 
-    private val phonePauseHandler: () -> Unit = {
+    private val phonePauseHandler: (String) -> Unit = { activeSurface ->
         if (listenerCount > 0 && context.hasActiveReactInstance()) {
             try {
                 context
                     .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-                    .emit("onVegaCarPausePhonePlayer", null)
+                    .emit("onVegaCarPausePhonePlayer", activeSurface)
             } catch (error: Exception) {
                 VegaLog.w("VegaCarCatalogModule", "Failed to emit pause event: ${error.message}")
             }

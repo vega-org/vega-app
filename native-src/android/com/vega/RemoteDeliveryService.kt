@@ -170,7 +170,7 @@ class RemoteDeliveryService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private val castPauseHandler: () -> Unit = {
+    private val castPauseHandler: (String) -> Unit = { _ ->
         mainHandler.post {
             if (isPlaying) {
                 isPlaying = false

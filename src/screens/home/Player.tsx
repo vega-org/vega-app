@@ -1315,6 +1315,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const reconcilingCarDrainRef = useRef(false);
   const holdingCarResumePauseRef = useRef(false);
   const carResumeCancelTokenRef = useRef(0);
+  const carHandoffGenRef = useRef(0);
   const skipNextCarNotifyRef = useRef(false);
   const carResumeMountedRef = useRef(true);
   useEffect(() => {
@@ -1326,6 +1327,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const iosPlaybackRouteRef = useRef<{uri?: string; compatibility?: boolean}>({});
   const playbackUriRef = useRef('');
   const handleVideoPlay = useCallback(() => {
+    carHandoffGenRef.current += 1;
     if (handedOffToCarRef.current && !isTV && !isRemoteActiveRef.current) {
       if (reconcilingCarDrainRef.current) {
         holdingCarResumePauseRef.current = true;
@@ -1526,9 +1528,11 @@ const Player = ({route}: Props): React.JSX.Element => {
   );
 
   useEffect(() => {
-    return subscribeCarPausePhonePlayer(() => {
+    return subscribeCarPausePhonePlayer(source => {
       if (isRemoteActiveRef.current) {
-        remotePlaybackManager.pause().catch(() => {});
+        if (source !== 'cast') {
+          remotePlaybackManager.pause().catch(() => {});
+        }
       } else if (isTV) {
         setIsPaused(true);
       } else {
@@ -1691,12 +1695,25 @@ const Player = ({route}: Props): React.JSX.Element => {
           hasDrm,
         });
         if (payload) {
+          const handoffEpisodeKey = activeEpisodeKeyRef.current;
+          const handoffGen = carHandoffGenRef.current;
           handoffPlaybackToCarAudio(payload)
             .then(handedOff => {
-              if (handedOff) {
-                handedOffToCarRef.current = true;
-                playerRef.current?.pause();
+              if (!handedOff) {
+                return;
               }
+              if (
+                !carResumeMountedRef.current ||
+                handoffEpisodeKey !== activeEpisodeKeyRef.current ||
+                handoffGen !== carHandoffGenRef.current
+              ) {
+                // Car audio started after the user resumed, unmounted, or
+                // switched episodes; reclaim car audio instead of pausing.
+                notifyPhonePlaybackStarted().catch(() => {});
+                return;
+              }
+              handedOffToCarRef.current = true;
+              playerRef.current?.pause();
             })
             .catch(() => {});
         }
@@ -1917,6 +1934,9 @@ const Player = ({route}: Props): React.JSX.Element => {
     upNextFromRef.current = '';
     handedOffToCarRef.current = false;
     reconcilingCarDrainRef.current = false;
+    holdingCarResumePauseRef.current = false;
+    skipNextCarNotifyRef.current = false;
+    carHandoffGenRef.current += 1;
   }, [activeEpisode?.id, activeEpisode?.link, activeEpisode?.sourceLink]);
 
   // Auto-resume a remembered local video file for this episode (e.g. when
