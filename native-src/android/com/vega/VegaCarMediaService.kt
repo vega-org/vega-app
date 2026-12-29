@@ -103,6 +103,9 @@ class VegaCarMediaService : MediaLibraryService() {
     private var hasUnpersistedProgress = false
 
     @Volatile
+    private var applyingAutoResumeSeek = false
+
+    @Volatile
     private var lastKnownPositionMs: Long = 0L
 
     @Volatile
@@ -217,6 +220,9 @@ class VegaCarMediaService : MediaLibraryService() {
             reason: Int,
         ) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                if (applyingAutoResumeSeek) {
+                    return
+                }
                 hasUnpersistedProgress = true
                 persistCurrentProgress()
             }
@@ -245,6 +251,26 @@ class VegaCarMediaService : MediaLibraryService() {
                     hasUnpersistedProgress = false
                     lastKnownPositionMs = item.positionMs
                     lastKnownDurationMs = item.durationMs
+                    val isSiblingTransition =
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                            reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+                    val resumeMs = if (item.durationMs > 0L) {
+                        item.positionMs.coerceAtMost(item.durationMs)
+                    } else {
+                        item.positionMs
+                    }
+                    if (isSiblingTransition &&
+                        resumeMs > 0L &&
+                        (item.durationMs <= 0L || resumeMs < item.durationMs) &&
+                        player.currentPosition < 2_000L
+                    ) {
+                        applyingAutoResumeSeek = true
+                        try {
+                            player.seekTo(resumeMs)
+                        } finally {
+                            applyingAutoResumeSeek = false
+                        }
+                    }
                 }
             }
         }
