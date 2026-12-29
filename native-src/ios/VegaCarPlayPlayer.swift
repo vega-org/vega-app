@@ -212,9 +212,13 @@ public final class VegaCarPlayPlayer {
     } else {
       resolvedQueue = expandSeriesQueue(for: resolvedItem)
     }
-    let index = resolvedQueue.firstIndex(where: { $0.id == resolvedItem.id }) ?? 0
-    if resolvedQueue.indices.contains(index) {
-      resolvedQueue[index] = resolvedItem
+    let index: Int
+    if let foundIndex = resolvedQueue.firstIndex(where: { $0.id == resolvedItem.id }) {
+      index = foundIndex
+      resolvedQueue[foundIndex] = resolvedItem
+    } else {
+      resolvedQueue = [resolvedItem]
+      index = 0
     }
     queue = resolvedQueue
     currentIndex = index

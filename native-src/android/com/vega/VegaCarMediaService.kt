@@ -673,12 +673,17 @@ class VegaCarMediaService : MediaLibraryService() {
             )
         }
         try {
+            val (catalogQueue, resolvedIndex) = expandSeriesQueue(item)
+            val queueItems = catalogQueue.toMutableList()
+            if (queueItems.indices.contains(resolvedIndex)) {
+                queueItems[resolvedIndex] = item
+            }
             activeItem = item
             hasUnpersistedProgress = false
             lastKnownPositionMs = item.positionMs
             lastKnownDurationMs = item.durationMs
-            registerItemHeaders(listOf(item), replace = true)
-            val mediaItem = buildPlayableMediaItem(item)
+            registerItemHeaders(queueItems, replace = true)
+            val mediaItems = queueItems.map(::buildPlayableMediaItem)
             pendingHandoffConfirmation = PendingHandoff(
                 attemptId = attemptId,
                 mediaId = targetMediaId,
@@ -688,7 +693,7 @@ class VegaCarMediaService : MediaLibraryService() {
                 onDone = onDone,
             )
             mainHandler.postDelayed(timeoutRunnable, HANDOFF_READY_TIMEOUT_MS)
-            player.setMediaItem(mediaItem, item.positionMs.coerceAtLeast(0L))
+            player.setMediaItems(mediaItems, resolvedIndex, item.positionMs.coerceAtLeast(0L))
             player.prepare()
             player.playWhenReady = true
         } catch (error: Exception) {

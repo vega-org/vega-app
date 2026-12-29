@@ -1,6 +1,8 @@
 import {
   buildCarCatalog,
   buildCarHandoffPayload,
+  getDownloadCarGroup,
+  getLocalCarGroup,
   normalizePlayableUri,
   parseCarProgressUpdates,
   reconcileCarProgress,
@@ -819,5 +821,91 @@ describe('carCatalog', () => {
       120,
       1200,
     );
+  });
+
+  test('handoff payload preserves series group metadata matching the catalog and omits it for movies', () => {
+    const dlSeries = makeDownload({
+      id: 'dl-ep1',
+      provider: 'provider-a',
+      infoUrl: 'show-1',
+      showName: 'Dune',
+      episodeName: 'Ep 1',
+      type: 'series',
+    });
+    const localSeries = makeLocalTitle({
+      id: 'local-1',
+      name: 'Local Series',
+      episodes: [
+        {
+          uri: 'content://tree/show/s01e01.mp4',
+          name: 'S01E01.mp4',
+          folder: 'Season 1',
+          season: 1,
+          episode: 1,
+        },
+        {
+          uri: 'content://tree/show/s01e02.mp4',
+          name: 'S01E02.mp4',
+          folder: 'Season 1',
+          season: 1,
+          episode: 2,
+        },
+      ],
+    });
+    const catalog = buildCarCatalog({
+      downloads: {dl: dlSeries},
+      localTitles: [localSeries],
+      continueWatching: [],
+      readProgress: () => null,
+      now: 1000,
+    });
+    const dlCatalogItem = catalog.items.find(i => i.id === 'dl:dl-ep1');
+    const localCatalogItem = catalog.items.find(
+      i => i.id === 'local:local-1:content://tree/show/s01e01.mp4',
+    );
+
+    const dlGroup = getDownloadCarGroup(dlSeries);
+    const dlHandoff = buildCarHandoffPayload({
+      itemId: 'dl:dl-ep1',
+      groupId: dlGroup.groupId,
+      groupTitle: dlGroup.groupTitle,
+      title: 'Ep 1',
+      uri: dlSeries.filePath,
+      type: dlGroup.type,
+      source: 'download',
+      positionSeconds: 30,
+      durationSeconds: 1800,
+    });
+    expect(dlHandoff?.groupId).toBe(dlCatalogItem?.groupId);
+    expect(dlHandoff?.groupTitle).toBe(dlCatalogItem?.groupTitle);
+
+    const localGroup = getLocalCarGroup(localSeries);
+    const localHandoff = buildCarHandoffPayload({
+      itemId: 'local:local-1:content://tree/show/s01e01.mp4',
+      groupId: localGroup.groupId,
+      groupTitle: localGroup.groupTitle,
+      title: 'S01E01.mp4',
+      uri: 'content://tree/show/s01e01.mp4',
+      type: localGroup.type,
+      source: 'local',
+      positionSeconds: 15,
+      durationSeconds: 1200,
+    });
+    expect(localHandoff?.groupId).toBe(localCatalogItem?.groupId);
+    expect(localHandoff?.groupTitle).toBe(localCatalogItem?.groupTitle);
+
+    const movieHandoff = buildCarHandoffPayload({
+      itemId: 'dl:movie-1',
+      groupId: 'should-be-dropped',
+      groupTitle: 'Should Be Dropped',
+      title: 'Movie',
+      uri: '/storage/emulated/0/Download/movie.mp4',
+      type: 'movie',
+      source: 'download',
+      positionSeconds: 10,
+      durationSeconds: 5400,
+    });
+    expect(movieHandoff?.groupId).toBeUndefined();
+    expect(movieHandoff?.groupTitle).toBeUndefined();
   });
 });

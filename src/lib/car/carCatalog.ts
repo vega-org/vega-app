@@ -214,6 +214,51 @@ function buildContinueWatchingLookup(
   return byEpisodeKey;
 }
 
+export function getDownloadCarGroup(item: DownloadItem): {
+  type: 'movie' | 'series';
+  groupId?: string;
+  groupTitle?: string;
+} {
+  const type: 'movie' | 'series' = item.type === 'series' ? 'series' : 'movie';
+  if (type !== 'series') {
+    return {type};
+  }
+  const groupTitle = item.showName || item.title;
+  const groupSlug = slugify(groupTitle);
+  const groupIdentity = item.infoUrl || groupSlug || groupTitle;
+  const groupId = groupIdentity
+    ? [item.provider || '', groupIdentity]
+        .map(part => encodeURIComponent(part))
+        .join('|')
+    : undefined;
+  return {
+    type,
+    groupId,
+    groupTitle,
+  };
+}
+
+export function getLocalCarGroup(title: LocalTitle): {
+  type: 'movie' | 'series';
+  groupId?: string;
+  groupTitle?: string;
+} {
+  const showTitle = title.metadata?.title || title.name;
+  const groupSlug = slugify(`${title.id}-${showTitle}`);
+  const type: 'movie' | 'series' =
+    title.metadata?.type === 'movie' ||
+    (!title.metadata &&
+      title.episodes.length === 1 &&
+      title.episodes[0].episode === undefined)
+      ? 'movie'
+      : 'series';
+  return {
+    type,
+    groupId: type === 'series' && groupSlug ? groupSlug : undefined,
+    groupTitle: type === 'series' ? showTitle : undefined,
+  };
+}
+
 export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
   const hideAdult = inputs.hideAdult ?? true;
   const excludeCompatibility = inputs.excludeCompatibilityFormats ?? false;
@@ -290,15 +335,7 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
       durationMs > 0 && !isItemWatched(rawPos, rawDur)
         ? Math.min(toMs(rawPos), durationMs)
         : 0;
-    const groupTitle = item.showName || item.title;
-    const groupSlug = slugify(groupTitle);
-    const groupIdentity = item.infoUrl || groupSlug || groupTitle;
-    const groupId =
-      item.type === 'series' && groupIdentity
-        ? [item.provider || '', groupIdentity]
-            .map(part => encodeURIComponent(part))
-            .join('|')
-        : undefined;
+    const {type, groupId, groupTitle} = getDownloadCarGroup(item);
     const title = item.episodeName || item.title;
     const subtitle =
       item.seasonTitle && item.showName
@@ -310,14 +347,14 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
     pushItem({
       id: `dl:${item.id}`,
       groupId,
-      groupTitle: item.type === 'series' ? groupTitle : undefined,
+      groupTitle,
       title,
       subtitle,
       uri,
       mimeType: inferMimeType(uri, item.videoType),
       headers: /^https?:/i.test(uri) ? sanitizeHeaders(item.headers) : undefined,
       poster: sanitizePoster(item.poster || cwMatch?.poster),
-      type: item.type === 'series' ? 'series' : 'movie',
+      type,
       source: 'download',
       positionMs: durationMs > 0 ? Math.min(positionMs, durationMs) : 0,
       durationMs,
@@ -330,15 +367,7 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
 
   // 2. Local Library titles (persisted SAF content:// URIs)
   for (const title of inputs.localTitles) {
-    const showTitle = title.metadata?.title || title.name;
-    const groupSlug = slugify(`${title.id}-${showTitle}`);
-    const type: 'movie' | 'series' =
-      title.metadata?.type === 'movie' ||
-      (!title.metadata &&
-        title.episodes.length === 1 &&
-        title.episodes[0].episode === undefined)
-        ? 'movie'
-        : 'series';
+    const {type, groupId, groupTitle} = getLocalCarGroup(title);
     for (const episode of title.episodes) {
       const uri = normalizePlayableUri(episode.uri);
       if (!uri || (excludeCompatibility && needsContainerCompatibility({uri}))) {
@@ -361,8 +390,8 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
 
       pushItem({
         id: `local:${title.id}:${episode.uri}`,
-        groupId: type === 'series' && groupSlug ? groupSlug : undefined,
-        groupTitle: type === 'series' ? showTitle : undefined,
+        groupId,
+        groupTitle,
         title: getEpisodeLabel(episode, title),
         subtitle,
         uri,
@@ -443,6 +472,8 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
 
 export function buildCarHandoffPayload(input: {
   itemId: string;
+  groupId?: string;
+  groupTitle?: string;
   title: string;
   subtitle?: string;
   uri?: string | null;
@@ -474,15 +505,19 @@ export function buildCarHandoffPayload(input: {
     durationMs > 0
       ? Math.min(toMs(input.positionSeconds), durationMs)
       : toMs(input.positionSeconds);
+  const type: 'movie' | 'series' = input.type === 'series' ? 'series' : 'movie';
   return {
     id: input.itemId,
+    groupId: type === 'series' ? input.groupId?.trim() || undefined : undefined,
+    groupTitle:
+      type === 'series' ? input.groupTitle?.trim() || undefined : undefined,
     title: input.title.trim(),
     subtitle: input.subtitle?.trim() || undefined,
     uri,
     mimeType: inferMimeType(uri, input.mimeType),
     headers: /^https?:/i.test(uri) ? sanitizeHeaders(input.headers) : undefined,
     poster: sanitizePoster(input.poster),
-    type: input.type === 'series' ? 'series' : 'movie',
+    type,
     source: input.source,
     positionMs,
     durationMs,

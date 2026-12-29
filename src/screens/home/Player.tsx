@@ -20,6 +20,8 @@ import {
 } from '../../lib/car/carBridge';
 import {
   buildCarHandoffPayload,
+  getDownloadCarGroup,
+  getLocalCarGroup,
   normalizePlayableUri,
 } from '../../lib/car/carCatalog';
 import {
@@ -1665,12 +1667,25 @@ const Player = ({route}: Props): React.JSX.Element => {
         if (hasDrm || isIosCompatibilitySession) {
           return;
         }
+        const localTitle = localId
+          ? useLocalContentStore.getState().titles.find(t => t.id === localId)
+          : undefined;
+        const carGroup =
+          source === 'local'
+            ? localTitle
+              ? getLocalCarGroup(localTitle)
+              : undefined
+            : source === 'download' && matchedDownload
+              ? getDownloadCarGroup(matchedDownload)
+              : undefined;
         const payload = buildCarHandoffPayload({
           itemId: route.params.localContent
             ? `local:${localId || 'file'}:${activeEpisode?.link || streamUri || ''}`
             : offlineDownloadUri && matchedDownload
               ? `dl:${matchedDownload.id}`
               : `cw:${continueWatchingId || route.params.primaryTitle || 'video'}:${episodeIdentity || ''}`,
+          groupId: carGroup?.groupId,
+          groupTitle: carGroup?.groupTitle,
           title:
             activeEpisode?.title ||
             route.params.primaryTitle ||
@@ -1682,7 +1697,7 @@ const Player = ({route}: Props): React.JSX.Element => {
             ? matchedDownload?.headers
             : selectedStream?.headers,
           poster: route.params.poster?.poster,
-          type: route.params.type,
+          type: carGroup?.type ?? route.params.type,
           source,
           positionSeconds: videoPositionRef.current.position,
           durationSeconds:
