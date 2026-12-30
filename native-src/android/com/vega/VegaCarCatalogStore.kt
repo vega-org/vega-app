@@ -222,7 +222,7 @@ object VegaCarCatalogStore {
                 file.readText(Charsets.UTF_8)
             } catch (error: Exception) {
                 VegaLog.w(TAG, "Failed to read car progress: ${error.message}")
-                "[]"
+                return "[]"
             }
             try {
                 JSONArray(raw)

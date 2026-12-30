@@ -273,6 +273,22 @@ class VegaCarMediaService : MediaLibraryService() {
                 if (applyingAutoResumeSeek) {
                     return
                 }
+                if (oldPosition.mediaItemIndex != newPosition.mediaItemIndex) {
+                    val previous = activeItem
+                    val expectedMediaId = previous?.let { "$ITEM_PREFIX${it.id}" }
+                    if (previous != null &&
+                        hasUnpersistedProgress &&
+                        oldPosition.mediaItem?.mediaId == expectedMediaId &&
+                        oldPosition.positionMs > 0L
+                    ) {
+                        val durationMs = maxOf(lastKnownDurationMs, previous.durationMs)
+                        if (durationMs > 0L) {
+                            persistItemProgress(previous, oldPosition.positionMs, durationMs)
+                        }
+                    }
+                    hasUnpersistedProgress = false
+                    return
+                }
                 hasUnpersistedProgress = true
                 persistCurrentProgress()
             }
@@ -654,12 +670,23 @@ class VegaCarMediaService : MediaLibraryService() {
         onDone: (Boolean) -> Unit,
     ) {
         if (!VegaCarCatalogStore.isContinueAudioWhileDrivingEnabled(this)) {
-            if (promotedForeground) {
+            val prev = pendingHandoffConfirmation
+            if (prev != null) {
+                completePendingHandoff(succeeded = false, stopPlayback = true, cleanupService = true)
+            }
+            if (promotedForeground && prev?.promotedForeground != true) {
                 cleanupHandoffForeground(stopStartId = stopStartId)
+            } else if (promotedForeground && stopStartId != null && stopStartId != prev?.stopStartId &&
+                (!::player.isInitialized || player.mediaItemCount == 0)
+            ) {
+                stopSelf(stopStartId)
             }
             onDone(false)
             return
         }
+        val previousPending = pendingHandoffConfirmation
+        val effectivePromotedForeground = promotedForeground || (previousPending?.promotedForeground == true)
+        val effectiveStopStartId = stopStartId ?: previousPending?.stopStartId
         completePendingHandoff(succeeded = false, stopPlayback = false, cleanupService = false)
         persistProgressIfDirty()
         val targetMediaId = "$ITEM_PREFIX${item.id}"
@@ -687,8 +714,8 @@ class VegaCarMediaService : MediaLibraryService() {
             pendingHandoffConfirmation = PendingHandoff(
                 attemptId = attemptId,
                 mediaId = targetMediaId,
-                promotedForeground = promotedForeground,
-                stopStartId = stopStartId,
+                promotedForeground = effectivePromotedForeground,
+                stopStartId = effectiveStopStartId,
                 timeoutRunnable = timeoutRunnable,
                 onDone = onDone,
             )
@@ -708,8 +735,8 @@ class VegaCarMediaService : MediaLibraryService() {
             } else {
                 activeItem = null
                 hasUnpersistedProgress = false
-                if (promotedForeground) {
-                    cleanupHandoffForeground(stopStartId = stopStartId)
+                if (effectivePromotedForeground) {
+                    cleanupHandoffForeground(stopStartId = effectiveStopStartId)
                 }
                 onDone(false)
             }

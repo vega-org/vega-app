@@ -1340,6 +1340,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       reconcilingCarDrainRef.current = true;
       // Hold phone playback paused until car audio pauses, persists its final
       // position, and the seek from drainCarProgressUpdates() completes.
+      const resumeHandoffGen = carHandoffGenRef.current;
       const resumeToken = ++carResumeCancelTokenRef.current;
       holdingCarResumePauseRef.current = true;
       playbackPausedRef.current = true;
@@ -1358,7 +1359,9 @@ const Player = ({route}: Props): React.JSX.Element => {
           ) {
             return;
           }
-          handedOffToCarRef.current = false;
+          if (resumeHandoffGen === carHandoffGenRef.current) {
+            handedOffToCarRef.current = false;
+          }
           if (
             resumeToken !== carResumeCancelTokenRef.current ||
             isRemoteActiveRef.current
@@ -1540,6 +1543,9 @@ const Player = ({route}: Props): React.JSX.Element => {
       } else {
         if (source !== 'cast') {
           handedOffToCarRef.current = true;
+          carHandoffGenRef.current += 1;
+          carResumeCancelTokenRef.current += 1;
+          holdingCarResumePauseRef.current = false;
         }
         playerRef.current?.pause();
       }
