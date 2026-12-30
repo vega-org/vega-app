@@ -908,4 +908,159 @@ describe('carCatalog', () => {
     expect(movieHandoff?.groupId).toBeUndefined();
     expect(movieHandoff?.groupTitle).toBeUndefined();
   });
+
+  test('buildCarCatalog scopes download progress matching and CW deduplication by provider and infoUrl', () => {
+    const reusedIdentity = 'shared-ep-1';
+    const otherProviderCw = makeCw({
+      id: 'cw-other-provider',
+      providerValue: 'provider-b',
+      infoUrl: 'show-1',
+      poster: 'https://cdn.example/other-provider.jpg',
+      episode: {
+        title: 'Episode 1',
+        link: 'https://cdn.example/provider-b/ep1.mp4',
+        sourceLink: reusedIdentity,
+      },
+      position: 900,
+      duration: 1800,
+      updatedAt: 900,
+    });
+    const otherShowCw = makeCw({
+      id: 'cw-other-show',
+      providerValue: 'provider-a',
+      infoUrl: 'show-2',
+      poster: 'https://cdn.example/other-show.jpg',
+      episode: {
+        title: 'Episode 1',
+        link: 'https://cdn.example/provider-a/show2-ep1.mp4',
+        sourceLink: reusedIdentity,
+      },
+      position: 600,
+      duration: 1800,
+      updatedAt: 800,
+    });
+
+    const noExactMatch = buildCarCatalog({
+      downloads: {
+        exactMissing: makeDownload({
+          id: 'dl-no-match',
+          provider: 'provider-a',
+          infoUrl: 'show-1',
+          sourceLink: reusedIdentity,
+          poster: undefined,
+        }),
+        partialProvider: makeDownload({
+          id: 'dl-provider-only',
+          provider: 'provider-a',
+          infoUrl: undefined,
+          sourceLink: reusedIdentity,
+          poster: undefined,
+        }),
+        partialInfoUrl: makeDownload({
+          id: 'dl-info-only',
+          provider: undefined,
+          infoUrl: 'show-1',
+          sourceLink: reusedIdentity,
+          poster: undefined,
+        }),
+        legacyAmbiguous: makeDownload({
+          id: 'dl-legacy-ambiguous',
+          provider: undefined,
+          infoUrl: undefined,
+          sourceLink: reusedIdentity,
+          poster: undefined,
+        }),
+      },
+      localTitles: [],
+      continueWatching: [otherProviderCw, otherShowCw],
+      readProgress: () => null,
+      now: 1000,
+    });
+
+    for (const id of [
+      'dl:dl-no-match',
+      'dl:dl-provider-only',
+      'dl:dl-info-only',
+      'dl:dl-legacy-ambiguous',
+    ]) {
+      const item = noExactMatch.items.find(i => i.id === id);
+      expect(item?.positionMs).toBe(0);
+      expect(item?.poster).toBeUndefined();
+    }
+    expect(
+      noExactMatch.items
+        .filter(i => i.source === 'continueWatching')
+        .map(i => i.id),
+    ).toEqual([
+      `cw:cw-other-provider:${reusedIdentity}`,
+      `cw:cw-other-show:${reusedIdentity}`,
+    ]);
+
+    const exactMatch = buildCarCatalog({
+      downloads: {
+        a1: makeDownload({
+          id: 'dl-a1',
+          provider: 'provider-a',
+          infoUrl: 'show-1',
+          sourceLink: reusedIdentity,
+          poster: undefined,
+        }),
+      },
+      localTitles: [],
+      continueWatching: [
+        makeCw({
+          id: 'cw-a1',
+          providerValue: 'provider-a',
+          infoUrl: 'show-1',
+          poster: 'https://cdn.example/show-1.jpg',
+          episode: {
+            title: 'Episode 1',
+            link: 'https://cdn.example/provider-a/show1-ep1.mp4',
+            sourceLink: reusedIdentity,
+          },
+          position: 300,
+          duration: 1800,
+          updatedAt: 1000,
+        }),
+        otherProviderCw,
+        otherShowCw,
+      ],
+      readProgress: () => null,
+      now: 1000,
+    });
+
+    const dl = exactMatch.items.find(i => i.id === 'dl:dl-a1');
+    expect(dl?.positionMs).toBe(300_000);
+    expect(dl?.poster).toBe('https://cdn.example/show-1.jpg');
+    expect(
+      exactMatch.items
+        .filter(i => i.source === 'continueWatching')
+        .map(i => i.id),
+    ).toEqual([
+      `cw:cw-other-provider:${reusedIdentity}`,
+      `cw:cw-other-show:${reusedIdentity}`,
+    ]);
+
+    const legacyUnique = buildCarCatalog({
+      downloads: {
+        legacy: makeDownload({
+          id: 'dl-legacy',
+          provider: undefined,
+          infoUrl: undefined,
+          sourceLink: reusedIdentity,
+          poster: undefined,
+        }),
+      },
+      localTitles: [],
+      continueWatching: [otherProviderCw],
+      readProgress: () => null,
+      now: 1000,
+    });
+    const legacyItem = legacyUnique.items.find(i => i.id === 'dl:dl-legacy');
+    expect(legacyItem?.positionMs).toBe(900_000);
+    expect(legacyItem?.poster).toBe('https://cdn.example/other-provider.jpg');
+    expect(
+      legacyUnique.items.filter(i => i.source === 'continueWatching'),
+    ).toEqual([]);
+  });
 });

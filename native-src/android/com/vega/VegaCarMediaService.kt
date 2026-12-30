@@ -760,8 +760,8 @@ class VegaCarMediaService : MediaLibraryService() {
         val session = mediaLibrarySession ?: return
         val items = VegaCarCatalogStore.getCatalogItems(this)
         val continueCount = items.count { it.source == "continueWatching" || it.positionMs > 0L }
-        val downloadCount = items.count { it.source == "download" }
-        val localCount = items.count { it.source == "local" }
+        val downloadCount = countGroupedSourceChildren("download", items)
+        val localCount = countGroupedSourceChildren("local", items)
         val rootCount = listOf(continueCount, downloadCount, localCount).count { it > 0 }
         session.notifyChildrenChanged(ROOT_ID, rootCount, null)
         session.notifyChildrenChanged(FOLDER_CONTINUE, continueCount, null)
@@ -990,6 +990,24 @@ class VegaCarMediaService : MediaLibraryService() {
             }
             else -> emptyList()
         }
+    }
+
+    private fun countGroupedSourceChildren(
+        source: String,
+        allItems: List<VegaCarCatalogStore.CatalogItem>,
+    ): Int {
+        val groupIds = HashSet<String>()
+        var singles = 0
+        for (item in allItems) {
+            if (item.source != source) continue
+            val gid = item.groupId
+            if (!gid.isNullOrBlank()) {
+                groupIds.add(gid)
+            } else {
+                singles++
+            }
+        }
+        return groupIds.size + singles
     }
 
     private fun groupedSourceChildren(

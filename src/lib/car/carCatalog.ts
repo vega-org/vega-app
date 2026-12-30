@@ -193,25 +193,45 @@ function inferMimeType(uri: string, videoType?: string | null): string | undefin
   return undefined;
 }
 
+function continueWatchingEpisodeKey(
+  providerValue: string | undefined,
+  infoUrl: string | undefined,
+  episodeIdentity: string,
+): string {
+  return [providerValue || '', infoUrl || '', episodeIdentity]
+    .map(part => encodeURIComponent(part))
+    .join('|');
+}
+
 function buildContinueWatchingLookup(
   items: ContinueWatchingItem[],
   hideAdult: boolean,
   isAdultProvider: (providerValue?: string | null) => boolean,
-): Map<string, ContinueWatchingItem> {
-  const byEpisodeKey = new Map<string, ContinueWatchingItem>();
+): {
+  byExactKey: Map<string, ContinueWatchingItem>;
+  byUniqueIdentity: Map<string, ContinueWatchingItem | null>;
+} {
+  const byExactKey = new Map<string, ContinueWatchingItem>();
+  const byUniqueIdentity = new Map<string, ContinueWatchingItem | null>();
   for (const item of items) {
     if (hideAdult && isAdultProvider(item.providerValue)) {
       continue;
     }
     const identity = getEpisodeIdentity(item.episode);
-    if (identity) {
-      byEpisodeKey.set(`${item.providerValue}|${item.infoUrl}|${identity}`, item);
-      if (!byEpisodeKey.has(identity)) {
-        byEpisodeKey.set(identity, item);
-      }
+    if (!identity) {
+      continue;
+    }
+    byExactKey.set(
+      continueWatchingEpisodeKey(item.providerValue, item.infoUrl, identity),
+      item,
+    );
+    if (!byUniqueIdentity.has(identity)) {
+      byUniqueIdentity.set(identity, item);
+    } else {
+      byUniqueIdentity.set(identity, null);
     }
   }
-  return byEpisodeKey;
+  return {byExactKey, byUniqueIdentity};
 }
 
 export function getDownloadCarGroup(item: DownloadItem): {
@@ -280,7 +300,7 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
     position / duration > watchedFraction;
   const items: CarCatalogItem[] = [];
   const seenIds = new Set<string>();
-  const matchedEpisodeIdentities = new Set<string>();
+  const matchedCwKeys = new Set<string>();
   const cwLookup = buildContinueWatchingLookup(
     inputs.continueWatching,
     hideAdult,
@@ -318,11 +338,28 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
     }
     const episodeIdentity = item.sourceLink || item.id || item.filePath;
     const cwMatch =
-      (item.provider && item.infoUrl
-        ? cwLookup.get(`${item.provider}|${item.infoUrl}|${episodeIdentity}`)
-        : undefined) || cwLookup.get(episodeIdentity);
+      item.provider && item.infoUrl
+        ? cwLookup.byExactKey.get(
+            continueWatchingEpisodeKey(
+              item.provider,
+              item.infoUrl,
+              episodeIdentity,
+            ),
+          )
+        : !item.provider && !item.infoUrl
+          ? cwLookup.byUniqueIdentity.get(episodeIdentity) ?? undefined
+          : undefined;
     if (cwMatch) {
-      matchedEpisodeIdentities.add(getEpisodeIdentity(cwMatch.episode));
+      const matchedIdentity = getEpisodeIdentity(cwMatch.episode);
+      if (matchedIdentity) {
+        matchedCwKeys.add(
+          continueWatchingEpisodeKey(
+            cwMatch.providerValue,
+            cwMatch.infoUrl,
+            matchedIdentity,
+          ),
+        );
+      }
     }
     const stored =
       inputs.readProgress(episodeIdentity) ||
@@ -421,7 +458,16 @@ export function buildCarCatalog(inputs: CarCatalogInputs): CarCatalogSnapshot {
       continue;
     }
     const episodeIdentity = getEpisodeIdentity(cw.episode);
-    if (!episodeIdentity || matchedEpisodeIdentities.has(episodeIdentity)) {
+    if (
+      !episodeIdentity ||
+      matchedCwKeys.has(
+        continueWatchingEpisodeKey(
+          cw.providerValue,
+          cw.infoUrl,
+          episodeIdentity,
+        ),
+      )
+    ) {
       continue;
     }
     const uri = normalizePlayableUri(cw.episode.link);
