@@ -7,7 +7,43 @@ export type Release = Extract<FeedItem, {kind: 'external'}> & {
   episode?: number;
   lastEpisode?: number;
   popularity?: number;
+  popularitySource?: ExternalListItem['service'];
 };
+
+export type ReleaseSort = 'recommended' | 'time' | 'popular' | 'title';
+
+export function sortCalendarReleases(entries: Release[], sort: ReleaseSort): Release[] {
+  if (sort === 'time') {
+    return [...entries].sort((a, b) => {
+      if (!a.airingAt) return b.airingAt ? 1 : 0;
+      if (!b.airingAt) return -1;
+      return a.airingAt - b.airingAt;
+    });
+  }
+  if (sort === 'title') {
+    return [...entries].sort((a, b) => a.item.title.localeCompare(b.item.title));
+  }
+  if (sort === 'popular') {
+    // The metadata services use different scales. Compare ranks by service.
+    const groups = new Map<string, {key: string; score: number}[]>();
+    for (const entry of entries) {
+      if (typeof entry.popularity !== 'number' || !Number.isFinite(entry.popularity)) continue;
+      const service = entry.popularitySource ?? entry.item.service;
+      const group = groups.get(service) ?? [];
+      group.push({key: entry.key, score: entry.popularity});
+      groups.set(service, group);
+    }
+    const ranks = new Map<string, number>();
+    for (const group of groups.values()) {
+      group.sort((a, b) => b.score - a.score);
+      group.forEach((entry, index) => ranks.set(entry.key, index));
+    }
+    return [...entries].sort((a, b) =>
+      (ranks.get(a.key) ?? entries.length) - (ranks.get(b.key) ?? entries.length),
+    );
+  }
+  return entries;
+}
 
 export function localDay(date: Date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
@@ -184,6 +220,8 @@ export function calendarReleases(
     covered.add(series.key);
     return {
       ...entry,
+      popularity: series.popularity ?? entry.popularity,
+      popularitySource: series.popularity == null ? entry.item.service : undefined,
       item: {
         ...series.item,
         imdbId: entry.item.imdbId,

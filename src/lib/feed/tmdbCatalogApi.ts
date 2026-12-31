@@ -27,6 +27,7 @@ interface TmdbMediaRaw {
   release_date?: string;
   first_air_date?: string;
   vote_average?: number;
+  popularity?: number;
 }
 
 interface TmdbPagedResponse {
@@ -381,7 +382,7 @@ export async function fetchTmdbReleases(
   );
   const items = (data.results ?? []).flatMap(raw => {
     const entry = mapTmdbItem(raw, type);
-    return entry?.kind === 'external' ? [entry] : [];
+    return entry?.kind === 'external' ? [{...entry, popularity: raw.popularity}] : [];
   });
   return {items, hasNextPage: page < Math.min(data.total_pages ?? 1, 500)};
 }

@@ -24,6 +24,7 @@ interface Media {
   episodes?: number;
   seasonYear?: number;
   averageScore?: number;
+  popularity?: number;
   title?: {english?: string; romaji?: string};
   coverImage?: {large?: string; medium?: string};
   relations?: {edges?: Array<{relationType: string; node?: Media}>};
@@ -212,7 +213,7 @@ export async function fetchAnimeReleases(
       Page(page:$page, perPage:50) {
         pageInfo { hasNextPage }
         airingSchedules(airingAt_greater:$start, airingAt_lesser:$end, sort:TIME) {
-          airingAt episode media { ${fields} }
+          airingAt episode media { ${fields} popularity }
         }
       }
     }`,
@@ -229,6 +230,7 @@ export async function fetchAnimeReleases(
         key: `${entry.key}:${slot.episode}:${slot.airingAt}`,
         airingAt: slot.airingAt * 1000,
         episode: slot.episode,
+        popularity: slot.media.popularity,
       },
     ];
   });
