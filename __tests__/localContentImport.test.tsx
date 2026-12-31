@@ -149,7 +149,7 @@ afterEach(() => {
   act(() => tree.unmount());
 });
 
-it('reviews a bulk import, saves all entries together, returns to Library with local category assignments', async () => {
+it('saves a bulk import to Local without requiring any Library lists', async () => {
   await press('Bulk import');
   expect(
     tree.root.findAllByProps({accessibilityLabel: 'Skip folder'}).length,
@@ -159,9 +159,11 @@ it('reviews a bulk import, saves all entries together, returns to Library with l
   await press('Import');
   const titles = useLocalContentStore.getState().titles;
   expect(titles.map(t => t.name)).toEqual(['First Show', 'Second Show']);
-  expect(titles.every(title => title.collections?.includes('watchlist'))).toBe(
-    true,
-  );
+  expect(titles.map(title => ({collections: title.collections, inLibrary: title.inLibrary})))
+    .toEqual([
+      {collections: [], inLibrary: false},
+      {collections: [], inLibrary: false},
+    ]);
   expect(navigation.navigate).toHaveBeenCalledWith('WatchList');
 });
 
@@ -222,12 +224,12 @@ it('preserves the download folder permission when cancelling an import of that s
 
 it('allows choosing a library category before importing', async () => {
   await press('Import folder');
-  await press('Watchlist');
   await press('Movies');
   await press('Import');
   expect(useLocalContentStore.getState().titles[0].collections).toEqual([
     'movies',
   ]);
+  expect(useLocalContentStore.getState().titles[0].inLibrary).toBe(true);
 });
 
 it.each(['Info', 'Feed'])('opens the linked local title after importing from %s', async previousScreen => {
