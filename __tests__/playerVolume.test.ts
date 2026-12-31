@@ -1,6 +1,14 @@
-import {getPlayerVolumeLevels, getVolumeIndicatorColor, MAX_PLAYER_VOLUME} from '../src/lib/playerVolume';
+import {getPlayerVolumeLevels, getVolumeIndicatorColor, getVolumeIndicatorFill, MAX_PLAYER_VOLUME} from '../src/lib/playerVolume';
 
 describe('local player volume boost', () => {
+  it('fills normal volume by 100% and overlays only the extra gain', () => {
+    expect(getVolumeIndicatorFill(0.5, 4)).toEqual({normal: 0.5, boost: 0});
+    expect(getVolumeIndicatorFill(1, 4)).toEqual({normal: 1, boost: 0});
+    expect(getVolumeIndicatorFill(2.5, 4)).toEqual({normal: 1, boost: 0.5});
+    expect(getVolumeIndicatorFill(4, 4)).toEqual({normal: 1, boost: 1});
+    expect(getVolumeIndicatorFill(1, 1)).toEqual({normal: 1, boost: 0});
+  });
+
   it('changes the indicator at the displayed boost thresholds', () => {
     expect(getVolumeIndicatorColor(1)).toBe('white');
     expect(getVolumeIndicatorColor(1.01)).toBe('#FFD54F');
