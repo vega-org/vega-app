@@ -1,4 +1,5 @@
 import {isLowMemoryTV, tvScrollAnimationEnabled} from '../../lib/tv/performance';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import SoftTopBlur from '../../components/ui/SoftTopBlur';
 import {useSafeAreaInsets as useInfoInsets} from 'react-native-safe-area-context';
@@ -92,7 +93,7 @@ import ProviderMetadataDialog from '../../components/metadata/ProviderMetadataDi
 import LocalMetadataDialog from '../../components/metadata/LocalMetadataDialog';
 import InfoSkeleton from './components/InfoSkeleton';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
-import {TVFocusGuide} from '../../components/tv';
+import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import useTVNavigationStore from '../../lib/zustand/tvNavigationStore';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
@@ -629,11 +630,26 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           ) : localTitle ? (
             <LocalEpisodeList title={localTitle} />
           ) : previewItem ? (
-            <Button
-              style={{alignSelf: 'flex-start'}}
-              onPress={handleOpenImport}>
-              Import
-            </Button>
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel="Import"
+              borderRadius={18}
+              onPress={handleOpenImport}
+              style={{
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexDirection: 'row',
+                gap: 10,
+                minHeight: 54,
+                paddingVertical: 12,
+                borderRadius: 18,
+                backgroundColor: detailColors.primary,
+              }}>
+              <MaterialCommunityIcons name="import" size={22} color={detailColors.onPrimary} />
+              <AppText role="titleMediumEmphasized" style={{color: detailColors.onPrimary}}>
+                Import
+              </AppText>
+            </TVFocusable>
           ) : (
             <SeasonList
               refreshing={refreshing}
@@ -662,6 +678,8 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       canFollowShow,
       contentProviderName,
       detailColors.background,
+      detailColors.onPrimary,
+      detailColors.primary,
       displayLogo,
       displayTitle,
       filteredLinkList,

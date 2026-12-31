@@ -389,6 +389,7 @@ it('keeps Info lightweight on TV and opens Import on demand for an unlinked titl
     }));
     jest.doMock('../src/components/tv', () => ({
       TVFocusGuide: RN.View,
+      TVFocusable: 'TVFocusable',
     }));
     jest.doMock('../src/components/ui/StatusBarScrim', () => mockModal('StatusBarScrim'));
     jest.doMock('../src/screens/home/components/InfoStoryModal', () => mockModal('InfoStoryModal'));
@@ -476,10 +477,7 @@ it('keeps Info lightweight on TV and opens Import on demand for an unlinked titl
     });
     expect(tree.root.findAllByType('SeasonList')).toHaveLength(0);
     expect(modalMounts).toEqual([]);
-    const importButton = tree.root.findAllByType('Button').find(
-      (button: any) => button.props.children === 'Import',
-    );
-    rtr.act(() => importButton.props.onPress());
+    rtr.act(() => tree.root.findByProps({accessibilityLabel: 'Import'}).props.onPress());
     const dialog = tree.root.findByType('ExternalTitleAttachModal');
     expect(dialog.props.item).toEqual(externalItem);
     rtr.act(() => dialog.props.onImportLocalFolder(externalItem));
