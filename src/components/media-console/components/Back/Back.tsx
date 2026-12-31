@@ -1,5 +1,5 @@
 import React from 'react';
-import {controlPillOutline} from '../../../../lib/player/topControlPillStyle';
+import {getControlPillOutline} from '../../../../lib/player/topControlPillStyle';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {controlForegroundColor} from '../../../../lib/player/controlStyle';
 import {Control} from '../Control';
@@ -10,9 +10,10 @@ interface BackProps {
   showControls: boolean;
   scale?: number;
   opacity?: number;
+  outlineOpacity?: number;
 }
 
-export const Back = ({onBack, showControls, scale = 1, opacity = 1}: BackProps) => {
+export const Back = ({onBack, showControls, scale = 1, opacity = 1, outlineOpacity}: BackProps) => {
   return (
     <Control
       callback={onBack}
@@ -25,7 +26,7 @@ export const Back = ({onBack, showControls, scale = 1, opacity = 1}: BackProps) 
         padding: 0,
         borderRadius: 20 * scale,
         backgroundColor: controlForegroundColor(opacity, 0.12),
-        ...controlPillOutline,
+        ...getControlPillOutline(outlineOpacity),
         alignItems: 'center',
         justifyContent: 'center',
       }}>

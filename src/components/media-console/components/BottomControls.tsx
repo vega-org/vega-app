@@ -14,7 +14,7 @@ import {Seekbar} from './Seekbar';
 import type {VideoAnimations} from '../types';
 import type {SkipInterval} from '../../../lib/providers/types';
 import {activeChapterFor, type Chapter} from '../../../lib/player/chapters';
-import {controlPillOutline} from '../../../lib/player/topControlPillStyle';
+import {getControlPillOutline} from '../../../lib/player/topControlPillStyle';
 import {controlForegroundColor} from '../../../lib/player/controlStyle';
 import {styles} from './styles';
 
@@ -23,6 +23,7 @@ interface BottomControlsProps {
   controlScale?: number;
   seekbarScale?: number;
   controlOpacity?: number;
+  outlineOpacity?: number;
   animations: VideoAnimations;
   panHandlers: GestureResponderHandlers;
   disableTimer: boolean;
@@ -59,6 +60,7 @@ export const BottomControls = ({
   controlScale = 1,
   seekbarScale = 1,
   controlOpacity = 1,
+  outlineOpacity,
   animations: {AnimatedView, ...animations},
   panHandlers,
   disableSeekbar,
@@ -144,6 +146,7 @@ export const BottomControls = ({
             }}
             style={[
               _styles.chapterPill,
+              getControlPillOutline(outlineOpacity),
               {backgroundColor: `rgba(18,18,22,${0.72 * controlOpacity})`},
             ]}>
             <MaterialCommunityIcons
@@ -189,7 +192,6 @@ const _styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 999,
-    ...controlPillOutline,
   },
   chapterPillText: {
     flexShrink: 1,

@@ -1354,6 +1354,7 @@ const AnimatedVideoPlayer = (
                 />
                 <BottomControls
                   controlOpacity={controlOpacity}
+                  outlineOpacity={props.controlAppearance?.outlineOpacity}
                   controlScale={controlScale}
                   seekbarScale={seekbarScale}
                   animations={animations}

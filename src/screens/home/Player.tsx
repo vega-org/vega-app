@@ -3,7 +3,7 @@ import {recordVisit} from '../../lib/player/watchHistory';
 import {BlurView} from 'expo-blur';
 import {isLowMemoryTV} from '../../lib/tv/performance';
 import {iosFiles} from '../../platform/iosFiles';
-import {controlPillOutline, topControlPillStyle} from '../../lib/player/topControlPillStyle';
+import {getControlPillOutline, topControlPillStyle} from '../../lib/player/topControlPillStyle';
 import {createPlaybackClock, TVPlayerTimeline} from '../../components/tv/TVPlayerTimeline';
 import {playbackTimeline, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
 import {findSavedSubtitle, savedSubtitleLabel} from '../../lib/subtitles/savedSubtitles';
@@ -270,6 +270,8 @@ const getResumePosition = (position: number, duration: number) => {
 };
 
 const EditControlsButton = isTV ? TVFocusPressable : TouchableOpacity;
+const LANDSCAPE_TOOLBAR_RIGHT = 20;
+const TITLE_TOOLBAR_GAP = 12;
 /** "#RGB" / "#RRGGBB" / "#AARRGGBB" to Android "#AARRGGBB" with the given alpha. */
 const withAlpha = (hex: string, opacity: number) => {
   let rgb = hex.replace('#', '');
@@ -1079,8 +1081,11 @@ const Player = ({route}: Props): React.JSX.Element => {
   const [showMoreControls, setShowMoreControls] = useState(false);
   const [showPlaybackDetailsModal, setShowPlaybackDetailsModal] = useState(false);
   const nativeVideoViewRef = useRef<View>(null);
-  const [hdrWidth, setHdrWidth] = useState(0);
-  const [liveBadgeWidth, setLiveBadgeWidth] = useState(0);
+  const [toolbarWidth, setToolbarWidth] = useState(0);
+  const measureToolbar = useCallback((event: LayoutChangeEvent) => {
+    const {width} = event.nativeEvent.layout;
+    if (width > 0) setToolbarWidth(width);
+  }, []);
   const [decoderMode, setDecoderMode] = useState<'hardware' | 'software'>('hardware');
   const decoderModeRef = useRef<'hardware' | 'software'>(decoderMode);
   decoderModeRef.current = decoderMode;
@@ -1134,7 +1139,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const [playerUiOptions] = useState(readPlayerUiOptions);
   const [controlStyle, setControlStyle] = useState<PlayerControlStyle>(() => ({
     ...settingsStorage.getPlayerControlStyle(),
-    outline: readPlayerUiOptions().outline,
+    outlineOpacity: playerUiOptions.outlineOpacity,
   }));
   const controlIconColor = controlForegroundColor(controlStyle.controlOpacity);
   const [editorControls, setEditorControls] = useState<PlayerControl[]>([]);
@@ -3797,7 +3802,10 @@ const Player = ({route}: Props): React.JSX.Element => {
       setHiddenControls(hidden);
       setControlLayout(layout);
       settingsStorage.setPlayerControlStyle(appearance);
-      setControlStyle(appearance);
+      setControlStyle(current => ({
+        ...appearance,
+        outlineOpacity: current.outlineOpacity,
+      }));
     },
     [],
   );
@@ -3854,7 +3862,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         handleControlHaptic();
         setOptions(current => {
           const next = {...current, dialogue: !current.dialogue};
-          saveValue('player-options', next);
+          saveValue('player-options', {...readOptions(), dialogue: next.dialogue});
           setToast(
             `Dialogue boost: ${next.dialogue ? 'On' : 'Off'}`,
             1500,
@@ -3875,7 +3883,7 @@ const Player = ({route}: Props): React.JSX.Element => {
         handleControlHaptic();
         setOptions(current => {
           const next = {...current, night: !current.night};
-          saveValue('player-options', next);
+          saveValue('player-options', {...readOptions(), night: next.night});
           setToast(
             `Stable volume: ${next.night ? 'On' : 'Off'}`,
             1500,
@@ -4025,12 +4033,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     moreControls.length > 0 ||
     (isTV && chapters.length > 0);
   toolbarControlsRef.current = toolbarControls;
-  const topControlCount = fittedControlLayout.top.filter(id =>
-    toolbarControls.some(control => control.id === id && control.visible),
-  ).length;
-  const toolbarHeaderInset = topControlCount * (24 * controlStyle.scale + 8) +
-    Math.max(0, topControlCount - 1) * 20 * controlStyle.scale + 24 +
-    20 + hdrWidth + (playbackWindow.isLive ? liveBadgeWidth || 64 * controlStyle.scale : 0);
+  const toolbarHeaderInset = toolbarWidth + LANDSCAPE_TOOLBAR_RIGHT + TITLE_TOOLBAR_GAP;
 
   const subtitleControlsVisible = showControls && !isCasting && !isPlayerLocked &&
     !showSettings && !showEpisodeSidebar && !showChaptersDrawer && !editingControls;
@@ -4505,17 +4508,17 @@ const Player = ({route}: Props): React.JSX.Element => {
       {/* Configurable toolbar controls. Drag handlers exist only in the editor. */}
       {!isCasting && (
         <LockAnimatedView
-          style={[isPlayerLocked ? lockButtonStyle : [controlsTopStyle, controlsOpacityStyle],
+          style={[{right: LANDSCAPE_TOOLBAR_RIGHT}, isPlayerLocked ? lockButtonStyle : [controlsTopStyle, controlsOpacityStyle],
             portraitPlayback && !isPlayerLocked && {top: portraitToolbarTop, right: 12},
             (streamLoading || editingControls) && {display: 'none'}]}
-          className="absolute top-3 right-5 z-50"
+          className="absolute top-3 z-50"
           pointerEvents={!streamLoading && !editingControls && (isPlayerLocked ? showUnlockButton : showControls) && !showSettings && !showEpisodeSidebar && !showChaptersDrawer ? 'box-none' : 'none'}>
           {isPlayerLocked && (
             <TouchableOpacity onPress={togglePlayerLock} accessibilityRole="button" accessibilityLabel="Unlock player" className="p-2 items-center justify-center rounded-full">
               <MaterialCommunityIcons name="lock-outline" color={controlIconColor} size={24 * controlStyle.scale} />
             </TouchableOpacity>
           )}
-            <View style={{flexDirection: 'row', alignItems: 'center', display: isPlayerLocked ? 'none' : 'flex'}}>
+            <View onLayout={measureToolbar} style={{flexDirection: 'row', alignItems: 'center', display: isPlayerLocked ? 'none' : 'flex'}}>
               {playbackWindow.isLive && (
                 <TVFocusPressable
                   {...getTVFocusProps('live')}
@@ -4529,12 +4532,11 @@ const Player = ({route}: Props): React.JSX.Element => {
                     setIsPaused(false);
                     setShowControls(true);
                   }}
-                  onLayout={event => setLiveBadgeWidth(event.nativeEvent.layout.width + 20 * controlStyle.scale)}
                   style={{...topControlPillStyle(controlStyle.scale), paddingHorizontal: 16,
                     marginRight: 20 * controlStyle.scale,
                     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
                     backgroundColor: `rgba(0,0,0,${controlStyle.backgroundOpacity})`,
-                    ...(controlStyle.outline && controlPillOutline)}}>
+                    ...getControlPillOutline(controlStyle.outlineOpacity ?? 0)}}>
                   <View style={{width: 6 * controlStyle.scale, height: 6 * controlStyle.scale,
                     borderRadius: 3 * controlStyle.scale, backgroundColor: '#ef4444', marginRight: 5 * controlStyle.scale,
                     opacity: controlStyle.controlOpacity}} />
@@ -4546,8 +4548,8 @@ const Player = ({route}: Props): React.JSX.Element => {
               <HdrBadge videoView={nativeVideoViewRef} source={String(videoPlayerProps.source?.uri || '')}
                 suspended={streamLoading || editingControls || isPlayerLocked || !showControls} scale={controlStyle.scale}
                 backgroundOpacity={controlStyle.backgroundOpacity} controlOpacity={controlStyle.controlOpacity}
-                outline={controlStyle.outline}
-                onOpenDetails={Platform.OS === 'ios' ? showPlaybackDetails : undefined} onWidthChange={setHdrWidth} onInteract={() => setShowControls(true)} />
+                outlineOpacity={controlStyle.outlineOpacity}
+                onOpenDetails={Platform.OS === 'ios' ? showPlaybackDetails : undefined} onInteract={() => setShowControls(true)} />
             {toolbarControls.some(control => control.visible) ? (
                 <PlayerControlBar ids={fittedControlLayout.top} controls={toolbarControls} top
                   nextFocusDown={playPauseTVHandle ?? undefined}

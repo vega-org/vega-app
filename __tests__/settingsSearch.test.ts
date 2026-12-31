@@ -49,6 +49,14 @@ describe('settingsSearch', () => {
     ]);
   });
 
+  it('indexes Border opacity instead of Control outlines', () => {
+    const mobile = {isTV: false, isIOS: false, isPlayStore: false};
+    expect(searchSettings('Border opacity', mobile)).toContainEqual(
+      expect.objectContaining({label: 'Border opacity'}),
+    );
+    expect(searchSettings('Control outlines', mobile)).toEqual([]);
+  });
+
   it.each(androidOnlyLabels)(
     'hides Android-only setting "%s" on iOS and keeps it on Android',
     label => {

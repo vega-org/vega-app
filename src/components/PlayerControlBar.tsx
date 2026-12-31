@@ -1,4 +1,4 @@
-import {controlPillOutline, topControlPillStyle} from '../lib/player/topControlPillStyle';
+import {getControlPillOutline, topControlPillStyle} from '../lib/player/topControlPillStyle';
 import React, {useCallback} from 'react';
 import {
   ScrollView,
@@ -200,7 +200,7 @@ const PlayerControlBar = React.memo(function PlayerControlBar({
     );
   });
   const backgroundStyle = {
-    ...(appearance.outline && controlPillOutline),
+    ...getControlPillOutline(appearance.outlineOpacity ?? 0),
     backgroundColor: `rgba(0,0,0,${appearance.backgroundOpacity})`,
     overflow: 'hidden' as const,
     borderRadius: 28 * appearance.scale,

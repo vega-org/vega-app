@@ -1,4 +1,4 @@
-import {controlPillOutline, topControlPillStyle} from '../../../lib/player/topControlPillStyle';
+import {getControlPillOutline, topControlPillStyle} from '../../../lib/player/topControlPillStyle';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, {useEffect, useState} from 'react';
 import HdrFormatIcon, {hdrIconWidth} from './HdrFormatIcon';
@@ -24,12 +24,12 @@ type HdrStatus = {
   maxCllNits?: number; sourceProfile?: number; conversion?: string;
 };
 
-export default function HdrBadge({videoView, source, suspended, scale, backgroundOpacity = 0, controlOpacity = 1, outline = false, onInteract, onWidthChange, onOpenDetails}: {
+export default function HdrBadge({videoView, source, suspended, scale, backgroundOpacity = 0, controlOpacity = 1, outlineOpacity = 0, onInteract, onWidthChange, onOpenDetails}: {
   videoView: React.RefObject<View | null>; source: string; suspended: boolean;
   scale: number; onInteract: () => void; onWidthChange?: (width: number) => void;
   backgroundOpacity?: number;
   controlOpacity?: number;
-  outline?: boolean;
+  outlineOpacity?: number;
   onOpenDetails?: () => void;
 }) {
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
@@ -144,7 +144,7 @@ export default function HdrBadge({videoView, source, suspended, scale, backgroun
     {status && <View style={{justifyContent: 'center', alignItems: 'center', marginRight: 20 * scale,
       width: buttonWidth, height: 40 * scale,
       backgroundColor: `rgba(0,0,0,${backgroundOpacity})`, borderRadius: 20 * scale,
-      ...(outline && controlPillOutline)}}>
+      ...getControlPillOutline(outlineOpacity)}}>
       <TVFocusable registerScreenFocus={false} accessibilityRole="button" accessibilityLabel="HDR playback details"
         onPress={() => {onInteract(); if (onOpenDetails) onOpenDetails(); else setDetails(status);}}
         borderRadius={20 * scale} style={{...topControlPillStyle(scale), width: buttonWidth,

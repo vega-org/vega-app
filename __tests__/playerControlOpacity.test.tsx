@@ -110,18 +110,18 @@ describe('player control opacity', () => {
   });
 
   it.each([true, false])('keeps the optional row outline opaque and pixel-aligned (top=%s)', top => {
-    const row = (outline: boolean) => (
+    const row = (outlineOpacity: number) => (
       <PlayerControlBar
         top={top}
         ids={['speed']}
         controls={[sampleControl]}
-        appearance={{...defaultPlayerControlStyle(), outline, controlOpacity: OPACITY}}
+        appearance={{...defaultPlayerControlStyle(), outlineOpacity, controlOpacity: OPACITY}}
         onEdit={jest.fn()}
         getTVFocusProps={() => ({})}
       />
     );
     let tree!: renderer.ReactTestRenderer;
-    act(() => {tree = renderer.create(row(true));});
+    act(() => {tree = renderer.create(row(1));});
     const style = () => RN.StyleSheet.flatten(tree.root.findByProps({
       testID: top ? 'player-top-control-row' : 'player-control-row-background',
     }).props.style);
@@ -130,7 +130,13 @@ describe('player control opacity', () => {
     const pixels = style().borderWidth * RN.PixelRatio.get();
     expect(pixels).toBeCloseTo(Math.round(pixels));
     expect(pixels).toBeGreaterThanOrEqual(1);
-    act(() => tree.update(row(false)));
+    act(() => tree.update(row(0.4)));
+    expect(style()).toMatchObject({
+      borderWidth: controlPillOutline.borderWidth,
+      borderColor: 'rgba(48,48,48,0.4)',
+    });
+    expect(tree.root.findByType('CommunityIcon' as any).props.color).toBe(EXPECTED_FG);
+    act(() => tree.update(row(0)));
     expect(style().borderWidth).toBeUndefined();
     act(() => tree.unmount());
   });
@@ -176,7 +182,7 @@ describe('player control opacity', () => {
           <HdrBadge
             videoView={{current: {} as RN.View}}
             source="hdr-movie"
-            outline
+            outlineOpacity={1}
             suspended={false}
             scale={1}
             controlOpacity={OPACITY}
@@ -202,6 +208,7 @@ describe('player control opacity', () => {
         <TopControls
           title={{primary: 'Movie Title', secondary: 'S1 E1'}}
           headerStatus="4K"
+          headerRightInset={280}
           controlAppearance={{
             ...defaultPlayerControlStyle(),
             titleBackground: true,
@@ -227,6 +234,7 @@ describe('player control opacity', () => {
     expect(backStyle).toMatchObject(controlPillOutline);
     const title = tree.root.findByProps({testID: 'player-title-background'});
     expect(RN.StyleSheet.flatten(title.props.style)).toMatchObject(controlPillOutline);
+    expect(RN.StyleSheet.flatten(title.parent!.props.style).marginRight).toBe(268);
     expect(tree.root.findByType('MaterialIcon' as any).props.color).toBe(
       EXPECTED_FG,
     );
