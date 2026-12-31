@@ -115,6 +115,26 @@ it('draws nothing until native bounds are confirmed and hides stale masks after 
   act(() => tree.unmount());
 });
 
+it('lifts the same palette while dimming and reverses the lift without restarting capture', async () => {
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {tree = renderer.create(<AmbientBackground {...props} brightness={1} />);});
+  await advance(300);
+  const glow = () => tree.root.findByType('NativeAmbientGlow' as any).props;
+  const changeBrightness = (brightness: number) => {
+    act(() => tree.update(<AmbientBackground {...props} brightness={brightness} />));
+    expect(glow().palette).toEqual(colors);
+    return glow().intensity;
+  };
+  const middle = changeBrightness(0.5);
+  expect(middle).toBeGreaterThan(props.intensity);
+  expect(changeBrightness(0)).toBeGreaterThan(middle);
+  expect(changeBrightness(0.5)).toBe(middle);
+  expect(changeBrightness(1)).toBe(props.intensity);
+  await advance(250);
+  expect(nativeSample).toHaveBeenCalledTimes(2);
+  act(() => tree.unmount());
+});
+
 it('changes spread and response without restarting captures or changing intensity', async () => {
   let tree!: renderer.ReactTestRenderer;
   act(() => {tree = renderer.create(<AmbientBackground {...props} />);});

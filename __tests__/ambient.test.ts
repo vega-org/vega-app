@@ -1,4 +1,13 @@
-import {getAmbientBars, validAmbientColors, blendAmbientHistory, getAmbientSampleInterval} from '../src/lib/player/ambient';
+import {getAmbientBars, validAmbientColors, blendAmbientHistory, getAmbientSampleInterval, getAmbientGlowStrength} from '../src/lib/player/ambient';
+
+it('keeps ambient off and maximum fixed and stops compensating at minimum hardware brightness', () => {
+  for (const brightness of [0, 0.25, 0.5, 0.75, 1]) {
+    expect(getAmbientGlowStrength(0, brightness)).toBe(0);
+    expect(getAmbientGlowStrength(1, brightness)).toBe(1);
+  }
+  expect(getAmbientGlowStrength(0.35, -0.5)).toBe(getAmbientGlowStrength(0.35, 0));
+  expect(getAmbientGlowStrength(0.35, NaN)).toBe(0.35);
+});
 
 it('limits the glow to letterbox or pillarbox regions', () => {
   expect(getAmbientBars(1920, 1080, 1920, 800, 'contain')).toEqual({top: 140, bottom: 140, left: 0, right: 0});

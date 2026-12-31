@@ -15,6 +15,7 @@ import {
   blendAmbientHistory,
   validAmbientBars,
   getAmbientSampleInterval,
+  getAmbientGlowStrength,
 } from '../../../lib/player/ambient';
 
 const EMPTY: AmbientBars = {top: 0, bottom: 0, left: 0, right: 0};
@@ -24,11 +25,12 @@ type Props = {
   bars: AmbientBars;
   paused: boolean;
   intensity: number;
+  brightness?: number;
   spread: number;
   responseMs: number;
 };
 
-function AmbientBackground({videoView, bars, paused, intensity, spread, responseMs}: Props) {
+function AmbientBackground({videoView, bars, paused, intensity, brightness = 1, spread, responseMs}: Props) {
   const [active, setActive] = useState(AppState.currentState === 'active');
   const [palette, setPalette] = useState<AmbientColors>(BLACK);
   const [confirmed, setConfirmed] = useState<{
@@ -115,7 +117,7 @@ function AmbientBackground({videoView, bars, paused, intensity, spread, response
       importantForAccessibility="no-hide-descendants"
       style={StyleSheet.absoluteFill}>
       <NativeAmbientGlow palette={palette} bars={confirmedBars}
-        spread={spread} responseMs={responseMs} intensity={Math.max(0, Math.min(1, intensity))} style={StyleSheet.absoluteFill}
+        spread={spread} responseMs={responseMs} intensity={getAmbientGlowStrength(intensity, brightness)} style={StyleSheet.absoluteFill}
         pointerEvents="none" accessible={false} />
     </View>
   );

@@ -37,6 +37,7 @@ type GesturesProps = {
   maxVolume: number;
   onVolumeBoostChange: (boost: number) => void;
   minBrightness?: number;
+  onBrightnessChange?: (brightness: number) => void;
   onExtraDimChange?: (opacity: number) => void;
   forward: (time?: number) => void;
   rewind: (time?: number) => void;
@@ -346,6 +347,7 @@ const Gestures = ({
   maxVolume,
   onVolumeBoostChange,
   minBrightness = 0,
+  onBrightnessChange,
   onExtraDimChange,
   forward,
   rewind,
@@ -659,6 +661,12 @@ const Gestures = ({
   }, [isPanActive, onVolumeBoostChange, volumeValue]);
 
   const lastSystemBrightness = useRef<number | null>(null);
+  // Restore the latest gesture level when ambient lighting is enabled mid-playback.
+  useEffect(() => {
+    if (lastSystemBrightness.current !== null) {
+      onBrightnessChange?.(lastSystemBrightness.current);
+    }
+  }, [onBrightnessChange]);
   const updateSystemBrightness = useCallback((newBrightness: number) => {
     const {level, system, dimOpacity} = getPlayerBrightnessLevels(
       newBrightness,
@@ -666,11 +674,12 @@ const Gestures = ({
     );
     if (lastSystemBrightness.current !== system) {
       lastSystemBrightness.current = system;
+      onBrightnessChange?.(system);
       Brightness.setBrightnessAsync(system).catch(() => {});
     }
     onExtraDimChange?.(dimOpacity);
     setDisplayBrightness(level);
-  }, [minBrightness, onExtraDimChange]);
+  }, [minBrightness, onBrightnessChange, onExtraDimChange]);
 
   useEffect(() => {
     if (brightnessValue.value < minBrightness) {

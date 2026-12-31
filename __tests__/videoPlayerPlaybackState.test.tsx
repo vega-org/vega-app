@@ -116,7 +116,7 @@ jest.mock('expo-brightness', () => ({
   setBrightnessAsync: jest.fn(async () => undefined),
 }));
 
-jest.mock('../src/components/media-console/components/AmbientBackground', () => () => null);
+jest.mock('../src/components/media-console/components/AmbientBackground', () => 'MockAmbientBackground');
 
 jest.mock('../src/components/media-console/components/Gestures', () => {
   const ReactMod = require('react');
@@ -282,6 +282,27 @@ describe('VideoPlayer playback state sync', () => {
       expect(gestures().props.disableGesture).toBe(props.disableGesture);
     } finally {
       act(() => tree.unmount());
+    }
+  });
+
+  it('passes initial and swiped screen brightness to the glow independently of saved intensity', async () => {
+    const originalOS = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
+    const settings = require('../src/lib/storage').settingsStorage;
+    const enabled = jest.spyOn(settings, 'isAmbientVideoEnabled').mockReturnValue(true);
+    const {tree, gestures} = mountPlayer();
+    try {
+      const glow = () => tree.root.findByType('MockAmbientBackground' as any).props;
+      await act(async () => {await Promise.resolve();});
+      expect(glow().brightness).toBe(0.5);
+      for (const level of [0.2, 0, 0.8, 1]) {
+        act(() => gestures().props.onBrightnessChange(level));
+        expect(glow()).toMatchObject({brightness: level, intensity: 0.35});
+      }
+    } finally {
+      act(() => tree.unmount());
+      enabled.mockRestore();
+      Object.defineProperty(Platform, 'OS', {configurable: true, value: originalOS});
     }
   });
 
