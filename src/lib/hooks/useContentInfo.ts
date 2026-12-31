@@ -1,5 +1,6 @@
 import {useEffect} from 'react';
 import type {ExternalListRouteContext} from '../library/externalListTypes';
+import type {Info} from '../providers/types';
 import useMetadataOverrideStore, {metadataOverrideKey, applyMetadataOverride} from '../zustand/metadataOverrideStore';
 import useLocalContentStore from '../zustand/localContentStore';
 import {localContentId, localContentInfo} from '../localContent/library';
@@ -128,6 +129,7 @@ export const useContentDetails = (
   link: string, providerValue: string, imported?: ExternalListRouteContext,
 ) => {
   const localId = localContentId(link);
+  const externalPreview = providerValue === 'external' && link.startsWith('external:');
   const localTitle = useLocalContentStore(state => state.titles.find(title => title.id === localId));
   // First, get the basic content info
   const {
@@ -136,9 +138,11 @@ export const useContentDetails = (
     isFetching: infoFetching,
     error: infoError,
     refetch: refetchInfo,
-  } = useContentInfo(link, providerValue, !localId);
+  } = useContentInfo(link, providerValue, !localId && !externalPreview);
 
-  const manualMetadata = useMetadataOverrideStore(state => state.overrides[metadataOverrideKey(providerValue, link)]);
+  const manualMetadata = useMetadataOverrideStore(state =>
+    externalPreview ? undefined : state.overrides[metadataOverrideKey(providerValue, link)],
+  );
   const source = !localId && !manualMetadata ? imported : undefined;
   const candidate = source?.tmdbId || (source?.service === 'tmdb' ? Number(source.remoteId) : undefined);
   const tmdbId = candidate && Number.isSafeInteger(candidate) && candidate > 0 ? candidate : undefined;
@@ -166,7 +170,15 @@ export const useContentDetails = (
     retry: false,
   });
   const details = lookup ? importedMeta.data : undefined;
-  const base = providerInfo ? applyMetadataOverride(providerInfo, manualMetadata) : undefined;
+  const base: Info | undefined = externalPreview && source ? {
+    title: source.title,
+    type: source.kind,
+    poster: source.poster,
+    image: source.background || source.poster || '',
+    logo: source.logo,
+    synopsis: source.description || '',
+    linkList: [],
+  } : providerInfo ? applyMetadataOverride(providerInfo, manualMetadata) : undefined;
   const rating = Number(details?.rating || source?.rating);
   const conflictingIds = (tmdbId && base?.tmdbId && String(tmdbId) !== String(base.tmdbId)) ||
     (exactImdb && base?.imdbId && exactImdb !== base.imdbId);
@@ -202,7 +214,7 @@ export const useContentDetails = (
         name: info?.title, poster: info?.poster, background: details?.background || fallback?.background,
         logo: details?.logo || fallback?.logo || info?.logo,
         description: details?.description || fallback?.description || info?.synopsis,
-        genres: details?.genres?.length ? details.genres : fallback?.genres,
+        genres: details?.genres?.length ? details.genres : (externalPreview ? source.genres : undefined) || fallback?.genres,
         year: details?.year || source.year || fallback?.year, imdbRating: info?.rating || fallback?.imdbRating,
       } : fallback;
   const metaLoading = importedMeta.isLoading || (shouldPopulateMeta && enhancedMetaLoading);
@@ -242,7 +254,7 @@ export const useContentDetails = (
     }),
     error: infoError,
     refetch: async () => {
-      await refetchInfo();
+      if (!externalPreview) await refetchInfo();
       if (lookup) await importedMeta.refetch();
       if (shouldPopulateMeta && imdbId && contentType) {
         await refetchMeta();

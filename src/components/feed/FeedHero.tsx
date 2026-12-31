@@ -410,11 +410,15 @@ const FeedHero = memo(
         item: {
           ...heroItem,
           poster: heroData?.poster || heroItem.poster,
+          background: heroData?.background || heroItem.background,
+          logo: heroData?.logo || heroItem.logo,
+          description: heroData?.description || heroItem.description,
+          genres: heroData?.genres?.length ? heroData.genres : heroItem.genres,
           imdbId: heroData?.imdbId || heroItem.imdbId,
           tmdbId: heroData?.tmdbId || heroItem.tmdbId,
         },
       });
-    }, [heroData?.imdbId, heroData?.poster, heroData?.tmdbId, heroItem, onPressItem]);
+    }, [heroData, heroItem, onPressItem]);
 
     const isLight = isLightHex(colors.background);
     const scheme = isLight ? 'light' : 'dark';

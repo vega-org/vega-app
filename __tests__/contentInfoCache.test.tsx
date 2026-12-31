@@ -20,7 +20,7 @@ jest.mock('../src/lib/zustand/localContentStore', () => ({__esModule: true, defa
 
 jest.mock('axios', () => ({get: jest.fn()}));
 
-import {useContentInfo} from '../src/lib/hooks/useContentInfo';
+import {useContentDetails, useContentInfo} from '../src/lib/hooks/useContentInfo';
 
 const link = 'https://example.com/show';
 const providerInfo = {
@@ -87,6 +87,32 @@ describe('useContentInfo cache', () => {
 
     expect(mockGetMetaData).not.toHaveBeenCalled();
     expect(data).toEqual(providerInfo);
+  });
+
+  it('shows catalog metadata without a provider request, including on refresh', async () => {
+    const client = new QueryClient();
+    let details: ReturnType<typeof useContentDetails>;
+    const Probe = () => {
+      details = useContentDetails('external:anilist:series:123', 'external', {
+        key: 'anilist:series:123', service: 'anilist', remoteId: '123', kind: 'series',
+        title: 'Catalog Show', description: 'Catalog synopsis', year: 2024,
+        poster: 'https://example.com/poster.jpg', genres: ['Drama'],
+      });
+      return null;
+    };
+    let tree: renderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        tree = renderer.create(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
+      });
+      expect(details!.info).toMatchObject({title: 'Catalog Show', type: 'series', linkList: []});
+      expect(details!.meta).toMatchObject({description: 'Catalog synopsis', year: 2024, genres: ['Drama']});
+      await act(async () => details!.refetch());
+      expect(mockGetMetaData).not.toHaveBeenCalled();
+    } finally {
+      act(() => tree?.unmount());
+      client.clear();
+    }
   });
 
   it('serves stale or untimestamped cache immediately and revalidates in background', async () => {

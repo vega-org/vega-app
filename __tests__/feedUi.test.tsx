@@ -683,6 +683,11 @@ describe('Feed UI flows', () => {
     });
     expect(textOf(release)).toContain('Ep 38');
     expect(textOf(release)).toContain('Aired');
+    act(() => release.props.onPress());
+    expect(mockNavigate).toHaveBeenCalledWith('Info', expect.objectContaining({
+      provider: 'external',
+      externalItem: expect.objectContaining({title: 'Calendar series'}),
+    }));
     expect(textOf(tree!.toJSON())).toContain('Dexter: Resurrection');
     expect(textOf(tree!.toJSON())).toContain('TV · S2E10');
     act(() => button('TV').props.onPress());
@@ -928,7 +933,7 @@ describe('Feed UI flows', () => {
       catalogId: 'default-tmdb-trending-week',
     });
 
-    // Tap unattached card -> opens attach modal (no unrequested providers)
+    // The unlinked card opens metadata. Import is also available by long pressing.
     const duneCard = tree!.root
       .findAll(n => n.props?.onPress && textOf(n).includes('Dune'))
       .find(
@@ -958,6 +963,16 @@ describe('Feed UI flows', () => {
     await act(async () => picker().onClose());
     await act(async () => {
       duneCard!.props.onPress();
+    });
+    expect(mockNavigate).toHaveBeenLastCalledWith('Info', expect.objectContaining({
+      link: `external:${duneKey}`,
+      provider: 'external',
+      externalItem: expect.objectContaining({key: duneKey}),
+    }));
+    expect(tree!.root.findAllByProps({accessibilityLabel: 'Import local content'})).toHaveLength(0);
+    await act(async () => unlinkedCard.props.onLongPress());
+    await act(async () => {
+      tree!.root.findAllByProps({accessibilityLabel: 'Import'})[0].props.onPress();
     });
     expect(
       tree!.root.findAllByProps({accessibilityLabel: 'Import local content'}).length,
@@ -1550,12 +1565,13 @@ describe('Feed UI flows', () => {
       .find(n => n.props.accessibilityRole !== 'button');
     expect(resultCard).toBeDefined();
 
-    // Tapping TMDB search result opens source selector (ExternalTitleAttachModal)
     await act(async () => {
       resultCard!.props.onPress();
     });
-    expect(
-      tree!.root.findAllByProps({accessibilityLabel: 'CinemaProvider'}).length,
-    ).toBeGreaterThan(0);
+    expect(mockNavigate).toHaveBeenLastCalledWith('Info', expect.objectContaining({
+      link: `external:${inceptionKey}`,
+      provider: 'external',
+      externalItem: expect.objectContaining({key: inceptionKey}),
+    }));
   });
 });

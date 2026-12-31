@@ -275,16 +275,16 @@ it('does not re-render settled SearchResults rows when another provider complete
   }
 });
 
-it('skips RefreshControl, StatusBarScrim, onScroll, and hidden modals on Info (TV)', () => {
+it('keeps Info lightweight on TV and opens Import on demand for an unlinked title', () => {
   const modalMounts: string[] = [];
   jest.isolateModules(() => {
     const ReactLocal = React;
     jest.doMock('react', () => ReactLocal);
     const rtr = require('react-test-renderer');
     const RN = require('react-native');
-    const mockModal = (name: string) => () => {
+    const mockModal = (name: string) => (props: object) => {
       modalMounts.push(name);
-      return ReactLocal.createElement(name);
+      return ReactLocal.createElement(name, props);
     };
     jest.doMock('react-native-linear-gradient', () => 'LinearGradient');
     jest.doMock('react-native-reanimated', () => ({
@@ -460,6 +460,30 @@ it('skips RefreshControl, StatusBarScrim, onScroll, and hidden modals on Info (T
     expect(img.props.blurRadius).toBe(6);
     expect(img.props.fadeDuration).toBe(0);
     expect(modalMounts).toEqual([]);
+
+    const externalItem = {key: 'tmdb:series:1', service: 'tmdb', title: 'Test Show'};
+    const navigate = jest.fn();
+    detailsState = {...detailsState, info: {...detailsState.info, linkList: []}};
+    rtr.act(() => {
+      tree.update(ReactLocal.createElement(Info, {
+        route: {params: {link: `external:${externalItem.key}`, provider: 'external', externalItem}},
+        navigation: {
+          goBack: jest.fn(),
+          navigate,
+          getState: () => ({routeNames: ['Feed', 'Info', 'LocalContent']}),
+        },
+      }));
+    });
+    expect(tree.root.findAllByType('SeasonList')).toHaveLength(0);
+    expect(modalMounts).toEqual([]);
+    const importButton = tree.root.findAllByType('Button').find(
+      (button: any) => button.props.children === 'Import',
+    );
+    rtr.act(() => importButton.props.onPress());
+    const dialog = tree.root.findByType('ExternalTitleAttachModal');
+    expect(dialog.props.item).toEqual(externalItem);
+    rtr.act(() => dialog.props.onImportLocalFolder(externalItem));
+    expect(navigate).toHaveBeenCalledWith('LocalContent', {attachExternalItem: externalItem});
     rtr.act(() => tree.unmount());
   });
 });

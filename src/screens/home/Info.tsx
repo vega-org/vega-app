@@ -15,6 +15,7 @@ import {Toast} from '../../platform/feedback';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import type {WatchListStackParamList} from '../../App';
 import ExternalTitleAttachModal from '../../components/library/ExternalTitleAttachModal';
+import {externalContent} from '../../lib/library/externalContent';
 import {
   canonicalAttachmentKeys,
   externalServiceLabel,
@@ -117,6 +118,9 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const externalItem = useMemo(() => route.params.externalItem ??
     importedForProvider(attachments, providerValue, route.params.link),
   [attachments, providerValue, route.params.externalItem, route.params.link]);
+  const previewItem = providerValue === 'external' && route.params.link.startsWith('external:')
+    ? externalItem
+    : undefined;
   const {
     info,
     meta,
@@ -200,9 +204,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   });
   const contentProviderName = useMemo(
     () =>
-      providerValue === 'local' ? 'Local content' : installedProviders.find(item => item.value === providerValue)
-        ?.display_name || providerValue,
-    [installedProviders, providerValue],
+      previewItem ? externalServiceLabel(previewItem.service)
+        : providerValue === 'local' ? 'Local content' : installedProviders.find(item => item.value === providerValue)
+          ?.display_name || providerValue,
+    [installedProviders, previewItem, providerValue],
   );
 
   const displayTitle = meta?.name || info?.title;
@@ -431,12 +436,16 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       Toast.show('Failed to open browser', Toast.SHORT);
     });
   }, [safeExternalUrl]);
+  const overviewWebAction = previewItem
+    ? (safeExternalUrl ? handleOpenExternalUrl : undefined)
+    : (webUrl ? handleOpenWeb : undefined);
 
 
   const originalTrackingContent = useMemo<Content | undefined>(
     () =>
       info
         ? {
+            ...(previewItem && externalContent(previewItem)),
             provider: localTitle ? 'local' : providerValue,
             link: route.params.link,
             title: displayTitle || info.title,
@@ -446,7 +455,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             tmdbId: info.tmdbId,
           }
         : undefined,
-    [displayTitle, info, localTitle, providerValue, route.params.link],
+    [displayTitle, info, localTitle, previewItem, providerValue, route.params.link],
   );
   const [trackingRevision, setTrackingRevision] = useState(0);
   useEffect(
@@ -462,6 +471,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     }
     return originalTrackingContent;
   }, [originalTrackingContent, trackingRevision]);
+  const libraryItem = useMemo(() => ({
+    title: displayTitle,
+    poster: posterImage,
+    link: route.params.link,
+    provider: providerValue,
+    ...(previewItem && {externalItem: previewItem}),
+  }), [displayTitle, posterImage, previewItem, providerValue, route.params.link]);
   const toggleLibrary = useCallback(() => {
     if (settingsStorage.isHapticFeedbackEnabled()) {
       ReactNativeHapticFeedback.trigger('effectClick', {
@@ -477,23 +493,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       removeItem(route.params.link);
       return;
     }
-    setItemCollections(
-      {
-        title: displayTitle,
-        poster: posterImage,
-        link: route.params.link,
-        provider: providerValue,
-      },
-      [onlyCollectionId],
-    );
+    setItemCollections(libraryItem, [onlyCollectionId]);
   }, [
-    displayTitle,
     localTitle,
     inLibrary,
+    libraryItem,
     onlyCollectionId,
     trackingContent,
-    posterImage,
-    providerValue,
     removeItem,
     route.params.link,
     setItemCollections,
@@ -515,12 +521,13 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
   const trimmedTrailerUrl = info?.trailerUrl?.trim();
   const showSearchInline = shouldShowSearchInOverview({
     hasFollow: canFollowShow,
-    hasWeb: Boolean(webUrl),
+    hasWeb: Boolean(overviewWebAction),
     hasExploreOrTrailer: hasStory || Boolean(trimmedTrailerUrl),
   });
 
   const handleOpenFollowDialog = useCallback(() => setFollowDialogVisible(true), []);
   const handleOpenMetadataMenu = useCallback(() => setMetadataMenuVisible(true), []);
+  const handleOpenImport = useCallback(() => setExternalAttachVisible(true), []);
   const handleOpenStory = useCallback(() => setStoryVisible(true), []);
   const handleToggleSynopsis = useCallback(() => setReadMore(value => !value), []);
   const handleOpenTrack = useCallback(
@@ -586,12 +593,12 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               ? handleOpenTrack
               : undefined
           }
-          onOpenMenu={handleOpenMetadataMenu}
+          onOpenMenu={previewItem ? undefined : handleOpenMetadataMenu}
           backButtonRef={backButtonRef}
           onBackButtonLayout={registerBackFocus}
           onOpenStory={hasStory ? handleOpenStory : undefined}
           exploreRef={exploreRef}
-          onOpenWeb={webUrl ? handleOpenWeb : undefined}
+          onOpenWeb={overviewWebAction}
           onSearchTitle={searchTitle}
           onToggleLibrary={toggleLibrary}
           onToggleSynopsis={handleToggleSynopsis}
@@ -621,6 +628,12 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             </View>
           ) : localTitle ? (
             <LocalEpisodeList title={localTitle} />
+          ) : previewItem ? (
+            <Button
+              style={{alignSelf: 'flex-start'}}
+              onPress={handleOpenImport}>
+              Import
+            </Button>
           ) : (
             <SeasonList
               refreshing={refreshing}
@@ -655,10 +668,10 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       floatingTabBarInset,
       handleActiveSeasonChange,
       handleOpenFollowDialog,
+      handleOpenImport,
       handleOpenMetadataMenu,
       handleOpenStory,
       handleOpenTrack,
-      handleOpenWeb,
       handleToggleSynopsis,
       hasStory,
       inLibrary,
@@ -674,7 +687,9 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       meta?.runtime,
       meta?.year,
       navigation.goBack,
+      overviewWebAction,
       posterProp,
+      previewItem,
       providerValue,
       readMore,
       refreshVersion,
@@ -688,7 +703,6 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       trimmedTrailerUrl,
       viewportHeight,
       visibleTrackers,
-      webUrl,
     ],
   );
 
@@ -878,12 +892,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
               visible={collectionPickerVisible}
               content={trackingContent}
               onClose={() => setCollectionPickerVisible(false)}
-              item={{
-                title: displayTitle,
-                poster: posterImage,
-                link: route.params.link,
-                provider: providerValue,
-              }}
+              item={libraryItem}
             />
           )}
           {tracking === 'choose' ? (
@@ -942,7 +951,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
             <ExternalTitleAttachModal
               visible={externalAttachVisible}
               item={externalItem}
-              currentAttachment={externalAttachment}
+              currentAttachment={previewItem ? undefined : externalAttachment}
               onClose={() => setExternalAttachVisible(false)}
               onImportLocalFolder={target => {
                 setExternalAttachVisible(false);

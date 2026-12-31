@@ -11,6 +11,7 @@ import type {
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_POSTER_BASE = 'https://image.tmdb.org/t/p/w500';
+const TMDB_BACKDROP_BASE = 'https://image.tmdb.org/t/p/w1280';
 const LIST_PAGE_SIZE = 20;
 
 interface TmdbMediaRaw {
@@ -21,6 +22,8 @@ interface TmdbMediaRaw {
   original_title?: string;
   original_name?: string;
   poster_path?: string | null;
+  backdrop_path?: string | null;
+  overview?: string;
   release_date?: string;
   first_air_date?: string;
   vote_average?: number;
@@ -101,6 +104,8 @@ function mapTmdbItem(
       kind,
       title,
       poster: raw.poster_path ? `${TMDB_POSTER_BASE}${raw.poster_path}` : undefined,
+      background: raw.backdrop_path ? `${TMDB_BACKDROP_BASE}${raw.backdrop_path}` : undefined,
+      description: raw.overview || undefined,
       year: Number.isFinite(parsedYear) && parsedYear > 0 ? parsedYear : undefined,
       rating:
         typeof raw.vote_average === 'number' && raw.vote_average > 0

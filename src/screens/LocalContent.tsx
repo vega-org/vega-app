@@ -422,12 +422,24 @@ export default function LocalContent({
         canonicalAttachmentKeys(attachExternalItem),
       );
       linkExternalItemToTracker(attachExternalItem, {provider: 'local', link});
-      navigation.replace('Info', {
+      const infoParams = {
         link,
         provider: 'local',
         poster: attachmentPoster,
         externalItem: attachExternalItem,
-      });
+      };
+      const previousRoute = navigation.getState?.()?.routes.at(-2);
+      const previousParams = previousRoute?.params;
+      if (
+        previousRoute?.name === 'Info' &&
+        previousParams &&
+        'externalItem' in previousParams &&
+        previousParams.externalItem?.key === attachExternalItem.key
+      ) {
+        navigation.popTo('Info', infoParams);
+      } else {
+        navigation.replace('Info', infoParams);
+      }
       return;
     }
     if (route.params?.editId || navigation.canGoBack?.()) navigation.goBack();
