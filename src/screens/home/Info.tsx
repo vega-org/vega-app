@@ -401,6 +401,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
       {
         screen: 'SearchResults',
         params: {filter: displayTitle},
+        initial: false,
       },
       settingsStorage.getHiddenNavigationTabs?.(),
     );

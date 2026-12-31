@@ -477,6 +477,12 @@ it('keeps Info lightweight on TV and opens Import on demand for an unlinked titl
     });
     expect(tree.root.findAllByType('SeasonList')).toHaveLength(0);
     expect(modalMounts).toEqual([]);
+    rtr.act(() => tree.root.findByType('ContentOverview').props.onSearchTitle());
+    expect(navigate).toHaveBeenCalledWith('SearchStack', {
+      screen: 'SearchResults',
+      params: {filter: 'Test Show'},
+      initial: false,
+    });
     rtr.act(() => tree.root.findByProps({accessibilityLabel: 'Import'}).props.onPress());
     const dialog = tree.root.findByType('ExternalTitleAttachModal');
     expect(dialog.props.item).toEqual(externalItem);

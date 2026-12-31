@@ -316,7 +316,7 @@ function findGlassTabBar(tree: renderer.ReactTestRenderer) {
 
 it.each([
   [0, 'Home', 'Info'],
-  [1, 'Search', 'SearchResults'],
+  [1, 'Search', 'ScrollList'],
   [2, 'WatchList', 'LocalContent'],
   [3, 'Downloads', 'DownloadedDetails'],
   [4, 'Settings', 'Extensions'],
@@ -346,6 +346,19 @@ it.each([
   act(() => publish(false));
   expect(findGlassTabBar(tree).props.hidden).toBe(false);
   expect(tree.root.findAllByType(View)[0].props.pointerEvents).toBe('box-none');
+  act(() => tree.unmount());
+});
+
+it('keeps the Glass bar visible on Search Results with subpage hiding enabled', () => {
+  const props = makeBottomTabProps(FIVE_ROUTES, 1, {
+    [FIVE_ROUTES[1].key]: {
+      index: 1,
+      routes: [{name: 'Search'}, {name: 'SearchResults'}],
+    },
+  });
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {tree = renderer.create(<StreamingTabBar {...props} />);});
+  expect(findGlassTabBar(tree).props.hidden).toBe(false);
   act(() => tree.unmount());
 });
 
@@ -660,7 +673,7 @@ it('detects subpages across direct, nested, and duplicated stack states', () => 
 
   const rootPairs = [
     ['HomeStack', 'Home', 'Info'],
-    ['SearchStack', 'Search', 'SearchResults'],
+    ['SearchStack', 'Search', 'ScrollList'],
     ['WatchListStack', 'WatchList', 'LocalContent'],
     ['DownloadsStack', 'Downloads', 'DownloadedDetails'],
     ['SettingsStack', 'Settings', 'Extensions'],
