@@ -451,7 +451,7 @@ export default function PlayerSettings({navigation}: Props) {
             )}
             <SettingsSwitchRow
               title="Control outlines"
-              description="Show subtle hairline outlines around player control pills and badges"
+              description="Show subtle outlines around player controls and badges"
               value={playerUiOptions.outline}
               divider={Platform.OS === 'android'}
               onValueChange={next => setPlayerUiOption('outline', next)}

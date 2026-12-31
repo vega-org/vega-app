@@ -1,4 +1,4 @@
-import {topControlPillStyle} from '../../../lib/player/topControlPillStyle';
+import {controlPillOutline, topControlPillStyle} from '../../../lib/player/topControlPillStyle';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import React, {useEffect, useState} from 'react';
 import HdrFormatIcon, {hdrIconWidth} from './HdrFormatIcon';
@@ -141,9 +141,10 @@ export default function HdrBadge({videoView, source, suspended, scale, backgroun
   };
 
   return <>
-    {status && <View style={{justifyContent: 'center', marginRight: 20 * scale,
+    {status && <View style={{justifyContent: 'center', alignItems: 'center', marginRight: 20 * scale,
+      width: buttonWidth, height: 40 * scale,
       backgroundColor: `rgba(0,0,0,${backgroundOpacity})`, borderRadius: 20 * scale,
-      ...(outline && {borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)'})}}>
+      ...(outline && controlPillOutline)}}>
       <TVFocusable registerScreenFocus={false} accessibilityRole="button" accessibilityLabel="HDR playback details"
         onPress={() => {onInteract(); if (onOpenDetails) onOpenDetails(); else setDetails(status);}}
         borderRadius={20 * scale} style={{...topControlPillStyle(scale), width: buttonWidth,

@@ -3,7 +3,7 @@ import {recordVisit} from '../../lib/player/watchHistory';
 import {BlurView} from 'expo-blur';
 import {isLowMemoryTV} from '../../lib/tv/performance';
 import {iosFiles} from '../../platform/iosFiles';
-import {topControlPillStyle} from '../../lib/player/topControlPillStyle';
+import {controlPillOutline, topControlPillStyle} from '../../lib/player/topControlPillStyle';
 import {createPlaybackClock, TVPlayerTimeline} from '../../components/tv/TVPlayerTimeline';
 import {playbackTimeline, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
 import {findSavedSubtitle, savedSubtitleLabel} from '../../lib/subtitles/savedSubtitles';
@@ -25,7 +25,7 @@ import {languageLabel, shortLanguageLabel} from '../../lib/player/languageLabel'
 import {usePlayerControlAnimations} from '../../components/media-console/hooks/usePlayerControlAnimations';
 import {isRemotePlaybackCanceled} from '../../lib/remote/remotePlaybackErrors';
 import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
-import {Share, StyleSheet, Animated as NativeAnimated, AppState, NativeModules, DeviceEventEmitter, AppStateStatus, BackHandler, FlatList, findNodeHandle, Image, Pressable, ScrollView, Text, TouchableOpacity, View, Platform, TouchableNativeFeedback, Modal, UIManager, useWindowDimensions, type LayoutChangeEvent} from 'react-native';
+import {Share, Animated as NativeAnimated, AppState, NativeModules, DeviceEventEmitter, AppStateStatus, BackHandler, FlatList, findNodeHandle, Image, Pressable, ScrollView, Text, TouchableOpacity, View, Platform, TouchableNativeFeedback, Modal, UIManager, useWindowDimensions, type LayoutChangeEvent} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import Animated, {
   FadeIn,
@@ -4534,9 +4534,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                     marginRight: 20 * controlStyle.scale,
                     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
                     backgroundColor: `rgba(0,0,0,${controlStyle.backgroundOpacity})`,
-                    ...(controlStyle.outline
-                      ? {borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)'}
-                      : {})}}>
+                    ...(controlStyle.outline && controlPillOutline)}}>
                   <View style={{width: 6 * controlStyle.scale, height: 6 * controlStyle.scale,
                     borderRadius: 3 * controlStyle.scale, backgroundColor: '#ef4444', marginRight: 5 * controlStyle.scale,
                     opacity: controlStyle.controlOpacity}} />

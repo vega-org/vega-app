@@ -1,4 +1,5 @@
 import type {PlayerControlStyle} from '../../../lib/player/controlStyle';
+import {controlPillOutline} from '../../../lib/player/topControlPillStyle';
 import React, {memo} from 'react';
 import {
   SafeAreaView,
@@ -103,8 +104,7 @@ export const TopControls = memo(
                   paddingLeft: 8 * controlScale,
                   paddingRight: 20 * controlScale,
                   paddingVertical: 4 * controlScale,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: 'rgba(255,255,255,0.14)',
+                  ...controlPillOutline,
                   backgroundColor: `rgba(0,0,0,${controlAppearance.backgroundOpacity})`,
                 },
               ]}>

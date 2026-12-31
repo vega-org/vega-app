@@ -8,6 +8,8 @@ import PlayerControlBar, {
 import HdrFormatIcon from '../src/components/media-console/components/HdrFormatIcon';
 import HdrBadge from '../src/components/media-console/components/HdrBadge';
 import {TopControls} from '../src/components/media-console/components/TopControls';
+import {BottomControls} from '../src/components/media-console/components/BottomControls';
+import {controlPillOutline} from '../src/lib/player/topControlPillStyle';
 import {PlayPause} from '../src/components/media-console/components/PlayPause/PlayPause';
 import {SeekControls} from '../src/components/media-console/components/PlayPause/SeekButton';
 import {Seekbar} from '../src/components/media-console/components/Seekbar';
@@ -107,6 +109,32 @@ describe('player control opacity', () => {
     act(() => tree.unmount());
   });
 
+  it.each([true, false])('keeps the optional row outline opaque and pixel-aligned (top=%s)', top => {
+    const row = (outline: boolean) => (
+      <PlayerControlBar
+        top={top}
+        ids={['speed']}
+        controls={[sampleControl]}
+        appearance={{...defaultPlayerControlStyle(), outline, controlOpacity: OPACITY}}
+        onEdit={jest.fn()}
+        getTVFocusProps={() => ({})}
+      />
+    );
+    let tree!: renderer.ReactTestRenderer;
+    act(() => {tree = renderer.create(row(true));});
+    const style = () => RN.StyleSheet.flatten(tree.root.findByProps({
+      testID: top ? 'player-top-control-row' : 'player-control-row-background',
+    }).props.style);
+    expect(style()).toMatchObject(controlPillOutline);
+    expect(style().borderColor).toMatch(/^#[0-9a-f]{6}$/i);
+    const pixels = style().borderWidth * RN.PixelRatio.get();
+    expect(pixels).toBeCloseTo(Math.round(pixels));
+    expect(pixels).toBeGreaterThanOrEqual(1);
+    act(() => tree.update(row(false)));
+    expect(style().borderWidth).toBeUndefined();
+    act(() => tree.unmount());
+  });
+
   it.each(['Dolby Vision', 'HDR10 / PQ', 'HLG'])(
     'applies controlOpacity to HdrFormatIcon and HdrBadge for %s',
     async format => {
@@ -148,6 +176,7 @@ describe('player control opacity', () => {
           <HdrBadge
             videoView={{current: {} as RN.View}}
             source="hdr-movie"
+            outline
             suspended={false}
             scale={1}
             controlOpacity={OPACITY}
@@ -156,6 +185,12 @@ describe('player control opacity', () => {
         );
       });
       expect(badgeTree.root.findByType(Svg).props.opacity).toBe(OPACITY);
+      const button = badgeTree.root.findByProps({accessibilityLabel: 'HDR playback details'});
+      expect(button.parent!.props.style).toMatchObject({
+        ...controlPillOutline,
+        width: button.props.style.width,
+        height: button.props.style.height,
+      });
       act(() => badgeTree.unmount());
     },
   );
@@ -169,6 +204,7 @@ describe('player control opacity', () => {
           headerStatus="4K"
           controlAppearance={{
             ...defaultPlayerControlStyle(),
+            titleBackground: true,
             controlOpacity: OPACITY,
           }}
           showControls
@@ -188,7 +224,9 @@ describe('player control opacity', () => {
     const backButton = tree.root.findByProps({accessibilityLabel: 'Back'});
     const backStyle = RN.StyleSheet.flatten(backButton.props.style);
     expect(backStyle.backgroundColor).toBe(controlForegroundColor(OPACITY, 0.12));
-    expect(backStyle.borderColor).toBe(controlForegroundColor(OPACITY, 0.22));
+    expect(backStyle).toMatchObject(controlPillOutline);
+    const title = tree.root.findByProps({testID: 'player-title-background'});
+    expect(RN.StyleSheet.flatten(title.props.style)).toMatchObject(controlPillOutline);
     expect(tree.root.findByType('MaterialIcon' as any).props.color).toBe(
       EXPECTED_FG,
     );
@@ -209,6 +247,31 @@ describe('player control opacity', () => {
         texts.find(t => t.props.children === '4K')!.props.style,
       ).color,
     ).toBe(controlForegroundColor(OPACITY, 0.78));
+    act(() => tree.unmount());
+  });
+
+  it('dims chapter content without blending the outline into the video', () => {
+    let tree!: renderer.ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(
+        <BottomControls
+          showControls controlOpacity={OPACITY} animations={mockAnimations}
+          chapters={[{start: 0, title: 'Intro'}]} onPressChapters={jest.fn()}
+          panHandlers={{}} disableTimer={false} disableSeekbar={false}
+          showDuration showHours={false} paused={false} showTimeRemaining={false}
+          currentTime={5} duration={60} seekColor="#fff" toggleTimer={jest.fn()}
+          resetControlTimeout={jest.fn()} seekerFillWidth={0} seekerPosition={0}
+          setSeekerWidth={jest.fn()} isFullscreen disableFullscreen toggleFullscreen={jest.fn()}
+          cachedPosition={0} seeking={false} seekPreviewTime={0}
+          seekThumbnailUri={null} seekThumbnailLoading={false} seekSnapPosition={null}
+        />,
+      );
+    });
+    const chapter = tree.root.findByProps({accessibilityLabel: 'Chapters: Intro'});
+    const style = RN.StyleSheet.flatten(chapter.props.style);
+    expect(style).toMatchObject(controlPillOutline);
+    expect(style.opacity).toBeUndefined();
+    expect(RN.StyleSheet.flatten(chapter.findByType(RN.Text).props.style).color).toBe(EXPECTED_FG);
     act(() => tree.unmount());
   });
 

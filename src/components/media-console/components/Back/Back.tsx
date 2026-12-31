@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet} from 'react-native';
+import {controlPillOutline} from '../../../../lib/player/topControlPillStyle';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {controlForegroundColor} from '../../../../lib/player/controlStyle';
 import {Control} from '../Control';
@@ -25,8 +25,7 @@ export const Back = ({onBack, showControls, scale = 1, opacity = 1}: BackProps) 
         padding: 0,
         borderRadius: 20 * scale,
         backgroundColor: controlForegroundColor(opacity, 0.12),
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: controlForegroundColor(opacity, 0.22),
+        ...controlPillOutline,
         alignItems: 'center',
         justifyContent: 'center',
       }}>

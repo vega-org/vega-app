@@ -1,3 +1,12 @@
+import {PixelRatio} from 'react-native';
+
+// A translucent hairline picks up the changing video luminance, especially in HDR.
+// Keep a solid core around curves and snap the stroke to whole physical pixels.
+export const controlPillOutline = {
+  borderWidth: PixelRatio.roundToNearestPixel(0.75),
+  borderColor: '#303030',
+};
+
 /** Shared geometry for player header badges and icon controls. */
 export const topControlPillStyle = (scale: number) => ({
   height: 40 * scale,
