@@ -1,11 +1,12 @@
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import React from 'react';
-import {Share, StyleSheet, TextInput as NativeTextInput} from 'react-native';
+import {BackHandler, Platform, Share, StyleSheet, TextInput as NativeTextInput} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 
 let mockFinishTransition: ((finished: boolean) => void) | undefined;
 let mockDeferTransition = false;
+let mockRunFocusEffects = false;
 const mockNavigate = jest.fn();
 const mockParentNavigate = jest.fn();
 const mockGetSearchPosts = jest.fn<(...args: any[]) => Promise<any[]>>();
@@ -124,7 +125,8 @@ jest.mock('@react-navigation/native', () => {
       getParent: () => ({navigate: mockParentNavigate}),
     }),
     useIsFocused: () => true,
-    useFocusEffect: () => {},
+    useFocusEffect: (effect: () => void | (() => void)) =>
+      ReactMock.useEffect(() => (mockRunFocusEffects ? effect() : undefined), [effect]),
     NavigationContext: ReactMock.createContext(undefined),
   };
 });
@@ -206,7 +208,10 @@ jest.mock('react-native-gesture-handler', () => {
         native.externalBlocks.push(other);
         return native;
       },
-      disallowInterruption: () => native,
+      disallowInterruption: (value: boolean) => {
+        native.disallowsInterruption = value;
+        return native;
+      },
       shouldCancelWhenOutside: () => native,
     };
     return native;
@@ -514,6 +519,7 @@ describe('Feed UI flows', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockDeferTransition = false;
+    mockRunFocusEffects = false;
     mockFinishTransition = undefined;
     mockTrackingStore.clear();
     mockMainStore.clear();
@@ -912,12 +918,33 @@ describe('Feed UI flows', () => {
     // Trending row rendered its poster, Popular row isolated its error with Retry
     expect(textOf(tree!.toJSON())).toContain('Trending This Week');
     expect(textOf(tree!.toJSON())).toContain('Dune');
-    const gestures = tree!.root
-      .findAllByType('GestureDetector' as any)
-      .map(node => node.props.gesture);
-    const pager = gestures.find(g => g.kind === 'pan');
+    const gestures = () =>
+      tree!.root.findAllByType('GestureDetector' as any).map(node => node.props.gesture);
+    const pager = gestures().find(g => g.kind === 'pan');
     expect(pager).toBeDefined();
-    expect(gestures.some(g => g.kind === 'native' && g.externalBlocks.includes(pager))).toBe(true);
+    const rowGesture = gestures().find(g => g.kind === 'native' && g.externalBlocks.includes(pager));
+    expect(rowGesture?.disallowsInterruption).toBe(true);
+    const swipe = (direction: number) => {
+      const event = {translationX: direction * 120, velocityX: direction * 1000};
+      pager.handlers.onStart();
+      pager.handlers.onUpdate(event);
+      pager.handlers.onEnd(event, true);
+    };
+    const trendingHeading = () =>
+      tree!.root.findAllByProps({accessibilityLabel: 'Open Trending This Week'})[0];
+    mockDeferTransition = true;
+    try {
+      act(() => swipe(-1));
+      expect(isExposed(trendingHeading())).toBe(false);
+      act(() => swipe(1));
+      act(() => mockFinishTransition?.(true));
+      expect(isExposed(trendingHeading())).toBe(true);
+    } finally {
+      mockDeferTransition = false;
+      mockFinishTransition = undefined;
+    }
+    expect(gestures()).toContain(pager);
+    expect(gestures()).toContain(rowGesture);
     expect(textOf(tree!.toJSON())).toContain('Popular failed');
     expect(
       tree!.root.findAllByProps({accessibilityLabel: 'Retry Popular Movies'}).length,
@@ -1213,6 +1240,42 @@ describe('Feed UI flows', () => {
       expect.anything(),
     );
     expect(textOf(tree!.toJSON())).toContain('Movie Page 2');
+  });
+
+  it('returns from See All with the Android Back button while the catalog is focused', async () => {
+    mockRunFocusEffects = true;
+    const platform = jest.replaceProperty(Platform, 'OS', 'android');
+    const remove = jest.fn();
+    const back = jest.spyOn(BackHandler, 'addEventListener').mockReturnValue({remove});
+    const goBack = jest.fn();
+    const canGoBack = jest.fn(() => true);
+    mockFetchFeedCatalogPage.mockResolvedValue({items: [], page: 1, hasNextPage: false});
+
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <QueryClientProvider client={client}>
+            <FeedCatalog
+              route={{key: 'fc', name: 'FeedCatalog', params: {catalogId: 'default-tmdb-trending-week'}}}
+              navigation={{navigate: mockNavigate, goBack, canGoBack} as any}
+            />
+          </QueryClientProvider>,
+        );
+      });
+      expect(back).toHaveBeenCalledWith('hardwareBackPress', expect.any(Function));
+      const [, onBack] = back.mock.calls[0];
+      expect(onBack()).toBe(true);
+      expect(goBack).toHaveBeenCalledTimes(1);
+      canGoBack.mockReturnValue(false);
+      expect(onBack()).toBe(false);
+      expect(goBack).toHaveBeenCalledTimes(1);
+      act(() => tree!.unmount());
+      tree = undefined;
+      expect(remove).toHaveBeenCalledTimes(1);
+    } finally {
+      back.mockRestore();
+      platform.restore();
+    }
   });
 
   it('adds an installed provider catalog/genre from Add Catalog, opens its items directly, and stops pagination on duplicates', async () => {

@@ -707,6 +707,8 @@ const Feed = () => {
               <FlatList
                 ref={flatListRef}
                 scrollAnimationEnabled={tvScrollAnimationEnabled}
+                // Keep nested scroll handlers attached when the pager moves Feed offscreen.
+                removeClippedSubviews={Platform.OS === 'android' && !isTV ? false : undefined}
                 data={listData}
                 renderItem={renderRow}
                 keyExtractor={item =>

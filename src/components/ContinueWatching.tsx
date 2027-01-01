@@ -134,7 +134,10 @@ const ContinueWatching = ({localOnly = false, feed}: ContinueWatchingProps) => {
   const horizontalInset = feed && isTV ? 48 : 20;
   const pageGesture = feed?.pageGesture;
   const rowGesture = useMemo(
-    () => pageGesture ? Gesture.Native().blocksExternalGesture(pageGesture) : undefined,
+    () =>
+      pageGesture
+        ? Gesture.Native().disallowInterruption(true).blocksExternalGesture(pageGesture)
+        : undefined,
     [pageGesture],
   );
   const colors = useM3Colors();

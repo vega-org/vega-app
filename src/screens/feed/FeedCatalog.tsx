@@ -5,6 +5,7 @@ import React, {memo, useCallback, useRef, useState} from 'react';
 import {
   BackHandler,
   FlatList,
+  Platform,
   RefreshControl,
   ScrollView,
   useWindowDimensions,
@@ -134,8 +135,9 @@ const FeedCatalog = ({route, navigation}: Props) => {
 
   useFocusEffect(
     useCallback(() => {
-      if (!isTV) return;
+      if (Platform.OS !== 'android' && !isTV) return;
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (!navigation.canGoBack()) return false;
         navigation.goBack();
         return true;
       });

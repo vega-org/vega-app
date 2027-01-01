@@ -109,7 +109,10 @@ const FeedCatalogRow = memo(
     const focusBorderColor = useTVFocusBorderColor();
     const horizontalInset = isTV ? 48 : 20;
     const rowGesture = useMemo(
-      () => pageGesture ? Gesture.Native().blocksExternalGesture(pageGesture) : undefined,
+      () =>
+        pageGesture
+          ? Gesture.Native().disallowInterruption(true).blocksExternalGesture(pageGesture)
+          : undefined,
       [pageGesture],
     );
     const headerRef = useRef<View | null>(null);
