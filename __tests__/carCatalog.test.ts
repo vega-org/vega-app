@@ -384,6 +384,46 @@ describe('carCatalog', () => {
     ]);
   });
 
+  test('reconcileCarProgress saves externally opened videos by URI', () => {
+    const uri = 'content://media/external/video/1';
+    const latest = {
+      itemId: `local:file:${uri}`,
+      source: 'local' as const,
+      uri,
+      episodeIdentity: uri,
+      positionMs: 120000,
+      durationMs: 600000,
+      updatedAt: 2000,
+    };
+    const setStoredProgress = jest.fn();
+    const saveLocalPlayback = jest.fn();
+    const updateContinueWatchingProgress = jest.fn();
+    const onApplied = jest.fn();
+
+    expect(
+      reconcileCarProgress(
+        [
+          latest,
+          {...latest, positionMs: 90000, updatedAt: 1000},
+          {...latest, uri: 'invalid-uri', updatedAt: 3000},
+        ],
+        {
+          continueWatching: [makeCw({episode: {title: 'Opened video', link: uri}})],
+          localTitles: [],
+          updateContinueWatchingProgress,
+          saveLocalPlayback,
+          setStoredProgress,
+          onApplied,
+        },
+      ),
+    ).toBe(1);
+    expect(setStoredProgress).toHaveBeenCalledTimes(1);
+    expect(setStoredProgress).toHaveBeenCalledWith(uri, 120, 600);
+    expect(onApplied).toHaveBeenCalledWith(latest);
+    expect(saveLocalPlayback).not.toHaveBeenCalled();
+    expect(updateContinueWatchingProgress).not.toHaveBeenCalled();
+  });
+
   test('reconcileCarProgress compares local resume recency across episode changes', () => {
     const updateCW = jest.fn();
     const saveLocal = jest.fn();

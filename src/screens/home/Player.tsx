@@ -1571,8 +1571,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           if (route.params.localContent) {
             return (
               update.source === 'local' &&
-              Boolean(localId) &&
-              update.localTitleId === localId &&
+              (update.localTitleId || undefined) === localId &&
               Boolean(localUri) &&
               normalizePlayableUri(update.uri) === localUri
             );

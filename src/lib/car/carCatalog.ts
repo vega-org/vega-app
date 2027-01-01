@@ -757,6 +757,7 @@ export function reconcileCarProgress(
 ): number {
   let applied = 0;
   const localLatestUpdatedAt = new Map<string, number>();
+  const externalLatestUpdatedAt = new Map<string, number>();
   const cwEntries = [...deps.continueWatching];
   const cwLatestUpdatedAt = new Map<string, number>();
 
@@ -764,9 +765,24 @@ export function reconcileCarProgress(
     const position = Math.max(0, Math.min(update.positionMs, update.durationMs)) / 1000;
     const duration = update.durationMs / 1000;
 
-    if (update.source === 'local' && update.localTitleId) {
-      const title = deps.localTitles.find(t => t.id === update.localTitleId);
+    if (update.source === 'local') {
       const normalizedUpdateUri = normalizePlayableUri(update.uri);
+      if (!normalizedUpdateUri) {
+        continue;
+      }
+      if (!update.localTitleId) {
+        // Files opened from another app have progress keyed by URI.
+        const latestUpdatedAt = externalLatestUpdatedAt.get(normalizedUpdateUri);
+        if (latestUpdatedAt !== undefined && update.updatedAt <= latestUpdatedAt) {
+          continue;
+        }
+        deps.setStoredProgress(normalizedUpdateUri, position, duration);
+        externalLatestUpdatedAt.set(normalizedUpdateUri, update.updatedAt);
+        deps.onApplied?.(update);
+        applied++;
+        continue;
+      }
+      const title = deps.localTitles.find(t => t.id === update.localTitleId);
       const matchedEpisode = title?.episodes.find(
         ep => normalizePlayableUri(ep.uri) === normalizedUpdateUri,
       );
