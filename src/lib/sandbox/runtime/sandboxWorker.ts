@@ -438,6 +438,20 @@ addMessageListener('message', async (event: {data: HostMessage}) => {
 
   try {
     const {commonHeaders = {}, ...providerArgs} = message.args ?? {};
+    if (message.exportName === 'getStream' && message.streamUpdates) {
+      let emitted = 0;
+      providerArgs.onStream = (stream: unknown) => {
+        if (emitted >= 128) return;
+        try {
+          const serialized = JSON.stringify(stream);
+          if (!serialized || serialized.length > 128_000) return;
+          emitted++;
+          sendMessage({type: 'stream-chunk', token: message.token, stream: JSON.parse(serialized)});
+        } catch {
+          // The provider can still return its final result.
+        }
+      };
+    }
     const result = await executeProvider(
       message.moduleCode,
       message.exportName,

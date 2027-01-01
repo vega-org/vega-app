@@ -896,6 +896,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     saveSubtitle,
     removeSavedSubtitle,
     isLoading: streamLoading,
+    findingStreams,
     error: streamError,
     refreshLinks,
     switchToNextStream,
@@ -4231,6 +4232,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   // Show error state
   if (
     streamError &&
+    streamData.length === 0 &&
     !isRemoteActive &&
     !isCasting &&
     !isLocalOrDownloadedStream
@@ -5124,7 +5126,7 @@ const Player = ({route}: Props): React.JSX.Element => {
                         selectedQualityIndex={selectedQualityIndex}
                         activeResolution={selectedPlayerQuality.height ? selectedPlayerQuality.label : undefined}
                         videoLoaded={Boolean(loadedVideoSize)}
-                        loading={streamLoading}
+                        loading={findingStreams}
                         accentColor={primary}
                         preferredRef={preferredMenuRowRef}
                         getQualityIcon={getQualityIconName}

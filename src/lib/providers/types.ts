@@ -248,12 +248,15 @@ export interface ProviderType {
     signal,
     providerContext,
     isDownload,
+    onStream,
   }: {
     link: string;
     type: string;
     signal?: AbortSignal;
     providerContext: ProviderContext;
     isDownload?: boolean;
+    /** Optional early notification. Always return the full stream array. */
+    onStream?: (stream: Stream) => void;
   }) => Promise<Stream[]>;
   GetHomePosts: ({
     filter,

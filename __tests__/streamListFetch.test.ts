@@ -73,6 +73,17 @@ it('loads the provider servers without excluded qualities', async () => {
   });
 });
 
+it('forwards an allowed server before completion and ignores excluded updates', async () => {
+  const onStream = jest.fn();
+  mockGetStream.mockImplementation(async ({onStream: publish}) => {
+    publish(sd);
+    publish(hd);
+    expect(onStream.mock.calls).toEqual([[hd]]);
+    return [hd, sd];
+  });
+  await expect(fetchStreamList({...request, onStream})).resolves.toEqual([hd]);
+});
+
 it('excludes 1080p and 4K across provider quality labels', async () => {
   mockExcludedQualities = ['1080p', '4K'];
   const excluded = ['1080', '1080p', '4k', '2160', '2160p'].map(quality => ({

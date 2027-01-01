@@ -128,6 +128,11 @@ const handleInvoke = (
     if (!payload || !('type' in payload)) {
       return;
     }
+    if (active.get(token)?.worker !== worker) return;
+    if (payload.type === 'stream-chunk') {
+      if (message.streamUpdates && payload.token === token) send(payload);
+      return;
+    }
     if (payload.type === 'rpc' || payload.type === 'log') {
       send(payload);
       return;

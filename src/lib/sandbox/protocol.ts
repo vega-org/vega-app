@@ -41,6 +41,7 @@ export type HostMessage =
       args?: Record<string, unknown>;
       state: Record<string, unknown>;
       timeoutMs: number;
+      streamUpdates?: boolean;
     }
   | {
       type: 'cancel';
@@ -57,6 +58,7 @@ export type HostMessage =
 /** Sandbox -> native */
 export type SandboxMessage =
   | {type: 'ready'}
+  | {type: 'stream-chunk'; token: string; stream: unknown}
   | {
       type: 'rpc';
       token: string;

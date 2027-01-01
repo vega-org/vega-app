@@ -4,6 +4,7 @@ import {Platform, View, TouchableOpacity, Pressable, UIManager, findNodeHandle} 
 import {Toast} from '../platform/feedback';
 import {downloadOptions, selectDownload, type DownloadStream} from '../lib/downloadOptions';
 import {formatP2pText, isTorrentStream} from '../lib/torrentStream';
+import {mergeStreamUpdates} from '../lib/player/streamUpdates';
 import {ensureTorrentEnabled} from '../lib/zustand/torrentConsentStore';
 import { ifExists } from '../lib/file/ifExists';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -229,8 +230,15 @@ const DownloadComponent = ({
   const [downloadModal, setDownloadModal] = useState(false);
   const [quickPreview, setQuickPreview] = useState<Stream | null>(null);
   const downloadButtonRef = React.useRef<View>(null);
+  const serverRequest = React.useRef<AbortController | null>(null);
   const setDownloadModalWithFocus = (visible: boolean) => {
     setDownloadModal(visible);
+    if (!visible && serverRequest.current) {
+      serverRequest.current.abort();
+      serverRequest.current = null;
+      setServerLoading(false);
+      setServers([]);
+    }
     if (!visible) setQuickPreview(null);
     if (!visible && isTV) {
       setTimeout(() => {
@@ -244,6 +252,15 @@ const DownloadComponent = ({
   const [servers, setServers] = useState<Stream[]>([]);
   const [serverLoading, setServerLoading] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  useEffect(() => {
+    setServers([]);
+    setServerError(null);
+    setServerLoading(false);
+    return () => {
+      serverRequest.current?.abort();
+      serverRequest.current = null;
+    };
+  }, [link, providerValue, provider.value, type]);
   const [pendingDownload, setPendingDownload] =
     useState<PendingDownload | null>(null);
   const [locationDialogVisible, setLocationDialogVisible] = useState(false);
@@ -555,25 +572,34 @@ const DownloadComponent = ({
     const cachedQuickStream = Platform.OS === 'ios'
       ? servers.find(stream => !isTorrentStream(stream))
       : servers[0];
-    if (shouldUseQuickDownload && cachedQuickStream && !serverLoading) {
+    if (shouldUseQuickDownload && cachedQuickStream && !serverLoading && !serverError) {
       await selectQuickStream(cachedQuickStream);
       return;
     }
 
-    if (serverLoading || (!shouldUseQuickDownload && !isLongPress && servers.length > 0)) {
+    if (serverRequest.current || (!shouldUseQuickDownload && !isLongPress && servers.length > 0 && !serverError)) {
       return;
     }
 
     setServerLoading(true);
     setServerError(null);
+    const request = new AbortController();
+    serverRequest.current = request;
+    let partial: Stream[] = [];
     try {
       const availableServers = await providerManager.getStream({
         link,
         type,
-        signal: new AbortController().signal,
+        signal: request.signal,
         providerValue: providerValue || provider.value,
         isDownload: true,
+        ...(!shouldUseQuickDownload && {onStream: (stream: Stream) => {
+          if (request.signal.aborted || serverRequest.current !== request) return;
+          partial = mergeStreamUpdates(partial, [stream]);
+          setServers(partial);
+        }}),
       });
+      if (request.signal.aborted || serverRequest.current !== request) return;
       const validServers = Platform.OS === 'ios' && shouldUseQuickDownload
         ? (availableServers || []).filter(stream => !isTorrentStream(stream))
         : availableServers || [];
@@ -587,15 +613,19 @@ const DownloadComponent = ({
         await selectQuickStream(validServers[0]);
       }
     } catch (error: any) {
+      if (request.signal.aborted || serverRequest.current !== request) return;
       console.error('Error fetching servers:', error);
       const errorMessage = formatP2pText(error?.message || 'Failed to fetch servers');
       setServerError(errorMessage);
-      setServers([]);
+      setServers(partial);
       if (shouldUseQuickDownload) {
         setDownloadModal(true);
       }
     } finally {
-      setServerLoading(false);
+      if (serverRequest.current === request) {
+        serverRequest.current = null;
+        setServerLoading(false);
+      }
     }
   };
 

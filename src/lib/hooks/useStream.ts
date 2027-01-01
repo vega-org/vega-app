@@ -1,4 +1,5 @@
 import {isExcludedQuality} from '../streamQuality';
+import {mergeStreamUpdates} from '../player/streamUpdates';
 import {useProviderCacheDisabled, cacheScope, transientOptions} from '../providers/cachePolicy';
 import {useSavedSubtitles} from './useSavedSubtitles';
 import {savedSubtitleTrack, subtitleVideoKey} from '../subtitles/savedSubtitles';
@@ -485,6 +486,7 @@ export const streamQueryOptions = {
 };
 
 export interface StreamListRequest {
+  onStream?: (stream: Stream) => void;
   episode: any;
   routeParams: any;
   provider: string;
@@ -506,6 +508,7 @@ export const fetchStreamList = async ({
   provider,
   isLocalFailed = () => false,
   onLocalStream,
+  onStream,
   signal,
   canPromptWaf,
 }: StreamListRequest): Promise<Stream[]> => {
@@ -565,15 +568,21 @@ export const fetchStreamList = async ({
     if (signal?.aborted) abort();
     if (canPromptWaf) guardWafPrompts(controller.signal, canPromptWaf);
     try {
+      const excludedQualities = settingsStorage.getExcludedQualities() || [];
       const data = await providerManager.getStream({
         link: remoteLink,
         type: routeParams?.type,
         signal: controller.signal,
         providerValue: routeParams?.providerValue || provider,
+        ...(onStream && {onStream: (stream: Stream) => {
+          if (controller.signal.aborted || stream.link === localStream?.link ||
+              isExcludedQuality(stream.quality, excludedQualities) ||
+              (isTorrentStream(stream) && (Platform.OS === 'ios' || !settingsStorage.isTorrentEnabled()))) return;
+          onStream(stream);
+        }}),
       });
 
       // Filter out excluded qualities
-      const excludedQualities = settingsStorage.getExcludedQualities() || [];
       const filteredQualities = data?.filter(
         streamItem => !isExcludedQuality(streamItem?.quality, excludedQualities),
       );
@@ -627,6 +636,7 @@ export const fetchStreamList = async ({
 };
 
 const EMPTY_STREAM: Stream = {server: '', link: '', type: ''};
+const NO_STREAM_UPDATES: Stream[] = [];
 
 export const useStream = ({
   activeEpisode,
@@ -637,6 +647,11 @@ export const useStream = ({
 }: UseStreamOptions) => {
   const noCache = useProviderCacheDisabled(routeParams?.providerValue || provider);
   const activeEpisodeKey = getStreamEpisodeKey(activeEpisode);
+  const queryKey = [...getStreamQueryKey(activeEpisode, routeParams, provider), ...cacheScope(noCache)];
+  const requestKey = JSON.stringify(queryKey);
+  const requestKeyRef = useRef(requestKey);
+  requestKeyRef.current = requestKey;
+  const [updates, setUpdates] = useState<{key: string; streams: Stream[]}>();
   const localPlaceholder = useMemo(() => {
     const openedStream = externalVideoStream(routeParams);
     if (openedStream) return [openedStream];
@@ -674,19 +689,28 @@ export const useStream = ({
   const {
     data: fetchedStreams = [],
     isLoading,
+    isFetching,
     error,
     refetch,
   } = useQuery<Stream[], Error>({
-    queryKey: [...getStreamQueryKey(activeEpisode, routeParams, provider), ...cacheScope(noCache)],
+    queryKey,
     // Reading signal lets React Query cancel the provider call once nothing
     // needs it (player closed, episode changed), so it frees its sandbox slot.
-    queryFn: ({signal}) =>
-      fetchStreamList({
+    queryFn: ({signal}) => {
+      setUpdates(previous => previous?.key === requestKey ? previous : {key: requestKey, streams: []});
+      return fetchStreamList({
         episode: activeEpisode,
         routeParams,
         provider,
         signal,
         isLocalFailed: () => localFailedRef.current,
+        onStream: stream => {
+          if (signal.aborted || requestKeyRef.current !== requestKey) return;
+          setUpdates(previous => ({
+            key: requestKey,
+            streams: mergeStreamUpdates(previous?.key === requestKey ? previous.streams : [], [stream]),
+          }));
+        },
         // A fetch from a previous episode must not replace the current selection.
         onLocalStream: localStream => {
           if (activeEpisodeKeyRef.current === activeEpisodeKey) {
@@ -695,7 +719,8 @@ export const useStream = ({
             );
           }
         },
-      }),
+      });
+    },
     enabled:
       enabled &&
       !routeParams?.localContent &&
@@ -715,13 +740,19 @@ export const useStream = ({
   // Filter cached/placeholder data as soon as playback fails, even while
   // the provider refresh is still pending or has failed itself.
   const initialStreamLink = initialStream?.link;
+  const incremental = (isFetching || error) && updates?.key === requestKey
+    ? updates.streams
+    : NO_STREAM_UPDATES;
   const streamData = useMemo(
-    () => localFailed
-      ? fetchedStreams.filter(stream =>
+    () => {
+      const available = incremental.length ? mergeStreamUpdates(fetchedStreams, incremental) : fetchedStreams;
+      return localFailed
+      ? available.filter(stream =>
           !isLocalPath(stream.link) && stream.link !== initialStreamLink,
         )
-      : fetchedStreams,
-    [fetchedStreams, initialStreamLink, localFailed],
+      : available;
+    },
+    [fetchedStreams, incremental, initialStreamLink, localFailed],
   );
 
   useEffect(() => {
@@ -804,12 +835,12 @@ export const useStream = ({
 
   // Handle errors
   useEffect(() => {
-    if (error && !isPlayingLocal) {
+    if (error && !isPlayingLocal && streamData.length === 0) {
       console.error('Stream fetch error:', error);
       const errorMessage = error?.message || 'No stream found, try again later';
       Toast.show(errorMessage, Toast.SHORT);
     }
-  }, [error, isPlayingLocal]);
+  }, [error, isPlayingLocal, streamData.length]);
 
   const switchToNextStream = () => {
     if (routeParams?.localContent) return false;
@@ -882,7 +913,8 @@ export const useStream = ({
     savedSubtitles,
     saveSubtitle,
     removeSavedSubtitle,
-    isLoading: isLoading && !isPlayingLocal,
+    isLoading: isLoading && !isPlayingLocal && incremental.length === 0,
+    findingStreams: isFetching,
     error: isPlayingLocal ? null : error,
     refetch,
     refreshLinks,

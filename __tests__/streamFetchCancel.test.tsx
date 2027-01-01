@@ -38,8 +38,9 @@ const params = {primaryTitle: 'Show', type: 'series', providerValue: 'test'};
 let episode = {link: 'https://provider.test/episode-1', title: 'Episode 1'};
 let tree: renderer.ReactTestRenderer;
 let client: QueryClient;
+let state: ReturnType<typeof useStream>;
 const Probe = () => {
-  useStream({activeEpisode: episode, routeParams: params, provider: 'test'});
+  state = useStream({activeEpisode: episode, routeParams: params, provider: 'test'});
   return null;
 };
 const app = () => (
@@ -83,6 +84,32 @@ it('cancels the provider call when the player closes', async () => {
   act(() => tree.unmount());
   await flush();
   expect(providerSignal(0).aborted).toBe(true);
+});
+
+it('selects the first live server, caches only the final list, and keeps playing after reordering', async () => {
+  const first = {server: 'Fast', link: 'https://cdn.test/one.mp4', type: 'mp4'};
+  const second = {server: 'Preferred', link: 'https://cdn.test/two.mp4', type: 'mp4'};
+  let finish!: (streams: typeof first[]) => void;
+  mockGetStream.mockImplementation(() => new Promise(resolve => {finish = resolve;}));
+  await act(async () => {tree = renderer.create(app());});
+  try {
+    await flush();
+    const publish = mockGetStream.mock.calls[0][0].onStream;
+    act(() => publish(first));
+    expect(state.selectedStream).toEqual(first);
+    expect(state.isLoading).toBe(false);
+    expect(state.findingStreams).toBe(true);
+    expect(client.getQueryCache().getAll().every(query => query.state.data === undefined)).toBe(true);
+    act(() => publish(second));
+    expect(state.streamData).toEqual([first, second]);
+    act(() => finish([second, first]));
+    await flush();
+    expect(state.streamData).toEqual([second, first]);
+    expect(state.selectedStream).toEqual(first);
+    expect(state.findingStreams).toBe(false);
+  } finally {
+    act(() => tree.unmount());
+  }
 });
 
 it('cancels the previous episode call when the episode changes', async () => {

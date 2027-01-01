@@ -421,7 +421,7 @@ const DownloadBottomSheet = ({
       );
     }
 
-    if (loading) {
+    if (loading && streams.length === 0) {
       return (
         <View style={{ alignItems: 'center', paddingVertical: 40 }}>
           <LoadingIndicator size={60} color={colors.primary} />
@@ -1118,6 +1118,7 @@ const DownloadBottomSheet = ({
                 accessible={false}
                 contentContainerStyle={{paddingBottom: 24}}>
                 {renderVideoTab()}
+                {loading && streams.length > 0 && <LoadingIndicator size={24} color={colors.primary} />}
               </ScrollView>
             ) : renderSubtitleTab()}
           </TVFocusGuide>
@@ -1258,6 +1259,7 @@ const DownloadBottomSheet = ({
                 }}
                 showsVerticalScrollIndicator={false}>
                 {renderVideoTab()}
+                {loading && streams.length > 0 && <LoadingIndicator size={24} color={colors.primary} />}
               </BottomSheetScrollView>
             ) : renderSubtitleTab()}
             </>}
