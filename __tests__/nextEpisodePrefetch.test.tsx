@@ -253,6 +253,40 @@ describe('useNextEpisodePrefetch', () => {
     expect(signal?.aborted).toBe(true);
   });
 
+  it('currently waits for the full server list when opening an episode during prefetch', async () => {
+    const first = server(episode2);
+    const second = {...first, server: 'Backup', link: `${episode2.link}-backup.mp4`};
+    let reportFirst!: () => void;
+    let finish!: (list: (typeof first)[]) => void;
+    mockGetStream.mockImplementation(({link, onStream}) => {
+      if (link !== episode2.link) return Promise.resolve([server(episode1)]);
+      reportFirst = () => onStream?.(first);
+      return new Promise(resolve => { finish = resolve; });
+    });
+
+    await mount();
+    await nearEnd();
+    expect(streams.selectedStream).toEqual(server(episode1));
+
+    active = episode2;
+    await rerender();
+    expect(mockGetStream).toHaveBeenCalledTimes(2);
+    expect(mockGetStream.mock.calls[1][0].onStream).toBeUndefined();
+
+    act(() => reportFirst());
+    await flush();
+    expect(streams.isLoading).toBe(true);
+    expect(streams.selectedStream.link).toBe('');
+    expect(client.getQueryData(getStreamQueryKey(episode2, params, 'test'))).toBeUndefined();
+
+    await act(async () => finish([first, second]));
+    await flush();
+    expect(streams.isLoading).toBe(false);
+    expect(streams.selectedStream).toEqual(first);
+    expect(streams.streamData).toEqual([first, second]);
+    expect(mockGetStream).toHaveBeenCalledTimes(2);
+  });
+
   it('stops a pending prefetch without retrying when the player closes', async () => {
     mockGetStream.mockImplementation(({link, signal}) =>
       link === episode2.link
