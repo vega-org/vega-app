@@ -1,4 +1,13 @@
-import {defaults, resumeAt} from '../src/lib/player/extras';
+import {defaults, resumeAt, subtitleReplayStatus} from '../src/lib/player/extras';
+
+it('waits for the replay seek before restoring subtitles at the original position', () => {
+  const replay = {start: 90, end: 100};
+  expect(subtitleReplayStatus(replay, 100.5, false)).toBe('waiting');
+  expect(subtitleReplayStatus(replay, 98, false)).toBe('waiting');
+  expect(subtitleReplayStatus(replay, 91, false)).toBe('playing');
+  expect(subtitleReplayStatus(replay, 99, true)).toBe('playing');
+  expect(subtitleReplayStatus(replay, 100, true)).toBe('finished');
+});
 
 it('rewinds only after a break and clamps positions to the start', () => {
   const now = 100_000_000;

@@ -35,3 +35,13 @@ export function resumeAt(position: number, updatedAt: number, now = Date.now()) 
   if (!position || !updatedAt || now - updatedAt < 30_000) return position;
   return Math.max(0, position - (now - updatedAt >= 86_400_000 ? 15 : 5));
 }
+
+export function subtitleReplayStatus(
+  {start, end}: {start: number; end: number},
+  position: number,
+  started: boolean,
+): 'waiting' | 'playing' | 'finished' {
+  if (started) return position >= end ? 'finished' : 'playing';
+  // Native progress can report the old position while the seek is pending.
+  return position < end && Math.abs(position - start) <= 3 ? 'playing' : 'waiting';
+}

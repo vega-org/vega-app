@@ -14,7 +14,7 @@ import {leavePlayerPresence, setWatchingPresence} from '../../lib/discord/discor
 import {getStreamDrm} from '../../lib/player/streamDrm';
 import {localContentId} from '../../lib/localContent/library';
 import useLocalContentStore from '../../lib/zustand/localContentStore';
-import {readOptions, resumeAt, saveValue} from '../../lib/player/extras';
+import {readOptions, resumeAt, saveValue, subtitleReplayStatus} from '../../lib/player/extras';
 import {chaptersFor, timestamp} from '../../lib/player/chapters';
 import {useEmbeddedChapters} from '../../lib/hooks/useEmbeddedChapters';
 import PlaybackOptions from '../../components/PlaybackOptions';
@@ -734,7 +734,7 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   const [options, setOptions] = useState(readOptions);
   const [undoSeek, setUndoSeek] = useState<{position: number} | null>(null);
-  const [replayUntil, setReplayUntil] = useState<number | null>(null);
+  const [replayWindow, setReplayWindow] = useState<{start: number; end: number} | null>(null);
   const replayStarted = useRef(false);
   useEffect(() => {
     if (!undoSeek) return;
@@ -1355,7 +1355,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   );
 
   const handleUserSeek = useCallback((target: number) => {
-    setReplayUntil(null);
+    setReplayWindow(null);
     const {position, duration} = videoPositionRef.current;
     if (options.undo && !playbackWindowRef.current.isLive && duration > 0 &&
         Math.abs(target - position) >= 2) {
@@ -1607,10 +1607,11 @@ const Player = ({route}: Props): React.JSX.Element => {
         ignoreAndroidSystemSettings: false,
       });
     }
+    handleUserSeek(activeSkip.to);
     playerRef.current?.seek(activeSkip.to);
     clock.set(activeSkip.to);
     setCurrentPlaybackTime(activeSkip.to);
-  }, [activeSkip, clock]);
+  }, [activeSkip, clock, handleUserSeek]);
 
   const handleRemoteSkip = useCallback((seconds: number) => {
     if (settingsStorage.isHapticFeedbackEnabled()) {
@@ -1658,8 +1659,10 @@ const Player = ({route}: Props): React.JSX.Element => {
       const position = getResumePosition(syncedPosition, syncedDuration);
       return options.smartResume ? resumeAt(position, syncedUpdatedAt) : position;
     }
-    const cachedProgress = readCachedProgress(activeEpisode?.link, route.params.providerValue);
-    return getResumePosition(cachedProgress.position, cachedProgress.duration);
+    const progress = watchProgressStorage.getProgressWithTimestamp(activeEpisode?.link ?? '', route.params.providerValue);
+    if (!progress) return 0;
+    const position = getResumePosition(progress.position, progress.duration);
+    return options.smartResume ? resumeAt(position, progress.updatedAt ?? 0) : position;
   }, [
     activeEpisode?.link,
     options.smartResume,
@@ -2198,6 +2201,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   ]);
 
   const handleVideoEnd = useCallback(() => {
+    setReplayWindow(null);
     if (!playbackWindowRef.current.isLive && videoPositionRef.current.duration > 0) {
       trackProgress(videoPositionRef.current.duration, videoPositionRef.current.duration);
     }
@@ -2215,12 +2219,15 @@ const Player = ({route}: Props): React.JSX.Element => {
   const handleVideoSeek = useCallback(
     (e: {currentTime: number; seekTime: number}) => {
       const target = e.seekTime ?? e.currentTime;
+      if (replayWindow && Math.abs(target - replayWindow.start) <= 0.75) {
+        replayStarted.current = true;
+      }
       if (isSeekAwayFromEnd(target, videoPositionRef.current.duration)) {
         setAutoNextVisible(false);
       }
       syncDiscordPresenceRef.current({position: target});
     },
-    [videoPositionRef],
+    [videoPositionRef, replayWindow],
   );
 
   useEffect(() => setAutoNextVisible(false), [activeEpisode]);
@@ -3571,17 +3578,18 @@ const Player = ({route}: Props): React.JSX.Element => {
   const videoPlayerShowControls = isTV ? false : showControls;
   const replayTrack = preferredSubtitleIndex(subtitlePreference, textTracks) ?? textTracks[0]?.index;
   useEffect(() => {
-    setReplayUntil(null);
+    setReplayWindow(null);
     setUndoSeek(null);
   }, [activeEpisodeKey, selectedStream.link]);
-  useEffect(() => setReplayUntil(null), [selectedTextTrackIndex]);
+  useEffect(() => setReplayWindow(null), [selectedTextTrackIndex]);
 
   const replayProgress = useCallback((event: Parameters<typeof handleProgressWithTime>[0]) => {
     handleProgressWithTime(event);
-    if (replayUntil === null) return;
-    if (event.currentTime < replayUntil) replayStarted.current = true;
-    else if (replayStarted.current) setReplayUntil(null);
-  }, [handleProgressWithTime, replayUntil]);
+    if (!replayWindow) return;
+    const status = subtitleReplayStatus(replayWindow, event.currentTime, replayStarted.current);
+    if (status === 'playing') replayStarted.current = true;
+    if (status === 'finished') setReplayWindow(null);
+  }, [handleProgressWithTime, replayWindow]);
 
   const replayLastTenSeconds = () => {
     setShowMoreControls(false);
@@ -3593,9 +3601,10 @@ const Player = ({route}: Props): React.JSX.Element => {
     if (position <= 0) return;
     setUndoSeek(null);
     replayStarted.current = false;
-    if (selectedTextTrackIndex === 1000) setReplayUntil(position);
+    const start = Math.max(0, position - 10);
+    if (selectedTextTrackIndex === 1000) setReplayWindow({start, end: position});
     if (isTV) setIsPaused(false);
-    playerRef.current?.seek(Math.max(0, position - 10));
+    playerRef.current?.seek(start);
     playerRef.current?.resume();
   };
   const videoPlayerProps = useMemo(
@@ -3646,7 +3655,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           imageUri: route.params?.poster?.poster,
         },
       },
-      onProgress: replayUntil === null ? handleProgressWithTime : replayProgress,
+      onProgress: replayWindow ? replayProgress : handleProgressWithTime,
       skips: combinedSkips,
       playbackChapters: chapters,
       onPressChapters: chapters.length > 0 ? openChaptersDrawer : undefined,
@@ -3683,7 +3692,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       resizeMode,
       selectedAudioTrack,
       onAudioTracks: handleAudioTracks,
-      selectedTextTrack: replayUntil !== null && selectedTextTrackIndex === 1000 && replayTrack !== undefined
+      selectedTextTrack: replayWindow && selectedTextTrackIndex === 1000 && replayTrack !== undefined
         ? {type: SelectedTrackType.INDEX, value: replayTrack}
         : selectedTextTrack,
       onTextTracks: handleTextTracks,
@@ -3721,7 +3730,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       activeEpisode?.title,
       handleProgressWithTime,
       replayProgress,
-      replayUntil,
+      replayWindow,
       replayTrack,
       selectedTextTrackIndex,
       combinedSkips,
@@ -5172,6 +5181,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           portrait={portraitPlayback}
           onSelect={time => {
             setShowChaptersDrawer(false);
+            handleUserSeek(time);
             playerRef.current?.seek(time);
           }}
           onClose={() => setShowChaptersDrawer(false)}
