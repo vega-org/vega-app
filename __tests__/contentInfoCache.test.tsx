@@ -32,6 +32,7 @@ jest.mock('../src/lib/feed/feedHeroApi', () => ({
 }));
 
 import {useContentDetails, useContentInfo} from '../src/lib/hooks/useContentInfo';
+import {syncCachePolicy} from '../src/lib/providers/cachePolicy';
 
 const link = 'https://example.com/show';
 const providerInfo = {
@@ -69,6 +70,7 @@ const renderInfo = async () => {
 
 describe('useContentInfo cache', () => {
   beforeEach(() => {
+    syncCachePolicy([]);
     mockCache.clear();
     mockGetMetaData.mockReset();
     mockGetMetaData.mockResolvedValue(providerInfo);
@@ -87,6 +89,21 @@ describe('useContentInfo cache', () => {
 
     expect(mockGetMetaData).toHaveBeenCalledTimes(1);
     expect(data).toEqual(providerInfo);
+  });
+
+  it('fetches fresh content and leaves stored data alone when a provider opts out', async () => {
+    const key = `contentInfo:vega:${link}`;
+    const existing = JSON.stringify({...providerInfo, title: 'Cached title'});
+    mockCache.set(key, existing);
+    mockCache.set(`contentInfo:updatedAt:vega:${link}`, String(Date.now()));
+    syncCachePolicy([{value: 'vega', disableCache: true}]);
+    try {
+      expect(await renderInfo()).toEqual(providerInfo);
+      expect(mockGetMetaData).toHaveBeenCalledTimes(1);
+      expect(mockCache.get(key)).toBe(existing);
+    } finally {
+      syncCachePolicy([]);
+    }
   });
 
   it('uses fresh cached info that has links without refetching', async () => {

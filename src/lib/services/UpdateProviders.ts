@@ -89,10 +89,20 @@ class UpdateProvidersService {
 
       const refreshedProviders = extensionStorage.getInstalledProviders();
       if (refreshedProviders.some((provider, index) =>
+        provider.disableCache !== installedProviders[index]?.disableCache ||
         provider.adult !== installedProviders[index]?.adult ||
         !!provider.linkIdentity !== !!installedProviders[index]?.linkIdentity,
       )) {
         useContentStore.getState().setInstalledProviders(refreshedProviders);
+        const currentActive = useContentStore.getState().provider;
+        if (currentActive) {
+          const updatedActive = refreshedProviders.find(
+            p => p.value === currentActive.value && p.source?.author === currentActive.source?.author,
+          );
+          if (updatedActive) {
+            useContentStore.getState().setProvider(updatedActive);
+          }
+        }
       }
 
       const updateInfos: UpdateInfo[] = [];

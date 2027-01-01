@@ -166,6 +166,7 @@ const AnimatedVideoPlayer = (
     horizontalSeekSeconds = 120,
     hideAllControlls = false,
     onSeekSnap,
+    onUserSeek,
     skips,
     playbackChapters,
     onPressChapters,
@@ -712,6 +713,7 @@ const AnimatedVideoPlayer = (
     const target = clampTimelineSeek(time, timelineRef.current);
     if (target === undefined) return;
     time = target;
+    onUserSeek?.(target);
     clearPendingRatePause();
     lastSeekTimeRef.current = Date.now();
     try {
@@ -739,7 +741,7 @@ const AnimatedVideoPlayer = (
     } catch (error) {
       console.error('Error seeking video:', error);
     }
-  }, [clearPendingRatePause]);
+  }, [clearPendingRatePause, onUserSeek]);
 
   const {volumePanResponder, seekPanResponder} = usePanResponders({
     duration: timeline.canSeek ? duration : 0,

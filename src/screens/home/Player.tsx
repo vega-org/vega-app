@@ -1,4 +1,5 @@
 import {readPlayerUiOptions} from '../../lib/player/playerUiOptions';
+import {useProviderCacheDisabled} from '../../lib/providers/cachePolicy';
 import {recordVisit} from '../../lib/player/watchHistory';
 import {BlurView} from 'expo-blur';
 import {isLowMemoryTV} from '../../lib/tv/performance';
@@ -13,8 +14,8 @@ import {leavePlayerPresence, setWatchingPresence} from '../../lib/discord/discor
 import {getStreamDrm} from '../../lib/player/streamDrm';
 import {localContentId} from '../../lib/localContent/library';
 import useLocalContentStore from '../../lib/zustand/localContentStore';
-import {readOptions, saveValue} from '../../lib/player/extras';
-import {chaptersFor} from '../../lib/player/chapters';
+import {readOptions, resumeAt, saveValue} from '../../lib/player/extras';
+import {chaptersFor, timestamp} from '../../lib/player/chapters';
 import {useEmbeddedChapters} from '../../lib/hooks/useEmbeddedChapters';
 import PlaybackOptions from '../../components/PlaybackOptions';
 import ChaptersDrawer from '../../components/player/ChaptersDrawer';
@@ -732,6 +733,18 @@ const Player = ({route}: Props): React.JSX.Element => {
   const upNextFromRef = useRef('');
 
   const [options, setOptions] = useState(readOptions);
+  const [undoSeek, setUndoSeek] = useState<{position: number} | null>(null);
+  const [replayUntil, setReplayUntil] = useState<number | null>(null);
+  const replayStarted = useRef(false);
+  useEffect(() => {
+    if (!undoSeek) return;
+    const timer = setTimeout(() => setUndoSeek(null), 5_000);
+    return () => clearTimeout(timer);
+  }, [undoSeek]);
+  const privatePlayback = isAdultProvider(route.params.providerValue);
+  const speedKey = route.params.infoUrl && !privatePlayback && !route.params.externalVideo
+    ? JSON.stringify([route.params.providerValue, route.params.infoUrl])
+    : undefined;
   // Custom hooks for player settings
   const {
     showControls,
@@ -755,7 +768,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     togglePlayerLock,
     handleLockedScreenTap,
     unlockButtonTimerRef,
-  } = usePlayerSettings();
+  } = usePlayerSettings(speedKey, privatePlayback);
 
   // Shared values for animations
   const lockButtonTranslateY = useSharedValue(-150);
@@ -1341,6 +1354,15 @@ const Player = ({route}: Props): React.JSX.Element => {
     [setToast],
   );
 
+  const handleUserSeek = useCallback((target: number) => {
+    setReplayUntil(null);
+    const {position, duration} = videoPositionRef.current;
+    if (options.undo && !playbackWindowRef.current.isLive && duration > 0 &&
+        Math.abs(target - position) >= 2) {
+      setUndoSeek({position});
+    }
+  }, [options.undo, videoPositionRef]);
+
   const {
     getTVFocusProps,
     showTVControls,
@@ -1361,6 +1383,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     primaryColor: primary,
     onTogglePlayPause: handleTogglePlayPause,
     onSeekNotification: handleSeekNotification,
+    onUserSeek: handleUserSeek,
     remoteSuspended: !!trackingDialog || autoNextVisible || editingControls || showMoreControls || showChaptersDrawer,
   });
 
@@ -1464,6 +1487,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   );
 
   // Combined skip intervals from episode, direct links, stream, downloads, and cache
+  const skipCacheDisabled = useProviderCacheDisabled(route.params.providerValue);
   const combinedSkips: SkipInterval[] = useMemo(() => {
     const list: SkipInterval[] = [];
     const addSkips = (items?: SkipInterval[]) => {
@@ -1516,7 +1540,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     }
 
     // Check cacheStorage if no skips found yet
-    if (list.length === 0) {
+    if (!skipCacheDisabled && list.length === 0) {
       const episodeKey = getEpisodeIdentity(activeEpisode);
       const cached = getCachedSkips([
         activeEpisode?.link,
@@ -1530,7 +1554,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     const sorted = list.sort((a, b) => a.from - b.from);
 
     // Save to cache for future offline / download playback if skips exist
-    if (sorted.length > 0) {
+    if (!skipCacheDisabled && sorted.length > 0) {
       const episodeKey = getEpisodeIdentity(activeEpisode);
       cacheSkips(
         [
@@ -1549,6 +1573,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     activeEpisodeKey,
     continueWatchingId,
     matchedDownloadSkip,
+    skipCacheDisabled,
     selectedStream,
     (route.params as any)?.linkList,
   ]);
@@ -1630,15 +1655,19 @@ const Player = ({route}: Props): React.JSX.Element => {
   // Memoized watched duration
   const watchedDuration = useMemo(() => {
     if (syncedEpisodeMatches) {
-      return getResumePosition(syncedPosition, syncedDuration);
+      const position = getResumePosition(syncedPosition, syncedDuration);
+      return options.smartResume ? resumeAt(position, syncedUpdatedAt) : position;
     }
     const cachedProgress = readCachedProgress(activeEpisode?.link, route.params.providerValue);
     return getResumePosition(cachedProgress.position, cachedProgress.duration);
   }, [
     activeEpisode?.link,
+    options.smartResume,
+    route.params.providerValue,
     syncedDuration,
     syncedEpisodeMatches,
     syncedPosition,
+    syncedUpdatedAt,
   ]);
 
   useEffect(() => {
@@ -3540,6 +3569,35 @@ const Player = ({route}: Props): React.JSX.Element => {
 
   // Memoized video player props
   const videoPlayerShowControls = isTV ? false : showControls;
+  const replayTrack = preferredSubtitleIndex(subtitlePreference, textTracks) ?? textTracks[0]?.index;
+  useEffect(() => {
+    setReplayUntil(null);
+    setUndoSeek(null);
+  }, [activeEpisodeKey, selectedStream.link]);
+  useEffect(() => setReplayUntil(null), [selectedTextTrackIndex]);
+
+  const replayProgress = useCallback((event: Parameters<typeof handleProgressWithTime>[0]) => {
+    handleProgressWithTime(event);
+    if (replayUntil === null) return;
+    if (event.currentTime < replayUntil) replayStarted.current = true;
+    else if (replayStarted.current) setReplayUntil(null);
+  }, [handleProgressWithTime, replayUntil]);
+
+  const replayLastTenSeconds = () => {
+    setShowMoreControls(false);
+    if (!textTracks.length) {
+      setToast('No subtitle track available', 1800);
+      return;
+    }
+    const {position} = videoPositionRef.current;
+    if (position <= 0) return;
+    setUndoSeek(null);
+    replayStarted.current = false;
+    if (selectedTextTrackIndex === 1000) setReplayUntil(position);
+    if (isTV) setIsPaused(false);
+    playerRef.current?.seek(Math.max(0, position - 10));
+    playerRef.current?.resume();
+  };
   const videoPlayerProps = useMemo(
     () => ({
       disableGesture: isPlayerLocked || !enableSwipeGesture,
@@ -3588,7 +3646,7 @@ const Player = ({route}: Props): React.JSX.Element => {
           imageUri: route.params?.poster?.poster,
         },
       },
-      onProgress: handleProgressWithTime,
+      onProgress: replayUntil === null ? handleProgressWithTime : replayProgress,
       skips: combinedSkips,
       playbackChapters: chapters,
       onPressChapters: chapters.length > 0 ? openChaptersDrawer : undefined,
@@ -3625,7 +3683,9 @@ const Player = ({route}: Props): React.JSX.Element => {
       resizeMode,
       selectedAudioTrack,
       onAudioTracks: handleAudioTracks,
-      selectedTextTrack,
+      selectedTextTrack: replayUntil !== null && selectedTextTrackIndex === 1000 && replayTrack !== undefined
+        ? {type: SelectedTrackType.INDEX, value: replayTrack}
+        : selectedTextTrack,
       onTextTracks: handleTextTracks,
       onVideoTracks: handleVideoTracks,
       selectedVideoTrack,
@@ -3636,6 +3696,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       hideAllControlls:
         isTV || isPlayerLocked || showSettings || showEpisodeSidebar || showChaptersDrawer || showPlaybackDetailsModal,
       onSeekSnap: handleSeekSnap,
+      onUserSeek: handleUserSeek,
       onEnd: handleVideoEnd,
       onSeek: handleVideoSeek,
       onPause: handleVideoPause,
@@ -3659,6 +3720,10 @@ const Player = ({route}: Props): React.JSX.Element => {
       selectedStream.drm,
       activeEpisode?.title,
       handleProgressWithTime,
+      replayProgress,
+      replayUntil,
+      replayTrack,
+      selectedTextTrackIndex,
       combinedSkips,
       chapters,
       openChaptersDrawer,
@@ -3682,6 +3747,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       handleVideoTracks,
       selectedVideoTrack,
       handleSeekSnap,
+      handleUserSeek,
       handleVideoEnd,
       handleVideoSeek,
       handleVideoPause,
@@ -4031,6 +4097,7 @@ const Player = ({route}: Props): React.JSX.Element => {
   const settingsControl = toolbarControls.find(control => control.id === 'settings')!;
   settingsControl.visible =
     moreControls.length > 0 ||
+    (options.replay && !playbackWindow.isLive) ||
     (isTV && chapters.length > 0);
   toolbarControlsRef.current = toolbarControls;
   const toolbarHeaderInset = toolbarWidth + LANDSCAPE_TOOLBAR_RIGHT + TITLE_TOOLBAR_GAP;
@@ -4578,10 +4645,25 @@ const Player = ({route}: Props): React.JSX.Element => {
         <PlayerMoreMenu controls={moreControls} appearance={controlStyle} color={primary} onClose={() => {setShowMoreControls(false); setShowControls(true);}}>
           <PlaybackOptions
             color={primary}
+            replay={options.replay && !playbackWindow.isLive ? replayLastTenSeconds : undefined}
             chapterCount={isTV ? chapters.length : 0}
             openChapters={isTV && chapters.length > 0 ? openChaptersDrawer : undefined}
           />
         </PlayerMoreMenu>
+      )}
+      {undoSeek && options.undo && !isPlayerLocked && !isCasting && !streamLoading &&
+        !showSettings && !showEpisodeSidebar && !showChaptersDrawer && !editingControls && (
+          <View style={{position: 'absolute', left: 24, bottom: actionBottom, zIndex: 70}}>
+            <SkipButton
+              focusable
+              label={`↶ Back to ${timestamp(undoSeek.position)}`}
+              focusColor={primary}
+              onPress={() => {
+                playerRef.current?.seek(undoSeek.position);
+                setUndoSeek(null);
+              }}
+            />
+          </View>
       )}
       {editingControls && (
         <PlayerControlEditor layout={controlLayout} controls={editorControls} color={primary} hiddenControls={hiddenControls} appearance={controlStyle}

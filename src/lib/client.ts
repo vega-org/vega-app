@@ -1,4 +1,5 @@
 import {QueryClient} from '@tanstack/react-query';
+import {isProviderCacheDisabled} from './providers/cachePolicy';
 
 // Enhanced query client with optimal configurations
 export const queryClient = new QueryClient({
@@ -104,6 +105,7 @@ export const queryClientUtils = {
 
   // Prefetch common queries
   prefetchCommonData: async (providerValue: string) => {
+    if (isProviderCacheDisabled(providerValue)) return;
     // Prefetch catalog data
     await queryClient.prefetchQuery({
       queryKey: ['catalog', providerValue],

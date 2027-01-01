@@ -283,6 +283,16 @@ describe('settings defaults', () => {
     expect(settingsStorage.getPlaybackSpeed()).toBe(speed);
   });
 
+  it('keeps title playback speeds separate from the global default', () => {
+    settingsStorage.setPlaybackSpeed(1.25);
+    settingsStorage.setPlaybackSpeed(1.5, 'show-a');
+    settingsStorage.setPlaybackSpeed(0.75, 'show-b');
+    expect(settingsStorage.getPlaybackSpeed('show-a')).toBe(1.5);
+    expect(settingsStorage.getPlaybackSpeed('show-b')).toBe(0.75);
+    expect(settingsStorage.getPlaybackSpeed('show-c')).toBe(1.25);
+    expect(settingsStorage.getPlaybackSpeed()).toBe(1.25);
+  });
+
   it('ignores playback speeds that the picker does not offer', () => {
     settingsStorage.setPlaybackSpeed(3);
     settingsStorage.setPlaybackSpeed(Number.NaN);

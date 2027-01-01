@@ -1,4 +1,12 @@
-import {defaults} from '../src/lib/player/extras';
+import {defaults, resumeAt} from '../src/lib/player/extras';
+
+it('rewinds only after a break and clamps positions to the start', () => {
+  const now = 100_000_000;
+  expect(resumeAt(120, now - 29_999, now)).toBe(120);
+  expect(resumeAt(120, now - 30_000, now)).toBe(115);
+  expect(resumeAt(120, now - 86_400_000, now)).toBe(105);
+  expect(resumeAt(3, now - 86_400_000, now)).toBe(0);
+});
 import {activeChapterFor, chaptersFor, timestamp} from '../src/lib/player/chapters';
 import {readPlayerUiOptions, savePlayerUiOption} from '../src/lib/player/playerUiOptions';
 const mockStorage = new Map<string, string>();

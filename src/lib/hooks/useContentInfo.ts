@@ -1,4 +1,5 @@
 import {useEffect} from 'react';
+import {useProviderCacheDisabled, cacheScope, transientOptions} from '../providers/cachePolicy';
 import type {ExternalListRouteContext} from '../library/externalListTypes';
 import type {Info} from '../providers/types';
 import useMetadataOverrideStore, {metadataOverrideKey, applyMetadataOverride} from '../zustand/metadataOverrideStore';
@@ -38,8 +39,9 @@ const readCachedEnhancedMetadata = (cacheKey: string, imdbId: string) => {
 
 // Hook for fetching content info/metadata
 export const useContentInfo = (link: string, providerValue: string, enabled = true) => {
+  const noCache = useProviderCacheDisabled(providerValue);
   const query = useQuery({
-    queryKey: ['contentInfo', link, providerValue],
+    queryKey: ['contentInfo', link, providerValue, ...cacheScope(noCache)],
     queryFn: async ({signal}) => {
       console.log('Fetching content info for:', link);
 
@@ -70,6 +72,7 @@ export const useContentInfo = (link: string, providerValue: string, enabled = tr
         : undefined;
     },
     refetchOnMount: true,
+    ...(noCache && transientOptions),
   });
 
   return query;

@@ -1,4 +1,5 @@
 import type {EpisodeLink, Info} from './providers/types';
+import {isProviderCacheDisabled} from './providers/cachePolicy';
 
 export interface StringCacheStore {
   getString?: (key: string) => string | undefined;
@@ -25,7 +26,7 @@ export const readCachedContentInfo = (
   link: string,
   providerValue: string,
 ): Info | undefined => {
-  if (!storage?.getString || !link || !providerValue) {
+  if (!storage?.getString || !link || !providerValue || isProviderCacheDisabled(providerValue)) {
     return undefined;
   }
   const cached = storage.getString(getContentInfoCacheKey(link, providerValue));
@@ -46,7 +47,7 @@ export const readCachedContentInfoUpdatedAt = (
   link: string,
   providerValue: string,
 ): number => {
-  if (!storage?.getString || !link || !providerValue) {
+  if (!storage?.getString || !link || !providerValue || isProviderCacheDisabled(providerValue)) {
     return 0;
   }
   const raw = storage.getString(
@@ -70,6 +71,7 @@ export const writeCachedContentInfo = (
     !storage?.setString ||
     !link ||
     !providerValue ||
+    isProviderCacheDisabled(providerValue) ||
     !Array.isArray(info?.linkList)
   ) {
     return;
@@ -105,6 +107,7 @@ export const writeCachedEpisodes = (
     !storage?.setString ||
     !episodesLink ||
     !providerValue ||
+    isProviderCacheDisabled(providerValue) ||
     !Array.isArray(episodes) ||
     episodes.length === 0
   ) {

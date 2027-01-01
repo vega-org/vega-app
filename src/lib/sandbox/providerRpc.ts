@@ -1,5 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import {providerToast} from '../../platform/toastChannel';
+import {isProviderCacheDisabled} from '../providers/cachePolicy';
 import {getBaseUrl} from '../providers/getBaseUrl';
 import {openWebView} from '../services/wafResolver';
 import type {OpenWebViewOptions, OpenWebViewResult} from '../providers/types';
@@ -185,6 +186,7 @@ export const handleProviderRpc = async (
           body: {kind: 'none'},
         }) as SerializedRequest,
         signal,
+        ...(isProviderCacheDisabled(providerValue) ? [true] as const : []),
       );
 
     case 'getBaseUrl':

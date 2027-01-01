@@ -5,6 +5,9 @@ export const defaults = {
   night: false,
   chapters: true,
   onlineChapters: false,
+  smartResume: true,
+  undo: true,
+  replay: false,
 };
 export type Option = keyof typeof defaults;
 export function readValue<T>(key: string, fallback: T): T {
@@ -26,4 +29,9 @@ export function readOptions() {
     ...defaults,
     ...readValue<Partial<typeof defaults>>('player-options', {}),
   };
+}
+
+export function resumeAt(position: number, updatedAt: number, now = Date.now()) {
+  if (!position || !updatedAt || now - updatedAt < 30_000) return position;
+  return Math.max(0, position - (now - updatedAt >= 86_400_000 ? 15 : 5));
 }

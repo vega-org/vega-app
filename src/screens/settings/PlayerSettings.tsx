@@ -407,6 +407,24 @@ export default function PlayerSettings({navigation}: Props) {
               }}
             />
             <SettingsSwitchRow
+              title="Smart resume"
+              description="Rewind 5 seconds after a break or 15 seconds after a day"
+              value={playerOptions.smartResume}
+              onValueChange={next => setPlayerOption('smartResume', next)}
+            />
+            <SettingsSwitchRow
+              title="Undo seek"
+              description="Show a button for 5 seconds to return to the previous position"
+              value={playerOptions.undo}
+              onValueChange={next => setPlayerOption('undo', next)}
+            />
+            <SettingsSwitchRow
+              title="Instant replay with subtitles"
+              description="Add a player menu action to replay the last 10 seconds with subtitles"
+              value={playerOptions.replay}
+              onValueChange={next => setPlayerOption('replay', next)}
+            />
+            <SettingsSwitchRow
               title="Show chapters"
               description="Show chapter markers and a chapter button on the player timeline"
               value={playerOptions.chapters}

@@ -796,7 +796,21 @@ export class SettingsStorage {
     );
   }
 
-  getPlaybackSpeed(): number {
+  private showSpeeds(): [string, number][] {
+    try {
+      const values = JSON.parse(mainStorage.getString('show-speeds') || '[]');
+      if (!Array.isArray(values)) return [];
+      return values.filter((entry): entry is [string, number] =>
+        Array.isArray(entry) && typeof entry[0] === 'string' && isAllowedPlaybackSpeed(entry[1]),
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  getPlaybackSpeed(showKey?: string): number {
+    const saved = showKey ? this.showSpeeds().find(([key]) => key === showKey)?.[1] : undefined;
+    if (isAllowedPlaybackSpeed(saved)) return saved;
     const value = mainStorage.getNumber(SettingsKeys.PLAYBACK_SPEED);
     return isAllowedPlaybackSpeed(value) ? value : DEFAULT_PLAYBACK_SPEED;
   }
@@ -865,8 +879,13 @@ export class SettingsStorage {
     mainStorage.setString(SettingsKeys.PLAYER_CONTROL_LAYOUT, JSON.stringify(normalizePlayerControlLayout(layout)));
   }
 
-  setPlaybackSpeed(speed: number): void {
+  setPlaybackSpeed(speed: number, showKey?: string): void {
     if (isAllowedPlaybackSpeed(speed)) {
+      if (showKey) {
+        const other = this.showSpeeds().filter(([key]) => key !== showKey);
+        mainStorage.setString('show-speeds', JSON.stringify([[showKey, speed], ...other].slice(0, 500)));
+        return;
+      }
       mainStorage.setNumber(SettingsKeys.PLAYBACK_SPEED, speed);
     }
   }

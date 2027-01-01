@@ -1,4 +1,5 @@
 import {isExcludedQuality} from '../streamQuality';
+import {useProviderCacheDisabled, cacheScope, transientOptions} from '../providers/cachePolicy';
 import {useSavedSubtitles} from './useSavedSubtitles';
 import {savedSubtitleTrack, subtitleVideoKey} from '../subtitles/savedSubtitles';
 import {deduplicateVideoTracks} from '../player/playbackQuality';
@@ -634,6 +635,7 @@ export const useStream = ({
   enabled = true,
   localPlaybackReady = true,
 }: UseStreamOptions) => {
+  const noCache = useProviderCacheDisabled(routeParams?.providerValue || provider);
   const activeEpisodeKey = getStreamEpisodeKey(activeEpisode);
   const localPlaceholder = useMemo(() => {
     const openedStream = externalVideoStream(routeParams);
@@ -675,7 +677,7 @@ export const useStream = ({
     error,
     refetch,
   } = useQuery<Stream[], Error>({
-    queryKey: getStreamQueryKey(activeEpisode, routeParams, provider),
+    queryKey: [...getStreamQueryKey(activeEpisode, routeParams, provider), ...cacheScope(noCache)],
     // Reading signal lets React Query cancel the provider call once nothing
     // needs it (player closed, episode changed), so it frees its sandbox slot.
     queryFn: ({signal}) =>
@@ -705,6 +707,7 @@ export const useStream = ({
     initialDataUpdatedAt: initialStreams ? 0 : undefined,
     placeholderData: initialStreams,
     ...streamQueryOptions,
+    ...(noCache && transientOptions),
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
   });

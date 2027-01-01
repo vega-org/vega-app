@@ -307,9 +307,11 @@ describe('VideoPlayer playback state sync', () => {
   });
 
   it('previews delta, pauses while swiping, and restores playback on commit or cancel', () => {
+    const onUserSeek = jest.fn();
     const {tree, video, gestures, load} = mountPlayer({
       horizontalSeek: true,
       showControls: false,
+      onUserSeek,
     });
     const seekTime = () => tree.root.findAllByType(Text)
       .find(node => node.props.testID === 'swipe-seek-time')?.props.children;
@@ -323,10 +325,12 @@ describe('VideoPlayer playback state sync', () => {
       expect(seekTime()).toBe('01:02');
       expect(seekDelta()).toBe('+00:24');
       expect(video().props.paused).toBe(true);
+      expect(onUserSeek).not.toHaveBeenCalled();
 
       act(() => video().props.onPlaybackRateChange({playbackRate: 0}));
       act(() => video().props.onProgress({currentTime: 45, playableDuration: 72}));
       act(() => gestures().props.onHorizontalSeek(24, true));
+      expect(onUserSeek).toHaveBeenLastCalledWith(62);
       expect(seekTime()).toBe('01:02');
       expect(seekDelta()).toBe('+00:24');
       expect(video().props.paused).toBe(false);
@@ -341,6 +345,7 @@ describe('VideoPlayer playback state sync', () => {
       expect(seekTime()).toBe('02:00');
       expect(seekDelta()).toBe('+00:58');
       act(() => gestures().props.onHorizontalSeek(null));
+      expect(onUserSeek).toHaveBeenCalledTimes(1);
       expect(seekTime()).toBeUndefined();
       expect(seekDelta()).toBeUndefined();
       expect(video().props.paused).toBe(false);

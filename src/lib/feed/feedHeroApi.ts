@@ -1,3 +1,4 @@
+import {isProviderCacheDisabled, useProviderCacheDisabled, cacheScope, transientOptions} from '../providers/cachePolicy';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {QueryClient, useQuery, useQueryClient} from '@tanstack/react-query';
 import {prefetchArtworkShape} from '../hooks/useHomePageData';
@@ -93,6 +94,11 @@ interface CinemetaCatalogResponse {
   }>;
 }
 
+function skipHeroCache(item: ExternalListItem) {
+  return isProviderCacheDisabled(item.providerValue) ||
+    isProviderCacheDisabled(item.catalogProviderValue);
+}
+
 let heroSelectionKeys: string[] = [];
 
 const shuffle = <T>(items: T[]): T[] => {
@@ -136,6 +142,9 @@ export function pickFeedHeroItems(
   }
 
   if (pool.size === 0) return [];
+
+  const candidates = Array.from(pool.values());
+  if (candidates.some(skipHeroCache)) return candidates.slice(0, FEED_HERO_COUNT);
 
   const cached = heroSelectionKeys
     .map(key => pool.get(key))
@@ -288,7 +297,7 @@ export async function fetchFeedHeroMetadata(
   signal?: AbortSignal,
   preserveCached = false,
 ): Promise<FeedHeroMetadata> {
-  const cached = preserveCached ? readStoredFeedHeroMetadata(item.key) : undefined;
+  const cached = preserveCached && !skipHeroCache(item) ? readStoredFeedHeroMetadata(item.key) : undefined;
   const fromProvider = Boolean(item.providerValue);
   let description = fromProvider ? item.description || undefined : undefined;
   let year = fromProvider ? item.year : undefined;
@@ -428,21 +437,24 @@ export async function fetchFeedHeroMetadata(
     imdbId: imdbId || cached?.imdbId,
     tmdbId: tmdbId || cached?.tmdbId,
   };
-  cacheStorage.setString(feedHeroStorageKey(item.key), JSON.stringify(result));
+  if (!skipHeroCache(item)) cacheStorage.setString(feedHeroStorageKey(item.key), JSON.stringify(result));
   return result;
 }
 
 const feedHeroMetaQueryKey = (itemKey: string) => ['feedHeroMetadata', itemKey] as const;
 
 export function useFeedHeroMetadata(item: ExternalListItem | undefined) {
+  const catalogOptOut = useProviderCacheDisabled(item?.catalogProviderValue);
+  const noCache = useProviderCacheDisabled(item?.providerValue) || catalogOptOut;
   return useQuery({
-    queryKey: feedHeroMetaQueryKey(item?.key || ''),
+    queryKey: [...feedHeroMetaQueryKey(item?.key || ''), ...cacheScope(noCache)],
     queryFn: ({signal}) => fetchFeedHeroMetadata(item!, signal),
     enabled: Boolean(item?.key),
     staleTime: FEED_HERO_STALE_MS,
     gcTime: 60 * 60 * 1000,
     retry: 1,
-    initialData: () => (item?.key ? readStoredFeedHeroMetadata(item.key) : undefined),
+    ...(noCache && transientOptions),
+    initialData: () => (!noCache && item?.key ? readStoredFeedHeroMetadata(item.key) : undefined),
     initialDataUpdatedAt: 0,
     refetchOnMount: true,
   });
@@ -453,6 +465,7 @@ async function prefetchFeedHeroMetadata(
   item: ExternalListItem,
   signal?: AbortSignal,
 ): Promise<boolean> {
+  if (skipHeroCache(item)) return true;
   const queryKey = feedHeroMetaQueryKey(item.key);
   if (signal?.aborted) return false;
   const onAbort = () => {

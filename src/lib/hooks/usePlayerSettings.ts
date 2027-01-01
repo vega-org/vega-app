@@ -92,7 +92,7 @@ export const usePlayerProgress = ({
 };
 
 // Hook for player settings and UI state
-export const usePlayerSettings = () => {
+export const usePlayerSettings = (showKey?: string, privatePlayback = false) => {
   const [showControls, setShowControls] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [activeTab, setActiveTab] = useState<
@@ -102,7 +102,7 @@ export const usePlayerSettings = () => {
     settingsStorage.getDefaultResizeMode(),
   );
   const [playbackRate, setPlaybackRate] = useState(() =>
-    settingsStorage.getPlaybackSpeed(),
+    settingsStorage.getPlaybackSpeed(showKey),
   );
   const [isPlayerLocked, setIsPlayerLocked] = useState(false);
   const [showUnlockButton, setShowUnlockButton] = useState(false);
@@ -172,8 +172,13 @@ export const usePlayerSettings = () => {
   // Speed picked by the user; temporary changes like the 2x hold skip this.
   const selectPlaybackRate = useCallback((rate: number) => {
     setPlaybackRate(rate);
-    settingsStorage.setPlaybackSpeed(rate);
-  }, []);
+    if (privatePlayback) return;
+    if (showKey) settingsStorage.setPlaybackSpeed(rate, showKey);
+    else settingsStorage.setPlaybackSpeed(rate);
+  }, [showKey, privatePlayback]);
+  useEffect(() => {
+    setPlaybackRate(settingsStorage.getPlaybackSpeed(showKey));
+  }, [showKey]);
 
   // Memoized fullscreen toggle
   const toggleFullScreen = useCallback(() => {

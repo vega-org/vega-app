@@ -131,7 +131,7 @@ const entries: SearchEntry[] = [
     'Ambient intensity', 'Ambient spread', 'Ambient responsiveness', 'External player',
     'Fallback to external player',
     'Notification media controls', 'Hide seek buttons', 'Seek interval', 'Auto play next episode',
-    'Show remaining time', 'Show chapters', 'Swipe gestures', 'Swipe horizontally to seek', 'Swipe seek sensitivity', 'Extra dimming', 'Border opacity', 'Volume boost',
+    'Show remaining time', 'Smart resume', 'Undo seek', 'Instant replay with subtitles', 'Show chapters', 'Swipe gestures', 'Swipe horizontally to seek', 'Swipe seek sensitivity', 'Extra dimming', 'Border opacity', 'Volume boost',
     'Dialogue boost', 'Stable volume', 'Detect chapters in online videos',
     'Forward buffer', 'Back buffer', 'Faster playback on slow servers'].map(
     (label): SearchEntry => ({
