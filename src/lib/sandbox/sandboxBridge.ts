@@ -5,6 +5,7 @@ import {
   type SandboxMessage,
 } from './protocol';
 import {handleProviderRpc} from './providerRpc';
+import {dismissProviderToastForToken} from '../../platform/toastChannel';
 import {providerAbortError} from './abort';
 import {registerWafOperation} from '../services/wafSession';
 
@@ -318,6 +319,7 @@ class SandboxBridge {
       entry.signal.removeEventListener('abort', entry.onAbort);
     }
     if (error) {
+      dismissProviderToastForToken(token);
       entry.reject(error);
     } else {
       entry.resolve(result);
@@ -386,6 +388,7 @@ class SandboxBridge {
           message.args,
           entry.controller.signal,
           entry.wafScope,
+          message.token,
         )
           .then(result => {
             if (this.pending.get(message.token) !== entry) return;

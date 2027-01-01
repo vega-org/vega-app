@@ -1,4 +1,5 @@
 import * as Crypto from 'expo-crypto';
+import {providerToast} from '../../platform/toastChannel';
 import {getBaseUrl} from '../providers/getBaseUrl';
 import {openWebView} from '../services/wafResolver';
 import type {OpenWebViewOptions, OpenWebViewResult} from '../providers/types';
@@ -171,6 +172,7 @@ export const handleProviderRpc = async (
   args: any,
   signal?: AbortSignal,
   wafScope: AbortSignal | undefined = signal,
+  invocationToken?: string,
 ): Promise<unknown> => {
   throwIfProviderAborted(signal);
   switch (operation) {
@@ -193,6 +195,9 @@ export const handleProviderRpc = async (
 
     case 'getCookies':
       return getJarCookieMap(author, validateProviderUrl(args?.url).toString());
+
+    case 'toast':
+      return providerToast(author, providerValue, args ?? {}, invocationToken);
 
     case 'crypto':
       return handleCrypto(args);

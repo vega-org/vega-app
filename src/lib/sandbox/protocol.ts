@@ -3,6 +3,7 @@ export type RpcOperation =
   | 'getBaseUrl'
   | 'openWebView'
   | 'getCookies'
+  | 'toast'
   | 'crypto'
   | 'kvGet'
   | 'kvSet'

@@ -263,6 +263,13 @@ const providerContext = Object.freeze({
     rpc('openWebView', {url, options}),
   getCookies: (url: string) =>
     rpc<Record<string, string>>('getCookies', {url}),
+  toast: Object.freeze({
+    show: (message: string, durationMs?: number) =>
+      rpc<number>('toast', {action: 'show', message, durationMs}),
+    update: (id: number, message: string, durationMs?: number) =>
+      rpc<boolean>('toast', {action: 'update', id, message, durationMs}),
+    dismiss: (id: number) => rpc<boolean>('toast', {action: 'dismiss', id}),
+  }),
   kvStore,
 });
 

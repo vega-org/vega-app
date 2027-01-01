@@ -1,4 +1,27 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
+import {attachToastHost, dismissProviderToastForToken, type ToastNotice} from '../src/platform/toastChannel';
+
+it('routes toast actions to the host and enforces ownership and cancellation', async () => {
+  let notice: ToastNotice | null = null;
+  const detach = attachToastHost(value => {notice = value;}, false);
+  const toast = (args: object, provider = 'demo') =>
+    handleProviderRpc(provider, 'author', 'toast', args, undefined, undefined, 'test-invocation');
+  try {
+    const id = await toast({action: 'show', message: 'Wait 2s'});
+    expect(notice).toMatchObject({id, message: 'demo · Wait 2s'});
+    await expect(toast({action: 'update', id, message: 'Wait 1s'})).resolves.toBe(true);
+    expect(notice).toMatchObject({id, message: 'demo · Wait 1s'});
+    await expect(toast({action: 'dismiss', id}, 'other')).resolves.toBe(false);
+    await expect(toast({action: 'dismiss', id})).resolves.toBe(true);
+    await expect(toast({action: 'update', id, message: 'Late'})).resolves.toBe(false);
+    await toast({action: 'show', message: 'Wait again'});
+    dismissProviderToastForToken('test-invocation');
+    expect(notice).toBeNull();
+  } finally {
+    dismissProviderToastForToken('test-invocation');
+    detach();
+  }
+});
 
 jest.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: {

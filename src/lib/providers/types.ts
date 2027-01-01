@@ -441,6 +441,12 @@ export type ProviderContext = {
   kvStore: ProviderKvStore;
   /** Existing cookies for this source author and URL; does not open a browser. */
   getCookies?: (url: string) => Promise<Record<string, string>>;
+  /** Toasts are scoped to the calling provider. Older Vega versions may omit this API. */
+  toast?: {
+    show: (message: string, durationMs?: number) => Promise<number>;
+    update: (id: number, message: string, durationMs?: number) => Promise<boolean>;
+    dismiss: (id: number) => Promise<boolean>;
+  };
 };
 
 export type ISO639_1 =
