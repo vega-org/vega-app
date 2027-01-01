@@ -170,9 +170,26 @@ class RemoteDeliveryService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private val castPauseHandler: (String) -> Unit = { _ ->
+        val task = Runnable {
+            if (isPlaying) {
+                isPlaying = false
+                updatePlaybackState()
+                updateNotification()
+                RemoteDeliveryModule.sendMediaAction("pause")
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task.run()
+        } else {
+            mainHandler.post(task)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         running = true
+        VegaPlaybackCoordinator.registerPauseHandler(VegaPlaybackCoordinator.SURFACE_CAST, castPauseHandler)
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
         createNotificationChannel()
@@ -243,6 +260,7 @@ class RemoteDeliveryService : Service() {
                 )
                 setCallback(object : MediaSession.Callback() {
                     override fun onPlay() {
+                        VegaPlaybackCoordinator.onPlaybackStarted(VegaPlaybackCoordinator.SURFACE_CAST)
                         isPlaying = true
                         updatePlaybackState()
                         updateNotification()
@@ -327,6 +345,9 @@ class RemoteDeliveryService : Service() {
                 if (intent.hasExtra("duration")) {
                     currentDurationMs = (intent.getDoubleExtra("duration", 0.0) * 1000).toLong()
                 }
+                if (isPlaying) {
+                    VegaPlaybackCoordinator.onPlaybackStarted(VegaPlaybackCoordinator.SURFACE_CAST)
+                }
                 updatePlaybackState()
                 updateMediaSessionMetadata()
                 // Re-post so the notification reflects the metadata parsed above.
@@ -354,6 +375,9 @@ class RemoteDeliveryService : Service() {
                     if (p != isPlaying) {
                         isPlaying = p
                         playChanged = true
+                        if (isPlaying) {
+                            VegaPlaybackCoordinator.onPlaybackStarted(VegaPlaybackCoordinator.SURFACE_CAST)
+                        }
                     }
                 }
                 if (intent.hasExtra("position")) {
@@ -372,6 +396,7 @@ class RemoteDeliveryService : Service() {
                 }
             }
             ACTION_PLAY -> {
+                VegaPlaybackCoordinator.onPlaybackStarted(VegaPlaybackCoordinator.SURFACE_CAST)
                 isPlaying = true
                 updatePlaybackState()
                 updateNotification()
@@ -637,6 +662,7 @@ class RemoteDeliveryService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        VegaPlaybackCoordinator.unregisterPauseHandler(VegaPlaybackCoordinator.SURFACE_CAST, castPauseHandler)
         mainHandler.removeCallbacksAndMessages(null)
         running = false
         try {

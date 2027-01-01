@@ -131,6 +131,9 @@ export enum SettingsKeys {
   TORRENT_ROUTE_VIA_WARP = 'torrentRouteViaWarp',
   TORRENT_WARP_KILL_SWITCH = 'torrentWarpKillSwitch',
 
+  // Android Auto & CarPlay
+  CAR_AUDIO_CONTINUE_WHILE_DRIVING = 'carAudioContinueWhileDriving',
+
   // VegaSync
   SYNC_ENABLED = 'syncEnabled',
 }

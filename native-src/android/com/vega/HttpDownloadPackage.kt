@@ -13,6 +13,7 @@ class HttpDownloadPackage : ReactPackage {
             BackupExportModule(reactContext),
             WebViewDataModule(reactContext),
             DataMigrationModule(reactContext),
+            VegaCarCatalogModule(reactContext),
             BuildConfigModule(reactContext),
             PlayUpdateModule(reactContext),
         )

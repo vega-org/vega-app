@@ -14,6 +14,22 @@ import {leavePlayerPresence, setWatchingPresence} from '../../lib/discord/discor
 import {getStreamDrm} from '../../lib/player/streamDrm';
 import {localContentId} from '../../lib/localContent/library';
 import useLocalContentStore from '../../lib/zustand/localContentStore';
+import {
+  handoffPlaybackToCarAudio,
+  notifyPhonePlaybackStarted,
+  subscribeCarPausePhonePlayer,
+} from '../../lib/car/carBridge';
+import {
+  buildCarHandoffPayload,
+  getDownloadCarGroup,
+  getLocalCarGroup,
+  normalizePlayableUri,
+} from '../../lib/car/carCatalog';
+import {
+  drainCarProgressUpdates,
+  subscribeCarProgressApplied,
+} from '../../lib/car/carSync';
+import {needsContainerCompatibility} from '../../lib/player/iosPlaybackRoute';
 import {readOptions, resumeAt, saveValue, subtitleReplayStatus} from '../../lib/player/extras';
 import {chaptersFor, timestamp} from '../../lib/player/chapters';
 import {useEmbeddedChapters} from '../../lib/hooks/useEmbeddedChapters';
@@ -1306,13 +1322,86 @@ const Player = ({route}: Props): React.JSX.Element => {
     else trackingSession?.resume();
   }, [isPaused, trackingSession]);
   const handleVideoPause = useCallback(() => {
+    if (holdingCarResumePauseRef.current) {
+      holdingCarResumePauseRef.current = false;
+    } else {
+      carResumeCancelTokenRef.current += 1;
+      skipNextCarNotifyRef.current = false;
+    }
     trackingSession?.pause();
     playbackPausedRef.current = true;
     syncDiscordPresenceRef.current({paused: true});
   }, [trackingSession]);
+  const handedOffToCarRef = useRef(false);
+  const reconcilingCarDrainRef = useRef(false);
+  const holdingCarResumePauseRef = useRef(false);
+  const carResumeCancelTokenRef = useRef(0);
+  const carHandoffGenRef = useRef(0);
+  const skipNextCarNotifyRef = useRef(false);
+  const carResumeMountedRef = useRef(true);
+  useEffect(() => {
+    carResumeMountedRef.current = true;
+    return () => {
+      carResumeMountedRef.current = false;
+    };
+  }, []);
+  const iosPlaybackRouteRef = useRef<{uri?: string; compatibility?: boolean}>({});
+  const playbackUriRef = useRef('');
   const handleVideoPlay = useCallback(() => {
+    carHandoffGenRef.current += 1;
+    if (handedOffToCarRef.current && !isTV && !isRemoteActiveRef.current) {
+      if (reconcilingCarDrainRef.current) {
+        holdingCarResumePauseRef.current = true;
+        playbackPausedRef.current = true;
+        playerRef.current?.pause();
+        return;
+      }
+      reconcilingCarDrainRef.current = true;
+      // Hold phone playback paused until car audio pauses, persists its final
+      // position, and the seek from drainCarProgressUpdates() completes.
+      const resumeHandoffGen = carHandoffGenRef.current;
+      const resumeToken = ++carResumeCancelTokenRef.current;
+      holdingCarResumePauseRef.current = true;
+      playbackPausedRef.current = true;
+      playerRef.current?.pause();
+      const resumeEpisodeKey = activeEpisodeKeyRef.current;
+      notifyPhonePlaybackStarted()
+        .catch(() => {})
+        .then(() => drainCarProgressUpdates())
+        .catch(() => {})
+        .finally(() => {
+          reconcilingCarDrainRef.current = false;
+          holdingCarResumePauseRef.current = false;
+          if (
+            !carResumeMountedRef.current ||
+            resumeEpisodeKey !== activeEpisodeKeyRef.current
+          ) {
+            return;
+          }
+          if (resumeHandoffGen === carHandoffGenRef.current) {
+            handedOffToCarRef.current = false;
+          }
+          if (
+            resumeToken !== carResumeCancelTokenRef.current ||
+            isRemoteActiveRef.current
+          ) {
+            return;
+          }
+          skipNextCarNotifyRef.current = true;
+          trackingSession?.resume();
+          playbackPausedRef.current = false;
+          playerRef.current?.resume();
+          syncDiscordPresenceRef.current({paused: false});
+        });
+      return;
+    }
     trackingSession?.resume();
     playbackPausedRef.current = false;
+    if (skipNextCarNotifyRef.current) {
+      skipNextCarNotifyRef.current = false;
+    } else if (!isRemoteActiveRef.current) {
+      notifyPhonePlaybackStarted().catch(() => {});
+    }
     syncDiscordPresenceRef.current({paused: false});
   }, [trackingSession]);
   const [autoNextVisible, setAutoNextVisible] = useState(false);
@@ -1473,11 +1562,231 @@ const Player = ({route}: Props): React.JSX.Element => {
   );
 
   useEffect(() => {
+    return subscribeCarPausePhonePlayer(source => {
+      if (isRemoteActiveRef.current) {
+        if (source !== 'cast') {
+          remotePlaybackManager.pause().catch(() => {});
+        }
+      } else if (isTV) {
+        setIsPaused(true);
+      } else {
+        if (source !== 'cast') {
+          handedOffToCarRef.current = true;
+          carHandoffGenRef.current += 1;
+          carResumeCancelTokenRef.current += 1;
+          holdingCarResumePauseRef.current = false;
+        }
+        playerRef.current?.pause();
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (isTV) return;
+    return subscribeCarProgressApplied(updates => {
+      if (
+        isRemoteActiveRef.current ||
+        (!handedOffToCarRef.current && !playbackPausedRef.current)
+      ) {
+        return;
+      }
+      const localId = route.params.localContent
+        ? localContentId(route.params.infoUrl || '')
+        : undefined;
+      const episodeIdentity = getEpisodeIdentity(activeEpisode);
+      const localUri = normalizePlayableUri(activeEpisode?.link);
+      const matching = updates
+        .filter(update => {
+          if (route.params.localContent) {
+            return (
+              update.source === 'local' &&
+              (update.localTitleId || undefined) === localId &&
+              Boolean(localUri) &&
+              normalizePlayableUri(update.uri) === localUri
+            );
+          }
+          return (
+            update.source !== 'local' &&
+            Boolean(episodeIdentity) &&
+            update.episodeIdentity === episodeIdentity &&
+            (!update.infoUrl || update.infoUrl === route.params.infoUrl) &&
+            (!update.providerValue ||
+              update.providerValue === route.params.providerValue)
+          );
+        })
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      if (!matching) {
+        return;
+      }
+      const durationSeconds = matching.durationMs / 1000;
+      const targetSeconds =
+        Math.max(0, Math.min(matching.positionMs, matching.durationMs)) / 1000;
+      playerRef.current?.seek(targetSeconds);
+      videoPositionRef.current = {
+        position: targetSeconds,
+        duration: durationSeconds,
+      };
+      hasProgressRef.current = true;
+      resumeAppliedRef.current = true;
+      clock.set(targetSeconds);
+      setCurrentPlaybackTime(targetSeconds);
+    });
+  }, [
+    activeEpisode,
+    clock,
+    hasProgressRef,
+    route.params.infoUrl,
+    route.params.localContent,
+    route.params.providerValue,
+    videoPositionRef,
+  ]);
+
+  useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') flushProgress();
+      if (state !== 'active') {
+        carResumeCancelTokenRef.current += 1;
+        flushProgress();
+      }
+      if (
+        state === 'background' &&
+        !isTV &&
+        !isRemoteActiveRef.current &&
+        !playbackPausedRef.current &&
+        !playbackWindowRef.current.isLive &&
+        !isAdultContent &&
+        settingsStorage.isCarAudioContinueWhileDrivingEnabled()
+      ) {
+        const matchedDownload = findDownloadForEpisode(
+          useDownloadsStore.getState().downloads,
+          activeEpisode,
+          selectedStream,
+        );
+        const offlineDownloadUri =
+          matchedDownload?.status === 'completed' &&
+          matchedDownload.sourceType !== 'torrent'
+            ? matchedDownload.finalDocumentUri || matchedDownload.filePath
+            : undefined;
+        const usingSelectedStream =
+          !offlineDownloadUri &&
+          !(route.params.localContent && activeEpisode?.link);
+        if (usingSelectedStream && isTorrentStream(selectedStream)) {
+          return;
+        }
+        const streamUri = route.params.localContent
+          ? activeEpisode?.link || offlineDownloadUri || selectedStream?.link
+          : offlineDownloadUri || selectedStream?.link;
+        const source = route.params.localContent
+          ? 'local'
+          : offlineDownloadUri
+            ? 'download'
+            : 'continueWatching';
+        const localId = route.params.localContent
+          ? localContentId(route.params.infoUrl || '')
+          : undefined;
+        const episodeIdentity =
+          activeEpisode?.sourceLink ||
+          activeEpisode?.id ||
+          activeEpisode?.link ||
+          undefined;
+        const rawMimeType = offlineDownloadUri
+          ? matchedDownload?.videoType
+          : selectedStream?.type;
+        const isIosCompatibilitySession =
+          Platform.OS === 'ios' &&
+          ((streamUri === playbackUriRef.current &&
+            iosPlaybackRouteRef.current.uri === playbackUriRef.current &&
+            iosPlaybackRouteRef.current.compatibility === true) ||
+            needsContainerCompatibility({uri: streamUri, type: rawMimeType}));
+        const hasDrm = !offlineDownloadUri && Boolean(selectedStream?.drm);
+        if (hasDrm || isIosCompatibilitySession) {
+          return;
+        }
+        const localTitle = localId
+          ? useLocalContentStore.getState().titles.find(t => t.id === localId)
+          : undefined;
+        const carGroup =
+          source === 'local'
+            ? localTitle
+              ? getLocalCarGroup(localTitle)
+              : undefined
+            : source === 'download' && matchedDownload
+              ? getDownloadCarGroup(matchedDownload)
+              : undefined;
+        const payload = buildCarHandoffPayload({
+          itemId: route.params.localContent
+            ? `local:${localId || 'file'}:${activeEpisode?.link || streamUri || ''}`
+            : offlineDownloadUri && matchedDownload
+              ? `dl:${matchedDownload.id}`
+              : `cw:${continueWatchingId || route.params.primaryTitle || 'video'}:${episodeIdentity || ''}`,
+          groupId: carGroup?.groupId,
+          groupTitle: carGroup?.groupTitle,
+          title:
+            activeEpisode?.title ||
+            route.params.primaryTitle ||
+            'Playing video',
+          subtitle: route.params.secondaryTitle || route.params.primaryTitle,
+          uri: streamUri,
+          mimeType: rawMimeType,
+          headers: offlineDownloadUri
+            ? matchedDownload?.headers
+            : selectedStream?.headers,
+          poster: route.params.poster?.poster,
+          type: carGroup?.type ?? route.params.type,
+          source,
+          positionSeconds: videoPositionRef.current.position,
+          durationSeconds:
+            playbackWindowRef.current.duration > 0
+              ? playbackWindowRef.current.duration
+              : videoPositionRef.current.duration,
+          providerValue: route.params.providerValue,
+          infoUrl: route.params.infoUrl,
+          episodeIdentity,
+          localTitleId: localId || undefined,
+          isLive: playbackWindowRef.current.isLive,
+          isAdult: isAdultContent,
+          hasDrm,
+        });
+        if (payload) {
+          const handoffEpisodeKey = activeEpisodeKeyRef.current;
+          const handoffGen = carHandoffGenRef.current;
+          handoffPlaybackToCarAudio(payload)
+            .then(handedOff => {
+              if (!handedOff || isRemoteActiveRef.current) {
+                return;
+              }
+              if (
+                !carResumeMountedRef.current ||
+                handoffEpisodeKey !== activeEpisodeKeyRef.current ||
+                handoffGen !== carHandoffGenRef.current
+              ) {
+                // Car audio started after the user resumed, unmounted, or
+                // switched episodes; reclaim car audio instead of pausing.
+                notifyPhonePlaybackStarted().catch(() => {});
+                return;
+              }
+              handedOffToCarRef.current = true;
+              playerRef.current?.pause();
+            })
+            .catch(() => {});
+        }
+      }
     });
     return () => subscription.remove();
-  }, [flushProgress]);
+  }, [
+    activeEpisode,
+    continueWatchingId,
+    flushProgress,
+    isAdultContent,
+    route.params.infoUrl,
+    route.params.localContent,
+    route.params.poster?.poster,
+    route.params.primaryTitle,
+    route.params.providerValue,
+    route.params.secondaryTitle,
+    route.params.type,
+    selectedStream,
+    videoPositionRef,
+  ]);
 
   // Select only the matching download's skip list. Subscribing to all
   // downloads re-rendered the player on every download progress update.
@@ -1684,6 +1993,11 @@ const Player = ({route}: Props): React.JSX.Element => {
     appliedPersistedLocalVideoRef.current = false;
     remoteCastPositionRef.current = 0;
     upNextFromRef.current = '';
+    handedOffToCarRef.current = false;
+    reconcilingCarDrainRef.current = false;
+    holdingCarResumePauseRef.current = false;
+    skipNextCarNotifyRef.current = false;
+    carHandoffGenRef.current += 1;
   }, [activeEpisode?.id, activeEpisode?.link, activeEpisode?.sourceLink]);
 
   // Auto-resume a remembered local video file for this episode (e.g. when
@@ -1773,6 +2087,8 @@ const Player = ({route}: Props): React.JSX.Element => {
     return () => subscription.remove();
   }, []);
   const playbackUri = isTorrentStream(selectedStream) ? processedStreamUrl : selectedStream.link;
+  iosPlaybackRouteRef.current = iosPlaybackRoute;
+  playbackUriRef.current = playbackUri;
   const streamIsDrm = Boolean(selectedStream.drm);
   const streamIsTorrent = isTorrentStream(selectedStream);
   const [chapterSourceLoaded, setChapterSourceLoaded] = useState<Stream>();
@@ -1781,7 +2097,6 @@ const Player = ({route}: Props): React.JSX.Element => {
     setShowEpisodeSidebar(false);
     setShowChaptersDrawer(true);
   }, []);
-
   const videoInfoRef = useRef<IOSVideoInfo | undefined>(undefined);
   useEffect(() => {
     videoInfoRef.current = undefined;

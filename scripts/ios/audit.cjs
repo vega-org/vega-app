@@ -36,7 +36,7 @@ for (const name of ['Button','DropdownField','SearchField','MaterialDialogSurfac
   const expected = path.join(root,`src/components/ui/${name}.ios.tsx`);
   if (!visited.has(expected)) errors.push(`iOS control not resolved: ${name}`);
 }
-for (const module of ['VegaIOS','VegaHLS','ProviderHttpModule','VegaLog']) {
+for (const module of ['VegaIOS','VegaHLS','ProviderHttpModule','VegaLog','VegaCarPlay']) {
   if (!fs.readFileSync(path.join(root,'native-src/ios/VegaBridge.m'),'utf8').includes(`RCT_EXTERN_MODULE(${module},`)) errors.push(`Missing native bridge ${module}`);
 }
 for (const method of ['pickVideo', 'pickFolder', 'restoreAccess']) {
@@ -45,9 +45,9 @@ for (const method of ['pickVideo', 'pickFolder', 'restoreAccess']) {
   if (!bridge.includes(`RCT_EXTERN_METHOD(${method}:`) || !implementation.includes(`@objc func ${method}(`)) errors.push(`Missing iOS file method ${method}`);
 }
 const mods = {};
-const pluginContext = {module:{exports:{}}, require(name) {
+const pluginContext = {module:{exports:{}}, process:{env:{}}, require(name) {
   if (name !== 'expo/config-plugins') throw Error(name);
-  return Object.fromEntries(['withPodfile','withAppDelegate','withInfoPlist'].map(name=>[name,(cfg,fn)=>{mods[name]=fn;return cfg;}]));
+  return Object.fromEntries(['withPodfile','withAppDelegate','withInfoPlist','withEntitlementsPlist'].map(name=>[name,(cfg,fn)=>{mods[name]=fn;return cfg;}]));
 }};
 vm.runInNewContext(fs.readFileSync(path.join(root,'plugins/with-ios-port.js'),'utf8'),pluginContext);
 pluginContext.module.exports({});
@@ -59,6 +59,7 @@ mods.withAppDelegate(delegate);
 if (delegate.modResults.contents.split('// Vega iOS orientation').length !== 2) errors.push('Duplicate app delegate methods');
 const plist=mods.withInfoPlist({modResults:{}}).modResults;
 if (!plist.UIFileSharingEnabled || !plist.UIBackgroundModes.includes('audio') || !plist.LSApplicationQueriesSchemes.includes('infuse')) errors.push('Required iOS configuration missing');
+if (!plist.UIApplicationSceneManifest?.UIApplicationSupportsMultipleScenes || !plist.UIApplicationSceneManifest?.UISceneConfigurations?.CPTemplateApplicationSceneSessionRoleApplication?.[0]?.UISceneDelegateClassName) errors.push('Required CarPlay scene manifest missing');
 if (errors.length) {console.error(errors.join('\n')); process.exit(1);}
 console.log(`PASS: ${syntaxCount} TypeScript files parse; ${visited.size} reachable source files audited; no runtime Jetpack Compose imports; bridge/config fixtures pass.`);
 console.log('Not verified here: TSX/type checking, native compilation, real network providers, device interactions.');

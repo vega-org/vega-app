@@ -19,6 +19,11 @@ import {torrentManager} from '../../lib/torrentManager';
 import {isPlayStoreBuild} from '../../lib/appBuildConfig';
 import {MAX_PLAYER_VOLUME} from '../../lib/playerVolume';
 import {setVideoIntentsEnabled, supportsVideoIntents} from '../../lib/services/videoIntent';
+import {
+  setNativeCarAudioContinueWhileDriving,
+  supportsCarPlayback,
+} from '../../lib/car/carBridge';
+import {scheduleCarCatalogSync} from '../../lib/car/carSync';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
@@ -132,6 +137,8 @@ export default function PlayerSettings({navigation}: Props) {
   const [openVideosFromOtherApps, setOpenVideosFromOtherApps] = useState(() =>
     settingsStorage.isOpenVideosFromOtherAppsEnabled(),
   );
+  const [carAudioContinueWhileDriving, setCarAudioContinueWhileDriving] =
+    useState(() => settingsStorage.isCarAudioContinueWhileDrivingEnabled());
   const updatingVideoIntents = React.useRef(false);
 
   const [OpenExternalPlayer, setOpenExternalPlayer] = useState(() =>
@@ -270,6 +277,21 @@ export default function PlayerSettings({navigation}: Props) {
               />
             )}
           </SettingsSection>
+          {supportsCarPlayback && !isTV && (
+            <SettingsSection title={Platform.OS === 'ios' ? 'CarPlay' : 'Android Auto'}>
+              <SettingsSwitchRow
+                title="Continue as audio when driving"
+                description={`Video plays when parked. When the vehicle leaves Park, hand off playback to audio-only on ${Platform.OS === 'ios' ? 'CarPlay' : 'Android Auto'}.`}
+                value={carAudioContinueWhileDriving}
+                divider={false}
+                onValueChange={next => {
+                  settingsStorage.setCarAudioContinueWhileDriving(next);
+                  setCarAudioContinueWhileDriving(next);
+                  setNativeCarAudioContinueWhileDriving(next).catch(() => {});
+                }}
+              />
+            </SettingsSection>
+          )}
           <SettingsSection title="Playback">
             {!isTV && (
               <SettingsSwitchRow
@@ -321,7 +343,10 @@ export default function PlayerSettings({navigation}: Props) {
               description="Episodes past this point count as watched and Resume moves to the next one"
               value={watchedPercent} min={50} max={95} step={5}
               valueDisplay={`${watchedPercent}%`} widestValue="95%" onValueChange={setWatchedPercent}
-              onValueChangeFinished={value => settingsStorage.setWatchedPercent(value)} />
+              onValueChangeFinished={value => {
+                settingsStorage.setWatchedPercent(value);
+                scheduleCarCatalogSync(250);
+              }} />
             {Platform.OS === 'android' && <>
             <SettingsSwitchRow title="Ambient lighting" description="Soft video colors in the black bars around the picture"
               value={ambientVideo} onValueChange={next => {settingsStorage.setAmbientVideoEnabled(next); setAmbientVideo(next);}} />
