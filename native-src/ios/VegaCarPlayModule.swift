@@ -8,7 +8,7 @@ final class VegaCarPlay: RCTEventEmitter {
 
   override static func requiresMainQueueSetup() -> Bool { true }
 
-  @objc func constantsToExport() -> [AnyHashable: Any]! {
+  override func constantsToExport() -> [AnyHashable: Any]! {
     let enabled =
       Bundle.main.object(forInfoDictionaryKey: "VegaCarPlayAudioEnabled") as? Bool ?? false
     return ["carPlayEnabled": enabled]
