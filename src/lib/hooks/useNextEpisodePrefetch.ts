@@ -1,3 +1,4 @@
+import {isProviderCacheDisabled} from '../providers/cachePolicy';
 import {useCallback, useEffect, useRef} from 'react';
 import {hashKey, useQueryClient} from '@tanstack/react-query';
 import {
@@ -70,6 +71,7 @@ export const useNextEpisodePrefetch = (options: NextEpisodePrefetchOptions) => {
   return useCallback(
     (currentTime: number, duration: number) => {
       const {nextEpisode, routeParams, provider, enabled} = optionsRef.current;
+      if (isProviderCacheDisabled(routeParams?.providerValue || provider)) return;
       const queryKey = getStreamQueryKey(nextEpisode, routeParams, provider);
       const key = hashKey(queryKey);
       const signal = controllerRef.current?.signal;

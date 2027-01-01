@@ -96,6 +96,10 @@ export interface ExternalListRouteContext {
   title: string;
   altTitle?: string;
   poster?: string;
+  background?: string;
+  logo?: string;
+  description?: string;
+  genres?: string[];
   year?: number;
   rating?: number;
   status?: string;
@@ -254,6 +258,10 @@ export function toExternalRouteContext(item: ExternalListItem): ExternalListRout
     title: item.title,
     altTitle: item.altTitle,
     poster: item.poster,
+    background: item.background,
+    logo: item.logo,
+    description: item.description,
+    genres: item.genres,
     year: item.year,
     rating: item.rating,
     status: item.status,

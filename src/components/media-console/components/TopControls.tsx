@@ -1,4 +1,5 @@
 import type {PlayerControlStyle} from '../../../lib/player/controlStyle';
+import {getControlPillOutline} from '../../../lib/player/topControlPillStyle';
 import React, {memo} from 'react';
 import {
   SafeAreaView,
@@ -12,6 +13,8 @@ import {Back} from './Back';
 import {NullControl} from './NullControl';
 import type {VideoAnimations} from '../types';
 import {Title} from './Title';
+
+const HEADER_SIDE_MARGIN = 12;
 
 interface TopControlProps {
   title: {primary: string; secondary?: string};
@@ -58,6 +61,7 @@ export const TopControls = memo(
       <Back
         scale={controlScale}
         opacity={controlOpacity}
+        outlineOpacity={controlAppearance?.outlineOpacity}
         showControls={showControls}
         onBack={onBack}
         resetControlTimeout={resetControlTimeout}
@@ -84,7 +88,7 @@ export const TopControls = memo(
           <View
             style={[
               _styles.sideControl,
-              {marginRight: Math.max(0, headerRightInset - 48)},
+              {marginRight: Math.max(0, headerRightInset - HEADER_SIDE_MARGIN)},
             ]}>
             <View
               collapsable={false}
@@ -103,8 +107,7 @@ export const TopControls = memo(
                   paddingLeft: 8 * controlScale,
                   paddingRight: 20 * controlScale,
                   paddingVertical: 4 * controlScale,
-                  borderWidth: StyleSheet.hairlineWidth,
-                  borderColor: 'rgba(255,255,255,0.14)',
+                  ...getControlPillOutline(controlAppearance.outlineOpacity),
                   backgroundColor: `rgba(0,0,0,${controlAppearance.backgroundOpacity})`,
                 },
               ]}>
@@ -142,12 +145,13 @@ const _styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     flexDirection: 'row',
-    margin: 12,
+    marginHorizontal: HEADER_SIDE_MARGIN,
     marginTop: 12,
     marginBottom: 18,
   },
   sideControl: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'flex-start',

@@ -1,4 +1,5 @@
 import {cacheStorage} from '../storage/StorageService';
+import {isProviderCacheDisabled} from '../providers/cachePolicy';
 import {
   feedCatalogFingerprint,
   type FeedCatalog,
@@ -27,6 +28,7 @@ export function readFeedCache(
   catalog: FeedCatalog,
   accountScope: string,
 ): CachedFeedSnapshot | undefined {
+  if (catalog.source.kind === 'provider-catalog' && isProviderCacheDisabled(catalog.source.providerValue)) return;
   const key = buildFeedCacheKey(catalog, accountScope);
   const saved = cacheStorage?.getObject?.<CachedFeedSnapshot>(key);
   if (
@@ -46,6 +48,7 @@ export function writeFeedCache(
   page: FeedCatalogPage,
 ): void {
   if (page.page !== 1) return;
+  if (catalog.source.kind === 'provider-catalog' && isProviderCacheDisabled(catalog.source.providerValue)) return;
   const key = buildFeedCacheKey(catalog, accountScope);
   const snapshot: CachedFeedSnapshot = {
     updatedAt: Date.now(),

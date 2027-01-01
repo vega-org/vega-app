@@ -166,6 +166,7 @@ const AnimatedVideoPlayer = (
     horizontalSeekSeconds = 120,
     hideAllControlls = false,
     onSeekSnap,
+    onUserSeek,
     skips,
     playbackChapters,
     onPressChapters,
@@ -176,6 +177,7 @@ const AnimatedVideoPlayer = (
   const [ambientConfig, setAmbientConfig] = useState(() => ({enabled: settingsStorage.isAmbientVideoEnabled(), intensity: settingsStorage.getAmbientIntensity(), spread: settingsStorage.getAmbientSpread(), responseMs: settingsStorage.getAmbientResponseMs()}));
   const [ambientViewport, setAmbientViewport] = useState({width: 0, height: 0});
   const [ambientPip, setAmbientPip] = useState(false);
+  const showAmbient = Platform.OS === 'android' && ambientConfig.enabled && !ambientDisabled && !ambientPip;
   useFocusEffect(useCallback(() => {
     setAmbientConfig(previous => {
       const enabled = settingsStorage.isAmbientVideoEnabled();
@@ -196,6 +198,7 @@ const AnimatedVideoPlayer = (
   }, [props.onPictureInPictureStatusChanged]);
   const mounted = useRef(false);
   const originalBrightness = useRef<number | null>(null);
+  const [screenBrightness, setScreenBrightness] = useState<number | null>(null);
   const _videoRef = useRef<VideoRef>(null);
   const tapActionTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [_resizeMode, setResizeMode] = useState<ResizeMode>(ResizeMode.CONTAIN);
@@ -327,6 +330,9 @@ const AnimatedVideoPlayer = (
       .then((brightness) => {
         if (active) {
           originalBrightness.current = brightness;
+          if (Platform.OS === 'android') {
+            setScreenBrightness(current => current ?? brightness);
+          }
         }
       })
       .catch((brightnessError) => {
@@ -707,6 +713,7 @@ const AnimatedVideoPlayer = (
     const target = clampTimelineSeek(time, timelineRef.current);
     if (target === undefined) return;
     time = target;
+    onUserSeek?.(target);
     clearPendingRatePause();
     lastSeekTimeRef.current = Date.now();
     try {
@@ -734,7 +741,7 @@ const AnimatedVideoPlayer = (
     } catch (error) {
       console.error('Error seeking video:', error);
     }
-  }, [clearPendingRatePause]);
+  }, [clearPendingRatePause, onUserSeek]);
 
   const {volumePanResponder, seekPanResponder} = usePanResponders({
     duration: timeline.canSeek ? duration : 0,
@@ -1240,9 +1247,10 @@ const AnimatedVideoPlayer = (
             useTextureView={Platform.OS === 'android' ? false : props.useTextureView}
             viewType={Platform.OS === 'android' ? ViewType.SURFACE : props.viewType}
           />
-          {Platform.OS === 'android' && ambientConfig.enabled && !ambientDisabled && !ambientPip && sourceUri && (
+          {showAmbient && sourceUri && (
             <Animated.View pointerEvents="none" style={[_styles.player.video, ambientZoomAnimatedStyle]}>
               <AmbientBackground key={String(sourceUri)} videoView={ambientView} bars={ambientBars}
+                brightness={screenBrightness ?? 1}
                 paused={_paused || playbackSuspended || swipeSeeking || loading || buffering} intensity={ambientConfig.intensity} spread={ambientConfig.spread} responseMs={ambientConfig.responseMs} />
             </Animated.View>
           )}
@@ -1318,6 +1326,7 @@ const AnimatedVideoPlayer = (
                   maxVolume={volumeBoostAvailable ? MAX_PLAYER_VOLUME : 1}
                   onVolumeBoostChange={setVolumeBoost}
                   minBrightness={extraDimEnabled ? MIN_EXTRA_DIM_BRIGHTNESS : 0}
+                  onBrightnessChange={showAmbient ? setScreenBrightness : undefined}
                   onExtraDimChange={setExtraDimOpacity}
                   forward={forward}
                   rewind={rewind}
@@ -1347,6 +1356,7 @@ const AnimatedVideoPlayer = (
                 />
                 <BottomControls
                   controlOpacity={controlOpacity}
+                  outlineOpacity={props.controlAppearance?.outlineOpacity}
                   controlScale={controlScale}
                   seekbarScale={seekbarScale}
                   animations={animations}

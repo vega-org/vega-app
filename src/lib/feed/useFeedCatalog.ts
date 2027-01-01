@@ -1,3 +1,4 @@
+import {isProviderCacheDisabled, useProviderCacheDisabled, cacheScope, transientOptions} from '../providers/cachePolicy';
 import {useEffect, useMemo, useState} from 'react';
 import {useInfiniteQuery, useQuery, useQueryClient} from '@tanstack/react-query';
 import {localLibraryItem} from '../localContent/library';
@@ -26,10 +27,11 @@ export function feedCatalogQueryKey(
   mode: 'preview' | 'infinite',
 ) {
   const fingerprint = feedCatalogFingerprint(catalog);
+  const noCache = catalog.source.kind === 'provider-catalog' && isProviderCacheDisabled(catalog.source.providerValue);
   if (isPersonalFeedCatalog(catalog)) {
-    return ['feed-catalog', 'personal', mode, catalog.service, accountScope, catalog.id, fingerprint] as const;
+    return ['feed-catalog', 'personal', mode, catalog.service, accountScope, catalog.id, fingerprint, ...cacheScope(noCache)] as const;
   }
-  return ['feed-catalog', 'public', mode, catalog.service, catalog.id, fingerprint] as const;
+  return ['feed-catalog', 'public', mode, catalog.service, catalog.id, fingerprint, ...cacheScope(noCache)] as const;
 }
 
 export function useFeedPersonalTrackingSync(): number {
@@ -81,6 +83,7 @@ export function useFeedCatalogPreview(
       : undefined;
   const isLocal = Boolean(localCollectionId);
   const localItems = useLocalLibraryFeedItems(localCollectionId);
+  const noCache = useProviderCacheDisabled(catalog?.source.kind === 'provider-catalog' ? catalog.source.providerValue : undefined);
 
   const accountScope = useMemo(
     () => (trackingRev >= 0 ? getFeedCatalogAccountScope(catalog) : 'public'),
@@ -89,12 +92,12 @@ export function useFeedCatalogPreview(
 
   const cached = useMemo(
     () => (isLocal ? undefined : readFeedCache(catalog, accountScope)),
-    [isLocal, catalog, accountScope],
+    [isLocal, catalog, accountScope, noCache],
   );
 
   const queryKey = useMemo(
     () => feedCatalogQueryKey(catalog, accountScope, 'preview'),
-    [catalog, accountScope],
+    [catalog, accountScope, noCache],
   );
 
   const query = useQuery({
@@ -112,6 +115,7 @@ export function useFeedCatalogPreview(
     initialData: cached,
     initialDataUpdatedAt: cached?.updatedAt,
     staleTime: STALE_TIME_MS,
+    ...(noCache && transientOptions),
     retry: false,
   });
 
@@ -146,6 +150,7 @@ export function useFeedCatalogInfinite(catalog: FeedCatalog | undefined, trackin
       : undefined;
   const isLocal = Boolean(localCollectionId);
   const localItems = useLocalLibraryFeedItems(localCollectionId);
+  const noCache = useProviderCacheDisabled(catalog?.source.kind === 'provider-catalog' ? catalog.source.providerValue : undefined);
 
   const accountScope = useMemo(
     () =>
@@ -155,7 +160,7 @@ export function useFeedCatalogInfinite(catalog: FeedCatalog | undefined, trackin
 
   const cached = useMemo(
     () => (catalog && !isLocal ? readFeedCache(catalog, accountScope) : undefined),
-    [catalog, isLocal, accountScope],
+    [catalog, isLocal, accountScope, noCache],
   );
 
   const queryKey = useMemo(
@@ -163,7 +168,7 @@ export function useFeedCatalogInfinite(catalog: FeedCatalog | undefined, trackin
       catalog
         ? feedCatalogQueryKey(catalog, accountScope, 'infinite')
         : (['feed-catalog', 'none'] as const),
-    [catalog, accountScope],
+    [catalog, accountScope, noCache],
   );
 
   const infinite = useInfiniteQuery({
@@ -211,6 +216,7 @@ export function useFeedCatalogInfinite(catalog: FeedCatalog | undefined, trackin
       : undefined,
     initialDataUpdatedAt: cached?.updatedAt,
     staleTime: STALE_TIME_MS,
+    ...(noCache && transientOptions),
     retry: false,
   });
 

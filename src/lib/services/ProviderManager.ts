@@ -1,5 +1,6 @@
 import {throwIfProviderAborted} from '../sandbox/abort';
 import {getStreamDrm} from '../player/streamDrm';
+import {mergeStreamUpdates, streamIdentity} from '../player/streamUpdates';
 import {Toast} from '../../platform/feedback';
 import axios from 'axios';
 import {headers as commonHeaders} from '../providers/headers';
@@ -133,6 +134,7 @@ export class ProviderManager {
     exportName?: string,
     args: Record<string, unknown> = {},
     signal?: AbortSignal,
+    onStream?: (stream: unknown) => void,
   ): Promise<T> {
     return sandboxBridge.invoke<T>({
       moduleCode: module.code,
@@ -146,6 +148,7 @@ export class ProviderManager {
         providerScopeId(module.author, providerValue),
       ),
       signal,
+      ...(onStream ? {onStream} : {}),
     });
   }
 
@@ -453,12 +456,14 @@ export class ProviderManager {
     signal,
     providerValue,
     isDownload,
+    onStream,
   }: {
     link: string;
     type: string;
     signal?: AbortSignal;
     providerValue: string;
     isDownload?: boolean;
+    onStream?: (stream: Stream) => void;
   }): Promise<Stream[]> => {
     throwIfProviderAborted(signal);
     const getStreamModule = this.getModule(providerValue, 'stream');
@@ -467,12 +472,30 @@ export class ProviderManager {
     }
     try {
       const startedAt = Date.now();
+      const emitted = new Map<string, Stream>();
+      const publish = (value: unknown) => {
+        const stream = value as Stream | undefined;
+        if (signal?.aborted || !stream || typeof stream.link !== 'string' || !stream.link.trim() ||
+            typeof stream.server !== 'string' || (stream.type != null && typeof stream.type !== 'string')) return;
+        try {
+          getStreamDrm(stream.drm);
+          if (isDownload && stream.drm) return;
+          const key = streamIdentity(stream);
+          if (emitted.has(key)) return;
+          const [prepared] = this.withJarCookies(getStreamModule.author, [stream]);
+          emitted.set(key, prepared);
+          onStream?.(prepared);
+        } catch (error) {
+          console.warn('Could not publish incremental stream:', error);
+        }
+      };
       const streams = await this.executeModule<Stream[]>(
         getStreamModule,
         providerValue,
         'getStream',
         {link, type, isDownload: Boolean(isDownload)},
         signal,
+        onStream ? publish : undefined,
       );
       console.log(
         `[ProviderPerf] getStream ${providerValue} ${
@@ -481,10 +504,12 @@ export class ProviderManager {
       );
       const validatedStreams = this.requireArray<Stream>(streams, providerValue, 'getStream');
       for (const stream of validatedStreams) getStreamDrm(stream.drm);
-      return this.withJarCookies(
+      const finalStreams = this.withJarCookies(
         getStreamModule.author,
         isDownload ? validatedStreams.filter(stream => !stream.drm) : validatedStreams,
       );
+      for (const stream of finalStreams) emitted.delete(streamIdentity(stream));
+      return mergeStreamUpdates(finalStreams, [...emitted.values()]);
     } catch (error) {
       console.error('Error in stream function:', error);
       throw new Error(

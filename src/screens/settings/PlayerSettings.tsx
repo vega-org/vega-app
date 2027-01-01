@@ -80,7 +80,9 @@ export default function PlayerSettings({navigation}: Props) {
     settingsStorage.isTorrentSeedingEnabled(),
   );
   const [playerUiOptions, setPlayerUiOptions] = useState(readPlayerUiOptions);
-  const setPlayerUiOption = useCallback((key: PlayerUiOption, value: boolean) => {
+  const setPlayerUiOption = useCallback(<K extends PlayerUiOption>(
+    key: K, value: ReturnType<typeof readPlayerUiOptions>[K],
+  ) => {
     setPlayerUiOptions(savePlayerUiOption(key, value));
   }, []);
   const [torrentRouteViaWarp, setTorrentRouteViaWarp] = useState<boolean>(() =>
@@ -93,7 +95,7 @@ export default function PlayerSettings({navigation}: Props) {
   const setPlayerOption = useCallback((key: Option, value: boolean) => {
     setPlayerOptions(current => {
       const next = {...current, [key]: value};
-      saveValue('player-options', next);
+      saveValue('player-options', {...readOptions(), [key]: value});
       return next;
     });
   }, []);
@@ -213,9 +215,22 @@ export default function PlayerSettings({navigation}: Props) {
             )}
           </SettingsSection>
           <SettingsSection title="Control appearance">
-            {getPlayerControlStyleRows({value: controlStyle, color: colors.primary,
+            {getPlayerControlStyleRows({value: {...controlStyle, outlineOpacity: playerUiOptions.outlineOpacity}, color: colors.primary,
               onChange: next => {settingsStorage.setPlayerControlStyle(next); setControlStyle(next);},
             }).map((row, index) => <View key={'appearance:' + index} style={{paddingHorizontal: 16, paddingTop: index === 0 ? 16 : 0, paddingBottom: 12}}>{row}</View>)}
+            <SettingsSliderRow
+              title="Border opacity"
+              description="Set to 0% to hide player control borders"
+              value={Math.round(playerUiOptions.outlineOpacity * 100)}
+              min={0}
+              max={100}
+              step={5}
+              valueDisplay={`${Math.round(playerUiOptions.outlineOpacity * 100)}%`}
+              widestValue="100%"
+              divider={false}
+              onValueChange={value => setPlayerUiOptions(current => ({...current, outlineOpacity: value / 100}))}
+              onValueChangeFinished={value => setPlayerUiOption('outlineOpacity', value / 100)}
+            />
           </SettingsSection>
           <SettingsSection title="Opening videos">
             {supportsVideoIntents && (
@@ -417,6 +432,24 @@ export default function PlayerSettings({navigation}: Props) {
               }}
             />
             <SettingsSwitchRow
+              title="Smart resume"
+              description="Rewind 5 seconds after a break or 15 seconds after a day"
+              value={playerOptions.smartResume}
+              onValueChange={next => setPlayerOption('smartResume', next)}
+            />
+            <SettingsSwitchRow
+              title="Undo seek"
+              description="Show a button for 5 seconds to return to the previous position"
+              value={playerOptions.undo}
+              onValueChange={next => setPlayerOption('undo', next)}
+            />
+            <SettingsSwitchRow
+              title="Instant replay with subtitles"
+              description="Add a player menu action to replay the last 10 seconds with subtitles"
+              value={playerOptions.replay}
+              onValueChange={next => setPlayerOption('replay', next)}
+            />
+            <SettingsSwitchRow
               title="Show chapters"
               description="Show chapter markers and a chapter button on the player timeline"
               value={playerOptions.chapters}
@@ -471,16 +504,10 @@ export default function PlayerSettings({navigation}: Props) {
                 title="Extra dimming"
                 description="Allow swiping brightness below 0% with a dark overlay for night viewing"
                 value={playerUiOptions.extraDim}
+                divider={Platform.OS === 'android'}
                 onValueChange={next => setPlayerUiOption('extraDim', next)}
               />
             )}
-            <SettingsSwitchRow
-              title="Control outlines"
-              description="Show subtle hairline outlines around player control pills and badges"
-              value={playerUiOptions.outline}
-              divider={Platform.OS === 'android'}
-              onValueChange={next => setPlayerUiOption('outline', next)}
-            />
             {Platform.OS === 'android' && (
               <>
                 <SettingsSwitchRow

@@ -14,6 +14,8 @@ import {Seekbar} from './Seekbar';
 import type {VideoAnimations} from '../types';
 import type {SkipInterval} from '../../../lib/providers/types';
 import {activeChapterFor, type Chapter} from '../../../lib/player/chapters';
+import {getControlPillOutline} from '../../../lib/player/topControlPillStyle';
+import {controlForegroundColor} from '../../../lib/player/controlStyle';
 import {styles} from './styles';
 
 interface BottomControlsProps {
@@ -21,6 +23,7 @@ interface BottomControlsProps {
   controlScale?: number;
   seekbarScale?: number;
   controlOpacity?: number;
+  outlineOpacity?: number;
   animations: VideoAnimations;
   panHandlers: GestureResponderHandlers;
   disableTimer: boolean;
@@ -57,6 +60,7 @@ export const BottomControls = ({
   controlScale = 1,
   seekbarScale = 1,
   controlOpacity = 1,
+  outlineOpacity,
   animations: {AnimatedView, ...animations},
   panHandlers,
   disableSeekbar,
@@ -142,25 +146,26 @@ export const BottomControls = ({
             }}
             style={[
               _styles.chapterPill,
-              {opacity: controlOpacity},
+              getControlPillOutline(outlineOpacity),
+              {backgroundColor: `rgba(18,18,22,${0.72 * controlOpacity})`},
             ]}>
             <MaterialCommunityIcons
               name="format-list-bulleted"
               size={14 * controlScale}
-              color="rgba(255,255,255,0.86)"
+              color={controlForegroundColor(controlOpacity, 0.86)}
             />
             <Text
               numberOfLines={1}
               style={[
                 _styles.chapterPillText,
-                {fontSize: 12 * controlScale},
+                {fontSize: 12 * controlScale, color: controlForegroundColor(controlOpacity)},
               ]}>
               {currentChapter ? currentChapter.title : 'Chapters'}
             </Text>
             <MaterialCommunityIcons
               name="chevron-right"
               size={15 * controlScale}
-              color="rgba(255,255,255,0.72)"
+              color={controlForegroundColor(controlOpacity, 0.72)}
             />
           </Pressable>
         ) : null}
@@ -187,13 +192,9 @@ const _styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: 'rgba(18, 18, 22, 0.72)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.14)',
   },
   chapterPillText: {
     flexShrink: 1,
-    color: '#FFFFFF',
     fontWeight: '600',
   },
   bottomControlGroup: {

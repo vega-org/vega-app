@@ -6,6 +6,8 @@ import {
   localDay,
   offsetDay,
   shiftMonth,
+  sortCalendarReleases,
+  type Release,
   streamingOnDay,
   releaseSubtitle,
   titleKey,
@@ -27,6 +29,31 @@ afterEach(() => {
 });
 
 describe('Release calendar', () => {
+  it('sorts by known airtime or by popularity rank within each source', () => {
+    const release = (
+      key: string,
+      service: Release['item']['service'],
+      popularity?: number,
+      airingAt?: number,
+    ): Release => ({
+      kind: 'external', key, popularity, airingAt,
+      item: {key, service, remoteId: key, title: key, kind: 'series'},
+    });
+    const entries = [
+      release('B', 'tmdb', 20),
+      release('D', 'anilist', 5000, 2000),
+      release('C', 'tmdb', 40, 3000),
+      release('A', 'anilist', 10000, 1000),
+      release('E', 'tvmaze'),
+    ];
+    const order = (sort: Parameters<typeof sortCalendarReleases>[1]) =>
+      sortCalendarReleases(entries, sort).map(entry => entry.key);
+    expect(order('time')).toEqual(['A', 'D', 'C', 'B', 'E']);
+    expect(order('popular')).toEqual(['C', 'A', 'B', 'D', 'E']);
+    expect(order('title')).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect(order('recommended')).toEqual(['B', 'D', 'C', 'A', 'E']);
+  });
+
   it('finds streaming episodes missing from TMDB and honors an IMDb attachment made later', async () => {
     const slot = {
       id: 3791179,
@@ -37,6 +64,7 @@ describe('Release calendar', () => {
         show: {
           id: 78665,
           name: 'Dexter: Resurrection',
+          weight: 83,
           premiered: '2025-07-11',
           externals: {imdb: 'tt33043892'},
         },
@@ -70,6 +98,7 @@ describe('Release calendar', () => {
       ...all[0],
       key: 'tmdb:series:123',
       airingAt: undefined,
+      popularity: undefined,
       item: {
         ...all[0].item,
         service: 'tmdb' as const,
@@ -80,6 +109,7 @@ describe('Release calendar', () => {
     const merged = calendarReleases(timed, [catalog], [linked], true);
     expect(merged).toHaveLength(1);
     expect(merged[0].item).toMatchObject({imdbId: 'tt33043892', tmdbId: 123});
+    expect(merged[0]).toMatchObject({popularity: 83, popularitySource: 'tvmaze'});
   });
 
   it('matches indexed aliases and remote IDs while preserving ID and year conflicts', () => {
@@ -130,11 +160,12 @@ describe('Release calendar', () => {
   it('uses TV air dates and primary movie dates and keeps pagination', async () => {
     const fetch = jest.fn<typeof original>().mockResolvedValue({
       ok: true,
-      json: async () => ({total_pages: 2, results: [{id: 5, name: 'Test'}]}),
+      json: async () => ({total_pages: 2, results: [{id: 5, name: 'Test', popularity: 25}]}),
     } as Response);
     globalThis.fetch = fetch;
     const tv = await fetchTmdbReleases('tv', '2026-12-28', 1);
     expect(tv.items[0].item.kind).toBe('series');
+    expect(tv.items[0].popularity).toBe(25);
     expect(tv.hasNextPage).toBe(true);
     expect(fetch.mock.calls[0][0]).toContain(
       'air_date.gte=2026-12-28&air_date.lte=2026-12-28',
@@ -153,7 +184,7 @@ describe('Release calendar', () => {
     const airingSchedules = [1, 2, 3].map(episode => ({
       episode,
       airingAt: start / 1000,
-      media: {id: 17, title: {english: 'Show'}, isAdult: episode === 3},
+      media: {id: 17, title: {english: 'Show'}, popularity: 3000, isAdult: episode === 3},
     }));
     const fetch = jest.fn<typeof original>().mockResolvedValue({
       ok: true,
@@ -169,5 +200,6 @@ describe('Release calendar', () => {
     expect(items).toHaveLength(2);
     expect(items[0].key).not.toBe(items[1].key);
     expect(items[0].airingAt).toBe(start);
+    expect(items[0].popularity).toBe(3000);
   });
 });

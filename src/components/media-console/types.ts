@@ -310,6 +310,7 @@ export interface VideoPlayerProps extends ReactVideoProps {
 
   /** Fired once when a seek drag magnetically returns to its starting point. */
   onSeekSnap?: () => void;
+  onUserSeek?: (target: number) => void;
 
   /** Skip intervals (intro/outro/recap) to display as gaps in the seekbar */
   skips?: SkipInterval[];

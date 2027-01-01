@@ -94,6 +94,11 @@ export class WatchProgressStorage {
   }
 
   getProgress(key: string, provider?: string): WatchProgress | null {
+    const progress = this.getProgressWithTimestamp(key, provider);
+    return progress ? {position: progress.position, duration: progress.duration} : null;
+  }
+
+  getProgressWithTimestamp(key: string, provider?: string): (WatchProgress & {updatedAt?: number}) | null {
     if (key === '__keys__') return null;
     if (!key) return null;
     const raw = this.storage.getString(this.resolveKey(key, provider));
@@ -106,7 +111,11 @@ export class WatchProgressStorage {
         typeof parsed.position === 'number' &&
         typeof parsed.duration === 'number'
       ) {
-        return {position: parsed.position, duration: parsed.duration};
+        return {
+          position: parsed.position,
+          duration: parsed.duration,
+          updatedAt: Number.isFinite(parsed.updatedAt) && parsed.updatedAt > 0 ? parsed.updatedAt : undefined,
+        };
       }
     } catch {}
     return null;
@@ -117,12 +126,12 @@ export class WatchProgressStorage {
     if (key === '__keys__') return;
     if (!key) return;
     const store = this.storage;
-    const serialized = JSON.stringify({position, duration});
     const isKnown = this.knownKeys.has(key);
-    if (isKnown && store.getString(key) === serialized) {
+    const previous = isKnown ? this.getProgressWithTimestamp(key) : null;
+    if (previous?.position === position && previous.duration === duration && previous.updatedAt) {
       return;
     }
-    store.setString(key, serialized);
+    store.setString(key, JSON.stringify({position, duration, updatedAt: Date.now()}));
     if (!isKnown) {
       this.knownKeys.add(key);
       this.episodeIndex = undefined;
@@ -172,7 +181,8 @@ export class WatchProgressStorage {
       if (!key || key === '__keys__') continue;
       const serialized = JSON.stringify(progress);
       const isKnown = this.knownKeys.has(key);
-      if (isKnown && store.getString(key) === serialized) {
+      const previous = isKnown ? this.getProgress(key) : null;
+      if (previous?.position === progress.position && previous.duration === progress.duration) {
         continue;
       }
       store.setString(key, serialized);

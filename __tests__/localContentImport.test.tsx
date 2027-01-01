@@ -93,8 +93,10 @@ jest.mock('../src/lib/storage/SettingsStorage', () => ({
 }));
 
 import LocalContent from '../src/screens/LocalContent';
+import useExternalListStore from '../src/lib/zustand/externalListStore';
 import useLocalContentStore from '../src/lib/zustand/localContentStore';
 import {listLocalFolder, pickLocalFolder} from '../src/lib/localContent/files';
+import {localContentLink} from '../src/lib/localContent/library';
 import {fetchLocalMetadata} from '../src/lib/localContent/metadata';
 import {releasePersistableUriPermission} from '../src/lib/uriPermission';
 import {settingsStorage} from '../src/lib/storage/SettingsStorage';
@@ -147,7 +149,7 @@ afterEach(() => {
   act(() => tree.unmount());
 });
 
-it('reviews a bulk import, saves all entries together, returns to Library with local category assignments', async () => {
+it('saves a bulk import to Local without requiring any Library lists', async () => {
   await press('Bulk import');
   expect(
     tree.root.findAllByProps({accessibilityLabel: 'Skip folder'}).length,
@@ -157,9 +159,11 @@ it('reviews a bulk import, saves all entries together, returns to Library with l
   await press('Import');
   const titles = useLocalContentStore.getState().titles;
   expect(titles.map(t => t.name)).toEqual(['First Show', 'Second Show']);
-  expect(titles.every(title => title.collections?.includes('watchlist'))).toBe(
-    true,
-  );
+  expect(titles.map(title => ({collections: title.collections, inLibrary: title.inLibrary})))
+    .toEqual([
+      {collections: [], inLibrary: false},
+      {collections: [], inLibrary: false},
+    ]);
   expect(navigation.navigate).toHaveBeenCalledWith('WatchList');
 });
 
@@ -220,12 +224,47 @@ it('preserves the download folder permission when cancelling an import of that s
 
 it('allows choosing a library category before importing', async () => {
   await press('Import folder');
-  await press('Watchlist');
   await press('Movies');
   await press('Import');
   expect(useLocalContentStore.getState().titles[0].collections).toEqual([
     'movies',
   ]);
+  expect(useLocalContentStore.getState().titles[0].inLibrary).toBe(true);
+});
+
+it.each(['Info', 'Feed'])('opens the linked local title after importing from %s', async previousScreen => {
+  const externalItem = {
+    key: 'tmdb:series:123', service: 'tmdb', remoteId: '123', title: 'Feed Show', kind: 'series',
+  };
+  const attachItem = jest.fn();
+  const store = jest.spyOn(useExternalListStore, 'getState').mockReturnValue({
+    ...useExternalListStore.getState(), attachItem,
+  });
+  const importNavigation = {
+    ...navigation,
+    popTo: jest.fn(),
+    replace: jest.fn(),
+    getState: () => ({routes: [
+      {name: previousScreen, params: previousScreen === 'Info' ? {externalItem} : undefined},
+      {name: 'LocalContent'},
+    ]}),
+  };
+  try {
+    await act(async () => tree.update(
+      <LocalContent
+        navigation={importNavigation as any}
+        route={{key: 'local', name: 'LocalContent', params: {attachExternalItem: externalItem}} as any}
+      />,
+    ));
+    await press('Import folder');
+    await press('Import');
+    const link = localContentLink(useLocalContentStore.getState().titles[0].id);
+    expect(attachItem).toHaveBeenCalledWith(externalItem.key, expect.objectContaining({link, provider: 'local'}), expect.any(Array));
+    const openTitle = previousScreen === 'Info' ? importNavigation.popTo : importNavigation.replace;
+    expect(openTitle).toHaveBeenCalledWith('Info', expect.objectContaining({link, provider: 'local', externalItem}));
+  } finally {
+    store.mockRestore();
+  }
 });
 
 it('gives TV entry and each replacement view a preferred target, and hides background controls during review', async () => {

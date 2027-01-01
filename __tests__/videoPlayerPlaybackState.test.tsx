@@ -116,7 +116,7 @@ jest.mock('expo-brightness', () => ({
   setBrightnessAsync: jest.fn(async () => undefined),
 }));
 
-jest.mock('../src/components/media-console/components/AmbientBackground', () => () => null);
+jest.mock('../src/components/media-console/components/AmbientBackground', () => 'MockAmbientBackground');
 
 jest.mock('../src/components/media-console/components/Gestures', () => {
   const ReactMod = require('react');
@@ -285,10 +285,33 @@ describe('VideoPlayer playback state sync', () => {
     }
   });
 
+  it('passes initial and swiped screen brightness to the glow independently of saved intensity', async () => {
+    const originalOS = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
+    const settings = require('../src/lib/storage').settingsStorage;
+    const enabled = jest.spyOn(settings, 'isAmbientVideoEnabled').mockReturnValue(true);
+    const {tree, gestures} = mountPlayer();
+    try {
+      const glow = () => tree.root.findByType('MockAmbientBackground' as any).props;
+      await act(async () => {await Promise.resolve();});
+      expect(glow().brightness).toBe(0.5);
+      for (const level of [0.2, 0, 0.8, 1]) {
+        act(() => gestures().props.onBrightnessChange(level));
+        expect(glow()).toMatchObject({brightness: level, intensity: 0.35});
+      }
+    } finally {
+      act(() => tree.unmount());
+      enabled.mockRestore();
+      Object.defineProperty(Platform, 'OS', {configurable: true, value: originalOS});
+    }
+  });
+
   it('previews delta, pauses while swiping, and restores playback on commit or cancel', () => {
+    const onUserSeek = jest.fn();
     const {tree, video, gestures, load} = mountPlayer({
       horizontalSeek: true,
       showControls: false,
+      onUserSeek,
     });
     const seekTime = () => tree.root.findAllByType(Text)
       .find(node => node.props.testID === 'swipe-seek-time')?.props.children;
@@ -302,10 +325,12 @@ describe('VideoPlayer playback state sync', () => {
       expect(seekTime()).toBe('01:02');
       expect(seekDelta()).toBe('+00:24');
       expect(video().props.paused).toBe(true);
+      expect(onUserSeek).not.toHaveBeenCalled();
 
       act(() => video().props.onPlaybackRateChange({playbackRate: 0}));
       act(() => video().props.onProgress({currentTime: 45, playableDuration: 72}));
       act(() => gestures().props.onHorizontalSeek(24, true));
+      expect(onUserSeek).toHaveBeenLastCalledWith(62);
       expect(seekTime()).toBe('01:02');
       expect(seekDelta()).toBe('+00:24');
       expect(video().props.paused).toBe(false);
@@ -320,6 +345,7 @@ describe('VideoPlayer playback state sync', () => {
       expect(seekTime()).toBe('02:00');
       expect(seekDelta()).toBe('+00:58');
       act(() => gestures().props.onHorizontalSeek(null));
+      expect(onUserSeek).toHaveBeenCalledTimes(1);
       expect(seekTime()).toBeUndefined();
       expect(seekDelta()).toBeUndefined();
       expect(video().props.paused).toBe(false);

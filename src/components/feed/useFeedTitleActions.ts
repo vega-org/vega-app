@@ -155,7 +155,13 @@ export function useFeedTitleActions(navigation: FeedNavigator) {
       if (attachment) {
         openAttachedInfo(routeItem, attachment);
       } else {
-        setAttachTarget(routeItem);
+        const {link, provider} = externalContent(feedItem.item);
+        navigation.navigate('Info', {
+          link,
+          provider,
+          poster: routeItem.poster,
+          externalItem: routeItem,
+        });
       }
     },
     [navigation, openAttachedInfo, resolveValidAttachment],

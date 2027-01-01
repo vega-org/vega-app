@@ -7,10 +7,12 @@ export default function PlaybackOptions({
   color,
   chapterCount,
   openChapters,
+  replay,
 }: {
   color: string;
   chapterCount?: number;
   openChapters?: () => void;
+  replay?: () => void;
 }) {
   const actionRow = (
     key: string,
@@ -44,6 +46,7 @@ export default function PlaybackOptions({
 
   return (
     <>
+      {replay && actionRow('replay', 'replay', 'Replay last 10 seconds with subtitles', replay)}
       {openChapters && chapterCount && chapterCount > 0
         ? actionRow(
             'chapters',

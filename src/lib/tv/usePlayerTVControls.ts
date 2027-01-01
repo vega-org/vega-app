@@ -26,6 +26,7 @@ interface UsePlayerTVControlsOptions {
   primaryColor: string;
   onTogglePlayPause?: () => void;
   onSeekNotification?: (text: string) => void;
+  onUserSeek?: (target: number) => void;
   /** Leave remote keys to native focus while an overlay owns the screen. */
   remoteSuspended?: boolean;
 }
@@ -42,6 +43,7 @@ export const usePlayerTVControls = ({
   setShowEpisodeSidebar,
   onTogglePlayPause,
   onSeekNotification,
+  onUserSeek,
   remoteSuspended = false,
 }: UsePlayerTVControlsOptions) => {
   const visibleRef = useRef(showControls);
@@ -118,13 +120,16 @@ export const usePlayerTVControls = ({
       seekDebounceTimerRef.current = setTimeout(() => {
         if (playerRef.current && pendingSeekPositionRef.current !== null) {
           const target = seekTarget(pendingSeekPositionRef.current);
-          if (target !== undefined) playerRef.current.seek?.(target);
+          if (target !== undefined) {
+            onUserSeek?.(target);
+            playerRef.current.seek?.(target);
+          }
           pendingSeekPositionRef.current = null;
           seekDeltaAccumulatorRef.current = 0;
         }
       }, 300);
     },
-    [playerRef, videoPositionRef, onSeekNotification, showTVControls, seekTarget],
+    [playerRef, videoPositionRef, onSeekNotification, onUserSeek, showTVControls, seekTarget],
   );
 
   const handleTVSeekForward = useCallback(() => {
@@ -147,11 +152,14 @@ export const usePlayerTVControls = ({
   const confirmScrub = useCallback(() => {
     if (scrubPosition !== null) {
       const target = seekTarget(scrubPosition);
-      if (target !== undefined) playerRef.current?.seek?.(target);
+      if (target !== undefined) {
+        onUserSeek?.(target);
+        playerRef.current?.seek?.(target);
+      }
     }
     setScrubPosition(null);
     showTVControls();
-  }, [playerRef, scrubPosition, showTVControls, seekTarget]);
+  }, [playerRef, scrubPosition, onUserSeek, showTVControls, seekTarget]);
   const cancelScrub = useCallback(() => setScrubPosition(null), []);
   const hideTVControls = useCallback(() => {
     if (tvControlsTimeoutRef.current) clearTimeout(tvControlsTimeoutRef.current);

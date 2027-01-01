@@ -17,7 +17,11 @@ import * as Brightness from 'expo-brightness';
 import { VolumeManager } from 'react-native-volume-manager';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { settingsStorage } from '../../../lib/storage';
-import {getPlayerVolumeLevels, getVolumeIndicatorColor} from '../../../lib/playerVolume';
+import {
+  getPlayerVolumeLevels,
+  getVolumeIndicatorColor,
+  getVolumeIndicatorFill,
+} from '../../../lib/playerVolume';
 import {
   getBrightnessIndicatorColor,
   getPlayerBrightnessLevels,
@@ -33,6 +37,7 @@ type GesturesProps = {
   maxVolume: number;
   onVolumeBoostChange: (boost: number) => void;
   minBrightness?: number;
+  onBrightnessChange?: (brightness: number) => void;
   onExtraDimChange?: (opacity: number) => void;
   forward: (time?: number) => void;
   rewind: (time?: number) => void;
@@ -240,9 +245,12 @@ const ControlOverlay = React.memo(
     );
 
     const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }), []);
-    const barColor = isVolume
-      ? getVolumeIndicatorColor(value)
-      : getBrightnessIndicatorColor(value);
+    const volumeFill = isVolume ? getVolumeIndicatorFill(value, maximum) : undefined;
+    const fillFraction = volumeFill?.normal ??
+      (value < 0 && minimum < 0
+        ? Math.min(1, Math.abs(value) / Math.abs(minimum))
+        : Math.max(0, Math.min(1, value)));
+    const barColor = isVolume ? 'white' : getBrightnessIndicatorColor(value);
 
     const containerStyle = useMemo(
       () => ({
@@ -284,18 +292,15 @@ const ControlOverlay = React.memo(
       [],
     );
 
-    const fillStyle = useMemo(() => {
-      const fraction =
-        !isVolume && value < 0 && minimum < 0
-          ? Math.min(1, Math.abs(value) / Math.abs(minimum))
-          : Math.max(0, Math.min(1, value / maximum));
-      return {
+    const fillStyle = useMemo(
+      () => ({
         width: '100%' as const,
-        height: `${Math.round(fraction * 100)}%` as `${number}%`,
+        height: `${Math.round(fillFraction * 100)}%` as `${number}%`,
         borderRadius: 3,
         backgroundColor: barColor,
-      };
-    }, [value, maximum, minimum, isVolume, barColor]);
+      }),
+      [fillFraction, barColor],
+    );
 
     const iconStyle = useMemo(() => ({ marginTop: 10 }), []);
 
@@ -317,6 +322,18 @@ const ControlOverlay = React.memo(
         <Text style={textStyle}>{Math.round(value * 100)}%</Text>
         <View style={trackStyle}>
           <View style={fillStyle} />
+          {volumeFill && volumeFill.boost > 0 ? (
+            <View
+              style={{
+                position: 'absolute',
+                bottom: 0,
+                width: '100%',
+                height: `${volumeFill.boost * 100}%`,
+                borderRadius: 3,
+                backgroundColor: getVolumeIndicatorColor(value),
+              }}
+            />
+          ) : null}
         </View>
         <View style={iconStyle}>
           <Icon name={iconName} size={22} color="white" />
@@ -330,6 +347,7 @@ const Gestures = ({
   maxVolume,
   onVolumeBoostChange,
   minBrightness = 0,
+  onBrightnessChange,
   onExtraDimChange,
   forward,
   rewind,
@@ -643,6 +661,12 @@ const Gestures = ({
   }, [isPanActive, onVolumeBoostChange, volumeValue]);
 
   const lastSystemBrightness = useRef<number | null>(null);
+  // Restore the latest gesture level when ambient lighting is enabled mid-playback.
+  useEffect(() => {
+    if (lastSystemBrightness.current !== null) {
+      onBrightnessChange?.(lastSystemBrightness.current);
+    }
+  }, [onBrightnessChange]);
   const updateSystemBrightness = useCallback((newBrightness: number) => {
     const {level, system, dimOpacity} = getPlayerBrightnessLevels(
       newBrightness,
@@ -650,11 +674,12 @@ const Gestures = ({
     );
     if (lastSystemBrightness.current !== system) {
       lastSystemBrightness.current = system;
+      onBrightnessChange?.(system);
       Brightness.setBrightnessAsync(system).catch(() => {});
     }
     onExtraDimChange?.(dimOpacity);
     setDisplayBrightness(level);
-  }, [minBrightness, onExtraDimChange]);
+  }, [minBrightness, onBrightnessChange, onExtraDimChange]);
 
   useEffect(() => {
     if (brightnessValue.value < minBrightness) {

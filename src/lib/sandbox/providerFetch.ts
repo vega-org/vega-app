@@ -116,6 +116,7 @@ export const providerFetch = async (
   rawUrl: unknown,
   request: SerializedRequest,
   signal?: AbortSignal,
+  disableCache = false,
 ): Promise<SerializedResponse> => {
   throwIfProviderAborted(signal);
   const url = validateProviderUrl(rawUrl);
@@ -134,6 +135,10 @@ export const providerFetch = async (
   try {
     throwIfProviderAborted(signal);
     const headers = normalizeHeaders(request.headers ?? []);
+    if (disableCache) {
+      deleteHeader(headers, 'cache-control');
+      headers['Cache-Control'] = 'no-cache, no-store';
+    }
     const body = request.body ?? {kind: 'none'};
     if (
       body.kind === 'base64' &&

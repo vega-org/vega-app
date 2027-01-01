@@ -12,10 +12,12 @@ import {
   offsetDay,
   shiftMonth,
   calendarReleases,
+  sortCalendarReleases,
   streamingOnDay,
   releaseSubtitle,
   type FollowIdentity,
   type Release,
+  type ReleaseSort,
 } from '../../lib/feed/releaseCalendar';
 import {fetchTmdbReleases} from '../../lib/feed/tmdbCatalogApi';
 import {fetchStreamingReleases} from '../../lib/feed/tvmazeSchedule';
@@ -31,11 +33,18 @@ import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable} from '../tv';
 import AppText from '../ui/Text';
+import SettingsChoiceDialog from '../ui/SettingsChoiceDialog';
 
 const filters = ['All', 'Movies', 'TV', 'Anime', 'Following'] as const;
 type Filter = (typeof filters)[number];
 type Source = 'movie' | 'tv' | 'anime';
 const labels = {movie: 'Movies', tv: 'TV', anime: 'Anime'};
+const sortChoices = [
+  {value: 'recommended', label: 'Recommended', description: 'Followed shows first'},
+  {value: 'time', label: 'Release time', description: 'Earliest first. Releases without a time appear last.'},
+  {value: 'popular', label: 'Most popular', description: 'Top-ranked releases from each source'},
+  {value: 'title', label: 'Title A–Z', description: 'Alphabetical by title'},
+] as const;
 
 function useSchedule(source: Source, date: Date, enabled: boolean) {
   const day = localDay(date);
@@ -74,6 +83,7 @@ function ReleaseCalendar({
   const focusBorderColor = useTVFocusBorderColor();
   const [date, setDate] = useState(() => new Date());
   const [filter, setFilter] = useState<Filter>('All');
+  const [sort, setSort] = useState<ReleaseSort>('recommended');
   const [now, setNow] = useState(Date.now);
   const shows = useFollowedShowsStore(state => state.shows);
   const overrides = useMetadataOverrideStore(state => state.overrides);
@@ -165,10 +175,17 @@ function ReleaseCalendar({
       ),
     [animePages, tvPages, moviePages],
   );
-  const entries = useMemo(
+  const releases = useMemo(
     () => calendarReleases(timed, listings, following, filter === 'Following'),
     [timed, listings, following, filter],
   );
+  const availableSorts = useMemo(() => sortChoices.filter(choice => {
+    if (choice.value === 'time') return releases.some(entry => Boolean(entry.airingAt));
+    if (choice.value === 'popular') return releases.some(entry => Number.isFinite(entry.popularity));
+    return true;
+  }), [releases]);
+  const activeSort = availableSorts.some(choice => choice.value === sort) ? sort : 'recommended';
+  const entries = useMemo(() => sortCalendarReleases(releases, activeSort), [releases, activeSort]);
   const loading =
     sources.some(({query}) => query.isFetching) ||
     streams.some(query => query.isFetching);
@@ -276,6 +293,10 @@ function ReleaseCalendar({
           date={date}
           today={today}
           filter={filter}
+          sort={activeSort}
+          availableSorts={availableSorts}
+          setSort={setSort}
+          showSort={entries.length > 1}
           setDate={setDate}
           setFilter={setFilter}
         />
@@ -361,18 +382,27 @@ const CalendarHeader = React.memo(function CalendarHeader({
   date,
   today,
   filter,
+  sort,
+  availableSorts,
+  setSort,
+  showSort,
   setDate,
   setFilter,
 }: {
   date: Date;
   today: string;
   filter: Filter;
+  sort: ReleaseSort;
+  availableSorts: ReadonlyArray<(typeof sortChoices)[number]>;
+  setSort: (sort: ReleaseSort) => void;
+  showSort: boolean;
   setDate: (date: Date) => void;
   setFilter: (filter: Filter) => void;
 }) {
   const c = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
   const [expanded, setExpanded] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
   const selected = localDay(date);
   const days = calendarDays(date, expanded);
   const move = (direction: number) =>
@@ -528,13 +558,42 @@ const CalendarHeader = React.memo(function CalendarHeader({
           </TVFocusable>
         ))}
       </View>
-      <AppText role="titleMedium" style={{color: c.onSurface}}>
-        {date.toLocaleDateString(undefined, {
-          weekday: 'long',
-          month: 'short',
-          day: 'numeric',
-        })}
-      </AppText>
+      <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8}}>
+        <AppText role="titleMedium" style={{color: c.onSurface, flexShrink: 1}}>
+          {date.toLocaleDateString(undefined, {
+            weekday: 'long',
+            month: 'short',
+            day: 'numeric',
+          })}
+        </AppText>
+        {showSort && (
+          <TVFocusable
+            accessibilityRole="button"
+            accessibilityLabel={`Sort releases, ${availableSorts.find(choice => choice.value === sort)?.label}`}
+            onPress={() => setSortOpen(true)}
+            borderRadius={20}
+            focusBorderColor={focusBorderColor}
+            style={{
+              flexDirection: 'row', alignItems: 'center', gap: 4,
+              paddingHorizontal: 10, minHeight: 44, borderRadius: 20,
+            }}>
+            <MaterialCommunityIcons name="sort" size={19} color={c.primary} />
+            <AppText role="labelLarge" style={{color: c.primary}}>Sort</AppText>
+          </TVFocusable>
+        )}
+      </View>
+      {sortOpen && showSort && (
+        <SettingsChoiceDialog
+          title="Sort releases"
+          choices={availableSorts}
+          selected={sort}
+          onSelect={value => {
+            setSort(value);
+            setSortOpen(false);
+          }}
+          onDismiss={() => setSortOpen(false)}
+        />
+      )}
     </View>
   );
 });

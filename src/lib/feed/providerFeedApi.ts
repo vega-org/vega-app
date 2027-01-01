@@ -83,6 +83,7 @@ export async function fetchProviderCatalogPage(
       genres: Array.isArray(post.genres) ? post.genres : undefined,
       directProvider: !catalogOnly,
       providerValue: postProvider,
+      catalogProviderValue: source.providerValue,
       providerName: installed.display_name || source.providerName,
       providerLink: post.link || undefined,
       providerItemId: post.id || undefined,

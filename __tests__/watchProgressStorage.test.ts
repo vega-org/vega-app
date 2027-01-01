@@ -288,6 +288,23 @@ describe('watchProgressStorage', () => {
     unsubscribe();
   });
 
+  it('records the local playback timestamp without changing the legacy progress or backup format', () => {
+    watchProgressStorage.setAllProgress({legacy: {position: 30, duration: 100}});
+    expect(watchProgressStorage.getProgressWithTimestamp('legacy')?.updatedAt).toBeUndefined();
+    const now = jest.spyOn(Date, 'now').mockReturnValue(123_000);
+    try {
+      watchProgressStorage.setProgress('legacy', 30, 100);
+      expect(watchProgressStorage.getProgressWithTimestamp('legacy')).toEqual({
+        position: 30, duration: 100, updatedAt: 123_000,
+      });
+      watchProgressStorage.setAllProgress({legacy: {position: 30, duration: 100}});
+      expect(watchProgressStorage.getProgressWithTimestamp('legacy')?.updatedAt).toBe(123_000);
+      expect(watchProgressStorage.getAllProgress()).toEqual({legacy: {position: 30, duration: 100}});
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('clears watch progress when clearAllMMKVStorage is called', () => {
     watchProgressStorage.setProgress('ep1', 100, 200);
     expect(watchProgressStorage.getProgress('ep1')).not.toBeNull();

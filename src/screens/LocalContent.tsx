@@ -31,7 +31,6 @@ import useExternalListStore, {
 } from '../lib/zustand/externalListStore';
 import useLocalContentStore from '../lib/zustand/localContentStore';
 import useWatchListStore from '../lib/zustand/watchListStore';
-import {DEFAULT_COLLECTION_ID} from '../lib/storage/WatchListStorage';
 import {releaseUnusedRoot} from '../lib/localContent/releaseUnusedRoot';
 
 function ImportReview({
@@ -67,11 +66,9 @@ function ImportReview({
   const [selectedCollections, setSelectedCollections] = useState(
     () =>
       title.collections?.filter(id => collections.some(c => c.id === id)) ||
-      (preferredCollection
+      (preferredCollection && collections.some(c => c.id === preferredCollection)
         ? [preferredCollection]
-        : collections.some(c => c.id === DEFAULT_COLLECTION_ID)
-          ? [DEFAULT_COLLECTION_ID]
-          : collections.slice(0, 1).map(c => c.id)),
+        : []),
   );
   if (picker)
     return (
@@ -219,7 +216,7 @@ function ImportReview({
         </TVFocusable>
         <View style={{gap: 14}}>
           <AppText role="titleMedium" style={{color: colors.onSurface}}>
-            Save to library
+            Add to lists (optional)
           </AppText>
           <View style={{gap: 8}}>
             {collections.map(collection => {
@@ -277,9 +274,7 @@ function ImportReview({
             })}
           </View>
           <AppText style={{color: colors.onSurfaceVariant}}>
-            {collections.length
-              ? 'Choose one or more categories.'
-              : 'The title will appear under All.'}
+            Imported titles always appear under Local.
           </AppText>
         </View>
       </ScrollView>
@@ -294,16 +289,18 @@ function ImportReview({
         <ImportAction
           label={index + 1 === total ? 'Import' : 'Next'}
           primary
-          disabled={collections.length > 0 && selectedCollections.length === 0}
-          onPress={() =>
+          onPress={() => {
+            const selected = selectedCollections.filter(id =>
+              collections.some(collection => collection.id === id),
+            );
             onSave({
               ...title,
               metadata,
               useMetadataTitles,
-              collections: selectedCollections,
-              inLibrary: true,
-            })
-          }
+              collections: selected,
+              inLibrary: selected.length > 0,
+            });
+          }}
         />
       </View>
     </TVFocusGuide>
@@ -422,12 +419,24 @@ export default function LocalContent({
         canonicalAttachmentKeys(attachExternalItem),
       );
       linkExternalItemToTracker(attachExternalItem, {provider: 'local', link});
-      navigation.replace('Info', {
+      const infoParams = {
         link,
         provider: 'local',
         poster: attachmentPoster,
         externalItem: attachExternalItem,
-      });
+      };
+      const previousRoute = navigation.getState?.()?.routes.at(-2);
+      const previousParams = previousRoute?.params;
+      if (
+        previousRoute?.name === 'Info' &&
+        previousParams &&
+        'externalItem' in previousParams &&
+        previousParams.externalItem?.key === attachExternalItem.key
+      ) {
+        navigation.popTo('Info', infoParams);
+      } else {
+        navigation.replace('Info', infoParams);
+      }
       return;
     }
     if (route.params?.editId || navigation.canGoBack?.()) navigation.goBack();

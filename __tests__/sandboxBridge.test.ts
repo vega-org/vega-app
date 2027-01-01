@@ -21,6 +21,36 @@ const decodeInjected = (script: string) => {
 };
 
 describe('sandboxBridge', () => {
+  it('forwards stream updates before the final result and drops updates after cancellation', async () => {
+    const injected: string[] = [];
+    const onStream = jest.fn();
+    sandboxBridge.register(script => injected.push(script), jest.fn());
+    sandboxBridge.handleSandboxMessage(JSON.stringify({type: 'ready'}));
+    const controller = new AbortController();
+    const invoke = (signal?: AbortSignal) => sandboxBridge.invoke({
+      moduleCode: 'code', providerValue: 'p', author: 'x', state: {},
+      exportName: 'getStream', signal, onStream,
+    });
+    const request = invoke();
+    const frame = decodeInjected(injected[0]);
+    expect(frame.streamUpdates).toBe(true);
+    const stream = {link: 'https://example.com/video', server: 'Example', type: 'mp4'};
+    const publish = (token: string) => sandboxBridge.handleSandboxMessage(
+      JSON.stringify({type: 'stream-chunk', token, stream}),
+    );
+    publish(frame.token);
+    expect(onStream).toHaveBeenCalledWith(stream);
+    sandboxBridge.handleSandboxMessage(JSON.stringify({type: 'result', token: frame.token, result: [stream]}));
+    await expect(request).resolves.toEqual([stream]);
+    publish(frame.token);
+    const cancelled = expect(invoke(controller.signal)).rejects.toMatchObject({name: 'AbortError'});
+    const next = decodeInjected(injected[1]);
+    controller.abort();
+    publish(next.token);
+    await cancelled;
+    expect(onStream).toHaveBeenCalledTimes(1);
+  });
+
   it('reloads a wedged host on the native timeout backstop', async () => {
     jest.useFakeTimers();
     const injected: string[] = [];

@@ -1,5 +1,7 @@
 import {useEffect} from 'react';
+import {useProviderCacheDisabled, cacheScope, transientOptions} from '../providers/cachePolicy';
 import type {ExternalListRouteContext} from '../library/externalListTypes';
+import type {Info} from '../providers/types';
 import useMetadataOverrideStore, {metadataOverrideKey, applyMetadataOverride} from '../zustand/metadataOverrideStore';
 import useLocalContentStore from '../zustand/localContentStore';
 import {localContentId, localContentInfo} from '../localContent/library';
@@ -37,8 +39,9 @@ const readCachedEnhancedMetadata = (cacheKey: string, imdbId: string) => {
 
 // Hook for fetching content info/metadata
 export const useContentInfo = (link: string, providerValue: string, enabled = true) => {
+  const noCache = useProviderCacheDisabled(providerValue);
   const query = useQuery({
-    queryKey: ['contentInfo', link, providerValue],
+    queryKey: ['contentInfo', link, providerValue, ...cacheScope(noCache)],
     queryFn: async ({signal}) => {
       console.log('Fetching content info for:', link);
 
@@ -69,6 +72,7 @@ export const useContentInfo = (link: string, providerValue: string, enabled = tr
         : undefined;
     },
     refetchOnMount: true,
+    ...(noCache && transientOptions),
   });
 
   return query;
@@ -128,6 +132,7 @@ export const useContentDetails = (
   link: string, providerValue: string, imported?: ExternalListRouteContext,
 ) => {
   const localId = localContentId(link);
+  const externalPreview = providerValue === 'external' && link.startsWith('external:');
   const localTitle = useLocalContentStore(state => state.titles.find(title => title.id === localId));
   // First, get the basic content info
   const {
@@ -136,14 +141,34 @@ export const useContentDetails = (
     isFetching: infoFetching,
     error: infoError,
     refetch: refetchInfo,
-  } = useContentInfo(link, providerValue, !localId);
+  } = useContentInfo(link, providerValue, !localId && !externalPreview);
 
-  const manualMetadata = useMetadataOverrideStore(state => state.overrides[metadataOverrideKey(providerValue, link)]);
+  const manualMetadata = useMetadataOverrideStore(state =>
+    externalPreview ? undefined : state.overrides[metadataOverrideKey(providerValue, link)],
+  );
   const source = !localId && !manualMetadata ? imported : undefined;
+  const animeService = externalPreview &&
+    (source?.service === 'anilist' || source?.service === 'myanimelist')
+    ? source.service
+    : undefined;
+  const animeId = Number(source?.remoteId);
+  const validAnimeId = Number.isSafeInteger(animeId) && animeId > 0;
   const candidate = source?.tmdbId || (source?.service === 'tmdb' ? Number(source.remoteId) : undefined);
-  const tmdbId = candidate && Number.isSafeInteger(candidate) && candidate > 0 ? candidate : undefined;
+  const explicitTmdbId = candidate && Number.isSafeInteger(candidate) && candidate > 0 ? candidate : undefined;
   const sourceImdb = source?.imdbId?.trim().toLowerCase();
   const exactImdb = sourceImdb && /^tt\d+$/.test(sourceImdb) ? sourceImdb : undefined;
+  const canMapAnime = Boolean(animeService && validAnimeId && !explicitTmdbId && !exactImdb);
+  const animeMapping = useQuery({
+    queryKey: ['animePreviewTmdbId', animeService, animeId, source?.kind],
+    enabled: canMapAnime,
+    queryFn: async () => {
+      const mappings = require('../tracking/mappings') as typeof import('../tracking/mappings');
+      await mappings.refreshMappings().catch(() => {});
+      return await mappings.mappedTmdbId(animeService!, String(animeId), source!.kind) ?? null;
+    },
+    retry: false,
+  });
+  const tmdbId = explicitTmdbId ?? (canMapAnime ? animeMapping.data ?? undefined : undefined);
   // Never substitute a title search result for the user's selected entry.
   const lookup = source && (tmdbId || exactImdb)
     ? {...source, imdbId: exactImdb, tmdbId,
@@ -166,13 +191,36 @@ export const useContentDetails = (
     retry: false,
   });
   const details = lookup ? importedMeta.data : undefined;
-  const base = providerInfo ? applyMetadataOverride(providerInfo, manualMetadata) : undefined;
-  const rating = Number(details?.rating || source?.rating);
+  const needsAnimeDetails = Boolean(animeService && validAnimeId &&
+    (!source?.description?.trim() || !source.genres?.length));
+  const animeMeta = useQuery({
+    queryKey: ['animePreviewMetadata', animeService, animeId],
+    enabled: needsAnimeDetails,
+    queryFn: ({signal}) => {
+      const api = require('../feed/animeReleaseMetadata') as typeof import('../feed/animeReleaseMetadata');
+      return api.fetchAnimeReleaseMetadata(animeService!, animeId, signal);
+    },
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+  });
+  const animeDetails = needsAnimeDetails ? animeMeta.data : undefined;
+  const synopsis = source?.description?.trim() || animeDetails?.description;
+  const animeGenres = source?.genres?.length ? source.genres : animeDetails?.genres;
+  const base: Info | undefined = externalPreview && source ? {
+    title: source.title,
+    type: source.kind,
+    poster: source.poster,
+    image: source.background || source.poster || '',
+    logo: source.logo,
+    synopsis: source.description || '',
+    linkList: [],
+  } : providerInfo ? applyMetadataOverride(providerInfo, manualMetadata) : undefined;
+  const rating = Number((animeService ? source?.rating : undefined) || details?.rating || source?.rating);
   const conflictingIds = (tmdbId && base?.tmdbId && String(tmdbId) !== String(base.tmdbId)) ||
     (exactImdb && base?.imdbId && exactImdb !== base.imdbId);
   const info = base && source ? {
     ...base,
-    title: details?.title || source.title || base.title,
+    title: (animeService ? source.title : details?.title) || source.title || base.title,
     type: base.type || source.kind,
     isAnime: source.service === 'myanimelist' || source.service === 'anilist' || base.isAnime,
     imdbId: exactImdb || details?.imdbId || (conflictingIds ? undefined : base.imdbId),
@@ -180,7 +228,7 @@ export const useContentDetails = (
     poster: details?.poster || source.poster || base.poster,
     image: details?.background || base.image || source.poster || details?.poster || base.poster || '',
     logo: details?.logo || base.logo,
-    synopsis: details?.description || base.synopsis,
+    synopsis: (animeService ? synopsis : undefined) || details?.description || base.synopsis,
     rating: Number.isFinite(rating) && rating > 0 ? rating.toFixed(1) : base.rating,
   } : base;
   const imdbId = info?.imdbId || '';
@@ -201,12 +249,14 @@ export const useContentDetails = (
         ...fallback,
         name: info?.title, poster: info?.poster, background: details?.background || fallback?.background,
         logo: details?.logo || fallback?.logo || info?.logo,
-        description: details?.description || fallback?.description || info?.synopsis,
-        genres: details?.genres?.length ? details.genres : fallback?.genres,
-        year: details?.year || source.year || fallback?.year, imdbRating: info?.rating || fallback?.imdbRating,
+        description: (animeService ? synopsis : undefined) || details?.description || fallback?.description || info?.synopsis,
+        genres: (animeService && animeGenres?.length ? animeGenres : undefined) ||
+          (details?.genres?.length ? details.genres : (externalPreview ? source.genres : undefined) || fallback?.genres),
+        year: (animeService ? source.year : undefined) || details?.year || source.year || fallback?.year,
+        imdbRating: info?.rating || fallback?.imdbRating,
       } : fallback;
-  const metaLoading = importedMeta.isLoading || (shouldPopulateMeta && enhancedMetaLoading);
-  const metaFetching = importedMeta.isFetching || (shouldPopulateMeta && enhancedMetaFetching);
+  const metaLoading = animeMapping.isLoading || importedMeta.isLoading || animeMeta.isLoading || (shouldPopulateMeta && enhancedMetaLoading);
+  const metaFetching = animeMapping.isFetching || importedMeta.isFetching || animeMeta.isFetching || (shouldPopulateMeta && enhancedMetaFetching);
 
   if (localId) {
     return {
@@ -242,8 +292,10 @@ export const useContentDetails = (
     }),
     error: infoError,
     refetch: async () => {
-      await refetchInfo();
+      if (!externalPreview) await refetchInfo();
       if (lookup) await importedMeta.refetch();
+      else if (canMapAnime) await animeMapping.refetch();
+      if (needsAnimeDetails) await animeMeta.refetch();
       if (shouldPopulateMeta && imdbId && contentType) {
         await refetchMeta();
       }

@@ -55,6 +55,9 @@ export function isTabRouteOnSubpage(
   const expectedRoot =
     typeof route?.name === 'string' ? TAB_ROOT_SCREENS[route.name] : undefined;
   if (expectedRoot && typeof activeChild?.name === 'string') {
+    if (route?.name === 'SearchStack' && activeChild.name === 'SearchResults') {
+      return false;
+    }
     if (activeChild.name !== expectedRoot) {
       return true;
     }

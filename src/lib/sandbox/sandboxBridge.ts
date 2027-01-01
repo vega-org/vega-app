@@ -5,6 +5,7 @@ import {
   type SandboxMessage,
 } from './protocol';
 import {handleProviderRpc} from './providerRpc';
+import {dismissProviderToastForToken} from '../../platform/toastChannel';
 import {providerAbortError} from './abort';
 import {registerWafOperation} from '../services/wafSession';
 
@@ -41,6 +42,7 @@ interface PendingInvoke {
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
   onAbort?: () => void;
+  onStream?: (stream: unknown) => void;
   signal?: AbortSignal;
 }
 
@@ -318,6 +320,7 @@ class SandboxBridge {
       entry.signal.removeEventListener('abort', entry.onAbort);
     }
     if (error) {
+      dismissProviderToastForToken(token);
       entry.reject(error);
     } else {
       entry.resolve(result);
@@ -386,6 +389,7 @@ class SandboxBridge {
           message.args,
           entry.controller.signal,
           entry.wafScope,
+          message.token,
         )
           .then(result => {
             if (this.pending.get(message.token) !== entry) return;
@@ -408,6 +412,14 @@ class SandboxBridge {
         return;
       }
 
+      case 'stream-chunk': {
+        const entry = this.pending.get(message.token);
+        if (entry?.started && !entry.controller.signal.aborted &&
+            (hostId === undefined || entry.hostId === hostId)) {
+          entry.onStream?.(message.stream);
+        }
+        return;
+      }
       case 'result': {
         const entry = this.pending.get(message.token);
         if (!entry) {
@@ -437,6 +449,7 @@ class SandboxBridge {
     args?: Record<string, unknown>;
     state: Record<string, unknown>;
     signal?: AbortSignal;
+    onStream?: (stream: unknown) => void;
   }): Promise<T> {
     const {moduleCode, providerValue, author, exportName, args, state, signal} =
       params;
@@ -482,6 +495,7 @@ class SandboxBridge {
         timer,
         onAbort,
         signal,
+        onStream: exportName === 'getStream' ? params.onStream : undefined,
       });
 
       const activeHost = this.getActiveHost();
@@ -498,6 +512,7 @@ class SandboxBridge {
         args,
         state,
         timeoutMs: SANDBOX_INVOKE_TIMEOUT_MS,
+        streamUpdates: exportName === 'getStream' && params.onStream ? true : undefined,
       });
     });
   }

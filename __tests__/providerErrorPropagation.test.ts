@@ -73,4 +73,22 @@ describe('ProviderManager error propagation', () => {
       '{"response":{"status":503},"message":"upstream unavailable"}',
     );
   });
+
+  it('publishes each server once and reconciles the legacy array in final order', async () => {
+    const first = {server: 'First', link: 'https://example.com/one', type: 'mp4'};
+    const second = {server: 'Second', link: 'https://example.com/two', type: 'mp4'};
+    mockGetProviderModules.mockReturnValue({modules: {stream: 'code'}});
+    const onStream = jest.fn();
+    mockInvoke.mockImplementation(async ({onStream: send}: any) => {
+      send(first);
+      send(first);
+      send(null);
+      expect(onStream).toHaveBeenCalledTimes(1);
+      return [second, first];
+    });
+    await expect(new ProviderManager().getStream({
+      providerValue: 'p', type: 'series', link: '/episode', onStream,
+    })).resolves.toEqual([second, first]);
+    expect(onStream).toHaveBeenCalledWith(first);
+  });
 });

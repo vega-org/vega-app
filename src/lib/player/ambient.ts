@@ -1,4 +1,13 @@
 export type AmbientColors = [string, string, string, string];
+
+// Lift mid-strength glows on dim displays. Keep black, full intensity and
+// the user's setting at full screen brightness fixed.
+export function getAmbientGlowStrength(intensity: number, brightness: number): number {
+  const strength = Math.max(0, Math.min(1, intensity));
+  const screen = Number.isFinite(brightness) ? Math.max(0, Math.min(1, brightness)) : 1;
+  return strength + (1 - screen) * strength * (1 - strength);
+}
+
 export type AmbientBars = {
   top: number;
   bottom: number;

@@ -324,6 +324,7 @@ const normalizeProviderEntry = (
     display_name: displayName,
     disabled: Boolean(item.disabled),
     adult: item.adult === true,
+    ...(item.disableCache === true ? {disableCache: true} : {}),
     ...(capabilities ? {capabilities} : {}),
     linkIdentity: parseLinkIdentity(item.linkIdentity),
     source: {author: source.author, url: source.url},

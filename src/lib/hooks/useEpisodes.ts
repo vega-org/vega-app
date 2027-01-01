@@ -1,3 +1,4 @@
+import {useProviderCacheDisabled, cacheScope, transientOptions} from '../providers/cachePolicy';
 import {useEffect} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {providerManager} from '../services/ProviderManager';
@@ -11,12 +12,13 @@ export const useEpisodes = (
   providerValue: string,
   enabled: boolean = true,
 ) => {
-  const cacheKey = episodesLink
+  const noCache = useProviderCacheDisabled(providerValue);
+  const cacheKey = !noCache && episodesLink
     ? getEpisodesCacheKey(episodesLink, providerValue)
     : undefined;
 
   const query = useQuery<EpisodeLink[], Error>({
-    queryKey: ['episodes', episodesLink, providerValue],
+    queryKey: ['episodes', episodesLink, providerValue, ...cacheScope(noCache)],
     queryFn: async ({signal}) => {
       if (!episodesLink || !providerValue || !enabled) {
         return [];
@@ -81,6 +83,7 @@ export const useEpisodes = (
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     refetchOnReconnect: 'always',
+    ...(noCache && transientOptions),
   });
 
   useEffect(() => {

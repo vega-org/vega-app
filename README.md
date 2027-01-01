@@ -37,7 +37,9 @@ https://web.vega-app.in
 ##
 <!--  ![Screenshots](https://github.com/user-attachments/assets/b86af756-e66e-4ae7-b2af-61b25cfd8d4e) -->
 <!-- <img width="2712" height="1220" alt="Screenshot_2026-08-11-20-07-17-817_com vega" src="https://github.com/user-attachments/assets/e7de4085-fcb1-4504-92e3-a4f011adc879" />  -->
-<img width="2712" height="1220" alt="Local File Episode List" src="https://github.com/user-attachments/assets/a4db2edf-90ac-4822-ad64-cb26234cf2bf" />
+<!-- <img width="2712" height="1220" alt="Local File Episode List" src="https://github.com/user-attachments/assets/a4db2edf-90ac-4822-ad64-cb26234cf2bf" /> -->
+<img width="1608" height="730" alt="Screenshot_2026-12-28-22-25-31-29_11fe5ff35dd1fae673697ec5eb78287f" src="https://github.com/user-attachments/assets/b6d4ac34-9267-41e0-bd53-56c5f5a9c51a" />
+
 
 
 Play any local or remote video
