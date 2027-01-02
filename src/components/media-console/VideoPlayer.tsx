@@ -14,7 +14,7 @@ import React, {
   useRef,
   useMemo,
 } from 'react';
-import {DeviceEventEmitter, Image, NativeModules, Platform, StyleSheet, Text, View} from 'react-native';
+import {DeviceEventEmitter, Image, NativeEventEmitter, NativeModules, Platform, StyleSheet, Text, View} from 'react-native';
 import {Toast} from '../../platform/feedback';
 import {settingsStorage} from '../../lib/storage';
 import {useFocusEffect} from '@react-navigation/native';
@@ -216,6 +216,20 @@ const AnimatedVideoPlayer = (
       pendingRatePauseRef.current = null;
     }
   }, []);
+  const pausedByInterruption = useRef(false);
+  const pauseForInterruption = useCallback(() => {
+    pausedByInterruption.current = true;
+    clearPendingRatePause();
+    setPaused(true);
+  }, [clearPendingRatePause]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || Platform.isTV || !NativeModules.VegaAudioInterruption) return;
+    const emitter = new NativeEventEmitter(NativeModules.VegaAudioInterruption);
+    const subscription = emitter.addListener('VegaAudioInterruptionBegan', pauseForInterruption);
+    return () => subscription.remove();
+  }, [pauseForInterruption]);
+
   const endedRef = useRef(false);
   const [_muted, setMuted] = useState<boolean>(muted);
   const [_volume, setVolume] = useState<number>(volume);
@@ -390,6 +404,7 @@ const AnimatedVideoPlayer = (
   }, []);
   const togglePlayPause = useCallback(() => {
     clearPendingRatePause();
+    pausedByInterruption.current = false;
     lastManualToggleRef.current = Date.now();
     setPaused((prevState) => !prevState);
   }, [clearPendingRatePause]);
@@ -441,7 +456,7 @@ const AnimatedVideoPlayer = (
     endedRef.current = true;
     if (currentTimeRef.current < durationRef.current) {
       setCurrentTime(durationRef.current);
-      setPaused(!props.repeat);
+      setPaused(pausedByInterruption.current || !props.repeat);
 
       if (showOnEnd) {
         setShowControls(!props.repeat);
@@ -597,7 +612,7 @@ const AnimatedVideoPlayer = (
 
   const _onPlaybackRateChange = useCallback(
     (playBack: {playbackRate: number}) => {
-      if (Platform.isTV) return;
+      if (Platform.isTV || pausedByInterruption.current) return;
       if (
         seekingRef.current ||
         swipeSeekingRef.current ||
@@ -785,7 +800,7 @@ const AnimatedVideoPlayer = (
   }, [isFullscreen]);
 
   useEffect(() => {
-    setPaused(paused);
+    setPaused(pausedByInterruption.current || paused);
   }, [paused]);
 
   useEffect(() => {
@@ -806,7 +821,7 @@ const AnimatedVideoPlayer = (
 
     if (seekWasActive.current) {
       seekWasActive.current = false;
-      if (!wasPausedBeforeSeek.current) {
+      if (!pausedByInterruption.current && !wasPausedBeforeSeek.current) {
         clearPendingRatePause();
         lastSeekTimeRef.current = Date.now();
         setPaused(false);
@@ -1104,7 +1119,7 @@ const AnimatedVideoPlayer = (
   useEffect(() => {
     if (!endedRef.current) return;
     endedRef.current = false;
-    setPaused(paused);
+    setPaused(pausedByInterruption.current || paused);
   }, [sourceUri]);
 
   const thumbnailSource = useMemo(() => {
@@ -1220,6 +1235,10 @@ const AnimatedVideoPlayer = (
             controls={false}
             {...props}
             {...events}
+            onAudioFocusChanged={Platform.OS === 'android' && !Platform.isTV ? event => {
+              if (!event.hasAudioFocus) pauseForInterruption();
+              props.onAudioFocusChanged?.(event);
+            } : props.onAudioFocusChanged}
             ignoreSilentSwitch={Platform.OS === 'ios' ? 'ignore' : props.ignoreSilentSwitch}
             playInBackground={Platform.OS === 'ios' ? true : props.playInBackground}
             playWhenInactive={Platform.OS === 'ios' ? true : props.playWhenInactive}

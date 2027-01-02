@@ -166,7 +166,7 @@ jest.mock('../src/components/media-console/components/Error', () => {
 
 import {afterEach, beforeEach, describe, expect, it} from '@jest/globals';
 import React from 'react';
-import {Image, Platform, Text, View} from 'react-native';
+import {DeviceEventEmitter, Image, NativeModules, Platform, Text, View} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import {VideoPlayer} from '../src/components/media-console/VideoPlayer';
 import {PlayPause} from '../src/components/media-console/components/PlayPause/PlayPause';
@@ -268,6 +268,55 @@ describe('VideoPlayer playback state sync', () => {
     };
     return {tree, video, gestures, load};
   };
+
+  it('pauses Android playback on focus loss until the viewer resumes', () => {
+    const originalOS = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
+    const {tree, video, gestures, load} = mountPlayer();
+    try {
+      load();
+      expect(video().props.paused).toBe(false);
+      act(() => video().props.onAudioFocusChanged?.({hasAudioFocus: false}));
+      expect(video().props.paused).toBe(true);
+      act(() => video().props.onAudioFocusChanged?.({hasAudioFocus: true}));
+      act(() => video().props.onPlaybackRateChange({playbackRate: 1}));
+      expect(video().props.paused).toBe(true);
+      act(() => gestures().props.togglePlayPause());
+      expect(video().props.paused).toBe(false);
+    } finally {
+      act(() => tree.unmount());
+      Object.defineProperty(Platform, 'OS', {configurable: true, value: originalOS});
+    }
+  });
+
+  it.each([false, true])('pauses iOS playback on interruption (seeking=%s)', seeking => {
+    const originalOS = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {configurable: true, value: 'ios'});
+    NativeModules.VegaAudioInterruption = {addListener: jest.fn(), removeListeners: jest.fn()};
+    const {tree, video, gestures, load} = mountPlayer({horizontalSeek: true});
+    try {
+      load();
+      expect(video().props.paused).toBe(false);
+      if (seeking) act(() => gestures().props.onHorizontalSeek(10));
+      act(() => DeviceEventEmitter.emit('VegaAudioInterruptionBegan'));
+      if (seeking) {
+        act(() => gestures().props.onHorizontalSeek(10, true));
+        act(() => video().props.onSeek({currentTime: 10, seekTime: 10}));
+      }
+      expect(video().props.paused).toBe(true);
+      act(() => {
+        jest.advanceTimersByTime(1000);
+        video().props.onPlaybackRateChange({playbackRate: 1});
+      });
+      expect(video().props.paused).toBe(true);
+      act(() => gestures().props.togglePlayPause());
+      expect(video().props.paused).toBe(false);
+    } finally {
+      act(() => tree.unmount());
+      delete NativeModules.VegaAudioInterruption;
+      Object.defineProperty(Platform, 'OS', {configurable: true, value: originalOS});
+    }
+  });
 
   it.each([
     {disableGesture: false, horizontalSeek: false, horizontalSeekSeconds: 120},
